@@ -142,7 +142,8 @@ test("a value written while its row is held goes through while a comment is writ
       "select 1 from task_values where task_id = $1 and property_id = $2 for no key update",
       [s.taskId, s.assigneeId],
     ],
-    () => page.request.put(url, { data: { value: s.userId } }),
+    // A write of the value the task already holds is skipped and never waits.
+    () => page.request.put(url, { data: { value: null } }),
     [
       "insert into comments (task_id, author_id, body) values ($1, $2, 'Meanwhile')",
       [s.taskId, s.userId],
