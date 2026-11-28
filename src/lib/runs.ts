@@ -15,7 +15,7 @@ import {
 } from "drizzle-orm";
 import { db } from "@/db";
 import { activity, agentRunLog, agentRunSteps, agentRuns, tasks, users } from "@/db/schema";
-import { logActivity } from "./activity";
+import { logActivityIn } from "./activity";
 import { sweepUnready } from "./attachment-rows";
 import { readId } from "./api";
 import { HttpError } from "./auth";
@@ -160,47 +160,67 @@ export function asMoments(row: {
 async function sweepLost(scope: SQL | undefined): Promise<void> {
   const now = new Date();
   const cutoff = new Date(now.getTime() - REPORT_LEASE_MS);
-  const closed = await db
-    .update(agentRuns)
-    .set({ status: "lost", control: null, endedAt: new Date() })
-    .where(
-      and(
-        isNull(agentRuns.endedAt),
-        notInArray(agentRuns.status, WAITING_STATUSES),
-        // The two halves of `leaseEndsAt`, asked of the rows.
-        or(
-          and(isNull(agentRuns.reportDueAt), lt(agentRuns.updatedAt, cutoff)),
-          and(isNotNull(agentRuns.reportDueAt), lt(agentRuns.reportDueAt, now)),
-        ),
-        scope,
-      ),
-    )
-    .returning({
-      id: agentRuns.id,
-      projectId: agentRuns.projectId,
-      taskId: agentRuns.taskId,
-      agentId: agentRuns.agentId,
-      // The three moments `lostBy` reads, so the feed line can name who
-      // ended the run rather than the sweep saying so twice.
-      updatedAt: agentRuns.updatedAt,
-      reportDueAt: agentRuns.reportDueAt,
-      endedAt: agentRuns.endedAt,
-    });
+  const due = and(
+    isNull(agentRuns.endedAt),
+    notInArray(agentRuns.status, WAITING_STATUSES),
+    // The two halves of `leaseEndsAt`, asked of the rows.
+    or(
+      and(isNull(agentRuns.reportDueAt), lt(agentRuns.updatedAt, cutoff)),
+      and(isNotNull(agentRuns.reportDueAt), lt(agentRuns.reportDueAt, now)),
+    ),
+    scope,
+  );
 
+  /* Nearly every read finds nothing due, and that read must not pay for a
+     transaction. The look is only a hint: the UPDATE below asks the same
+     question again inside the transaction, so a run another sweep closed in
+     between is not closed twice. */
+  const [any] = await db.select({ id: agentRuns.id }).from(agentRuns).where(due).limit(1);
+  if (!any) return;
+
+  /* The close, its log line and its feed line commit together. Written one
+     after another, a throw or a dead process left a run lost with no feed
+     line for good, because the next sweep finds it already closed. */
+  const { closed, ring } = await db.transaction(async (tx) => {
+    const closed = await tx
+      .update(agentRuns)
+      .set({ status: "lost", control: null, endedAt: new Date() })
+      .where(due)
+      .returning({
+        id: agentRuns.id,
+        projectId: agentRuns.projectId,
+        taskId: agentRuns.taskId,
+        agentId: agentRuns.agentId,
+        // The three moments `lostBy` reads, so the feed line can name who
+        // ended the run rather than the sweep saying so twice.
+        updatedAt: agentRuns.updatedAt,
+        reportDueAt: agentRuns.reportDueAt,
+        endedAt: agentRuns.endedAt,
+      });
+    if (closed.length === 0) return { closed, ring: async () => {} };
+
+    await tx.insert(agentRunLog).values(closed.map((run) => ({ runId: run.id, text: LOST_LINE })));
+    const ring = await logActivityIn(
+      tx,
+      closed.map((run) => ({
+        projectId: run.projectId,
+        taskId: run.taskId,
+        actorId: run.agentId,
+        kind: "run",
+        data: { action: "lost", by: lostBy(asMoments(run)) },
+      })),
+    );
+    return { closed, ring };
+  });
+
+  await ring();
   for (const run of closed) {
-    await addLog(run.id, "no word from the agent, so the board closed the run");
-    // Through the funnel, like every other write. The sweep opens no
-    // transaction of its own, so there is no handle to hand on.
-    await logActivity({
-      projectId: run.projectId,
-      taskId: run.taskId,
-      actorId: run.agentId,
-      kind: "run",
-      data: { action: "lost", by: lostBy(asMoments(run)) },
-    });
     await publish({ projectId: run.projectId, scope: "board", taskId: run.taskId });
   }
 }
+
+/** What the run's own log says when the lease closes it. */
+const LOST_LINE = "no word from the agent, so the board closed the run";
 
 /**
  * The open runs, with the plan counts and the newest log line of each. A card

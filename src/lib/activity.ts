@@ -1,5 +1,4 @@
 import "server-only";
-import { db } from "@/db";
 import { activity } from "@/db/schema";
 import type { Tx } from "./queries";
 import { viaFor } from "./via";
@@ -26,31 +25,14 @@ export type ActivityEntry = {
 /** The doorbell for lines already written. Ringing it twice rings nothing. */
 export type Ring = () => Promise<void>;
 
-export async function logActivity(entry: ActivityEntry) {
-  await logActivityAll([entry]);
-}
-
 /**
- * Several lines at once, for a write that touches many tasks.
+ * The feed lines of a change, written through the change's own transaction.
  *
- * The archive of a whole column writes one line on each card, and it writes
- * them here rather than by hand: a line that skips the funnel rings no
- * webhook, and the owner sweeping a column is exactly the change an outside
- * service wants to hear about. One INSERT either way.
- */
-export async function logActivityAll(entries: ActivityEntry[]) {
-  const ring = await writeActivity(entries);
-  await ring();
-}
-
-/**
- * The same lines, written through the caller's transaction.
- *
- * Some writes have to be able to read their own feed back. An import decides
- * which cards it already holds by reading its `import` lines, so those lines
- * and that reading belong to one transaction under the project lock — two
- * imports of one file arriving together would otherwise both find nothing and
- * both write everything.
+ * A line written after its change committed is lost when the process dies
+ * between the two, and a watcher of /activity never hears of the change. So
+ * there is no way to write a line outside a transaction. An import also reads
+ * its own `import` lines back to decide which cards it already holds, which
+ * only works when the lines and the reading share one transaction.
  *
  * The doorbell is handed back rather than rung, because a ring is about a
  * change that happened: the queue is written on another connection, and a
@@ -58,18 +40,13 @@ export async function logActivityAll(entries: ActivityEntry[]) {
  * caller rings once the transaction is over.
  */
 export async function logActivityIn(tx: Tx, entries: ActivityEntry[]): Promise<Ring> {
-  return writeActivity(entries, tx);
-}
-
-async function writeActivity(entries: ActivityEntry[], tx?: Tx): Promise<Ring> {
   if (entries.length === 0) return async () => {};
-
   /* One moment for the whole call, written on the row rather than left to
      the database. The webhook that rings names it, and a receiver that reads
      the feed `after` that moment must land exactly on this line: a stamp a
      millisecond later would step over the very line it rang about. */
   const at = new Date();
-  await (tx ?? db).insert(activity).values(
+  await tx.insert(activity).values(
     entries.map((entry) => ({
       projectId: entry.projectId,
       taskId: entry.taskId ?? null,

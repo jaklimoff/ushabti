@@ -2380,10 +2380,6 @@ export async function loadDeletedTasks(
 /* Activity                                                            */
 /* ------------------------------------------------------------------ */
 
-// The funnel itself moved to ./activity so that runs.ts can write through it.
-// Every route keeps reading it from here.
-export { logActivity } from "./activity";
-
 /**
  * A project's activity after a moment, oldest first, for an agent that reads
  * what the stream rang about. The time index makes this one range scan.

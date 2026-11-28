@@ -67,7 +67,7 @@ export function mintSecret(): MintedSecret {
 /* Queueing                                                            */
 /* ------------------------------------------------------------------ */
 
-/** One feed line, as `logActivity` has just written it. */
+/** One feed line, as `logActivityIn` has just written it. */
 export type Rung = {
   projectId: string;
   taskId: string | null;
@@ -125,7 +125,7 @@ export function foldBatches(rung: Rung[]): Rung[] {
 /**
  * Writes one queued delivery for every webhook these feed lines ring.
  *
- * It is called by `logActivity` after the activity row is in, and it touches
+ * It is called by the ring of `logActivityIn` after the activity row is in, and it touches
  * no network at all: a dead endpoint costs this project one INSERT and
  * nothing else. A project with no webhook pays one indexed read that answers
  * nothing, which is the common case and has to stay cheap.

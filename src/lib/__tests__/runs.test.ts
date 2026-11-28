@@ -64,23 +64,37 @@ const fake = vi.hoisted(() => {
     return builder(() => (first ? held : []), undefined, reads);
   };
 
+  let transactions = 0;
+  const db = {
+    // The sweep's UPDATE ... RETURNING hands back the runs it closed.
+    update: () => builder(() => lost),
+    insert: (table: unknown) =>
+      builder(
+        () => [],
+        (values) => writes.push({ table, values }),
+      ),
+    /* The sweep first looks for one run that is due, by its id alone, and
+       that look is not a read of the runs. The first read after it is the
+       one for the runs; anything after that is a second table, which the
+       history must never need. Nothing is open after a sweep, which is the
+       whole point of the sweep. */
+    select: (fields?: Record<string, unknown>) =>
+      fields && Object.keys(fields).length === 1 && "id" in fields
+        ? builder(() => lost.map((r) => ({ id: r.id })))
+        : read(),
+    selectDistinctOn: read,
+    // One handle for the whole transaction, as the writes inside it share one.
+    transaction: async <T>(run: (tx: unknown) => Promise<T>): Promise<T> => {
+      transactions += 1;
+      return run(db);
+    },
+  };
+
   return {
     writes,
     asked,
-    db: {
-      // The sweep's UPDATE ... RETURNING hands back the runs it closed.
-      update: () => builder(() => lost),
-      insert: (table: unknown) =>
-        builder(
-          () => [],
-          (values) => writes.push({ table, values }),
-        ),
-      /* The first read of a call is the one for the runs; anything after it
-         is a second table, which the history must never need. Nothing is
-         open after a sweep, which is the whole point of the sweep. */
-      select: read,
-      selectDistinctOn: read,
-    },
+    db,
+    transactions: () => transactions,
     sweeps: (rows: Values[]) => {
       lost = rows;
     },
@@ -92,6 +106,7 @@ const fake = vi.hoisted(() => {
       asked.length = 0;
       lost = [];
       held = [];
+      transactions = 0;
     },
   };
 });
@@ -102,10 +117,10 @@ vi.mock("../events", () => ({ publish: vi.fn() }));
 // The real funnel, watched. A direct insert would write the row without it.
 vi.mock("../activity", async (importOriginal) => {
   const real = await importOriginal<typeof import("../activity")>();
-  return { logActivity: vi.fn(real.logActivity) };
+  return { logActivityIn: vi.fn(real.logActivityIn) };
 });
 
-const { logActivity } = await import("../activity");
+const { logActivityIn } = await import("../activity");
 const { loadOpenRuns, loadTaskRuns, ON_A_TASK_YOU_CAN_SEE } = await import("../runs");
 
 /** The ORDER BY of one read, in the words Postgres is handed. */
@@ -139,10 +154,10 @@ function run(over: { id: string; startedAt: Date; endedAt: Date | null }) {
 describe("the lease closing a run nobody answered for", () => {
   beforeEach(() => {
     fake.forget();
-    vi.mocked(logActivity).mockClear();
+    vi.mocked(logActivityIn).mockClear();
   });
 
-  it("writes one activity row, and writes it through logActivity", async () => {
+  it("writes one activity row, and writes it through logActivityIn", async () => {
     // The moments the row comes back with: the last report, and the moment
     // the sweep stamped on it. `lostBy` reads them and names the lease.
     fake.sweeps([
@@ -161,7 +176,9 @@ describe("the lease closing a run nobody answered for", () => {
 
     const rows = fake.writes.filter((w) => w.table === activity);
     expect(rows).toHaveLength(1);
-    expect(logActivity).toHaveBeenCalledTimes(1);
+    expect(logActivityIn).toHaveBeenCalledTimes(1);
+    // The close and both lines are one transaction.
+    expect(fake.transactions()).toBe(1);
 
     // The feed reads the line from the kind and the action, so both are the
     // words the sweep wrote before. The funnel writes a list, because one
@@ -182,7 +199,10 @@ describe("the lease closing a run nobody answered for", () => {
     // The run's own log still says it in plain words.
     const log = fake.writes.filter((w) => w.table === agentRunLog);
     expect(log).toHaveLength(1);
-    expect(log[0].values.text).toBe("no word from the agent, so the board closed the run");
+    const lines = log[0].values as unknown as { runId: string; text: string }[];
+    expect(lines).toEqual([
+      { runId: "run-1", text: "no word from the agent, so the board closed the run" },
+    ]);
   });
 
   it("writes nothing when no run missed its lease", async () => {
@@ -191,7 +211,9 @@ describe("the lease closing a run nobody answered for", () => {
     await loadOpenRuns("project-1");
 
     expect(fake.writes).toHaveLength(0);
-    expect(logActivity).not.toHaveBeenCalled();
+    expect(logActivityIn).not.toHaveBeenCalled();
+    // A read that closes nothing pays for no transaction.
+    expect(fake.transactions()).toBe(0);
   });
 });
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { activity, tasks, webhookDeliveries, webhooks } from "@/db/schema";
+import type { Tx } from "../queries";
 
 /**
  * The funnel with a webhook on the other end of it.
@@ -104,7 +105,15 @@ vi.mock("../webhook-post", async (original) => ({
   postWebhook: (url: string) => post.send(url),
 }));
 
-const { logActivity, logActivityAll } = await import("../activity");
+const { logActivityIn } = await import("../activity");
+
+/* A write hands its lines to the funnel inside its transaction and rings once
+   it is over. The fake has no transaction, so its db stands in for one. */
+async function writeLines(entries: Parameters<typeof logActivityIn>[1]) {
+  const ring = await logActivityIn(fake.db as unknown as Tx, entries);
+  await ring();
+}
+const writeLine = (entry: Parameters<typeof logActivityIn>[1][number]) => writeLines([entry]);
 const { drainWebhooks } = await import("../webhooks");
 
 /** The sender's own flag, which every test starts with down. */
@@ -142,7 +151,7 @@ describe("a change that rings a webhook", () => {
     const sent = vi.fn();
     vi.stubGlobal("fetch", sent);
 
-    await logActivity({
+    await writeLine({
       projectId: "project-1",
       taskId: "task-1",
       actorId: "person-1",
@@ -164,7 +173,7 @@ describe("a change that rings a webhook", () => {
   it("puts the doorbell in the body, and never the change", async () => {
     vi.stubGlobal("fetch", vi.fn());
 
-    await logActivity({
+    await writeLine({
       projectId: "project-1",
       taskId: "task-1",
       actorId: "person-1",
@@ -190,7 +199,7 @@ describe("a change that rings a webhook", () => {
   it("names the moment the feed line carries, so a reader lands on it", async () => {
     vi.stubGlobal("fetch", vi.fn());
 
-    await logActivity({
+    await writeLine({
       projectId: "project-1",
       taskId: null,
       actorId: "person-1",
@@ -231,7 +240,7 @@ describe("what a write costs", () => {
        What is left is the write path itself, which is what is counted. */
     sender.__ushabtiDraining = true;
 
-    await logActivity({
+    await writeLine({
       projectId: "project-1",
       taskId: "task-1",
       actorId: "person-1",
@@ -357,7 +366,7 @@ describe("an import rings once", () => {
     vi.stubGlobal("fetch", vi.fn());
     const importId = "import-1";
 
-    await logActivityAll([
+    await writeLines([
       {
         projectId: "project-1",
         taskId: null,
@@ -388,7 +397,7 @@ describe("an import rings once", () => {
   it("keeps two imports apart", async () => {
     vi.stubGlobal("fetch", vi.fn());
 
-    await logActivityAll(
+    await writeLines(
       ["import-1", "import-2"].flatMap((importId) => [
         {
           projectId: "project-1",
@@ -413,7 +422,7 @@ describe("an import rings once", () => {
   it("leaves every other line alone", async () => {
     vi.stubGlobal("fetch", vi.fn());
 
-    await logActivityAll([
+    await writeLines([
       { projectId: "project-1", taskId: "task-1", actorId: "person-1", kind: "archive" },
       { projectId: "project-1", taskId: "task-2", actorId: "person-1", kind: "archive" },
     ]);
@@ -427,7 +436,7 @@ describe("an import rings once", () => {
     vi.stubGlobal("fetch", vi.fn());
     const shipId = "ship-1";
 
-    await logActivityAll([
+    await writeLines([
       {
         projectId: "project-1",
         taskId: "task-1",
@@ -462,7 +471,7 @@ describe("an import rings once", () => {
     fake.answers(webhooks, [{ id: "hook-1", kinds: ["value"], projectKey: "USH" }]);
     const shipId = "ship-1";
 
-    await logActivityAll([
+    await writeLines([
       {
         projectId: "project-1",
         taskId: "task-1",
