@@ -4,14 +4,8 @@ import { taskLinks } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { body, broadcast, clientIdOf, guard, json, readId, route } from "@/lib/api";
 import { PARENT, parentRefusal, SELF_PARENT_SAID } from "@/lib/links";
-import {
-  logActivity,
-  projectLinks,
-  taskCards,
-  taskProjectId,
-  touchTasks,
-  withProjectLock,
-} from "@/lib/queries";
+import { logActivityIn } from "@/lib/activity";
+import { projectLinks, taskCards, taskProjectId, touchTasks, withProjectLock } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -63,19 +57,22 @@ export const PUT = route<Ctx>(async (req, ctx) => {
     await touchTasks([taskId], tx);
     /* The parent it left, unless that one is deleted: nobody can see it. */
     const left = had && !cards.get(had.fromId)?.gone ? cards.get(had.fromId)!.key : null;
-    return { parentKey: parent.key, left };
+    /* The line goes on the child: it is the task that changed. Its kind is
+       `link`, so a webhook that rings for links rings for this one too. */
+    const ring = await logActivityIn(tx, [
+      {
+        projectId,
+        taskId,
+        actorId: user.id,
+        kind: "link",
+        data: { action: "parented", parentKey: parent.key },
+      },
+    ]);
+    return { left, ring };
   });
 
   if (linked) {
-    /* The line goes on the child: it is the task that changed. Its kind is
-       `link`, so a webhook that rings for links rings for this one too. */
-    await logActivity({
-      projectId,
-      taskId,
-      actorId: user.id,
-      kind: "link",
-      data: { action: "parented", parentKey: linked.parentKey },
-    });
+    await linked.ring();
     await broadcast({ projectId, scope: "board", clientId: clientIdOf(req) });
   }
   /* `left` names the parent the task moved away from, so a screen that
@@ -93,21 +90,27 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
   if (!projectId) throw new HttpError(404, "Task not found.");
   const { user } = await guard(projectId);
 
-  const gone = await db
-    .delete(taskLinks)
-    .where(and(eq(taskLinks.toId, taskId), eq(taskLinks.kind, PARENT)))
-    .returning({ fromId: taskLinks.fromId });
+  const ring = await db.transaction(async (tx) => {
+    const gone = await tx
+      .delete(taskLinks)
+      .where(and(eq(taskLinks.toId, taskId), eq(taskLinks.kind, PARENT)))
+      .returning({ fromId: taskLinks.fromId });
+    if (!gone.length) return null;
+    await touchTasks([taskId], tx);
+    const parent = (await taskCards([gone[0].fromId], tx)).get(gone[0].fromId);
+    return logActivityIn(tx, [
+      {
+        projectId,
+        taskId,
+        actorId: user.id,
+        kind: "link",
+        data: { action: "unparented", parentKey: parent?.key ?? "" },
+      },
+    ]);
+  });
 
-  if (gone.length) {
-    await touchTasks([taskId]);
-    const parent = (await taskCards([gone[0].fromId])).get(gone[0].fromId);
-    await logActivity({
-      projectId,
-      taskId,
-      actorId: user.id,
-      kind: "link",
-      data: { action: "unparented", parentKey: parent?.key ?? "" },
-    });
+  if (ring) {
+    await ring();
     await broadcast({ projectId, scope: "board", clientId: clientIdOf(req) });
   }
   return json({ ok: true });

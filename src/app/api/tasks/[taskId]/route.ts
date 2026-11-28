@@ -1,6 +1,6 @@
 import { and, eq, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
-import { descriptionVersions, projects, tasks } from "@/db/schema";
+import { descriptionVersions, tasks } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import {
   body,
@@ -18,7 +18,7 @@ import { type ActivityEntry, logActivityIn } from "@/lib/activity";
 import { deletedLine, goesAt } from "@/lib/deleted";
 import { keepVersion } from "@/lib/description-versions";
 import { lockTasks } from "@/lib/hidden";
-import { loadTaskDetail, logActivity, sweepDeleted, taskProjectId } from "@/lib/queries";
+import { loadTaskDetail, sweepDeleted, taskProjectId } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -194,34 +194,33 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
   mayOnly(user, membership, "delete");
 
   const at = new Date();
-  const [row] = await db
-    .update(tasks)
-    .set({ deletedAt: at })
-    .where(and(eq(tasks.id, taskId), isNull(tasks.deletedAt)))
-    .returning({ title: tasks.title, number: tasks.number });
-  if (!row) throw new HttpError(404, "Task not found.");
-
-  const [project] = await db
-    .select({ key: projects.key })
-    .from(projects)
-    .where(eq(projects.id, projectId))
-    .limit(1);
-
   const goes = goesAt(at);
-  await logActivity({
-    projectId,
-    actorId: user.id,
-    kind: "deleted",
-    /* No `taskId`: `activity.task_id` cascades, so a line naming the task
-       would be swept away with the task it is the record of. The key is what
-       points at it instead, and the key outlives the row. */
-    data: deletedLine({
-      action: "deleted",
-      key: `${project.key}-${row.number}`,
-      title: row.title,
-      goesAt: goes,
-    }),
+  const ring = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(tasks)
+      .set({ deletedAt: at })
+      .where(and(eq(tasks.id, taskId), isNull(tasks.deletedAt)))
+      .returning({ title: tasks.title, number: tasks.number });
+    if (!row) throw new HttpError(404, "Task not found.");
+
+    return logActivityIn(tx, [
+      {
+        projectId,
+        actorId: user.id,
+        kind: "deleted",
+        /* No `taskId`: `activity.task_id` cascades, so a line naming the task
+           would be swept away with the task it is the record of. The key is
+           what points at it instead, and the key outlives the row. */
+        data: deletedLine({
+          action: "deleted",
+          key: `${membership.projectKey}-${row.number}`,
+          title: row.title,
+          goesAt: goes,
+        }),
+      },
+    ]);
   });
+  await ring();
 
   /* The sweep is on the write, as the reset links are. One delete pays for
      the rows of this project that ran out. */

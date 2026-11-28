@@ -3,7 +3,8 @@ import { db } from "@/db";
 import { comments } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { body, broadcast, clientIdOf, guard, json, optionalStr, route, str } from "@/lib/api";
-import { commentRow, logActivity, taskProjectId, touchTasks } from "@/lib/queries";
+import { logActivityIn } from "@/lib/activity";
+import { commentRow, taskProjectId, touchTasks } from "@/lib/queries";
 import { canManage } from "@/lib/roles";
 
 type Ctx = { params: Promise<{ commentId: string }> };
@@ -37,14 +38,25 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   if (baseBody !== undefined)
     unchanged.push(or(eq(comments.body, baseBody), eq(comments.body, text))!);
 
-  const comment = await db.transaction(async (tx) => {
-    const [row] = await tx
+  const { comment, ring } = await db.transaction(async (tx) => {
+    const [comment] = await tx
       .update(comments)
       .set({ body: text, editedAt: new Date() })
       .where(and(...unchanged))
       .returning();
-    if (row) await touchTasks([row.taskId], tx);
-    return row;
+    if (!comment) return { comment, ring: async () => {} };
+    await touchTasks([comment.taskId], tx);
+    // The line says that the words changed, never what they said before.
+    const ring = await logActivityIn(tx, [
+      {
+        projectId,
+        taskId: row.taskId,
+        actorId: user.id,
+        kind: "comment",
+        data: { commentId, action: "edited" },
+      },
+    ]);
+    return { comment, ring };
   });
 
   if (!comment) {
@@ -57,14 +69,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     return json({ error: "This changed while you typed.", field: "body", current: now.body }, 409);
   }
 
-  // The line says that the words changed, never what they said before.
-  await logActivity({
-    projectId,
-    taskId: row.taskId,
-    actorId: user.id,
-    kind: "comment",
-    data: { commentId, action: "edited" },
-  });
+  await ring();
   await broadcast({ projectId, scope: "task", taskId: row.taskId, clientId: clientIdOf(req) });
   return json({ comment });
 });
@@ -83,7 +88,7 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
     throw new HttpError(403, "You can only delete your own comments.");
   }
 
-  await db.transaction(async (tx) => {
+  const ring = await db.transaction(async (tx) => {
     const gone = await tx
       .delete(comments)
       .where(eq(comments.id, commentId))
@@ -92,17 +97,20 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
       gone.map((g) => g.taskId),
       tx,
     );
+    /* The line says who took whose comment down, never what it said: the words
+       are gone on purpose. The author goes by id, so a renamed person reads by
+       the name they have now. */
+    return logActivityIn(tx, [
+      {
+        projectId,
+        taskId: row.taskId,
+        actorId: user.id,
+        kind: "comment",
+        data: { commentId, action: "deleted", authorId: row.authorId, byProject: row.byProject },
+      },
+    ]);
   });
-  /* The line says who took whose comment down, never what it said: the words
-     are gone on purpose. The author goes by id, so a renamed person reads by
-     the name they have now. */
-  await logActivity({
-    projectId,
-    taskId: row.taskId,
-    actorId: user.id,
-    kind: "comment",
-    data: { commentId, action: "deleted", authorId: row.authorId, byProject: row.byProject },
-  });
+  await ring();
   await broadcast({ projectId, scope: "task", taskId: row.taskId, clientId: clientIdOf(req) });
   return json({ ok: true });
 });

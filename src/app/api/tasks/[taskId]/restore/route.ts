@@ -1,18 +1,12 @@
 import { and, eq, isNotNull } from "drizzle-orm";
-import { db } from "@/db";
-import { projects, taskLinks, tasks } from "@/db/schema";
+import { taskLinks, tasks } from "@/db/schema";
+import { logActivityIn } from "@/lib/activity";
 import { HttpError } from "@/lib/auth";
 import { broadcast, clientIdOf, guard, json, mayOnly, route } from "@/lib/api";
 import { deletedLine } from "@/lib/deleted";
 import { dropHidden, lockTasks } from "@/lib/hidden";
 import { brokenParts, PARENT } from "@/lib/links";
-import {
-  logActivity,
-  projectLinks,
-  taskCards,
-  taskProjectIdEvenDeleted,
-  withProjectLock,
-} from "@/lib/queries";
+import { projectLinks, taskCards, taskProjectIdEvenDeleted, withProjectLock } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -48,14 +42,14 @@ export const POST = route<Ctx>(async (req, ctx) => {
   /* Under the project lock, because a parent row of the task may have to go
      with it: while it was deleted its rows refused nothing, so its parent may
      have become a part, or one of its parts may have got parts. */
-  const { row, dropped, ring } = await withProjectLock(projectId, async (tx) => {
+  const ring = await withProjectLock(projectId, async (tx) => {
     await lockTasks(tx, [taskId]);
     const [row] = await tx
       .update(tasks)
       .set({ deletedAt: null, updatedAt: new Date() })
       .where(and(eq(tasks.id, taskId), isNotNull(tasks.deletedAt)))
       .returning({ title: tasks.title, number: tasks.number });
-    if (!row) return { row, dropped: [], ring: async () => {} };
+    if (!row) return null;
 
     const edges = await projectLinks(projectId, tx, PARENT);
     const cards = await taskCards([...new Set(edges.flatMap((e) => [e.fromId, e.toId]))], tx);
@@ -72,44 +66,45 @@ export const POST = route<Ctx>(async (req, ctx) => {
           ),
         );
     }
+
+    /* The put back is its own call, so it stamps its own moment and reads
+       before the parts it let go: in one call the random id would decide. */
+    const restored = await logActivityIn(tx, [
+      {
+        projectId,
+        actorId: user.id,
+        kind: "deleted",
+        data: deletedLine({
+          action: "restored",
+          key: `${membership.projectKey}-${row.number}`,
+          title: row.title,
+          goesAt: null,
+        }),
+      },
+    ]);
     /* A rule written while the task was deleted skipped it, so the values
-       it no longer shows go as it comes back. */
-    const hidden = await dropHidden(tx, { projectId, taskIds: [taskId], actorId: user.id });
-    return {
-      row,
-      dropped: dropped.map((e) => ({ taskId: e.toId, parentKey: cards.get(e.fromId)?.key ?? "" })),
-      ring: hidden.ring,
+       it no longer shows go as it comes back. A part that left its parent
+       says so on the part, as an unparent does. The task is already held,
+       so nothing in here waits on a lock after the first line. */
+    const hidden = await dropHidden(tx, {
+      projectId,
+      taskIds: [taskId],
+      actorId: user.id,
+      before: dropped.map((e) => ({
+        projectId,
+        taskId: e.toId,
+        actorId: user.id,
+        kind: "link",
+        data: { action: "unparented", parentKey: cards.get(e.fromId)?.key ?? "" },
+      })),
+    });
+    return async () => {
+      await restored();
+      await hidden.ring();
     };
   });
 
-  if (row) {
-    const [project] = await db
-      .select({ key: projects.key })
-      .from(projects)
-      .where(eq(projects.id, projectId))
-      .limit(1);
-
-    await logActivity({
-      projectId,
-      actorId: user.id,
-      kind: "deleted",
-      data: deletedLine({
-        action: "restored",
-        key: `${project.key}-${row.number}`,
-        title: row.title,
-        goesAt: null,
-      }),
-    });
-    /* A part that left its parent says so on the part, as an unparent does. */
-    for (const part of dropped) {
-      await logActivity({
-        projectId,
-        taskId: part.taskId,
-        actorId: user.id,
-        kind: "link",
-        data: { action: "unparented", parentKey: part.parentKey },
-      });
-    }
+  if (ring) {
     await ring();
     await broadcast({ projectId, scope: "board", clientId: clientIdOf(req) });
   }

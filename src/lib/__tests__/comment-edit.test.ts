@@ -55,9 +55,11 @@ vi.mock("@/db", () => ({ db: fake.db }));
 vi.mock("@/lib/queries", () => ({
   taskProjectId: async () => "project-1",
   commentRow: async () => fake.state.comment,
-  logActivity: vi.fn(async () => undefined),
   touchTasks: vi.fn(async () => undefined),
 }));
+/* The line is written in the transaction; the ring is rung after it. */
+const ring = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/lib/activity", () => ({ logActivityIn: vi.fn(async () => ring) }));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   guard: async () => ({ user: fake.state.caller, membership: { role: fake.state.role } }),
@@ -66,7 +68,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 
 import { DELETE, PATCH } from "@/app/api/comments/[commentId]/route";
 import { broadcast } from "@/lib/api";
-import { logActivity } from "@/lib/queries";
+import { logActivityIn } from "@/lib/activity";
 
 const COMMENT = "00000000-0000-4000-8000-000000000001";
 
@@ -106,7 +108,8 @@ beforeEach(() => {
   fake.state.set = [];
   fake.state.updates = 0;
   fake.state.deletes = 0;
-  vi.mocked(logActivity).mockClear();
+  vi.mocked(logActivityIn).mockClear();
+  ring.mockClear();
   vi.mocked(broadcast).mockClear();
 });
 
@@ -120,15 +123,16 @@ describe("PATCH /api/comments/{id}", () => {
     expect(fake.state.set[0].editedAt).toBeInstanceOf(Date);
     expect(fake.state.set[0]).not.toHaveProperty("createdAt");
     expect(condition().params).toEqual([COMMENT]);
-    expect(logActivity).toHaveBeenCalledTimes(1);
-    expect(logActivity).toHaveBeenCalledWith(
+    expect(logActivityIn).toHaveBeenCalledTimes(1);
+    expect(logActivityIn).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         taskId: "task-1",
         actorId: "author",
         kind: "comment",
         data: { commentId: COMMENT, action: "edited" },
       }),
-    );
+    ]);
+    expect(ring).toHaveBeenCalledTimes(1);
     expect(broadcast).toHaveBeenCalledWith(
       expect.objectContaining({ scope: "task", taskId: "task-1" }),
     );
@@ -150,7 +154,7 @@ describe("PATCH /api/comments/{id}", () => {
       const res = await edit({ body: "Their words" });
       expect(res.status).toBe(403);
       expect(fake.state.updates).toBe(0);
-      expect(logActivity).not.toHaveBeenCalled();
+      expect(logActivityIn).not.toHaveBeenCalled();
     },
   );
 
@@ -177,7 +181,7 @@ describe("PATCH /api/comments/{id}", () => {
     const res = await edit({ body: " Before ", baseBody: "Older" });
     expect(res.status).toBe(200);
     expect(fake.state.updates).toBe(0);
-    expect(logActivity).not.toHaveBeenCalled();
+    expect(logActivityIn).not.toHaveBeenCalled();
     expect(broadcast).not.toHaveBeenCalled();
   });
 
@@ -199,7 +203,7 @@ describe("PATCH /api/comments/{id}", () => {
       field: "body",
       current: "Theirs",
     });
-    expect(logActivity).not.toHaveBeenCalled();
+    expect(logActivityIn).not.toHaveBeenCalled();
     expect(broadcast).not.toHaveBeenCalled();
   });
 
@@ -220,15 +224,16 @@ describe("DELETE /api/comments/{id}", () => {
     const res = await remove();
     expect(res.status).toBe(200);
     expect(fake.state.deletes).toBe(1);
-    expect(logActivity).toHaveBeenCalledTimes(1);
-    expect(logActivity).toHaveBeenCalledWith(
+    expect(logActivityIn).toHaveBeenCalledTimes(1);
+    expect(logActivityIn).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         taskId: "task-1",
         actorId: "author",
         kind: "comment",
         data: { commentId: COMMENT, action: "deleted", authorId: "author", byProject: false },
       }),
-    );
+    ]);
+    expect(ring).toHaveBeenCalledTimes(1);
   });
 
   it.each(["admin", "owner"])("lets a %s take down somebody's comment", async (role) => {
@@ -237,7 +242,7 @@ describe("DELETE /api/comments/{id}", () => {
     const res = await remove();
     expect(res.status).toBe(200);
     expect(fake.state.deletes).toBe(1);
-    const line = vi.mocked(logActivity).mock.calls[0][0];
+    const line = vi.mocked(logActivityIn).mock.calls[0][1][0];
     expect(line.actorId).toBe("boss");
     expect(line.data).toMatchObject({ action: "deleted", authorId: "author" });
     // The words are gone on purpose; the line never carries them.
@@ -250,7 +255,7 @@ describe("DELETE /api/comments/{id}", () => {
     fake.state.role = "admin";
     const res = await remove();
     expect(res.status).toBe(200);
-    expect(vi.mocked(logActivity).mock.calls[0][0].data).toMatchObject({
+    expect(vi.mocked(logActivityIn).mock.calls[0][1][0].data).toMatchObject({
       authorId: null,
       byProject: true,
     });
@@ -261,7 +266,7 @@ describe("DELETE /api/comments/{id}", () => {
     const res = await remove();
     expect(res.status).toBe(403);
     expect(fake.state.deletes).toBe(0);
-    expect(logActivity).not.toHaveBeenCalled();
+    expect(logActivityIn).not.toHaveBeenCalled();
   });
 
   it("refuses an agent on somebody else's comment, whatever its row says", async () => {

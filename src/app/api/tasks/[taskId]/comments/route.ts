@@ -2,7 +2,8 @@ import { db } from "@/db";
 import { comments } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { body, broadcast, clientIdOf, guard, json, route, str } from "@/lib/api";
-import { logActivity, taskProjectId, touchTasks } from "@/lib/queries";
+import { logActivityIn } from "@/lib/activity";
+import { taskProjectId, touchTasks } from "@/lib/queries";
 import { viaFor } from "@/lib/via";
 
 type Ctx = { params: Promise<{ taskId: string }> };
@@ -16,23 +17,19 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const input = await body<{ body?: string }>(req);
   const text = str(input.body, "Comment", { max: 8000 });
 
-  const comment = await db.transaction(async (tx) => {
-    const [row] = await tx
+  const { comment, ring } = await db.transaction(async (tx) => {
+    const [comment] = await tx
       .insert(comments)
       .values({ taskId, authorId: user.id, body: text, viaTokenId: viaFor(user.id) })
       .returning();
     await touchTasks([taskId], tx);
-    return row;
+    // The id lets an agent reading the feed find the words it was addressed in.
+    const ring = await logActivityIn(tx, [
+      { projectId, taskId, actorId: user.id, kind: "comment", data: { commentId: comment.id } },
+    ]);
+    return { comment, ring };
   });
-
-  // The id lets an agent reading the feed find the words it was addressed in.
-  await logActivity({
-    projectId,
-    taskId,
-    actorId: user.id,
-    kind: "comment",
-    data: { commentId: comment.id },
-  });
+  await ring();
   await broadcast({ projectId, scope: "task", taskId, clientId: clientIdOf(req) });
   const { viaTokenId: _via, ...written } = comment;
   return json(

@@ -2,14 +2,8 @@ import { taskLinks } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { body, broadcast, clientIdOf, guard, json, readId, route } from "@/lib/api";
 import { BLOCKS, circleSaid, SELF_LINK_SAID, wouldCircle } from "@/lib/links";
-import {
-  logActivity,
-  projectLinks,
-  taskCards,
-  taskProjectId,
-  touchTasks,
-  withProjectLock,
-} from "@/lib/queries";
+import { logActivityIn } from "@/lib/activity";
+import { projectLinks, taskCards, taskProjectId, touchTasks, withProjectLock } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -62,21 +56,24 @@ export const POST = route<Ctx>(async (req, ctx) => {
       .values({ fromId: blockerId, toId: taskId, kind: BLOCKS })
       .onConflictDoNothing()
       .returning({ toId: taskLinks.toId });
-    if (landed.length) await touchTasks([taskId], tx);
+    if (!landed.length) return null;
+    await touchTasks([taskId], tx);
 
-    return landed.length ? blocker.key : null;
+    /* The line goes on the task that gained the blocker. That is the card
+       whose chain glyph appeared, and the panel showing it is that task's. */
+    return logActivityIn(tx, [
+      {
+        projectId,
+        taskId,
+        actorId: user.id,
+        kind: "link",
+        data: { action: "linked", blockerKey: blocker.key },
+      },
+    ]);
   });
 
   if (linked) {
-    /* The line goes on the task that gained the blocker. That is the card
-       whose chain glyph appeared, and the panel showing it is that task's. */
-    await logActivity({
-      projectId,
-      taskId,
-      actorId: user.id,
-      kind: "link",
-      data: { action: "linked", blockerKey: linked },
-    });
+    await linked();
     await broadcast({ projectId, scope: "board", clientId: clientIdOf(req) });
   }
   return json({ ok: true });

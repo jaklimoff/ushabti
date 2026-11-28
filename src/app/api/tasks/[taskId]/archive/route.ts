@@ -3,7 +3,8 @@ import { db } from "@/db";
 import { tasks } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { broadcast, clientIdOf, guard, json, mayOnly, route } from "@/lib/api";
-import { logActivity, taskProjectId } from "@/lib/queries";
+import { logActivityIn } from "@/lib/activity";
+import { taskProjectId } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -30,20 +31,20 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const { user, membership } = await guard(projectId);
   mayOnly(user, membership, "archive");
 
-  const archived = await db
-    .update(tasks)
-    .set({ archivedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(tasks.id, taskId), isNull(tasks.archivedAt)))
-    .returning({ id: tasks.id });
+  const ring = await db.transaction(async (tx) => {
+    const archived = await tx
+      .update(tasks)
+      .set({ archivedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(tasks.id, taskId), isNull(tasks.archivedAt)))
+      .returning({ id: tasks.id });
+    if (!archived.length) return null;
+    return logActivityIn(tx, [
+      { projectId, taskId, actorId: user.id, kind: "archive", data: { action: "archived" } },
+    ]);
+  });
 
-  if (archived.length) {
-    await logActivity({
-      projectId,
-      taskId,
-      actorId: user.id,
-      kind: "archive",
-      data: { action: "archived" },
-    });
+  if (ring) {
+    await ring();
     await broadcast({ projectId, scope: "board", clientId: clientIdOf(req) });
   }
   return json({ ok: true });
@@ -57,20 +58,20 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
   mayOnly(user, membership, "archive");
 
   /* The task keeps its rank, so it comes back where it was. */
-  const restored = await db
-    .update(tasks)
-    .set({ archivedAt: null, updatedAt: new Date() })
-    .where(and(eq(tasks.id, taskId), isNotNull(tasks.archivedAt)))
-    .returning({ id: tasks.id });
+  const ring = await db.transaction(async (tx) => {
+    const restored = await tx
+      .update(tasks)
+      .set({ archivedAt: null, updatedAt: new Date() })
+      .where(and(eq(tasks.id, taskId), isNotNull(tasks.archivedAt)))
+      .returning({ id: tasks.id });
+    if (!restored.length) return null;
+    return logActivityIn(tx, [
+      { projectId, taskId, actorId: user.id, kind: "archive", data: { action: "restored" } },
+    ]);
+  });
 
-  if (restored.length) {
-    await logActivity({
-      projectId,
-      taskId,
-      actorId: user.id,
-      kind: "archive",
-      data: { action: "restored" },
-    });
+  if (ring) {
+    await ring();
     await broadcast({ projectId, scope: "board", clientId: clientIdOf(req) });
   }
   return json({ ok: true });
