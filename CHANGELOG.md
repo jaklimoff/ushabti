@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.57.0 — 2026-11-28
+
 ### Added
 
 - **A crash in the browser leaves a line in the server log.** When a signed-in page breaks, or a script throws that nothing catches, the browser sends the message, the stack, the digest and the path to the server, which writes one `"at": "client"` line with the user id. So "look at the server log" on the broken page now finds something.
