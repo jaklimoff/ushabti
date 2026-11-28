@@ -2,25 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { lazy, Suspense, type ComponentProps } from "react";
+import { ready } from "./ready";
 import { loaded, loadCardPanel, loadColumnsPanel, loadRoadmapPanel } from "./warm";
 
 /* The parts of a board that its first paint may not draw: the canvases of the
    other view kinds and the three drawers. Each comes in its own chunk, so a
    board's first load does not carry them. Only BoardApp imports this; what
    warms a part ahead of a press is in `warm.ts`. */
-
-/* A thenable that answers at once. `lazy` suspends once on its first render
-   even when the chunk is already here, because a promise answers on the next
-   tick. Handed this instead, it reads the component in the same render, so a
-   part whose chunk was warmed draws at once, with no fallback. */
-function ready<T>(value: T): Promise<T> {
-  const thenable = {
-    then(ok?: (value: T) => unknown) {
-      return ready(ok ? ok(value) : value);
-    },
-  };
-  return thenable as unknown as Promise<T>;
-}
 
 /* The server draws these, and the page preloads their chunks, so a list, a
    timeline or a roadmap still arrives drawn. `dynamic()` must sit at the top

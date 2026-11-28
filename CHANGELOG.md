@@ -12,6 +12,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 - **A GitHub project comes in with its sub-issues.** A new export command, in [docs/import.md](docs/import.md), brings each sub-issue under its parent, every Status option as a column, and Priority and every other single select as a select. The preview says how many parts come under how many parents, and how many links it leaves out. The old `gh project item-list` file still imports.
 
+### Fixed
+
+- **A list, timeline or roadmap view opens after the pointer rested on its pill.** Pressing it no longer crashed the board.
+
 ## 0.58.0 — 2026-11-28
 
 ### Changed
