@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.56.0 — 2026-11-28
+
 ### Security
 
 - **A copy of the database holds no session to sign in with.** A session is stored as the digest of its cookie, as a token already is, and a sign-in clears that person's expired sessions. Nobody is signed out.
