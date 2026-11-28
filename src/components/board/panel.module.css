@@ -2237,6 +2237,13 @@
   padding: 6px 10px 12px;
 }
 
+/* The one switch about the rows rather than a column, apart from them. */
+.columnsNested {
+  padding: 6px 6px 10px;
+  border-bottom: 1px solid var(--line-faint);
+  margin-bottom: 4px;
+}
+
 .columnsGroup {
   display: flex;
   align-items: baseline;

@@ -649,6 +649,22 @@ export function sameKeys(a: TaskKeys, b: TaskKeys): boolean {
 }
 
 /**
+ * The progress a parent carries after its title in a list of parts under
+ * their parents: the Children chip as a bar, whatever the card view says of
+ * the Children column, because a chevron with no count says nothing about
+ * what it folds. Null when the task has no parts.
+ */
+export function partsChip(task: TaskDTO): CardChip | null {
+  const item = {
+    id: "_parts",
+    name: CARD_BUILTIN_NAME._parts,
+    kind: "parts",
+    mode: "bar",
+  } as CardItem;
+  return chipsFor(item, task, [], [], [], "UTC")[0] ?? null;
+}
+
+/**
  * What a task holds for one row, as the parts the card draws. Empty is empty.
  * `whole` is a list cell, which has the room to say every key.
  */

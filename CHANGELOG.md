@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Added
+
+- **A list can show each parent's parts under it.** Turn on **Parts under their parent** at the top of a list's Columns drawer, and each parent gets a chevron that opens it to show all its parts. The filter picks the top rows, so a view of your epics opens each one onto everything in it. What is open is yours, and everything starts folded. Right and Left open, fold and move between a parent and its parts.
+
 ## 0.59.0 — 2026-11-28
 
 ### Added

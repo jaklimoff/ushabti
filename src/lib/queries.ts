@@ -47,7 +47,7 @@ import { mainBoardGroupById, ownCardView, PREVIEW_COUNT, readCardView } from "./
 import { goesAt, sweepCutoff } from "./deleted";
 import { DEFAULT_PROPERTIES, DEFAULT_VIEWS, defaultViewConfig } from "./defaults";
 import { readFilters } from "./filters";
-import { readStartFolded } from "./fold";
+import { readNested, readStartFolded } from "./fold";
 import { readTimelineDates } from "./timeline";
 import { readTimeZone, todayIn } from "./day";
 import {
@@ -1000,6 +1000,7 @@ export function toViewDTO(row: ViewRow, propertyList: PropertyDTO[], lens?: unkn
       row.groupById,
       propertyList,
     ),
+    nested: readNested((row.config as { nested?: unknown } | null)?.nested),
     cardView: ownCardView(row.cardView, propertyList),
     dates: readTimelineDates((row.config as { dates?: unknown } | null)?.dates, propertyList),
   };

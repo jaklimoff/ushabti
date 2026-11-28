@@ -710,3 +710,146 @@ describe("A list on a phone", () => {
     expect(overflow()).toBe(0);
   });
 });
+
+describe("A list of parts under their parents", () => {
+  /** Two parents, one with two parts and one with one, and a loose task. */
+  function epics(data: BoardData) {
+    const epic = withTask(data, "Import from GitHub", { Status: "Todo" });
+    const a = withTask(data, "Read sub-issues", { Status: "Done" });
+    const b = withTask(data, "Bring Priority across", { Status: "Todo" });
+    const other = withTask(data, "Board on a phone", { Status: "Todo" });
+    const c = withTask(data, "Swipe a column", { Status: "Todo" });
+    withTask(data, "Dark scrollbars", { Status: "Todo" });
+    a.parentId = epic.id;
+    b.parentId = epic.id;
+    c.parentId = other.id;
+    epic.parts = { done: 1, total: 2 };
+    other.parts = { done: 0, total: 1 };
+    withList(data, "Epics");
+    data.views.find((v) => v.id === LIST_ID)!.nested = true;
+    return { epic, a, b, other, c };
+  }
+
+  const toggle = (key: string) =>
+    page.getByRole("button", { name: new RegExp(`(Show|Fold) the parts of ${key}$`) });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  test("starts folded, and the chevron opens a parent and folds it again", async () => {
+    const data = newProject();
+    const { epic } = epics(data);
+    await draw(data);
+
+    await expect
+      .poll(listOrder)
+      .toEqual(["Import from GitHub", "Board on a phone", "Dark scrollbars"]);
+    const chevron = toggle(epic.key);
+    await expect.element(chevron).toHaveAttribute("aria-expanded", "false");
+    await expect.element(chevron).toHaveAccessibleName(`Show the parts of ${epic.key}`);
+    // A loose task has no chevron, and the rows say how deep they sit.
+    expect(listRow("Dark scrollbars").getByTestId("list-tree-toggle").elements()).toHaveLength(0);
+    await expect.element(listRow("Dark scrollbars")).toHaveAttribute("aria-level", "1");
+
+    await chevron.click();
+    await expect
+      .poll(listOrder)
+      .toEqual([
+        "Import from GitHub",
+        "Read sub-issues",
+        "Bring Priority across",
+        "Board on a phone",
+        "Dark scrollbars",
+      ]);
+    await expect.element(chevron).toHaveAttribute("aria-expanded", "true");
+    await expect.element(chevron).toHaveAccessibleName(`Fold the parts of ${epic.key}`);
+    await expect.element(listRow("Read sub-issues")).toHaveAttribute("aria-level", "2");
+    // The chevron opens the parts and not the task.
+    await gone(byTestId("task-panel"));
+    // What is open is this browser's, for this view.
+    expect(window.localStorage.getItem(`ushabti:open-parts:${LIST_ID}`)).toBe(
+      JSON.stringify([epic.id]),
+    );
+
+    await chevron.click();
+    await expect.poll(listOrder).toHaveLength(3);
+  });
+
+  test("Right and Left open, fold and move", async () => {
+    const data = newProject();
+    epics(data);
+    await draw(data);
+
+    html(listRow("Import from GitHub")).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(listRow("Read sub-issues")).toBeVisible();
+    await expect.element(listRow("Import from GitHub")).toHaveFocus();
+
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(listRow("Read sub-issues")).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(listRow("Bring Priority across")).toHaveFocus();
+
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect.element(listRow("Import from GitHub")).toHaveFocus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await gone(listRow("Read sub-issues"));
+    await expect.element(listRow("Import from GitHub")).toHaveFocus();
+
+    // The cursor walks the rows on screen: down from a folded parent is the next parent.
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(listRow("Board on a phone")).toHaveFocus();
+  });
+
+  test("the filter picks the top rows, and an open parent shows all its parts", async () => {
+    const data = newProject();
+    const { epic } = epics(data);
+    window.localStorage.setItem(`ushabti:open-parts:${LIST_ID}`, JSON.stringify([epic.id]));
+    const list = data.views.find((v) => v.id === LIST_ID)!;
+    list.filters = {
+      rules: [
+        {
+          propertyId: propertyOf(data, "Status").id,
+          op: "is",
+          values: [optionOf(data, "Status", "Done")],
+        },
+      ],
+    };
+    await draw(data);
+
+    // Only a part passes, and its parent does not: it is a top row of its own.
+    await expect.poll(listOrder).toEqual(["Read sub-issues"]);
+    await expect.element(listRow("Read sub-issues")).toHaveAttribute("aria-level", "1");
+  });
+
+  test("holds still: no drag, and Space lifts nothing", async () => {
+    const data = newProject();
+    epics(data);
+    const { sent } = await draw(data);
+    const before = listOrder();
+
+    html(listRow("Board on a phone")).focus();
+    await userEvent.keyboard(" ");
+    await pause(250);
+    await gone(byTestId("list-row-overlay"));
+    expect(listOrder()).toEqual(before);
+    expect(sent("POST", MOVE)).toEqual([]);
+  });
+
+  test("the switch in Columns turns it off, and the list is flat again", async () => {
+    const data = newProject();
+    epics(data);
+    const { sent } = await draw(data);
+
+    await byTestId("card-button").click();
+    const switched = page.getByRole("switch", { name: "Parts under their parent" });
+    await expect.element(switched).toBeChecked();
+    await switched.click();
+    await wrote(() => sent("PATCH", VIEW), 1);
+    expect(sent("PATCH", VIEW)[0].body).toEqual({ nested: false });
+    await expect.poll(listOrder).toHaveLength(6);
+    expect(byTestId("list-tree-toggle").elements()).toHaveLength(0);
+    expect(listRow("Dark scrollbars").element().hasAttribute("aria-level")).toBe(false);
+  });
+});

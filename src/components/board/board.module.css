@@ -2671,6 +2671,77 @@ button.listHeadCell:focus-visible .listHeadHint {
   text-overflow: ellipsis;
 }
 
+/*
+ * Parts under their parent. A parent's chevron and a loose task's empty place
+ * are the same 20 px, so every top-level title starts at one x; a part's
+ * title starts 12 px further in. The guide runs down from under the chevron,
+ * through every part, and turns into each one; the last part ends it.
+ */
+.listTreeGap,
+.listTreeToggle {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+
+.listTreeToggle {
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-xs);
+  color: var(--text-meta);
+}
+
+.listTreeToggle:hover {
+  color: var(--text-2);
+  background: var(--bg-card-hover);
+}
+
+.listTreeToggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.listTreeGuide {
+  position: relative;
+  flex: 0 0 32px;
+  align-self: stretch;
+}
+
+.listTreeGuide::before,
+.listTreeGuide::after {
+  content: "";
+  position: absolute;
+  background: var(--line-menu);
+}
+
+/* Over the row's own hairline at the top, so the guide reads unbroken. */
+.listTreeGuide::before {
+  left: 9px;
+  top: -1px;
+  bottom: -1px;
+  width: 1px;
+}
+
+.listTreeGuide[data-last="true"]::before {
+  bottom: 50%;
+}
+
+.listTreeGuide::after {
+  left: 9px;
+  top: 50%;
+  width: 18px;
+  height: 1px;
+}
+
+.listTitlePart {
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+/* The parent's key is the one being read; a part's steps back. */
+.listKeyPart {
+  color: var(--faint);
+}
+
 /* The description, when the card view puts it on the card. It starts from
    nothing and takes only what the title leaves, so the title is cut only
    against the cell, never against the description. */

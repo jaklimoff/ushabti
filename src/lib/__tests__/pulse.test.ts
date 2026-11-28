@@ -97,6 +97,7 @@ function view(over: Partial<ViewDTO>): ViewDTO {
     lensSort: null,
     lensWidths: {},
     startFolded: [],
+    nested: false,
     cardView: null,
     dates: { startBy: null, endBy: null },
     ...over,

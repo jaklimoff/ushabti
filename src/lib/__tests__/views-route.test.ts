@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => import("@/test/db"));
 vi.mock("next/headers", () => import("@/test/headers"));
 
-const { api, board, ok, person, project } = await import("@/test/route");
+const { agent, api, board, ok, person, project } = await import("@/test/route");
 
 /*
  * The server's half of a view that changes kind, and of a view's own card
@@ -91,6 +91,29 @@ describe("A list view", () => {
     // must not hold a property nobody is using.
     await ok(me.patch(`/api/views/${view("Phases").id}`, { kind: "list" }));
     await ok(me.del(`/api/properties/${phase.id}`));
+  });
+});
+
+describe("Parts under their parent", () => {
+  it("is a view setting a person turns on and off, and an agent does not", async () => {
+    const { owner, project: p, me, view } = await setUp();
+    const list = view("List");
+    const nested = async () =>
+      (await board(owner, p.id)).views.find((v: View) => v.id === list.id).nested;
+    expect(await nested()).toBe(false);
+
+    await ok(me.patch(`/api/views/${list.id}`, { nested: true }));
+    expect(await nested()).toBe(true);
+
+    // How the team's list reads is the people's call, as the starting fold is.
+    const bot = await agent(owner, p.id, "Nester");
+    const refused = await api(bot).patch(`/api/views/${list.id}`, { nested: false });
+    expect(refused.status).toBe(403);
+    expect(await nested()).toBe(true);
+
+    // Anything but a plain true reads as off.
+    await ok(me.patch(`/api/views/${list.id}`, { nested: "yes" }));
+    expect(await nested()).toBe(false);
   });
 });
 

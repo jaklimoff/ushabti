@@ -316,6 +316,7 @@ type Store = {
       filters?: ViewFilters;
       sort?: ViewSort | null;
       startFolded?: string[];
+      nested?: boolean;
       dates?: ViewDTO["dates"];
     },
   ) => Promise<void>;

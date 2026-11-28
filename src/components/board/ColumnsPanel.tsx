@@ -28,6 +28,7 @@ import {
 import { isColumn, listLookOf, listLooks, showColumn } from "@/lib/list-view";
 import type { CardMode, TaskDTO } from "@/lib/types";
 import { Button, IconButton } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Form";
 import { Chevron } from "@/components/ui/Marks";
 import { useDismiss } from "@/components/ui/useDismiss";
 import { Chip } from "./Chip";
@@ -65,8 +66,17 @@ export function ColumnsPanel({
   /** Names the column being changed, so the list can light its heading. */
   onLit: (id: string | null) => void;
 }) {
-  const { data, view, keys, cardItemsOf, setCardView, lensWidths, setWidths, moveProperty } =
-    useBoard();
+  const {
+    data,
+    view,
+    keys,
+    cardItemsOf,
+    setCardView,
+    updateView,
+    lensWidths,
+    setWidths,
+    moveProperty,
+  } = useBoard();
   const panelRef = useRef<HTMLElement>(null);
   /* The row under the pointer or the keys, the row whose looks are open, and
      the look the pointer rests on. The sample answers all three. */
@@ -283,6 +293,17 @@ export function ColumnsPanel({
 
       <div className={styles.body}>
         <div className={styles.columnsBody}>
+          {/* How the rows are laid out, before what each one carries. It is
+              the view's, for everyone on it, as the columns are. */}
+          <div className={styles.columnsNested}>
+            <Checkbox
+              role="switch"
+              label="Parts under their parent"
+              checked={view.nested}
+              data-testid="columns-nested"
+              onChange={() => void updateView(view.id, { nested: !view.nested })}
+            />
+          </div>
           {key && (
             <FixedRow
               item={key}

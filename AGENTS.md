@@ -259,6 +259,23 @@ and what is easy to get wrong.
   drawn on the server and again in the browser, and the default locale differs
   between them — the same hazard the written-out month names in `board.ts`
   exist for.
+- **A list can show each parent's parts under it, and the filter picks the
+  top rows.** `views.config.nested` turns it on, read afresh by `readNested()`
+  and written `humanOnly`, as the starting fold is. `listTree()` in
+  `src/lib/list-tree.ts` is the one place that decides the rows: a task that
+  passes the filters is a top row unless its parent passes too, an open
+  parent shows all of its parts whether they pass or not, and a part whose
+  parent does not pass is a top row of its own. That is the owner's decision
+  of 2026-11-28, made for the Epics view: a view filtered to the epics asks
+  what is in each one, and a part hidden by the same filter would answer
+  nothing. It is the one place a filter and the screen give two answers, and
+  only in this mode; the task count still counts what passes. What is open is
+  the person's, in the browser, as a folded column is, and everything starts
+  folded. The cursor walks the rows on screen through `cursorTarget`, Right
+  and Left open, fold and step between a parent and its parts, and a tree
+  holds still as a sorted list does, because a rank dropped among one
+  parent's parts says nothing about the tree. A part under its parent does
+  not name it again.
 - **A list is one column of rows, so it walks the board's own cursor.**
   `cursorTarget` over a single synthetic column already answers up, down, Home
   and End, and answers null sideways because its loop finds no second column.

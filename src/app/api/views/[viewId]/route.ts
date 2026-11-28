@@ -14,7 +14,7 @@ import {
   str,
 } from "@/lib/api";
 import { groupsAnew, readFilters, startsOnCurrent } from "@/lib/filters";
-import { readStartFolded } from "@/lib/fold";
+import { readNested, readStartFolded } from "@/lib/fold";
 import { byPos } from "@/lib/order";
 import {
   groupPropertyId,
@@ -45,6 +45,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     filters?: unknown;
     sort?: unknown;
     startFolded?: unknown;
+    nested?: unknown;
     dates?: unknown;
     afterId?: string | null;
     isDefault?: boolean;
@@ -109,6 +110,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
       input.filters !== undefined ||
       input.sort !== undefined ||
       input.startFolded !== undefined ||
+      input.nested !== undefined ||
       input.dates !== undefined ||
       grouped
     ) {
@@ -117,6 +119,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
           filters?: unknown;
           sort?: unknown;
           startFolded?: unknown;
+          nested?: unknown;
           dates?: unknown;
         }),
       };
@@ -155,6 +158,13 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
           ...config,
           startFolded: readStartFolded(input.startFolded, groupById, properties),
         };
+      }
+
+      if (input.nested !== undefined) {
+        /* How the team's list reads is the people's call, as the starting
+           fold is. */
+        humanOnly(user);
+        config = { ...config, nested: readNested(input.nested) };
       }
 
       const group = grouped ? properties.find((p) => p.id === groupById) : undefined;

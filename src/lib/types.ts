@@ -574,6 +574,11 @@ export type ViewDTO = {
    */
   startFolded: string[];
   /**
+   * Whether a list draws each parent's parts folded under it, read afresh.
+   * A board ignores it.
+   */
+  nested: boolean;
+  /**
    * This view's own card view, read afresh, or null when it draws the
    * project's. A list's columns are its card view, so a list keeps one here
    * too.

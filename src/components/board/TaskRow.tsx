@@ -1,10 +1,11 @@
 "use client";
 
 import { forwardRef, memo, useMemo } from "react";
-import { buildRow, type TaskName } from "@/lib/card-view";
+import { buildRow, partsChip, type TaskName } from "@/lib/card-view";
 import { cellCap, type ListColumn } from "@/lib/list-view";
 import { isOpen, lifeOf, runClock, runIsStill, runLine } from "@/lib/run-state";
 import type { AgentRunDTO, TaskDTO } from "@/lib/types";
+import { Chevron } from "@/components/ui/Marks";
 import { useNow } from "@/components/ui/useElapsed";
 import { Chip } from "./Chip";
 import { useCardLook } from "./store";
@@ -32,6 +33,13 @@ type Props = {
   onPick?: (event: React.MouseEvent) => void;
   style?: React.CSSProperties;
   dragProps?: Record<string, unknown>;
+  /**
+   * Where the row sits in a list of parts under their parents, as
+   * `listTree` says: absent when the list is flat. The row only draws it.
+   */
+  tree?: "leaf" | "folded" | "open" | "part" | "lastPart";
+  /** Opens or folds this parent's parts. */
+  onToggle?: () => void;
 };
 
 /**
@@ -59,6 +67,8 @@ function TaskRowDrawn(
     onPick,
     style,
     dragProps,
+    tree,
+    onToggle,
   }: Props,
   ref: React.ForwardedRef<HTMLDivElement>,
 ) {
@@ -82,6 +92,12 @@ function TaskRowDrawn(
     [cardItems, members, former, timeZone, task, keys, parent],
   );
 
+  const part = tree === "part" || tree === "lastPart";
+  const bar = useMemo(
+    () => (tree === "folded" || tree === "open" ? partsChip(task) : null),
+    [tree, task],
+  );
+
   const className = [
     styles.listRow,
     mine ? styles.listRowPicked : "",
@@ -98,6 +114,9 @@ function TaskRowDrawn(
     ((event: React.KeyboardEvent<HTMLDivElement>) => void) | undefined;
 
   return (
+    /* The row stays a button, which is how every reader finds it, and still
+       says how deep it sits in a tree of parts. */
+    // eslint-disable-next-line jsx-a11y/role-supports-aria-props
     <div
       ref={ref}
       className={className}
@@ -119,6 +138,8 @@ function TaskRowDrawn(
         if (event.shiftKey) event.preventDefault();
       }}
       role="button"
+      aria-level={tree ? (part ? 2 : 1) : undefined}
+      data-tree={tree}
       {...dragProps}
       /* dnd-kit hands every row a tab stop. The list keeps one, so Tab reaches
          the cursor in one press and the arrow keys do the walking. */
@@ -184,7 +205,11 @@ function TaskRowDrawn(
 
         if (column.id === "_key") {
           return (
-            <span key={column.id} {...held} className={`${styles.listKey} ${held.className}`}>
+            <span
+              key={column.id}
+              {...held}
+              className={`${styles.listKey} ${part ? styles.listKeyPart : ""} ${held.className}`}
+            >
               {edge}
               {check}
               {task.key}
@@ -201,13 +226,15 @@ function TaskRowDrawn(
             >
               {edge}
               {check}
+              {tree && <TreeLead tree={tree} taskKey={task.key} onToggle={onToggle} />}
               <span
-                className={styles.listTitleText}
+                className={`${styles.listTitleText} ${part ? styles.listTitlePart : ""}`}
                 data-testid="list-row-title"
                 title={task.title}
               >
                 {task.title}
               </span>
+              {bar && <Chip chip={bar} />}
               {slots.desc && <span className={styles.listDesc}>{slots.desc}</span>}
               {run && <RowRun run={run} />}
             </span>
@@ -230,6 +257,54 @@ function TaskRowDrawn(
 
       {run && <RunLine run={run} />}
     </div>
+  );
+}
+
+/**
+ * What stands before the title in a list of parts under their parents: the
+ * chevron of a parent, the guide line of a part, or the empty place a chevron
+ * would take, so every top-level title starts at the same x. The guide hangs
+ * off this lead and not off the cell, because the cell is held in place with
+ * an inline `left`, and a cell made relative for a line moved by that much.
+ */
+function TreeLead({
+  tree,
+  taskKey,
+  onToggle,
+}: {
+  tree: NonNullable<Props["tree"]>;
+  taskKey: string;
+  onToggle?: () => void;
+}) {
+  if (tree === "leaf") return <span className={styles.listTreeGap} aria-hidden />;
+  if (tree === "part" || tree === "lastPart")
+    return (
+      <span
+        className={styles.listTreeGuide}
+        data-last={tree === "lastPart" ? "true" : undefined}
+        aria-hidden
+      />
+    );
+  const open = tree === "open";
+  return (
+    <button
+      type="button"
+      className={styles.listTreeToggle}
+      data-testid="list-tree-toggle"
+      aria-expanded={open}
+      aria-label={open ? `Fold the parts of ${taskKey}` : `Show the parts of ${taskKey}`}
+      /* The row has the one tab stop; Right and Left are the keyboard's way. */
+      tabIndex={-1}
+      /* The row is a drag handle and a button of its own under this one. */
+      onPointerDown={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => {
+        event.stopPropagation();
+        onToggle?.();
+      }}
+    >
+      <Chevron size={10} />
+    </button>
   );
 }
 

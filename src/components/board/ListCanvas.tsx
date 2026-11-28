@@ -27,9 +27,19 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import Link from "next/link";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { cursorTarget, sortByPosition, type BoardColumn, type CursorStep } from "@/lib/board";
 import { REST, dragColumns, type DragColumn } from "@/lib/column-fit";
+import { openPartsOf, setFolded, subscribeFolded, writeOpenParts } from "@/lib/fold";
+import { listTree, type TreeRow } from "@/lib/list-tree";
 import {
   canResize,
   columnMin,
@@ -207,6 +217,7 @@ export function ListCanvas({
 }) {
   const {
     data,
+    view,
     filters,
     visibleTasks,
     cardItems,
@@ -274,15 +285,41 @@ export function ListCanvas({
     () => sortTasks(sortByPosition(visibleTasks), sort, cardItems, data.members, data.former),
     [visibleTasks, sort, cardItems, data.members, data.former],
   );
-  const rows = preview ?? base;
+
+  /*
+   * Parts under their parent. `listTree` decides the rows: the filter picks
+   * the top ones, and an open parent shows every part it has. What is open is
+   * this person's, in this browser, and everything starts folded.
+   */
+  const viewId = view?.id ?? "";
+  const nested = view?.kind === "list" && view.nested;
+  const opened = useSyncExternalStore(subscribeFolded, () => openPartsOf(viewId), noneOpen);
+  const tree = useMemo<TreeRow[] | null>(
+    () =>
+      nested
+        ? listTree({
+            tasks: data.tasks,
+            passing: visibleTasks,
+            order: (tasks) =>
+              sortTasks(sortByPosition(tasks), sort, cardItems, data.members, data.former),
+            open: new Set(opened),
+          })
+        : null,
+    [nested, data.tasks, visibleTasks, sort, cardItems, data.members, data.former, opened],
+  );
+  const treeTasks = useMemo(() => tree?.map((r) => r.task) ?? null, [tree]);
+  const treeOf = useMemo(() => new Map(tree?.map((r) => [r.task.id, r])), [tree]);
+  const rows = treeTasks ?? preview ?? base;
 
   /*
    * A drag writes a rank, and a sorted list is not showing ranks. Dropping a
    * row between two others would write an order nobody on this screen can see
    * and then leave the row where the sort puts it, which reads as the drag
    * having failed. So the rows are held still, and the chip above says why.
+   * A tree holds still too: a rank dropped among the parts of one parent says
+   * nothing about the tree, and dragging in it is a task of its own.
    */
-  const sorted = sort !== null;
+  const sorted = sort !== null || nested;
 
   /*
    * The cursor walks the same function the board walks, over a list that is one
@@ -641,6 +678,9 @@ export function ListCanvas({
     const task = rows.find((t) => t.id === taskId);
     if (task) onOpenTask(task);
   });
+  const toggleParts = useStable((taskId: string) => {
+    writeOpenParts(viewId, setFolded(opened, taskId, !opened.includes(taskId)));
+  });
   const openAny = useStable((taskId: string) => {
     const task = nameOf(taskId);
     if (task) onOpenTask(task);
@@ -678,6 +718,11 @@ export function ListCanvas({
       return;
     }
 
+    if (tree && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
+      walkTree(event);
+      return;
+    }
+
     const step = STEPS[event.key];
     if (!step) return;
     // Keys typed in the composer are not ours. Left and right are nobody's:
@@ -689,6 +734,28 @@ export function ListCanvas({
     event.preventDefault();
     const next = cursorTarget(oneColumn, from, step);
     if (!next || next === from) return;
+    setCursor(next);
+    focusRow(scrollRef.current, next);
+  }
+
+  /*
+   * Right on a folded parent opens it, and on an open one steps to its first
+   * part. Left on an open parent folds it, and on a part steps to its parent.
+   * Anywhere else the keys are nobody's, so a wide list still scrolls.
+   */
+  function walkTree(event: React.KeyboardEvent<HTMLDivElement>) {
+    const from = rowIdOf(event.target);
+    const row = from ? treeOf.get(from) : undefined;
+    if (!row) return;
+    const right = event.key === "ArrowRight";
+    let next: string | null = null;
+    if (row.parent && right && !row.open) toggleParts(row.task.id);
+    else if (row.parent && right) next = rows[rows.indexOf(row.task) + 1]?.id ?? null;
+    else if (row.parent && !right && row.open) toggleParts(row.task.id);
+    else if (row.depth === 1 && !right) next = row.task.parentId;
+    else return;
+    event.preventDefault();
+    if (!next) return;
     setCursor(next);
     focusRow(scrollRef.current, next);
   }
@@ -847,10 +914,21 @@ export function ListCanvas({
                   selected={selectedTaskId === task.id}
                   cursor={cursorTaskId === task.id}
                   frozen={sorted}
+                  tree={treeWord(treeOf.get(task.id))}
+                  onToggle={toggleParts}
                   picked={isPicked(task.id)}
                   run={runOf(task.id)}
-                  parentKey={task.parentId ? (nameOf(task.parentId)?.key ?? null) : null}
-                  parentTitle={task.parentId ? (nameOf(task.parentId)?.title ?? null) : null}
+                  /* A part drawn under its parent does not name it again. */
+                  parentKey={
+                    task.parentId && !underParent(treeOf.get(task.id))
+                      ? (nameOf(task.parentId)?.key ?? null)
+                      : null
+                  }
+                  parentTitle={
+                    task.parentId && !underParent(treeOf.get(task.id))
+                      ? (nameOf(task.parentId)?.title ?? null)
+                      : null
+                  }
                   onOpen={openRow}
                   onOpenTask={openAny}
                   onPick={pickRow}
@@ -923,6 +1001,19 @@ export function ListCanvas({
   );
 }
 
+const NONE_OPEN: string[] = [];
+const noneOpen = () => NONE_OPEN;
+
+/** What a row draws of its place in the tree, as one word that holds still. */
+function treeWord(row: TreeRow | undefined): React.ComponentProps<typeof TaskRow>["tree"] {
+  if (!row) return undefined;
+  if (row.depth === 1) return row.last ? "lastPart" : "part";
+  if (!row.parent) return "leaf";
+  return row.open ? "open" : "folded";
+}
+
+const underParent = (row: TreeRow | undefined) => row?.depth === 1;
+
 const ROW_DATA = { type: "row" };
 const ROW_MOVE = { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" };
 
@@ -934,6 +1025,8 @@ const SortableRow = memo(function SortableRow({
   selected,
   cursor,
   frozen,
+  tree,
+  onToggle,
   picked,
   run,
   parentKey,
@@ -948,6 +1041,8 @@ const SortableRow = memo(function SortableRow({
   cursor: boolean;
   /** A sorted list is not showing ranks, so there is no rank to drag one to. */
   frozen: boolean;
+  tree: React.ComponentProps<typeof TaskRow>["tree"];
+  onToggle: (taskId: string) => void;
   picked: boolean;
   run: AgentRunDTO | null;
   parentKey: string | null;
@@ -967,10 +1062,17 @@ const SortableRow = memo(function SortableRow({
     () => ({ transform: moved, transition: transition ?? undefined }),
     [moved, transition],
   );
-  const dragProps = useMemo(() => ({ ...attributes, ...listeners }), [attributes, listeners]);
+  /* A held row still opens its task, so it is not disabled. dnd-kit says it
+     is, and a reader then reads the chevron and the check inside it as
+     disabled too. */
+  const dragProps = useMemo(() => {
+    const { "aria-disabled": _held, ...rest } = attributes;
+    return { ...(frozen ? rest : attributes), ...listeners };
+  }, [attributes, listeners, frozen]);
   const id = task.id;
   const open = useCallback(() => onOpen(id), [onOpen, id]);
   const pick = useCallback((event: React.MouseEvent) => onPick(id, event), [onPick, id]);
+  const toggle = useCallback(() => onToggle(id), [onToggle, id]);
 
   return (
     <TaskRow
@@ -989,6 +1091,8 @@ const SortableRow = memo(function SortableRow({
       onPick={pick}
       style={style}
       dragProps={dragProps}
+      tree={tree}
+      onToggle={toggle}
     />
   );
 });

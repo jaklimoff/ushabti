@@ -75,6 +75,7 @@ export function newProject(): BoardData {
     lensSort: null,
     lensWidths: {},
     startFolded: [],
+    nested: false,
     cardView: null,
     dates: { startBy: null, endBy: null },
   }));
@@ -151,6 +152,7 @@ export function withPhases(data: BoardData): BoardData {
       lensSort: null,
       lensWidths: {},
       startFolded: [],
+      nested: false,
       cardView: null,
       dates: { startBy: null, endBy: null },
     });
