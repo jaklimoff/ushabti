@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { formatDate } from "../src/lib/board";
-import { createProject, register, unique } from "./helpers";
+import { createProject, hydrated, register, unique } from "./helpers";
 
 type Page = import("@playwright/test").Page;
 
@@ -257,7 +257,10 @@ test("the first release is made on the roadmap Use releases makes", async ({ pag
 
   await expect(page.getByTestId("roadmap-add")).toContainText("No release yet");
   const { today } = await boardOf(page, projectId);
-  await page.getByRole("textbox", { name: "Name of the new release" }).fill("1.0");
+  // The roadmap hydrates after its chunk comes, so a fill before that is lost.
+  const name = page.getByRole("textbox", { name: "Name of the new release" });
+  await hydrated(name);
+  await name.fill("1.0");
   await page.getByLabel("Target date of the new release").fill(plus(today, 21));
   await page.getByLabel("Target date of the new release").press("Enter");
 

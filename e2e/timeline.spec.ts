@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { formatDate } from "../src/lib/board";
-import { createProject, register, unique } from "./helpers";
+import { createProject, hydrated, register, unique } from "./helpers";
 
 type Page = import("@playwright/test").Page;
 
@@ -211,10 +211,12 @@ test.describe("A timeline", () => {
     expect((await page.request.delete(`/api/properties/${due}`)).ok()).toBe(true);
     await page.reload();
     await expect(view.getByText("Pick the date the bars end on.")).toBeVisible();
-    await view
+    // The reload draws the timeline on the server; a press before it hydrates is lost.
+    const startEnds = view
       .getByRole("group", { name: "Ends on" })
-      .getByRole("button", { name: "Start" })
-      .click();
+      .getByRole("button", { name: "Start" });
+    await hydrated(startEnds);
+    await startEnds.click();
     await expect(page.getByTestId("timeline-unscheduled")).toBeVisible();
   });
 
