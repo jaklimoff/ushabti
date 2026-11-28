@@ -58,6 +58,7 @@ programs:
         sees: [setmaat] # to ask the Setmaat PO for a change (USH-399)
       reviewer:
         model: claude-opus-5-5
+        effort: high
         tools: [Read, Grep, Glob, "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)"]
   # A release ships what is in Ready: the check, the tag, the push, the deploy,
   # then the tasks move to Shipped (docs/RELEASE-PROGRAM.md in Setmaat, USH-311).
