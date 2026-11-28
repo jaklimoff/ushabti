@@ -415,8 +415,11 @@ Writes one value. **This is the main agent write.**
 ```
 
 ```json title="200"
-{ "value": "<optionId>", "dropped": [{ "taskId": "…", "propertyId": "…", "name": "Severity" }] }
+{ "value": "<optionId>", "dropped": [{ "taskId": "…", "propertyId": "…", "name": "Severity" }], "changed": true }
 ```
+
+**A write of the value the task already holds writes nothing**: no line in the feed, no ring, and
+`updatedAt` stays; the answer says `"changed": false`.
 
 **A value can hide others.** A property with a `when` rule shows only while a select holds one of
 its options. When a write leaves a property not shown for its task, the task's value of it is
@@ -486,7 +489,8 @@ value route above says.
 `value` takes exactly the shapes the single-value route takes, and is checked **once** for all of
 them — so the value that reaches one task is the value that reaches every task. One line of
 activity is written for each task, the same `value` line the single route writes, and the board
-rings once.
+rings once. A task that already holds the value is not written and gets no line, and `set` counts
+only the tasks written.
 
 A multi-select is a list each task has of its own, and a plain `value` replaces the whole list on
 every task. To add one label and keep the rest, send `"change": "add"` with that one option as

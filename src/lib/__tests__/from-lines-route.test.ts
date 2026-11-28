@@ -71,13 +71,13 @@ describe("A value line", () => {
     expect(newest(await lines(t.id))).toMatchObject({ value: "empty", from: "S", optionId: null });
   });
 
-  it("keeps no from when the value stays as it was", async () => {
+  it("writes no second line when the value stays as it was", async () => {
     const { p, me, owner, prop, opt, lines } = await setUp();
     const t = await task(owner, p.id, "Twice");
     const estimate = prop("Estimate");
     await ok(me.put(`/api/tasks/${t.id}/values/${estimate.id}`, { value: opt("Estimate", "M") }));
     await ok(me.put(`/api/tasks/${t.id}/values/${estimate.id}`, { value: opt("Estimate", "M") }));
-    expect(newest(await lines(t.id))).not.toHaveProperty("from");
+    expect((await lines(t.id)).filter((l) => l.kind === "value")).toHaveLength(1);
   });
 
   it("keeps the old person's id as fromPersonId", async () => {

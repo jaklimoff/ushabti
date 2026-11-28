@@ -170,8 +170,8 @@ export type ValueWas = {
 
 /** One reading of a value for telling two apart: every empty is one empty,
     and a list is a set, since its order is only the order of the clicks. */
-function sameValue(a: TaskValue, b: TaskValue): boolean {
-  const key = (v: TaskValue) => {
+export function sameValue(a: TaskValue | undefined, b: TaskValue | undefined): boolean {
+  const key = (v: TaskValue | undefined) => {
     if (v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0))
       return "null";
     return JSON.stringify(Array.isArray(v) ? [...v].map(String).sort() : v);

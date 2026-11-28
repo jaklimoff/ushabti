@@ -15,6 +15,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Changed
 
+- **Setting a value a task already holds writes nothing.** No line in the activity feed, no webhook and no ring, and the task's updated time stays, so an agent that sets a status again to be sure no longer wakes every watcher. **Set…** on many tasks writes only those that change, and the one-task `PUT` answers `changed`.
 - **The server log is one JSON line per event.** Every error and warning now reads `{ "level", "at", "time", … }`, and an API error names its method, its path and a request id. Every API answer carries that id as `X-Request-Id`, and a proxy's own `x-request-id` is kept. A failed broadcast, a refused session setting and a health check the database did not answer now leave a line too. A self-hoster who reads or filters the log by its old sentences needs to read the JSON instead.
 
 ### Fixed

@@ -5,7 +5,7 @@ import { HttpError } from "@/lib/auth";
 import { body, broadcast, clientIdOf, guard, json, route } from "@/lib/api";
 import { dropHidden, lockTasks } from "@/lib/hidden";
 import { taskProjectId } from "@/lib/queries";
-import { changeLine, coerceValue, loadProperty } from "@/lib/values";
+import { changeLine, coerceValue, loadProperty, sameValue } from "@/lib/values";
 import type { TaskValue } from "@/lib/types";
 
 type Ctx = { params: Promise<{ taskId: string; propertyId: string }> };
@@ -24,13 +24,18 @@ export const PUT = route<Ctx>(async (req, ctx) => {
   const value = await coerceValue(prop, input.value, [taskId]);
   /* The value and what it hides go together: a type changed in one
      statement and its hidden Done left for the next would be read between. */
-  const { dropped, ring } = await db.transaction(async (tx) => {
+  const { changed, dropped, ring } = await db.transaction(async (tx) => {
     await lockTasks(tx, [taskId]);
     /* What it was, read under the lock, so the line says what this write replaced. */
     const [had] = await tx
       .select({ value: taskValues.value })
       .from(taskValues)
       .where(and(eq(taskValues.taskId, taskId), eq(taskValues.propertyId, propertyId)));
+    /* Nothing changed, so nothing is written, logged or rung: an agent that
+       sets a status again to be sure must not wake every watcher. */
+    if (sameValue(had?.value as TaskValue | undefined, value)) {
+      return { changed: false, dropped: [], ring: async () => {} };
+    }
     const data = await changeLine(prop, had?.value as TaskValue | undefined, value, tx);
     await tx
       .insert(taskValues)
@@ -40,7 +45,7 @@ export const PUT = route<Ctx>(async (req, ctx) => {
         set: { value },
       });
     await tx.update(tasks).set({ updatedAt: new Date() }).where(eq(tasks.id, taskId));
-    return dropHidden(tx, {
+    const done = await dropHidden(tx, {
       projectId,
       taskIds: [taskId],
       actorId: user.id,
@@ -54,7 +59,9 @@ export const PUT = route<Ctx>(async (req, ctx) => {
         },
       ],
     });
+    return { changed: true, ...done };
   });
+  if (!changed) return json({ value, dropped, changed });
   await ring();
   /* A Tasks value can name a task it did not name before, whose open panel
      lists who points at it: a ring that names only this task would pass it by. */
@@ -64,5 +71,5 @@ export const PUT = route<Ctx>(async (req, ctx) => {
     ...(prop.type === "relation" ? {} : { taskId }),
     clientId: clientIdOf(req),
   });
-  return json({ value, dropped });
+  return json({ value, dropped, changed });
 });

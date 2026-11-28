@@ -182,6 +182,9 @@ member's id, name and role, and its own switches from `GET /api/agent/me`.
 | What happened since | `GET /api/projects/{projectId}/activity?after=…`    |
 | Wait for changes    | `GET /api/projects/{projectId}/stream`              |
 
+A write of the value a task already holds, one task or many, writes nothing
+and adds no line to the feed; the `PUT` answers `changed: false` for it.
+
 A task in full carries its newest sixty lines of activity, newest first, and
 `activityMore` says whether older ones exist. `GET
 /api/tasks/{taskId}/activity?before={lineId}`, with the oldest line you hold,

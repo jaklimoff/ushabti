@@ -6,7 +6,7 @@ import { HttpError } from "@/lib/auth";
 import { changed, readChange, readTaskIds, rowsSaid } from "@/lib/bulk";
 import { dropHidden, lockTasks } from "@/lib/hidden";
 import type { TaskValue } from "@/lib/types";
-import { changeLine, coerceValue, describeValue, loadProperty } from "@/lib/values";
+import { changeLine, coerceValue, describeValue, loadProperty, sameValue } from "@/lib/values";
 
 type Ctx = { params: Promise<{ projectId: string }> };
 
@@ -31,7 +31,8 @@ type Ctx = { params: Promise<{ projectId: string }> };
  * A multi-select is changed one option at a time: `change` is "add" or
  * "remove" and `value` is the one option. Each task keeps the rest of its
  * list, so a task's own list is read under the lock it is written under, and
- * a task the change would leave as it was is not written at all.
+ * a task the change would leave as it was is not written at all. A plain
+ * set leaves out a task that already holds the value in the same way.
  */
 export const POST = route<Ctx>(async (req, ctx) => {
   const { projectId } = await ctx.params;
@@ -101,7 +102,11 @@ export const POST = route<Ctx>(async (req, ctx) => {
       .from(taskValues)
       .where(and(eq(taskValues.propertyId, property.id), inArray(taskValues.taskId, ids)));
     const before = new Map(had.map((row) => [row.taskId, row.value as TaskValue]));
-    let writes: { taskId: string; value: TaskValue }[] = ids.map((taskId) => ({ taskId, value }));
+    /* A task that already holds the value is left out, as a change that
+       leaves a list as it was is: nothing changed, so nothing is logged. */
+    let writes: { taskId: string; value: TaskValue }[] = ids
+      .filter((taskId) => !sameValue(before.get(taskId), value))
+      .map((taskId) => ({ taskId, value }));
     if (change && optionId) {
       writes = [];
       for (const taskId of ids) {
