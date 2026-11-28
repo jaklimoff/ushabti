@@ -34,8 +34,12 @@ async function setUp(page: Page): Promise<Setup> {
   });
 }
 
-/** Waits until some other backend is waiting on a lock this connection holds. */
-async function blockedBy(holder: Client) {
+/**
+ * Waits until `atLeast` other backends wait on this connection: on a lock it
+ * holds, or on a backend that waits on it in turn, since a request queued
+ * behind the project lock waits on the request that holds it.
+ */
+async function blockedBy(holder: Client, atLeast = 1) {
   const { rows } = await holder.query<{ pid: number }>("select pg_backend_pid() as pid");
   const pid = rows[0].pid;
   await inDatabase(async (watch) => {
@@ -43,43 +47,71 @@ async function blockedBy(holder: Client) {
       .poll(
         async () => {
           const r = await watch.query<{ n: number }>(
-            "select count(*)::int as n from pg_stat_activity where $1 = any(pg_blocking_pids(pid))",
+            `with recursive waiting(pid) as (
+               select pid from pg_stat_activity where $1 = any(pg_blocking_pids(pid))
+               union
+               select a.pid from pg_stat_activity a, waiting w
+                where w.pid = any(pg_blocking_pids(a.pid))
+             )
+             select count(*)::int as n from waiting`,
             [pid],
           );
           return r.rows[0].n;
         },
         { timeout: 15_000 },
       )
-      .toBeGreaterThan(0);
+      .toBeGreaterThanOrEqual(atLeast);
   });
 }
 
 /**
- * Holds a row with `lock`, sends the request, and once the request waits on
- * the row, runs `write` on the same connection and commits. Every lock ends
- * in the `finally`, whatever happened.
+ * Holds a row with `lock`, sends each request in turn, each once the ones
+ * before it wait, and then runs `write` on the same connection and commits.
+ * Every lock ends in the `finally`, whatever happened.
  */
 async function race(
   lock: [string, unknown[]],
-  send: () => Promise<APIResponse>,
-  write: [string, unknown[]],
-): Promise<{ answer: APIResponse; wrote: number }> {
+  send: (() => Promise<APIResponse>) | (() => Promise<APIResponse>)[],
+  write?: [string, unknown[]],
+): Promise<{ answer: APIResponse; answers: APIResponse[]; wrote: number }> {
+  const sends = Array.isArray(send) ? send : [send];
   return inDatabase(async (c) => {
     await c.query("set lock_timeout = '5s'");
     await c.query("begin");
-    let answer: Promise<APIResponse> | undefined;
+    const out: Promise<APIResponse>[] = [];
     try {
       await c.query(lock[0], lock[1]);
-      answer = send();
-      await blockedBy(c);
-      const wrote = (await c.query(write[0], write[1])).rowCount ?? 0;
+      for (const next of sends) {
+        out.push(next());
+        await blockedBy(c, out.length);
+      }
+      const wrote = write ? ((await c.query(write[0], write[1])).rowCount ?? 0) : 0;
       await c.query("commit");
-      return { answer: await answer, wrote };
+      const answers = await Promise.all(out);
+      return { answer: answers[0], answers, wrote };
     } finally {
       await c.query("rollback").catch(() => {});
-      await answer?.catch(() => {});
+      await Promise.allSettled(out);
     }
   });
+}
+
+async function viewsOf(projectId: string) {
+  return inDatabase(async (c) => {
+    const r = await c.query<{ id: string; is_default: boolean; config: unknown }>(
+      "select id, is_default, config from views where project_id = $1",
+      [projectId],
+    );
+    return r.rows;
+  });
+}
+
+async function makeView(page: Page, projectId: string, name: string): Promise<string> {
+  const made = await page.request.post(`/api/projects/${projectId}/views`, {
+    data: { name, kind: "list" },
+  });
+  expect(made.status()).toBe(201);
+  return (await made.json()).view.id as string;
 }
 
 test("a card moved while its row is held goes through while a feed line is written", async ({
@@ -137,4 +169,47 @@ test("a project dragged on Home goes through while its person writes a comment",
   );
   expect(answer.status()).toBe(200);
   expect(wrote).toBe(1);
+});
+
+test("two views made the main one at once leave the project with one main view", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  const [main] = (await viewsOf(s.projectId)).filter((v) => v.is_default);
+  const a = await makeView(page, s.projectId, "First");
+  const b = await makeView(page, s.projectId, "Second");
+  const { answers } = await race(
+    ["select 1 from views where id = $1 for no key update", [main.id]],
+    [
+      () => page.request.patch(`/api/views/${a}`, { data: { isDefault: true } }),
+      () => page.request.patch(`/api/views/${b}`, { data: { isDefault: true } }),
+    ],
+  );
+  expect(answers.map((r) => r.status())).toEqual([200, 200]);
+  const mains = (await viewsOf(s.projectId)).filter((v) => v.is_default).map((v) => v.id);
+  expect(mains).toHaveLength(1);
+  expect([a, b]).toContain(mains[0]);
+});
+
+test("a sort saved while a rule is promoted on the same view keeps both", async ({ page }) => {
+  const s = await setUp(page);
+  const v = await makeView(page, s.projectId, "Shared");
+  const rule = { propertyId: s.assigneeId, op: "is", values: [s.userId] };
+  const lens = await page.request.put(`/api/views/${v}/lens`, {
+    data: { filters: { rules: [rule] } },
+  });
+  expect(lens.status()).toBe(200);
+  const sort = { columnId: "_title", direction: "asc" };
+  const { answers } = await race(
+    ["select 1 from views where id = $1 for no key update", [v]],
+    [
+      () => page.request.patch(`/api/views/${v}`, { data: { sort } }),
+      () => page.request.post(`/api/views/${v}/lens/promote`),
+    ],
+  );
+  expect(answers.map((r) => r.status())).toEqual([200, 200]);
+  const [row] = (await viewsOf(s.projectId)).filter((x) => x.id === v);
+  const config = row.config as { filters?: { rules?: unknown[] }; sort?: unknown };
+  expect(config.sort).toEqual(sort);
+  expect(config.filters?.rules).toEqual([expect.objectContaining(rule)]);
 });

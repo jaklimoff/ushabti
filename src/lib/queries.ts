@@ -1040,8 +1040,8 @@ export const optionColumns = {
  * The day in the project's zone, as the board reads it. A route that decides
  * by "current" asks this, so it answers for the same day the screen draws.
  */
-export async function projectToday(projectId: string): Promise<string> {
-  const [row] = await db
+export async function projectToday(projectId: string, tx?: Tx): Promise<string> {
+  const [row] = await (tx ?? db)
     .select({ timeZone: projects.timeZone })
     .from(projects)
     .where(eq(projects.id, projectId))
@@ -2520,9 +2520,10 @@ export async function groupPropertyId(
   projectId: string,
   propertyId: string,
   kind: ViewKind = "board",
+  tx?: Tx,
 ): Promise<string> {
   readId(propertyId, "property");
-  const [prop] = await db
+  const [prop] = await (tx ?? db)
     .select({ id: properties.id, type: properties.type, projectId: properties.projectId })
     .from(properties)
     .where(eq(properties.id, propertyId))

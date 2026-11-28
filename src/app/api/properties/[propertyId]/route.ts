@@ -329,38 +329,40 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
   const { user, membership } = await guard(projectId);
   adminOnly(user, membership, "delete a property");
 
-  // A board is meaningless without its grouping property, so deleting the
-  // property would take the view with it. Say so instead of doing it quietly.
-  //
-  // Only a board and a roadmap are counted, because only they read it. A list
-  // remembers a property so that turning it back into a board restores the
-  // same columns, but it never reads one — and a remembered word must not pin
-  // a property nobody is grouping by. The foreign key clears it if the
-  // property does go.
-  const used = await db
-    .select({ name: views.name })
-    .from(views)
-    .where(
-      and(
-        eq(views.projectId, projectId),
-        eq(views.groupById, propertyId),
-        inArray(views.kind, [...GROUPED_KINDS]),
-      ),
-    );
-  if (used.length) {
-    const names = used.map((v) => `"${v.name}"`).join(", ");
-    throw new HttpError(
-      400,
-      used.length === 1
-        ? `The view ${names} groups by this property. Point it at another property first.`
-        : `These views group by this property: ${names}. Point them at another property first.`,
-    );
-  }
-
   /* A rule that named this property goes with it, which can let another rule
      out of a circle to hide values on any task. So every task is checked in
-     the same transaction, under the lock a rule write takes. */
+     the same transaction, under the lock a rule write takes. The
+     grouping check sits under it too, or a view could start grouping by the
+     property between the check and the delete. */
   const ring = await withProjectLock(projectId, async (tx) => {
+    // A board is meaningless without its grouping property, so deleting the
+    // property would take the view with it. Say so instead of doing it quietly.
+    //
+    // Only a board and a roadmap are counted, because only they read it. A list
+    // remembers a property so that turning it back into a board restores the
+    // same columns, but it never reads one — and a remembered word must not pin
+    // a property nobody is grouping by. The foreign key clears it if the
+    // property does go.
+    const used = await tx
+      .select({ name: views.name })
+      .from(views)
+      .where(
+        and(
+          eq(views.projectId, projectId),
+          eq(views.groupById, propertyId),
+          inArray(views.kind, [...GROUPED_KINDS]),
+        ),
+      );
+    if (used.length) {
+      const names = used.map((v) => `"${v.name}"`).join(", ");
+      throw new HttpError(
+        400,
+        used.length === 1
+          ? `The view ${names} groups by this property. Point it at another property first.`
+          : `These views group by this property: ${names}. Point them at another property first.`,
+      );
+    }
+
     const taskIds = await projectTaskIds(tx, projectId);
     await lockTasks(tx, taskIds);
     await tx.delete(properties).where(eq(properties.id, propertyId));
