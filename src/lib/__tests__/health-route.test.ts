@@ -8,6 +8,7 @@ vi.mock("@/lib/events", () => ({ hearsChanges: () => true }));
 const { db } = await import("@/db");
 const { version } = await import("../../../package.json");
 const { GET } = await import("@/app/api/health/route");
+const { endStreams } = await import("@/lib/shutdown");
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -36,5 +37,15 @@ describe("GET /api/health", () => {
       listening: true,
       version,
     });
+  });
+
+  /* Last: the stop cannot be taken back in this process. */
+  it("answers 503 with stopping once the server was told to stop, before the database", async () => {
+    const execute = vi.spyOn(db, "execute");
+    endStreams();
+    const res = await GET();
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ ok: false, stopping: true, listening: true, version });
+    expect(execute).not.toHaveBeenCalled();
   });
 });

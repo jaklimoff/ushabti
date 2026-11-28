@@ -13,9 +13,19 @@ if (!connectionString) {
   process.exit(1);
 }
 
-const pool = new Pool({ connectionString, max: 1 });
+// One connection, kept for the whole run, so the lock timeout below holds.
+const pool = new Pool({
+  connectionString,
+  max: 1,
+  connectionTimeoutMillis: 10_000,
+  idleTimeoutMillis: 0,
+});
 
 try {
+  // A statement, not a startup option, which a pooler refuses. No
+  // statement_timeout: a data migration may be long. A transaction pooler may
+  // drop this session SET, which is no worse than before.
+  await pool.query("SET lock_timeout = '30s'");
   await migrate(drizzle(pool), { migrationsFolder: "./drizzle" });
   console.log("migrations applied");
 } catch (error) {

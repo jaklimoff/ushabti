@@ -106,6 +106,17 @@ describe("ensureBucket", () => {
     },
   );
 
+  it("stops at its deadline before its tries run out, and logs once", async () => {
+    const send = vi.spyOn(S3Client.prototype, "send").mockRejectedValue(refusal("ECONNREFUSED"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const started = Date.now();
+    await ensureBucket({ tries: 1000, waitMs: 20, deadlineMs: 100 });
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(send.mock.calls.length).toBeLessThan(1000);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({ at: "bucket" });
+  });
+
   it("names the region outside us-east-1, where S3 needs it", async () => {
     vi.stubEnv("S3_REGION", "eu-west-1");
     const send = vi.spyOn(S3Client.prototype, "send").mockResolvedValue({} as never);

@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => ({ pool: { query: async () => undefined } }));
 
 const { makeHub, RETRY_FIRST_MS, RETRY_MAX_MS } = await import("@/lib/events");
+const { TIMEOUTS } = await import("@/db/timeouts");
 type Listener = Parameters<ReturnType<typeof makeHub>["subscribe"]>[1];
 
 /** A LISTEN connection the test drops and refuses at will. */
@@ -11,7 +12,10 @@ class FakeClient {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one map holds both kinds of handler.
   handlers = new Map<string, ((msg?: any) => void)[]>();
   ended = false;
-  constructor(private refuse: boolean) {}
+  constructor(
+    private refuse: boolean,
+    private hang = false,
+  ) {}
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as the map above.
   on(event: string, fn: (msg?: any) => void) {
     this.handlers.set(event, [...(this.handlers.get(event) ?? []), fn]);
@@ -21,6 +25,7 @@ class FakeClient {
     for (const fn of this.handlers.get(event) ?? []) fn(msg);
   }
   async connect() {
+    if (this.hang) return new Promise(() => {});
     if (this.refuse) throw new Error("connection refused");
   }
   async query() {}
@@ -34,9 +39,9 @@ class FakeClient {
 
 function setUp() {
   const clients: FakeClient[] = [];
-  const state = { refuse: false };
+  const state = { refuse: false, hang: false };
   const hub = makeHub(() => {
-    const client = new FakeClient(state.refuse);
+    const client = new FakeClient(state.refuse, state.hang);
     clients.push(client);
     return client;
   });
@@ -149,5 +154,19 @@ describe("the LISTEN hub", () => {
     await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS);
     expect(clients).toHaveLength(2);
     expect(a).toHaveBeenCalledWith({ projectId: "p1", scope: "board" });
+  });
+
+  it("leaves a stream waiting no longer than the connect timeout when connect hangs", async () => {
+    const { hub, clients, state } = setUp();
+    state.hang = true;
+    let subscribed = false;
+    void hub.subscribe("p1", heard()).then(() => (subscribed = true));
+
+    await vi.advanceTimersByTimeAsync(TIMEOUTS.connectMs - 1);
+    expect(subscribed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(subscribed).toBe(true);
+    expect(hub.listening()).toBe(false);
+    expect(clients[0].ended).toBe(true);
   });
 });

@@ -14,6 +14,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 - A board loads faster: the list, timeline and roadmap views and the Columns and roadmap drawers arrive only when they are opened, or as the pointer reaches their button.
 - A board loads faster: the list, timeline and roadmap views and the Card, Columns and roadmap drawers arrive only when they are opened, or as the pointer reaches their button.
 
+### Fixed
+
+- **A file store, LISTEN or a migration that does not answer no longer holds the server.** Confirming or deleting a file gives up after about 18 s with a 503 that says to try again, a new stream waits at most 10 s for LISTEN, making the bucket gives up after 2 minutes, and a migration that waits on a lock fails after 30 s. `/api/health` answers 503 with `stopping: true` while the server stops, so a readiness probe takes it out of traffic first.
+
 ## 0.57.0 — 2026-11-28
 
 ### Added

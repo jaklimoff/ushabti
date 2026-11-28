@@ -16,6 +16,7 @@ import {
   UPLOAD_TTL_SECONDS,
   type AttachmentConfig,
 } from "./attachments";
+import { HttpError } from "./auth";
 import { log } from "./log";
 
 /**
@@ -39,6 +40,14 @@ function client(config: On): S3Client {
        cannot send and MinIO or Spaces may not check the same way. */
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
+    /* Both default to none, and a store that takes the socket and says
+       nothing held a request for ever. A request timeout only warns unless
+       it is told to throw. */
+    requestHandler: {
+      connectionTimeout: 5_000,
+      requestTimeout: 15_000,
+      throwOnRequestTimeout: true,
+    },
   });
   cached = { config, client: made };
   return made;
@@ -69,7 +78,8 @@ const BUCKET_THERE = new Set(["BucketAlreadyOwnedByYou", "BucketAlreadyExists"])
  * Makes the bucket, once, as the server starts. A local store starts empty,
  * and a helper container that made the bucket was one more image to pull. A
  * store that does not answer yet, or answers 5xx while it starts, is asked
- * again for about a minute: in Docker it may start after the app. AccessDenied
+ * again for about a minute, and never past `deadlineMs`: in Docker it may
+ * start after the app. AccessDenied
  * is quiet, because a production key is often scoped to a bucket somebody else
  * made. Any other refusal is logged, a wrong key among them, and the routes still say what is wrong
  * when somebody uploads.
@@ -77,8 +87,10 @@ const BUCKET_THERE = new Set(["BucketAlreadyOwnedByYou", "BucketAlreadyExists"])
 export async function ensureBucket({
   tries = 30,
   waitMs = 2000,
-}: { tries?: number; waitMs?: number } = {}): Promise<void> {
+  deadlineMs = 120_000,
+}: { tries?: number; waitMs?: number; deadlineMs?: number } = {}): Promise<void> {
   const config = on();
+  const deadline = Date.now() + deadlineMs;
   const input = {
     Bucket: config.bucket,
     // us-east-1 is the one region S3 refuses to be named in.
@@ -88,7 +100,9 @@ export async function ensureBucket({
   };
   for (let attempt = 1; ; attempt++) {
     try {
-      await client(config).send(new CreateBucketCommand(input));
+      await client(config).send(new CreateBucketCommand(input), {
+        abortSignal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+      });
       return;
     } catch (err) {
       const name = (err as { name?: string }).name ?? "";
@@ -97,7 +111,7 @@ export async function ensureBucket({
       if (name === "AccessDenied") return;
       const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
       const final = status !== undefined && status < 500;
-      if (final || attempt >= tries) {
+      if (final || attempt >= tries || Date.now() + waitMs >= deadline) {
         log("warn", "bucket", { bucket: config.bucket, error: (err as Error).message });
         return;
       }
@@ -123,32 +137,64 @@ export async function presignGet(row: { key: string; mime: string; name: string 
   });
 }
 
+/* The SDK tries a timed-out request three times, so a request timeout alone
+   still held a route for 45 s. This is the whole call's budget, tries and
+   all; the retry policy itself stays the SDK's. */
+const CALL_BUDGET_MS = 18_000;
+const budget = () => ({ abortSignal: AbortSignal.timeout(CALL_BUDGET_MS) });
+
+/* A store that times out or fails on its side is not an answer about the
+   object, so the route says to try again rather than 500. */
+function unanswered(err: unknown): unknown {
+  const name = (err as { name?: string }).name;
+  const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+  if (name === "TimeoutError" || name === "AbortError" || (status !== undefined && status >= 500)) {
+    return new HttpError(503, "The file store did not answer. Try again in a moment.", {
+      "Retry-After": "5",
+    });
+  }
+  return err;
+}
+
 /** What the bucket holds under a key, or null when it holds nothing. */
 export async function headObject(key: string): Promise<{ size: number; mime: string } | null> {
   const config = on();
   try {
     const head = await client(config).send(
       new HeadObjectCommand({ Bucket: config.bucket, Key: key }),
+      budget(),
     );
     return { size: head.ContentLength ?? 0, mime: (head.ContentType ?? "").toLowerCase() };
   } catch (err) {
     const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
     if (status === 404 || (err as { name?: string }).name === "NotFound") return null;
-    throw err;
+    throw unanswered(err);
   }
 }
 
 /** The first bytes of an object, for the size of an image. */
 export async function readHead(key: string, bytes: number): Promise<Uint8Array> {
   const config = on();
-  const answer = await client(config).send(
-    new GetObjectCommand({ Bucket: config.bucket, Key: key, Range: `bytes=0-${bytes - 1}` }),
-  );
-  return answer.Body ? await answer.Body.transformToByteArray() : new Uint8Array();
+  try {
+    const answer = await client(config).send(
+      new GetObjectCommand({ Bucket: config.bucket, Key: key, Range: `bytes=0-${bytes - 1}` }),
+      budget(),
+    );
+    return answer.Body ? await answer.Body.transformToByteArray() : new Uint8Array();
+  } catch (err) {
+    throw unanswered(err);
+  }
 }
 
 /** Removes an object. A key that holds nothing is removed already. */
 export async function removeObject(key: string): Promise<void> {
   const config = on();
-  await client(config).send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
+  try {
+    await client(config).send(
+      new DeleteObjectCommand({ Bucket: config.bucket, Key: key }),
+      budget(),
+    );
+  } catch (err) {
+    throw unanswered(err);
+  }
 }

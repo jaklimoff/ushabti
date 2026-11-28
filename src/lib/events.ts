@@ -1,6 +1,7 @@
 import "server-only";
 import { Client } from "pg";
 import { pool } from "@/db";
+import { TIMEOUTS } from "@/db/timeouts";
 import { directDatabaseUrl } from "@/db/url";
 import type { PresenceSaid } from "./presence";
 import { log, logPublishFailed } from "./log";
@@ -63,7 +64,7 @@ export type Hub = {
  * change: a browser reads the board and an agent its feed, which is what
  * they do on `ready` too.
  */
-export function makeHub(open: () => ListenClient): Hub {
+export function makeHub(open: () => ListenClient, connectMs: number = TIMEOUTS.connectMs): Hub {
   const listeners = new Map<string, Set<Listener>>();
   let client: ListenClient | null = null;
   let connecting: Promise<void> | null = null;
@@ -122,7 +123,20 @@ export function makeHub(open: () => ListenClient): Hub {
     });
     connecting = (async () => {
       try {
-        await next.connect();
+        /* pg's own connect timeout is set on the client below; this holds
+           any client to it, so a stream's `ready` never waits longer. */
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const limit = new Promise<never>((_, fail) => {
+          timer = setTimeout(
+            () => fail(new Error(`LISTEN did not connect within ${connectMs} ms.`)),
+            connectMs,
+          );
+        });
+        try {
+          await Promise.race([next.connect(), limit]);
+        } finally {
+          clearTimeout(timer);
+        }
         await next.query(`LISTEN ${CHANNEL}`);
       } catch (err) {
         gone = true;
@@ -177,7 +191,13 @@ const globalForHub = globalThis as unknown as { __ushabtiListenHub?: Hub };
 const hub: Hub =
   globalForHub.__ushabtiListenHub ??
   (globalForHub.__ushabtiListenHub = makeHub(
-    () => new Client({ connectionString: directDatabaseUrl(), keepAlive: true }),
+    () =>
+      new Client({
+        connectionString: directDatabaseUrl(),
+        keepAlive: true,
+        connectionTimeoutMillis: TIMEOUTS.connectMs,
+        query_timeout: TIMEOUTS.statementMs,
+      }),
   ));
 
 export function subscribe(projectId: string, fn: Listener): Promise<() => void> {
