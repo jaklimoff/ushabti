@@ -47,6 +47,7 @@ import {
 import { batchesSaid, changed, inBatches, type Change } from "@/lib/bulk";
 import { rankBetween } from "@/lib/rank";
 import { backoff, keepOpen } from "@/lib/reopen";
+import { loginFor } from "@/lib/next-path";
 import { oneRead } from "@/lib/one-read";
 import { trackWrites } from "@/lib/writes";
 import { shareEqual } from "@/lib/share";
@@ -825,7 +826,11 @@ export function BoardProvider({
     list: initial.archived,
   });
 
+  /* Set once the board has sent the person to sign in. */
+  const signingIn = useRef(false);
+
   const readNow = useCallback(async () => {
+    if (signingIn.current) return;
     const reading = writes.reading();
     if (retry.current.timer) clearTimeout(retry.current.timer);
     retry.current.timer = null;
@@ -855,6 +860,17 @@ export function BoardProvider({
     } catch (err) {
       // The project is gone, or this person was removed from it.
       if (err instanceof ApiError && err.status === 404) return router.push("/projects");
+      /* The session ran out. Asking again cannot help, and the board would sit
+         stale with every write failing, so it goes to sign in, once, and the
+         sign-in brings the person back here. */
+      if (err instanceof ApiError && err.status === 401) {
+        if (signingIn.current) return;
+        signingIn.current = true;
+        if (retry.current.timer) clearTimeout(retry.current.timer);
+        retry.current.timer = null;
+        const here = `${window.location.pathname}${window.location.search}`;
+        return router.replace(loginFor(here));
+      }
       if (!writes.newest(reading) || retry.current.timer) return;
       retry.current.timer = setTimeout(
         () => void refreshRef.current(),

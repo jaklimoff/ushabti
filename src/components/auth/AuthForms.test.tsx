@@ -3,6 +3,7 @@ import { page, type Locator } from "vitest/browser";
 import { newProject, renderWithBoard } from "@/test/board";
 import { AuthForm } from "./AuthForm";
 import { ResetForm } from "./ResetForm";
+import { replaced } from "@/test/next-navigation";
 
 /*
  * The eye beside a password box, and a password a manager filled with no
@@ -154,5 +155,51 @@ describe("What the outside offers", () => {
     await expect
       .element(page.getByRole("button", { name: "Create account and join" }))
       .toBeVisible();
+  });
+});
+
+describe("Where a sign-in goes after", () => {
+  async function signIn(ui: React.ReactNode, joined: string | null = null) {
+    replaced.length = 0;
+    await renderWithBoard(ui, newProject(), ({ path }) =>
+      path === "/api/auth/login" || path === "/api/auth/register"
+        ? { body: { joined } }
+        : undefined,
+    );
+    if (page.getByLabelText("Your name").query()) {
+      await page.getByLabelText("Your name").fill("Ann");
+    }
+    const email = page.getByLabelText("Your email").query() as HTMLInputElement | null;
+    // An invite's email is the one it was for, and is not typed.
+    if (email && !email.readOnly && !email.disabled) {
+      await page.getByLabelText("Your email").fill("ann@example.com");
+    }
+    await page.getByLabelText("Your password").fill("a-long-secret");
+    await page.getByRole("button", { name: /^(Sign in|Create account)/ }).click();
+    await expect.poll(() => replaced.length).toBe(1);
+    return replaced[0];
+  }
+
+  test("goes back to the board it was given", async () => {
+    expect(await signIn(<AuthForm mode="login" next="/p/abc?task=X-1" />)).toBe("/p/abc?task=X-1");
+  });
+
+  test("goes to the list with no path", async () => {
+    expect(await signIn(<AuthForm mode="login" />)).toBe("/projects");
+  });
+
+  test("refuses a path to another site", async () => {
+    expect(await signIn(<AuthForm mode="login" next="//evil.example" />)).toBe("/projects");
+  });
+
+  test("an invite's project still wins", async () => {
+    const invite = { token: "t", email: "ann@example.com", project: "Moon" };
+    expect(await signIn(<AuthForm mode="login" invite={invite} next="/p/abc" />, "moon")).toBe(
+      "/p/moon",
+    );
+  });
+
+  test("a register goes where it always went", async () => {
+    expect(await signIn(<AuthForm mode="register" next="/p/abc" />)).toBe("/projects");
   });
 });

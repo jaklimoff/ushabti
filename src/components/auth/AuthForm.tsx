@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { ApiError, api } from "@/lib/client";
+import { readNextPath } from "@/lib/next-path";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Form";
 import { OutsideBrand, OutsideFrame, outsideCard } from "@/components/ui/OutsideFrame";
@@ -32,6 +33,7 @@ export function AuthForm({
   signupOpen = true,
   forgotOn = false,
   invite,
+  next,
 }: {
   mode: Mode;
   signupOpen?: boolean;
@@ -39,6 +41,8 @@ export function AuthForm({
   forgotOn?: boolean;
   /** A live invite link this page was opened from. Its email is the only one it takes. */
   invite?: { token: string; email: string; project: string };
+  /** Where a sign-in goes back to, as the login page read it. */
+  next?: string;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -109,7 +113,9 @@ export function AuthForm({
         },
       );
       // An invite opens the project it was for, not the list.
-      router.replace(answer?.joined ? `/p/${answer.joined}` : "/projects");
+      // A sign-in goes back to where the person was; a register goes to the list.
+      const back = !register ? readNextPath(next) : null;
+      router.replace(answer?.joined ? `/p/${answer.joined}` : (back ?? "/projects"));
       router.refresh();
     } catch (err) {
       const said = err instanceof Error ? err.message : "Something went wrong.";

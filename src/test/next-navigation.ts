@@ -3,10 +3,12 @@
    of what it draws needs. Where it would have gone is written down, for a
    test that asks. */
 export const pushed: string[] = [];
+/* A replace is written down apart, because it leaves no page to go back to. */
+export const replaced: string[] = [];
 
 const router = {
   push: (href: string) => void pushed.push(href),
-  replace: () => {},
+  replace: (href: string) => void replaced.push(href),
   refresh: () => {},
   back: () => {},
   forward: () => {},

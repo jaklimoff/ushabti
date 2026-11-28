@@ -331,10 +331,14 @@ export function TaskPanel({
           commentCount: res.task.comments.length,
         });
       })
-      .catch(() => {
+      .catch((err) => {
         /* A read that was overtaken must not close the panel either: the task
            it failed on is not the one on screen. */
         if (asked.current !== taskId) return;
+        /* The session ran out. The board's read sends the person to sign in
+           and back to this task, so closing the panel would lose the task
+           from the way back. */
+        if (err instanceof ApiError && err.status === 401) return void refresh();
         onClose();
       });
   }, [onClose, refresh, syncTaskCounts, taskId, writes]);

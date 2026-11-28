@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentUser, requireMembership, HttpError } from "@/lib/auth";
 import { loadBoard } from "@/lib/queries";
 import { BoardApp } from "@/components/board/BoardApp";
+import { loginFor } from "@/lib/next-path";
 
 export const dynamic = "force-dynamic";
 
@@ -31,10 +32,16 @@ export default async function BoardPage({
   searchParams: Promise<{ task?: string; view?: string }>;
 }) {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
-
   const { projectId } = await params;
   const { task, view } = await searchParams;
+  if (!user) {
+    // A sign-in brings the person back to this board, on the same task and view.
+    const back = new URLSearchParams();
+    if (typeof task === "string") back.set("task", task);
+    if (typeof view === "string") back.set("view", view);
+    const query = back.size ? `?${back}` : "";
+    redirect(loginFor(`/p/${encodeURIComponent(projectId)}${query}`));
+  }
 
   let role: string;
   try {
