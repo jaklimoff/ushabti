@@ -7,6 +7,7 @@ import { hashToken, mintToken } from "./agents";
 import { hashPassword } from "./auth";
 import { revokeAllPersonalTokens } from "./personal-tokens";
 import { lifeOfLink, RESET_MS, RESET_PREFIX } from "./reset-link";
+import type { Tx } from "./queries";
 
 /** The same table again, so one row can ask whether a later one exists. */
 const newer = alias(passwordResets, "newer");
@@ -29,11 +30,17 @@ const newer = alias(passwordResets, "newer");
  * by a rule of their own, so no link that survives the sweep reads any
  * differently for it.
  */
-export async function makeResetToken(userId: string, madeBy: string | null): Promise<string> {
+export async function makeResetToken(
+  userId: string,
+  madeBy: string | null,
+  outer?: Tx,
+): Promise<string> {
   const minted = mintToken(RESET_PREFIX);
   const now = new Date();
 
-  await db.transaction(async (tx) => {
+  /* Inside a caller's transaction the link commits with whatever it writes
+     beside it, as the feed line of a reset an admin made. */
+  const write = async (tx: Tx) => {
     await tx.insert(passwordResets).values({
       userId,
       hash: minted.hash,
@@ -48,7 +55,9 @@ export async function makeResetToken(userId: string, madeBy: string | null): Pro
           or(isNotNull(passwordResets.usedAt), lte(passwordResets.expiresAt, now)),
         ),
       );
-  });
+  };
+  if (outer) await write(outer);
+  else await db.transaction(write);
 
   return minted.token;
 }

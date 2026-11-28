@@ -1,6 +1,7 @@
 import { HttpError } from "@/lib/auth";
 import { broadcast, clientIdOf, guard, json, route } from "@/lib/api";
-import { logActivity } from "@/lib/activity";
+import { db } from "@/db";
+import { logActivityIn } from "@/lib/activity";
 import { attachmentRow, markReady, toAttachmentDTO } from "@/lib/attachment-rows";
 import {
   attachmentsOn,
@@ -48,17 +49,25 @@ export const POST = route<Ctx>(async (req, ctx) => {
     size = read;
   }
 
-  const ready = await markReady(row.id, size);
-  if (!ready) throw new HttpError(404, "File not found.");
-  await touchTasks([row.taskId]);
-
-  await logActivity({
-    projectId: row.projectId,
-    taskId: row.taskId,
-    actorId: user.id,
-    kind: "attachment",
-    data: { action: "added", attachmentId: row.id, name: row.name },
+  /* The mark, the touch and the line commit together, the line last, and
+     the webhooks ring after the commit. */
+  const { ready, ring } = await db.transaction(async (tx) => {
+    const marked = await markReady(row.id, size, tx);
+    if (!marked) return { ready: null, ring: async () => {} };
+    await touchTasks([row.taskId], tx);
+    const rung = await logActivityIn(tx, [
+      {
+        projectId: row.projectId,
+        taskId: row.taskId,
+        actorId: user.id,
+        kind: "attachment",
+        data: { action: "added", attachmentId: row.id, name: row.name },
+      },
+    ]);
+    return { ready: marked, ring: rung };
   });
+  if (!ready) throw new HttpError(404, "File not found.");
+  await ring();
   await broadcast({
     projectId: row.projectId,
     scope: "task",

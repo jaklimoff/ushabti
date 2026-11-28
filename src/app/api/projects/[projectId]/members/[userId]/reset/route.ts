@@ -7,7 +7,8 @@ import { adminOnly, guard, json, outranksOnly, readId, route, signedInOnly } fro
 import { mailIsOn, resetMail, sendMail } from "@/lib/mail";
 import { originOf } from "@/lib/origin";
 import { limiter, spendMail } from "@/lib/rate-limit";
-import { logActivity, projectName } from "@/lib/queries";
+import { logActivityIn } from "@/lib/activity";
+import { projectName } from "@/lib/queries";
 import { RESET_HOURS } from "@/lib/reset-link";
 import { makeResetToken } from "@/lib/resets";
 import { outranksEverywhere } from "@/lib/roles";
@@ -76,22 +77,29 @@ export const POST = route<Ctx>(async (req, ctx) => {
     }
   }
 
-  const token = await makeResetToken(member.id, actor.id);
-
   /* The link row is swept as soon as it is spent or replaced, so the table
      forgets that anybody ever handed out access to this account. The feed
      is the record, and it keeps the name as well as the id: the `users` row
      may go, and the line still says who the link was for.
 
-     No ring goes with it. Nothing on any screen changes, and a watcher reads
-     the feed after its cursor, so the line reaches it on the next ring. */
-  await logActivity({
-    projectId,
-    taskId: null,
-    actorId: actor.id,
-    kind: "reset",
-    data: { forUserId: member.id, forName: member.name },
+     No broadcast goes with it. Nothing on any screen changes, and a watcher reads
+     the feed after its cursor, so the line reaches it on the next ring.
+     The link and its line commit together, the line last; the webhooks
+     ring after the commit. */
+  const { token, ring } = await db.transaction(async (tx) => {
+    const made = await makeResetToken(member.id, actor.id, tx);
+    const rung = await logActivityIn(tx, [
+      {
+        projectId,
+        taskId: null,
+        actorId: actor.id,
+        kind: "reset",
+        data: { forUserId: member.id, forName: member.name },
+      },
+    ]);
+    return { token: made, ring: rung };
   });
+  await ring();
 
   const link = `${originOf(req)}/reset/${token}`;
 

@@ -16,6 +16,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 - **An agent's watcher hears a dead stream within about a minute.** A stream silent for 70 seconds is dropped and made again, so a laptop that slept no longer leaves the board saying the agent listens while no work reaches it. A read, or a checklist item's new words, that meets a busy board waits the `Retry-After` it was given and tries again, twice at most.
 - **Two saves of one view at once no longer undo each other.** A sort saved while somebody put their filters on the view for everyone keeps both, and two people making different views the main one at the same moment leave the project with one main view, not two. Deleting a view that was just deleted answers that it is gone instead of an error.
+- **A change can no longer land without its line in the feed.** Every write now commits together with its line in the activity feed, or not at all, and webhooks ring only after the commit. Before, a crash or a timeout between the two could leave a change, such as a project's agent rules, an archived column, an attachment or a reset link, that an agent watching `/activity` never heard about.
 
 ## 0.56.0 — 2026-11-28
 

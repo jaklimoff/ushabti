@@ -5,6 +5,7 @@ import { attachments, tasks } from "@/db/schema";
 import { attachmentsOn, UNREADY_TTL_MS } from "./attachments";
 import { readId } from "./api";
 import type { AttachmentDTO } from "./types";
+import type { Tx } from "./queries";
 
 export type { AttachmentDTO };
 
@@ -56,8 +57,9 @@ export async function insertAttachment(
 export async function markReady(
   id: string,
   size: { width: number | null; height: number | null },
+  tx: Tx | typeof db = db,
 ): Promise<AttachmentRow | null> {
-  const [row] = await db
+  const [row] = await tx
     .update(attachments)
     .set({ readyAt: new Date(), width: size.width, height: size.height })
     .where(
@@ -81,8 +83,11 @@ export async function listReady(taskId: string): Promise<AttachmentRow[]> {
 }
 
 /** Removes a row and answers it, or null when somebody else removed it first. */
-export async function deleteRow(id: string): Promise<AttachmentRow | null> {
-  const [row] = await db.delete(attachments).where(eq(attachments.id, id)).returning();
+export async function deleteRow(
+  id: string,
+  tx: Tx | typeof db = db,
+): Promise<AttachmentRow | null> {
+  const [row] = await tx.delete(attachments).where(eq(attachments.id, id)).returning();
   return row ?? null;
 }
 

@@ -16,7 +16,7 @@ import {
   route,
   str,
 } from "@/lib/api";
-import { logActivity } from "@/lib/activity";
+import { logActivityIn, type Ring } from "@/lib/activity";
 import { AGENT_RULES_MAX } from "@/lib/agent-rules";
 import { PROJECT_COLORS } from "@/lib/colors";
 import { rulesHash } from "@/lib/agent-rules-hash";
@@ -147,10 +147,40 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   }
   if (Object.keys(patch).length === 0 && rules === null) return json({ ok: true });
 
+  /*
+   * The patch, the rules and the rules line commit together, so a change
+   * never lands without its line. The line goes last, after every statement
+   * that can wait on a lock, so it cannot commit behind a watcher's cursor.
+   *
+   * The rules are written only where they differ, and the line follows only a
+   * row that changed. Two admins saving the same words, or one blur that
+   * changed nothing, write no line, so each line is one version an agent may
+   * have been given. The line holds the words, because the row keeps only the
+   * newest.
+   */
+  let ring: Ring;
   try {
-    if (Object.keys(patch).length > 0) {
-      await db.update(projects).set(patch).where(eq(projects.id, projectId));
-    }
+    ring = await db.transaction(async (tx) => {
+      if (Object.keys(patch).length > 0) {
+        await tx.update(projects).set(patch).where(eq(projects.id, projectId));
+      }
+      if (rules === null) return async () => {};
+      const changed = await tx
+        .update(projects)
+        .set({ agentRules: rules })
+        .where(and(eq(projects.id, projectId), ne(projects.agentRules, rules)))
+        .returning({ id: projects.id });
+      if (changed.length === 0) return async () => {};
+      return logActivityIn(tx, [
+        {
+          projectId,
+          taskId: null,
+          actorId: user.id,
+          kind: "rules",
+          data: { hash: rulesHash(rules), text: rules },
+        },
+      ]);
+    });
   } catch (err) {
     /* One address, one project: the index lets one project per key be
        public, and a turn-on or a rename that would make two is refused. */
@@ -162,29 +192,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     const key = (patch.key as string | undefined) ?? row?.key ?? "";
     throw new HttpError(409, `Another project with the key ${key} already has a public changelog.`);
   }
-  /*
-   * The rules are written only where they differ, and the line follows only a
-   * row that changed. Two admins saving the same words, or one blur that
-   * changed nothing, write no line, so each line is one version an agent may
-   * have been given. The line holds the words, because the row keeps only the
-   * newest.
-   */
-  if (rules !== null) {
-    const changed = await db
-      .update(projects)
-      .set({ agentRules: rules })
-      .where(and(eq(projects.id, projectId), ne(projects.agentRules, rules)))
-      .returning({ id: projects.id });
-    if (changed.length > 0) {
-      await logActivity({
-        projectId,
-        taskId: null,
-        actorId: user.id,
-        kind: "rules",
-        data: { hash: rulesHash(rules), text: rules },
-      });
-    }
-  }
+  await ring();
   await broadcast({ projectId, scope: "project", clientId: clientIdOf(req) });
   return json({ ok: true });
 });

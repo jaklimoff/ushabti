@@ -38,6 +38,11 @@ const fake = vi.hoisted(() => {
       selects = lists;
     },
     db: {
+      transaction: async (write: (tx: unknown) => Promise<unknown>) => {
+        const out = await write({});
+        steps.push("commit");
+        return out;
+      },
       select: () => chain(() => selects.shift() ?? []),
       insert: () =>
         chain(() => {
@@ -50,8 +55,13 @@ const fake = vi.hoisted(() => {
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => ({ db: fake.db }));
+vi.mock("@/lib/activity", () => ({
+  logActivityIn: vi.fn(async () => {
+    fake.steps.push("activity");
+    return async () => void fake.steps.push("ring");
+  }),
+}));
 vi.mock("@/lib/queries", () => ({
-  logActivity: vi.fn(async () => fake.steps.push("activity")),
   projectName: vi.fn(async () => "Launch"),
 }));
 vi.mock("@/lib/resets", () => ({
@@ -183,7 +193,7 @@ describe("with mail on", () => {
     expect(answer.status).toBe(201);
     expect(answer.body).toEqual({ emailed: true });
     expect(JSON.stringify(answer.body)).not.toContain("ushr_");
-    expect(fake.steps).toEqual(["token", "activity", "send"]);
+    expect(fake.steps).toEqual(["token", "activity", "commit", "ring", "send"]);
     const [letter] = send.mock.calls[0];
     expect(letter.to).toBe("bo@example.com");
     expect(letter.text).toContain("\nhttps://board.example.com/reset/ushr_abc\n");
@@ -204,7 +214,7 @@ describe("with mail on", () => {
     const made = await reset();
     expect(made.status).toBe(201);
     expect(made.body).toEqual({ emailed: false });
-    expect(fake.steps).toEqual(["insert", "send", "token", "activity", "send"]);
+    expect(fake.steps).toEqual(["insert", "send", "token", "activity", "commit", "ring", "send"]);
   });
 
   it("stops sending after ten from one caller, and still writes the invite", async () => {

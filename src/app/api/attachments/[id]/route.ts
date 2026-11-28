@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { HttpError } from "@/lib/auth";
 import { broadcast, clientIdOf, guard, json, route } from "@/lib/api";
-import { logActivity } from "@/lib/activity";
+import { db } from "@/db";
+import { logActivityIn } from "@/lib/activity";
 import { attachmentRow, deleteRow } from "@/lib/attachment-rows";
 import { attachmentsOn, ATTACHMENTS_OFF } from "@/lib/attachments";
 import { canManage } from "@/lib/roles";
@@ -41,24 +42,34 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
     throw new HttpError(403, "You can only delete files you added.");
   }
 
-  const gone = await deleteRow(row.id);
+  /* The row goes first, so nothing can reach the object while it goes. The
+     row, the touch and the line commit together, the line last. The bucket
+     is called only after the commit: a slow bucket must not hold a
+     transaction open. An object that will not go is left behind with
+     nothing pointing at it. */
+  const { gone, ring } = await db.transaction(async (tx) => {
+    const deleted = await deleteRow(row.id, tx);
+    // An upload nobody confirmed was never on the feed, so its removal is not either.
+    if (!deleted || !row.readyAt) return { gone: deleted, ring: async () => {} };
+    await touchTasks([row.taskId], tx);
+    const rung = await logActivityIn(tx, [
+      {
+        projectId: row.projectId,
+        taskId: row.taskId,
+        actorId: user.id,
+        kind: "attachment",
+        data: { action: "removed", attachmentId: row.id, name: row.name },
+      },
+    ]);
+    return { gone: deleted, ring: rung };
+  });
   if (!gone) throw new HttpError(404, "File not found.");
-  /* The row goes first, so nothing can reach the object while it goes. One
-     that will not go is left behind with nothing pointing at it. */
   await removeObject(row.key).catch((err) => {
     console.error("[ushabti] could not remove a file", row.key, err);
   });
 
-  // An upload nobody confirmed was never on the feed, so its removal is not either.
   if (row.readyAt) {
-    await touchTasks([row.taskId]);
-    await logActivity({
-      projectId: row.projectId,
-      taskId: row.taskId,
-      actorId: user.id,
-      kind: "attachment",
-      data: { action: "removed", attachmentId: row.id, name: row.name },
-    });
+    await ring();
     await broadcast({
       projectId: row.projectId,
       scope: "task",

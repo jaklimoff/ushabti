@@ -20,12 +20,24 @@ const fake = vi.hoisted(() => ({
   head: null as null | { size: number; mime: string },
   bytes: new Uint8Array(),
   removed: [] as string[],
+  /** The commit, the bucket and the ring, in the order they happened. */
+  steps: [] as string[],
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/db", () => ({ db: {} }));
+vi.mock("@/db", () => ({
+  db: {
+    transaction: async (write: (tx: object) => Promise<unknown>) => {
+      const out = await write({});
+      fake.steps.push("commit");
+      return out;
+    },
+  },
+}));
 vi.mock("@/lib/events", () => ({ publish: vi.fn() }));
-vi.mock("@/lib/activity", () => ({ logActivity: vi.fn() }));
+vi.mock("@/lib/activity", () => ({
+  logActivityIn: vi.fn(async () => async () => void fake.steps.push("ring")),
+}));
 vi.mock("@/lib/queries", () => ({
   taskProjectId: async (id: string) => (id === TASK ? PROJECT : null),
   touchTasks: vi.fn(async () => undefined),
@@ -76,17 +88,20 @@ vi.mock("@/lib/storage", async (importOriginal) => {
     ...real,
     headObject: async () => fake.head,
     readHead: async () => fake.bytes,
-    removeObject: async (key: string) => void fake.removed.push(key),
+    removeObject: async (key: string) => {
+      fake.removed.push(key);
+      fake.steps.push("remove");
+    },
   };
 });
 
-const { logActivity } = await import("@/lib/activity");
+const { logActivityIn } = await import("@/lib/activity");
 const { FILES_OFF_NOTE } = await import("@/lib/attachments");
 const taskRoute = await import("@/app/api/tasks/[taskId]/attachments/route");
 const fileRoute = await import("@/app/api/attachments/[id]/route");
 const readyRoute = await import("@/app/api/attachments/[id]/ready/route");
 
-const logged = vi.mocked(logActivity);
+const logged = vi.mocked(logActivityIn);
 const S3 = {
   S3_ENDPOINT: "http://minio:9000",
   S3_REGION: "us-east-1",
@@ -170,6 +185,7 @@ beforeEach(() => {
   fake.bytes = new Uint8Array();
   fake.removed = [];
   logged.mockClear();
+  fake.steps.length = 0;
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -236,13 +252,17 @@ describe("POST /api/attachments/{id}/ready", () => {
     expect(res.status).toBe(200);
     expect(fake.rows.get(ID)).toMatchObject({ width: 640, height: 480 });
     expect(fake.rows.get(ID)!.readyAt).toBeInstanceOf(Date);
-    expect(logged).toHaveBeenCalledWith({
-      projectId: PROJECT,
-      taskId: TASK,
-      actorId: MEMBER.id,
-      kind: "attachment",
-      data: { action: "added", attachmentId: ID, name: "shot.png" },
-    });
+    expect(logged).toHaveBeenCalledWith(expect.anything(), [
+      {
+        projectId: PROJECT,
+        taskId: TASK,
+        actorId: MEMBER.id,
+        kind: "attachment",
+        data: { action: "added", attachmentId: ID, name: "shot.png" },
+      },
+    ]);
+    // The line commits with the mark, and the webhooks ring after.
+    expect(fake.steps).toEqual(["commit", "ring"]);
   });
 
   it("leaves a video without a size", async () => {
@@ -336,12 +356,14 @@ describe("DELETE /api/attachments/{id}", () => {
     expect((await remove()).status).toBe(200);
     expect(fake.rows.has(ID)).toBe(false);
     expect(fake.removed).toEqual([`projects/${PROJECT}/${ID}`]);
-    expect(logged).toHaveBeenCalledWith(
+    expect(logged).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         kind: "attachment",
         data: expect.objectContaining({ action: "removed" }),
       }),
-    );
+    ]);
+    // The bucket is called only once the row and its line have committed.
+    expect(fake.steps).toEqual(["commit", "remove", "ring"]);
   });
 
   it("lets an admin remove anybody's, and refuses another member", async () => {

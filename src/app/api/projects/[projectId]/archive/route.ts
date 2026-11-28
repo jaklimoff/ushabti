@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { tasks, taskValues } from "@/db/schema";
-import { logActivityAll } from "@/lib/activity";
+import { logActivityIn } from "@/lib/activity";
 import { body, broadcast, clientIdOf, guard, humanOnly, json, route } from "@/lib/api";
 import { columnIdForValue } from "@/lib/board";
 import { onBoardSaid, readArchiveAsk } from "@/lib/bulk";
@@ -46,29 +46,37 @@ export const POST = route<Ctx>(async (req, ctx) => {
   /* One statement, and it names the state it changes from, exactly as
      archiving one task does. Only a row that really moved comes back, so a
      task that was already archived keeps the moment it first went and is
-     counted out of the answer. That is what makes a retry free. */
-  const archived = ids.length
-    ? await db
-        .update(tasks)
-        .set({ archivedAt: new Date(), updatedAt: new Date() })
-        .where(and(inArray(tasks.id, ids), isNull(tasks.archivedAt)))
-        .returning({ id: tasks.id })
-    : [];
+     counted out of the answer. That is what makes a retry free.
+
+     One line on each task, exactly as archiving one task writes one line:
+     the history of a task says what happened to it, however it happened.
+     Through the funnel, and not by hand: a line written past it rings no
+     webhook, and cards leaving the board is a change worth hearing about.
+     The lines commit with the archive, as its last statement, and ring
+     after the commit. */
+  const { archived, ring } = ids.length
+    ? await db.transaction(async (tx) => {
+        const moved = await tx
+          .update(tasks)
+          .set({ archivedAt: new Date(), updatedAt: new Date() })
+          .where(and(inArray(tasks.id, ids), isNull(tasks.archivedAt)))
+          .returning({ id: tasks.id });
+        const rung = await logActivityIn(
+          tx,
+          moved.map(({ id }) => ({
+            projectId,
+            taskId: id,
+            actorId: user.id,
+            kind: "archive",
+            data: { action: "archived" },
+          })),
+        );
+        return { archived: moved, ring: rung };
+      })
+    : { archived: [], ring: async () => {} };
 
   if (archived.length) {
-    /* One line on each task, exactly as archiving one task writes one line:
-       the history of a task says what happened to it, however it happened.
-       Through the funnel, and not by hand: a line written past it rings no
-       webhook, and cards leaving the board is a change worth hearing about. */
-    await logActivityAll(
-      archived.map(({ id }) => ({
-        projectId,
-        taskId: id,
-        actorId: user.id,
-        kind: "archive",
-        data: { action: "archived" },
-      })),
-    );
+    await ring();
     await broadcast({ projectId, scope: "board", clientId: clientIdOf(req) });
   }
 
