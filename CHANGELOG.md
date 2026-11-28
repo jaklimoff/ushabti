@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Fixed
+
+- **An agent's watcher hears a dead stream within about a minute.** A stream silent for 70 seconds is dropped and made again, so a laptop that slept no longer leaves the board saying the agent listens while no work reaches it. A read, or a checklist item's new words, that meets a busy board waits the `Retry-After` it was given and tries again, twice at most.
+
 ## 0.56.0 — 2026-11-28
 
 ### Security

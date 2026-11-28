@@ -78,6 +78,10 @@ Details worth knowing:
 - A read that loses its connection halfway (`terminated`) is sent once more. A write is never
   sent twice, because it may have landed: when one fails that way, read the task before you send
   it again.
+- A `503` that carries `Retry-After` is asked again after that many seconds, twice at most, for a
+  read and for `check-edit`, whose words carry what they replace. Every other write fails on it.
+- `watch` drops a stream that is silent for 70 seconds, two missed pings and a margin, and connects
+  again, so a connection that died without a word never leaves it deaf for minutes.
 - `claim` finishes by telling you to start the heartbeat: `node board.mjs beat USH-14 &`.
 
 ## What wakes a watcher

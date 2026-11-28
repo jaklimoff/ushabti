@@ -36,7 +36,19 @@ const SKILL_DIR = dirname(fileURLToPath(import.meta.url));
  * twice: it may have landed, and a second comment or a second finish is worse
  * than an error that says so.
  */
-async function request(method, path, payload) {
+async function request(method, path, payload, { repeatable = method === "GET" } = {}) {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await requestDropped(method, path, payload);
+    } catch (err) {
+      const wait = busyFor(err);
+      if (!repeatable || wait === null || tries >= BUSY_TRIES) throw err;
+      await sleep(wait);
+    }
+  }
+}
+
+async function requestDropped(method, path, payload) {
   try {
     return await requestOnce(method, path, payload);
   } catch (err) {
@@ -44,6 +56,23 @@ async function request(method, path, payload) {
     await sleep(200);
     return await requestOnce(method, path, payload);
   }
+}
+
+/**
+ * A busy board answers 503 with `Retry-After`, and a call that may be sent
+ * again waits that long and asks again, twice at most. Only a read and a
+ * write that carries its base may: a busy commit can still have landed, and
+ * the base is what makes the second one refuse rather than land again. A 503
+ * with no `Retry-After` is a board stopping or not set up, and a 429 is a
+ * wrong token, so neither is asked again.
+ */
+const BUSY_TRIES = 2;
+
+function busyFor(err) {
+  if (err?.status !== 503 || err.retryAfter == null) return null;
+  const seconds = Number(err.retryAfter);
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  return Math.min(seconds, 30) * 1000;
 }
 
 /**
@@ -78,6 +107,7 @@ async function requestOnce(method, path, payload) {
     const error = new Error(`${res.status}: ${data?.error ?? text}`);
     error.status = res.status;
     error.data = data;
+    error.retryAfter = res.headers.get("retry-after");
     throw error;
   }
   return data;
@@ -1465,7 +1495,12 @@ async function rewordItem(task, item, words) {
   if (!words?.trim() || words === "true")
     fail('Give the new words: check-edit USH-14 2 "A failed send retries five times"');
   try {
-    await request("PATCH", `/api/checklist/${item.id}`, { text: words, baseText: item.text });
+    await request(
+      "PATCH",
+      `/api/checklist/${item.id}`,
+      { text: words, baseText: item.text },
+      { repeatable: true },
+    );
   } catch (err) {
     if (err.status === 409 && err.data?.current !== undefined) {
       fail(
@@ -2096,13 +2131,33 @@ commands.watch = async function watch() {
 
   const aborter = new AbortController();
 
+  /* The server writes a ping every 25 s. A connection that died without a
+     word (a laptop that slept, a NAT that forgot it) gives no error, and the
+     read would wait minutes for the body timeout while the board still shows
+     this watcher as listening. So a connection that is quiet for two pings
+     and a margin is dropped here and made again. */
+  const idleMs = Number(process.env.USHABTI_STREAM_IDLE_MS) || 70_000;
+
   async function listen() {
     let backoff = 1_000;
     while (!stopping) {
+      const conn = new AbortController();
+      const quit = () => conn.abort();
+      aborter.signal.addEventListener("abort", quit, { once: true });
+      let silent = false;
+      let idle = null;
+      const heard = () => {
+        clearTimeout(idle);
+        idle = setTimeout(() => {
+          silent = true;
+          conn.abort();
+        }, idleMs);
+      };
       try {
+        heard();
         const res = await fetch(`${BASE}/api/projects/${projectId}/stream`, {
           headers: { Authorization: `Bearer ${TOKEN}`, Accept: "text/event-stream" },
-          signal: aborter.signal,
+          signal: conn.signal,
         });
         if (res.status === 401 || res.status === 403) {
           say(`the board refused the token (${res.status}). Stopping.`);
@@ -2115,6 +2170,7 @@ commands.watch = async function watch() {
         const decoder = new TextDecoder();
         let buffer = "";
         for (;;) {
+          heard();
           const { done, value } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
@@ -2136,7 +2192,11 @@ commands.watch = async function watch() {
         }
       } catch (err) {
         if (stopping) return;
-        say(`the stream broke: ${err.message}`);
+        if (silent) say(`the stream was silent for ${idleMs / 1000}s; dropping it`);
+        else say(`the stream broke: ${err.message}`);
+      } finally {
+        clearTimeout(idle);
+        aborter.signal.removeEventListener("abort", quit);
       }
       if (stopping) return;
       say(`reconnecting in ${backoff / 1000}s`);

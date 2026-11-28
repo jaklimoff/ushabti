@@ -1411,7 +1411,9 @@ node board.mjs watch --on assigned,mention --view "Agent queue" \
   falls back to taking everything.
 
 It needs a POSIX shell for `--run`. It reconnects by itself, backing off up to
-30 seconds, and catches up from the feed when it does. `Ctrl-C` stops the
+30 seconds, and catches up from the feed when it does. A stream that sends no
+byte for 70 seconds, two pings and a margin, is dropped and made again, so a
+connection that died without a word does not leave it deaf for minutes. `Ctrl-C` stops the
 harnesses it started and closes their runs as `lost` — every run that was
 still running. One the harness finished, handed on or left waiting for an
 answer is left as its agent left it.
@@ -1426,7 +1428,7 @@ answer is left as its agent left it.
 | 404  | The task, run or project is not there.                        |
 | 409  | The task already has an open run, or your run is closed — finished, taken over, or lost. A run that handed the task on is the one open run a claim closes rather than refuses. It is also the answer to `lost` on a run that waits. |
 | 429  | Ten bad tokens came from your address inside ten minutes. Wait, do not retry in a loop. |
-| 503  | The server is busy or a wait timed out. Wait the `Retry-After` seconds and try again. |
+| 503  | The server is busy or a wait timed out. Wait the `Retry-After` seconds and try again — a read, or a write that carries its base. Another write may have landed: read before you send it again. A 503 with no `Retry-After` is a server stopping or a missing bucket. |
 
 Every id is a UUID, in a path and in a body alike, and the shape is read before
 the database sees it. So `400` says the id was never an id; `404` says it was a
@@ -1492,7 +1494,9 @@ node board.mjs watch --on assigned --run 'claude -p {prompt}'
 `step` prints `control: none | pause | stop`, `pause` answers the first of
 those and waits for Resume, and exit code 9 means the card was taken over.
 A read that loses its connection halfway is sent once more; a write never is,
-because it may have landed.
+because it may have landed. A `503` with `Retry-After` is waited out, up to 30
+seconds and twice at most, for a read and for `check-edit`, which carries its
+base; every other write fails on it.
 That is the whole contract, and `SKILL.md` says so in the words a model needs.
 
 For another framework, put the text of `SKILL.md` in the system prompt and ship

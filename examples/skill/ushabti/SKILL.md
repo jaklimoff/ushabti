@@ -267,6 +267,11 @@ Blocked by and Blocks.
 - **"did not answer" on a write may still have landed.** A read is already
   sent twice when the connection drops. A write is not, so run `task` first,
   and send it again only if the change is not there.
+- **A busy board is waited out for reads only.** A `503` with `Retry-After`
+  is asked again after that many seconds, twice at most, for a read and for
+  `check-edit`, which carries the words it replaces. Every other write fails
+  on a `503`, as above. `watch` drops a stream that is silent for 70 s and
+  connects again.
 - **Never invent a property or an option.** Run `props` to see what this board
   has, and use the names. `set` refuses an unknown one and lists the real
   choices. Status, Priority and the rest belong to the board's owner, who may
