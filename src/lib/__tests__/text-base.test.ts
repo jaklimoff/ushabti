@@ -46,7 +46,6 @@ vi.mock("@/db", () => ({ db: fake.db }));
 vi.mock("@/lib/queries", () => ({
   taskProjectId: async () => "project-1",
   checklistTaskId: async () => "task-1",
-  logActivity: vi.fn(async () => undefined),
   touchTasks: vi.fn(async () => undefined),
 }));
 vi.mock("@/lib/hidden", () => ({ lockTasks: vi.fn(async () => undefined) }));
@@ -63,7 +62,6 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 import { PATCH as patchTask } from "@/app/api/tasks/[taskId]/route";
 import { PATCH as patchItem } from "@/app/api/checklist/[itemId]/route";
 import { broadcast } from "@/lib/api";
-import { logActivity } from "@/lib/queries";
 import { logActivityIn } from "@/lib/activity";
 
 function send(payload: unknown) {
@@ -90,7 +88,6 @@ beforeEach(() => {
   fake.state.read = [];
   fake.state.where = [];
   fake.state.updates = 0;
-  vi.mocked(logActivity).mockClear();
   vi.mocked(logActivityIn).mockClear();
   vi.mocked(broadcast).mockClear();
 });
@@ -176,6 +173,16 @@ describe("PATCH /api/checklist/{id}", () => {
     expect(condition().params).toEqual(["item-1"]);
   });
 
+  it("writes the tick's line in the transaction and rings it after", async () => {
+    const ring = vi.fn(async () => undefined);
+    vi.mocked(logActivityIn).mockResolvedValueOnce(ring);
+    fake.state.updated = [{ ...saved, done: true }];
+    const res = await item({ done: true });
+    expect(res.status).toBe(200);
+    expect(logActivityIn).toHaveBeenCalledTimes(1);
+    expect(ring).toHaveBeenCalledTimes(1);
+  });
+
   it("puts the base in the same statement as the update", async () => {
     fake.state.updated = [saved];
     const res = await item({ text: "Mine", baseText: "Before" });
@@ -190,6 +197,7 @@ describe("PATCH /api/checklist/{id}", () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ current: "Theirs" });
     expect(broadcast).not.toHaveBeenCalled();
+    expect(logActivityIn).not.toHaveBeenCalled();
   });
 
   it("never lets a tick be refused by a base", async () => {

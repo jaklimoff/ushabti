@@ -16,16 +16,25 @@ const fake = vi.hoisted(() => {
       return chain;
     },
     where: () => chain,
-    returning: () => Promise.resolve([{ id: "run-1" }]),
+    returning: () =>
+      Promise.resolve([
+        {
+          updatedAt: new Date("2026-09-21T16:42:29.497Z"),
+          reportDueAt: null,
+          endedAt: new Date("2026-09-21T16:42:29.497Z"),
+        },
+      ]),
   };
   const db = {
     update: () => chain,
     transaction: (run: (tx: unknown) => Promise<unknown>) => run(db),
   };
   let status = "running";
+  const ring = vi.fn(async () => undefined);
   return {
     sets,
     db,
+    ring,
     runs: (next: string) => {
       status = next;
     },
@@ -43,9 +52,14 @@ const fake = vi.hoisted(() => {
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => ({ db: fake.db }));
-vi.mock("@/lib/queries", () => ({ logActivity: vi.fn() }));
+vi.mock("@/lib/activity", () => ({ logActivityIn: vi.fn(async () => fake.ring) }));
 vi.mock("@/lib/runs", () => ({
   addLog: vi.fn(),
+  asMoments: (row: { updatedAt: Date; reportDueAt: Date | null; endedAt: Date | null }) => ({
+    updatedAt: row.updatedAt.toISOString(),
+    reportDueAt: row.reportDueAt?.toISOString() ?? null,
+    endedAt: row.endedAt?.toISOString() ?? null,
+  }),
   beat: vi.fn(),
   loadRun: vi.fn(async () => ({
     id: "run-1",
@@ -72,6 +86,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 const { PATCH } = await import("@/app/api/runs/[runId]/route");
+const { logActivityIn } = await import("@/lib/activity");
 
 /** One report, as the agent's client sends it. */
 async function report(body: unknown) {
@@ -87,8 +102,24 @@ async function report(body: unknown) {
 describe("a lost report", () => {
   it("closes a run that was still running", async () => {
     fake.runs("running");
+    vi.mocked(logActivityIn).mockClear();
+    fake.ring.mockClear();
     const res = await report({ status: "lost", log: "the agent was stopped" });
     expect(res.status).toBe(200);
+  });
+
+  it("writes its line in the transaction, says who lost it, and rings after", async () => {
+    fake.runs("running");
+    vi.mocked(logActivityIn).mockClear();
+    fake.ring.mockClear();
+    await report({ status: "lost", log: "the agent was stopped" });
+    expect(logActivityIn).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(logActivityIn).mock.calls[0][0]).toBe(fake.db);
+    expect(vi.mocked(logActivityIn).mock.calls[0][1][0].data).toEqual({
+      action: "lost",
+      by: "agent",
+    });
+    expect(fake.ring).toHaveBeenCalledTimes(1);
   });
 
   it("is refused on a hand-over, which somebody else now holds", async () => {

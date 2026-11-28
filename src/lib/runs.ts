@@ -121,7 +121,11 @@ function shape(row: RunRow, steps: AgentRunStepDTO[], lastLog: string | null): A
 }
 
 /** The moments of a row, as `lostBy` reads them: ISO text, and `endedAt` set. */
-function asMoments(row: { updatedAt: Date; reportDueAt: Date | null; endedAt: Date | null }) {
+export function asMoments(row: {
+  updatedAt: Date;
+  reportDueAt: Date | null;
+  endedAt: Date | null;
+}) {
   return {
     updatedAt: row.updatedAt.toISOString(),
     reportDueAt: row.reportDueAt?.toISOString() ?? null,
@@ -595,8 +599,8 @@ export async function closeHandOver(
  * that is still open, so a close that crosses the sweep or the agent's own
  * `done` cannot write over the word that ended it. False when it was over.
  */
-export async function closeRun(runId: string, status: RunStatus): Promise<boolean> {
-  const closed = await db
+export async function closeRun(runId: string, status: RunStatus, tx?: Tx): Promise<boolean> {
+  const closed = await (tx ?? db)
     .update(agentRuns)
     .set({ status, control: null, endedAt: new Date(), updatedAt: new Date() })
     .where(and(eq(agentRuns.id, runId), isNull(agentRuns.endedAt)))

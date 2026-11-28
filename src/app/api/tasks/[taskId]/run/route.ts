@@ -4,7 +4,8 @@ import { agentRuns, projects } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { agentOnly, body, broadcast, clientIdOf, guard, json, optionalStr, route } from "@/lib/api";
 import { rulesHash } from "@/lib/agent-rules-hash";
-import { logActivity, taskProjectId } from "@/lib/queries";
+import { logActivityIn, type Ring } from "@/lib/activity";
+import { taskProjectId } from "@/lib/queries";
 import { addLog, closeHandOver, loadRun, replaceSteps } from "@/lib/runs";
 
 type Ctx = { params: Promise<{ taskId: string }> };
@@ -42,7 +43,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
    * loses inserts nothing and gets the ordinary 409, and a hand-over it
    * closed rolls back with it.
    */
-  const { runId, handedFrom } = await db.transaction(async (tx) => {
+  const { runId, rings } = await db.transaction(async (tx) => {
     const handed = await closeHandOver(tx, taskId, user.name);
 
     const [row] = await tx
@@ -54,28 +55,28 @@ export const POST = route<Ctx>(async (req, ctx) => {
 
     if (steps.length) await replaceSteps(row.id, steps, tx);
     await addLog(row.id, goal ? `started: ${goal}` : "started", tx);
-    return { runId: row.id, handedFrom: handed?.agentId ?? null };
+
+    /* The lines go last and in this transaction: a claim that rolls back
+       leaves no line, and a line written before a wait could commit behind
+       a watcher's cursor. Two calls, so the hand-over's line keeps the
+       earlier moment and reads first. */
+    const rings: Ring[] = [];
+    if (handed) {
+      rings.push(
+        await logActivityIn(tx, [
+          { projectId, taskId, actorId: handed.agentId, kind: "run", data: { action: "done" } },
+        ]),
+      );
+    }
+    rings.push(
+      await logActivityIn(tx, [
+        { projectId, taskId, actorId: user.id, kind: "run", data: { action: "started", goal } },
+      ]),
+    );
+    return { runId: row.id, rings };
   });
 
-  /* Activity goes through the funnel, outside the transaction, like every
-     other line: it rings webhooks, and nothing may ring for a write that
-     rolled back. */
-  if (handedFrom) {
-    await logActivity({
-      projectId,
-      taskId,
-      actorId: handedFrom,
-      kind: "run",
-      data: { action: "done" },
-    });
-  }
-  await logActivity({
-    projectId,
-    taskId,
-    actorId: user.id,
-    kind: "run",
-    data: { action: "started", goal },
-  });
+  for (const ring of rings) await ring();
   await broadcast({ projectId, scope: "board", taskId, clientId: clientIdOf(req) });
 
   /* How to work on this board. The claim is the one run answer that carries

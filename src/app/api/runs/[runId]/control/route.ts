@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { agentRuns } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { body, broadcast, clientIdOf, guard, humanOnly, json, route } from "@/lib/api";
-import { logActivity } from "@/lib/queries";
+import { logActivityIn } from "@/lib/activity";
 import { addLog, closeRun, loadRun, runContext } from "@/lib/runs";
 import { RUN_CONTROLS, type RunControl, type RunStatus } from "@/lib/types";
 import { isOpen } from "@/lib/run-state";
@@ -35,15 +35,25 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const wanted = input.control;
 
   if (wanted === "take_over") {
-    if (!(await closeRun(runId, "taken_over"))) throw new HttpError(409, "That run is over.");
-    await addLog(runId, `${user.name} took the task over`);
-    await logActivity({
-      projectId: context.projectId,
-      taskId: context.taskId,
-      actorId: user.id,
-      kind: "run",
-      data: { action: "taken_over" },
+    /* The close, its log and its line are one act. The line goes last, so it
+       never commits behind a watcher's cursor, and the ring waits for the
+       commit, so nothing rings for a take-over that rolled back. */
+    const ring = await db.transaction(async (tx) => {
+      if (!(await closeRun(runId, "taken_over", tx))) {
+        throw new HttpError(409, "That run is over.");
+      }
+      await addLog(runId, `${user.name} took the task over`, tx);
+      return logActivityIn(tx, [
+        {
+          projectId: context.projectId,
+          taskId: context.taskId,
+          actorId: user.id,
+          kind: "run",
+          data: { action: "taken_over" },
+        },
+      ]);
     });
+    await ring();
   } else {
     if (!RUN_CONTROLS.includes(wanted as RunControl)) {
       throw new HttpError(400, `Control must be one of: ${RUN_CONTROLS.join(", ")}, take_over.`);
@@ -51,13 +61,15 @@ export const POST = route<Ctx>(async (req, ctx) => {
     /* Not `updatedAt`: that is the last thing the agent said, and the lease
        counts it. A Stop on a dead agent's card must not renew its lease. Only
        an open run takes the word, so a press that crosses the close is told. */
-    const asked = await db
-      .update(agentRuns)
-      .set({ control: wanted as RunControl })
-      .where(and(eq(agentRuns.id, runId), isNull(agentRuns.endedAt)))
-      .returning({ id: agentRuns.id });
-    if (asked.length === 0) throw new HttpError(409, "That run is over.");
-    await addLog(runId, `${user.name} asked the agent to ${wanted}`);
+    await db.transaction(async (tx) => {
+      const asked = await tx
+        .update(agentRuns)
+        .set({ control: wanted as RunControl })
+        .where(and(eq(agentRuns.id, runId), isNull(agentRuns.endedAt)))
+        .returning({ id: agentRuns.id });
+      if (asked.length === 0) throw new HttpError(409, "That run is over.");
+      await addLog(runId, `${user.name} asked the agent to ${wanted}`, tx);
+    });
   }
 
   await broadcast({

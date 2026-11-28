@@ -13,7 +13,8 @@ import {
   route,
   str,
 } from "@/lib/api";
-import { checklistTaskId, logActivity, taskProjectId, touchTasks } from "@/lib/queries";
+import { logActivityIn, type Ring } from "@/lib/activity";
+import { checklistTaskId, taskProjectId, touchTasks } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ itemId: string }> };
 
@@ -54,7 +55,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
       or(eq(checklistItems.text, baseText), eq(checklistItems.text, patch.text as string))!,
     );
 
-  const { item, before } = await db.transaction(async (tx) => {
+  const { item, rings } = await db.transaction(async (tx) => {
     // The old words are read under a row lock, so the feed names what the
     // edit replaced and not what a second edit left behind.
     const [old] =
@@ -70,8 +71,40 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
       .set(patch)
       .where(and(...unchanged))
       .returning();
-    if (row) await touchTasks([taskId], tx);
-    return { item: row, before: old?.text };
+    if (!row) return { item: row, rings: [] };
+    await touchTasks([taskId], tx);
+
+    /* The lines go last, after the lock and the writes, and in the same
+       order as ever: the tick first, then the new words. */
+    const rings: Ring[] = [];
+    if (input.done !== undefined) {
+      rings.push(
+        await logActivityIn(tx, [
+          {
+            projectId,
+            taskId,
+            actorId: user.id,
+            kind: "checklist",
+            data: { text: row.text, action: input.done ? "checked" : "unchecked" },
+          },
+        ]),
+      );
+    }
+    const before = old?.text;
+    if (before !== undefined && before !== row.text) {
+      rings.push(
+        await logActivityIn(tx, [
+          {
+            projectId,
+            taskId,
+            actorId: user.id,
+            kind: "checklist",
+            data: { text: row.text, from: before, action: "renamed" },
+          },
+        ]),
+      );
+    }
+    return { item: row, rings };
   });
 
   if (!item) {
@@ -84,24 +117,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     return json({ error: "This changed while you typed.", current: row.text }, 409);
   }
 
-  if (input.done !== undefined) {
-    await logActivity({
-      projectId,
-      taskId,
-      actorId: user.id,
-      kind: "checklist",
-      data: { text: item.text, action: input.done ? "checked" : "unchecked" },
-    });
-  }
-  if (before !== undefined && before !== item.text) {
-    await logActivity({
-      projectId,
-      taskId,
-      actorId: user.id,
-      kind: "checklist",
-      data: { text: item.text, from: before, action: "renamed" },
-    });
-  }
+  for (const ring of rings) await ring();
   await broadcast({ projectId, scope: "task", taskId, clientId: clientIdOf(req) });
   return json({ item });
 });
@@ -112,23 +128,25 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
   const { taskId, projectId } = await locate(itemId);
   const { user, membership } = await guard(projectId);
   mayOnly(user, membership, "checklist");
-  const gone = await db.transaction(async (tx) => {
-    const rows = await tx
+  const ring = await db.transaction(async (tx) => {
+    const [gone] = await tx
       .delete(checklistItems)
       .where(eq(checklistItems.id, itemId))
       .returning({ text: checklistItems.text });
-    if (rows.length) await touchTasks([taskId], tx);
-    return rows[0];
+    if (!gone) return null;
+    await touchTasks([taskId], tx);
+    // The line goes last, so it commits with the delete and no later.
+    return logActivityIn(tx, [
+      {
+        projectId,
+        taskId,
+        actorId: user.id,
+        kind: "checklist",
+        data: { text: gone.text, action: "removed" },
+      },
+    ]);
   });
-  if (gone) {
-    await logActivity({
-      projectId,
-      taskId,
-      actorId: user.id,
-      kind: "checklist",
-      data: { text: gone.text, action: "removed" },
-    });
-  }
+  await ring?.();
   await broadcast({ projectId, scope: "task", taskId, clientId: clientIdOf(req) });
   return json({ ok: true });
 });

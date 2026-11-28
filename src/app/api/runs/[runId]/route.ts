@@ -3,9 +3,10 @@ import { db } from "@/db";
 import { agentRuns } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { agentOnly, body, broadcast, clientIdOf, guard, json, optionalStr, route } from "@/lib/api";
-import { logActivity } from "@/lib/queries";
+import { logActivityIn, type Ring } from "@/lib/activity";
 import {
   addLog,
+  asMoments,
   beat,
   loadLogBefore,
   loadRun,
@@ -171,48 +172,68 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
    * lease can close it in between, and a report that wrote anyway would
    * leave a row both ended and running, which `isOpen` would then accept.
    */
-  await db.transaction(async (tx) => {
-    const written = await tx
+  const rings = await db.transaction(async (tx) => {
+    const [written] = await tx
       .update(agentRuns)
       .set(patch)
       .where(and(eq(agentRuns.id, runId), isNull(agentRuns.endedAt)))
-      .returning({ id: agentRuns.id });
-    if (written.length === 0) throw new HttpError(409, OVER);
+      .returning({
+        updatedAt: agentRuns.updatedAt,
+        reportDueAt: agentRuns.reportDueAt,
+        endedAt: agentRuns.endedAt,
+      });
+    if (!written) throw new HttpError(409, OVER);
     if (texts) await replaceSteps(runId, texts, tx);
     if (typeof stepIndex === "number") await setCurrentStep(runId, stepIndex, tx);
     if (line) await addLog(runId, line, tx);
+
+    /* The lines go last, after every write that can wait on a lock, so a
+       line never commits behind a watcher's cursor and never outlives a
+       report that rolled back. */
+    const rings: Ring[] = [];
+    if (status && CLOSED_STATUSES.includes(status)) {
+      rings.push(
+        await logActivityIn(tx, [
+          {
+            projectId: context.projectId,
+            taskId: context.taskId,
+            actorId: user.id,
+            kind: "run",
+            /* `lost` is one word for two endings, and the feed says which.
+               The sweep asks the same function of the row it closed, so the
+               board's lease and an agent's goodbye never read the same. */
+            data:
+              status === "lost"
+                ? { action: status, by: lostBy(asMoments(written)) }
+                : { action: status },
+          },
+        ]),
+      );
+    }
+
+    /* A hand-over is not a close, but it is the end of this agent's session
+       and the feed is the record. The name goes in the line, so a reader
+       learns who has the task without asking for the run. */
+    if (status === "handed_over") {
+      rings.push(
+        await logActivityIn(tx, [
+          {
+            projectId: context.projectId,
+            taskId: context.taskId,
+            actorId: user.id,
+            kind: "run",
+            data: { action: "handed_over", to: (step ?? "").trim() },
+          },
+        ]),
+      );
+    }
+    return rings;
   });
 
-  // The run as it now stands. The feed line reads it, and it is the answer.
+  for (const ring of rings) await ring();
+
+  // The run as it now stands, which is the answer.
   const run = await loadRun(runId);
-
-  if (status && CLOSED_STATUSES.includes(status)) {
-    await logActivity({
-      projectId: context.projectId,
-      taskId: context.taskId,
-      actorId: user.id,
-      kind: "run",
-      /* `lost` is one word for two endings, and the feed says which. The
-         sweep asks the same function of the row it closed, so the board's
-         lease and an agent's goodbye never read the same. */
-      data: status === "lost" ? { action: status, by: lostBy(run) } : { action: status },
-    });
-  }
-
-  /*
-   * A hand-over is not a close, but it is the end of this agent's session and
-   * the feed is the record. The name goes in the line, so a reader learns who
-   * has the task without asking for the run.
-   */
-  if (status === "handed_over") {
-    await logActivity({
-      projectId: context.projectId,
-      taskId: context.taskId,
-      actorId: user.id,
-      kind: "run",
-      data: { action: "handed_over", to: (step ?? "").trim() },
-    });
-  }
 
   await broadcast({
     projectId: context.projectId,
