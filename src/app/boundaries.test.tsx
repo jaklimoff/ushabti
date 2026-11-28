@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { ErrorBoundaryHandler } from "next/dist/client/components/error-boundary";
@@ -25,7 +25,48 @@ const BOUNDARIES: [string, Boundary][] = [
   ["(app)/error.tsx", SignedInError as Boundary],
 ];
 
+/* Every boundary reports what it draws; here nothing leaves the test. */
+beforeEach(() => {
+  vi.spyOn(window, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+});
 afterEach(() => vi.restoreAllMocks());
+
+describe("A crash report", () => {
+  for (const [name, Boundary] of BOUNDARIES) {
+    test(`in ${name} posts once when it renders`, async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const noop = () => {};
+      const error = Object.assign(new Error("boom"), { digest: "d-9" });
+      const { rerender } = await render(<Boundary error={error} retry={noop} reset={noop} />);
+      await vi.waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1));
+      await rerender(<Boundary error={error} retry={noop} reset={noop} />);
+      const [url, init] = vi.mocked(window.fetch).mock.calls[0] as [string, RequestInit];
+      expect(url).toBe("/api/client-errors");
+      expect(init).toMatchObject({ method: "POST", keepalive: true });
+      const sent = JSON.parse(init.body as string);
+      expect(sent).toMatchObject({ message: "boom", digest: "d-9", path: location.pathname });
+      expect(sent.stack.length).toBeLessThanOrEqual(4000);
+      expect(window.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    test(`in ${name} still draws when the report fails`, async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.mocked(window.fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+      const unhandled = vi.fn();
+      window.addEventListener("unhandledrejection", unhandled);
+      try {
+        const noop = () => {};
+        await render(<Boundary error={new Error("boom")} retry={noop} reset={noop} />);
+        await vi.waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1));
+        await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener("unhandledrejection", unhandled);
+      }
+    });
+  }
+});
 
 describe("Try again", () => {
   for (const [name, Boundary] of BOUNDARIES) {

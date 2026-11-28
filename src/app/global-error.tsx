@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import { digestOf } from "@/lib/broken";
+import { reportClientError } from "@/lib/client-error";
 
 /**
  * The root layout failed, so there is no layout to render into: this file
@@ -8,6 +10,7 @@ import { digestOf } from "@/lib/broken";
  * reads the page again; `reset` would only draw the same failed answer.
  */
 export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
+  useEffect(() => reportClientError(error), [error]);
   const digest = digestOf(error);
   return (
     <html lang="en">

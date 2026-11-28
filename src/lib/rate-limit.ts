@@ -106,6 +106,9 @@ export const mailByAddress = (address: string) => `mail:ip:${address}`;
    caller typed, lowercased, and not an account id for the same reason. */
 export const forgotByAddress = (address: string) => `forgot:ip:${address}`;
 export const forgotByEmail = (email: string) => `forgot:email:${email}`;
+/* A crash report from a signed-in browser is a try in itself: counted per
+   person, so a page that throws in a loop writes ten lines, not thousands. */
+export const clientErrorsByUser = (userId: string) => `client-error:user:${userId}`;
 
 /**
  * Who is calling.

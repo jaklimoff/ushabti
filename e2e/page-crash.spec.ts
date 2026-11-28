@@ -21,7 +21,14 @@ test("a crash inside a signed-in page keeps the sidebar, and Try again loads it 
       ? route.fulfill({ status: 200, contentType: "application/json", body: '{"tasks":[]}' })
       : route.continue(),
   );
+  /* The boundary tells the server, so its log has the crash too. */
+  const reported = page.waitForResponse(
+    (res) => res.url().endsWith("/api/client-errors") && res.request().method() === "POST",
+  );
   await page.reload();
+  const report = await reported;
+  expect(report.status()).toBe(204);
+  expect(report.request().postDataJSON()).toMatchObject({ path: `/p/${projectId}` });
 
   const broke = page.getByText("Something broke");
   await expect(broke).toBeVisible();
@@ -38,4 +45,21 @@ test("a crash inside a signed-in page keeps the sidebar, and Try again loads it 
   await expect(column(page, "Later")).toBeVisible();
   await expect(broke).toHaveCount(0);
   expect(await page.evaluate(() => (window as { stayed?: boolean }).stayed)).toBe(true);
+});
+
+/* A throw no boundary catches is reported from instrumentation-client.ts. */
+test("a throw nothing catches is reported to the server", async ({ page }) => {
+  await register(page);
+  await createProject(page, unique("Thrower"));
+  const reported = page.waitForResponse(
+    (res) => res.url().endsWith("/api/client-errors") && res.request().method() === "POST",
+  );
+  await page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error("thrown from a timer");
+    });
+  });
+  const report = await reported;
+  expect(report.status()).toBe(204);
+  expect(report.request().postDataJSON()).toMatchObject({ message: "thrown from a timer" });
 });
