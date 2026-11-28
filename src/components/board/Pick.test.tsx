@@ -717,3 +717,128 @@ describe("One word for each idea", () => {
     await gone(byTestId("pick-bar"));
   });
 });
+
+describe("Clearing a value on many tasks", () => {
+  /** A text, a number, a link, a relation and a checkbox, as Settings adds them. */
+  function withMoreTypes(data: BoardData) {
+    const types = [
+      ["Notes", "text"],
+      ["Points", "number"],
+      ["Pull requests", "link"],
+      ["Duplicate of", "relation"],
+      ["Shipped", "checkbox"],
+    ] as const;
+    types.forEach(([name, type], i) =>
+      data.properties.push({
+        id: `00000000-0000-4000-8000-bbbbbbbbbb${String(i).padStart(2, "0")}`,
+        name,
+        type,
+        position: `z000000${i}`,
+        config: {},
+        options: [],
+      }),
+    );
+  }
+
+  const chip = () => byTestId("pick-menu").getByTestId("pick-clear-value");
+
+  test("the chip shows for a text, a number, a date, a link and a relation, and no other", async () => {
+    const data = newProject();
+    withMoreTypes(data);
+    fourCards(data);
+    await draw(data);
+    await pick("Aardvark", "Beetle");
+    await byTestId("pick-set").click();
+    const another = () => byTestId("pick-menu").getByTitle("Choose another property").click();
+    const open = async (name: string) => {
+      await byTestId("pick-search").fill(name);
+      await userEvent.keyboard("{Enter}");
+      await expect
+        .element(
+          byTestId("pick-menu").getByRole("button", {
+            name: `Setting ${name}. Choose another property`,
+          }),
+        )
+        .toBeVisible();
+    };
+    for (const name of ["Notes", "Points", "Due", "Pull requests", "Duplicate of"]) {
+      await open(name);
+      await expect.element(chip()).toHaveTextContent(`Clear ${name}`);
+      await another();
+    }
+    for (const name of ["Priority", "Labels", "Assignee", "Shipped"]) {
+      await open(name);
+      expect(chip().elements()).toHaveLength(0);
+      await another();
+    }
+  });
+
+  test("asks over picks that hold a value, and Yes writes nothing on every pick", async () => {
+    const data = newProject();
+    withTask(data, "Aardvark", { Status: "Todo", Due: "2026-10-20" });
+    withTask(data, "Beetle", { Status: "Todo", Due: "2026-10-21" });
+    withTask(data, "Cricket", { Status: "Todo" });
+    const due = propertyOf(data, "Due").id;
+    const { sent, server } = await draw(data);
+    await pick("Aardvark", "Beetle", "Cricket");
+    await setProperty("Due");
+    await chip().click();
+
+    await expect
+      .element(byTestId("pick-set-confirm"))
+      .toHaveTextContent("Clear Due on 3 tasks? 2 hold a value.");
+    expect(sent("POST", BULK)).toEqual([]);
+    await byTestId("pick-set-yes").click();
+
+    await expect.poll(() => sent("POST", BULK).length).toBe(1);
+    const body = sent("POST", BULK)[0].body as { taskIds: string[]; value: unknown };
+    expect(body.value).toBeNull();
+    expect(new Set(body.taskIds)).toEqual(new Set(server.tasks.map((t) => t.id)));
+    for (const task of server.tasks) expect(task.values[due] ?? null).toBeNull();
+    await expect.element(card("Aardvark").getByText("Oct 20")).not.toBeInTheDocument();
+
+    /* The control shows empty afterwards. */
+    await byTestId("pick-set").click();
+    await byTestId("pick-search").fill("Due");
+    await userEvent.keyboard("{Enter}");
+    await expect
+      .element(byTestId("pick-menu").getByRole("button", { name: "No due", exact: true }))
+      .toBeVisible();
+  });
+
+  test("a relation asks the same way, and No writes nothing", async () => {
+    const data = newProject();
+    withMoreTypes(data);
+    const twin = withTask(data, "Twin", { Status: "Backlog" });
+    withTask(data, "Aardvark", { Status: "Todo", "Duplicate of": [twin.id] });
+    withTask(data, "Beetle", { Status: "Todo" });
+    const { sent } = await draw(data);
+    await pick("Aardvark", "Beetle");
+    await setProperty("Duplicate of");
+    await chip().click();
+
+    await expect
+      .element(byTestId("pick-set-confirm"))
+      .toHaveTextContent("Clear Duplicate of on 2 tasks? 1 holds a value.");
+    await byTestId("pick-set-no").click();
+    await count("2 selected");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(sent("POST", BULK)).toEqual([]);
+  });
+
+  test("a clear over picks that hold nothing writes nothing and asks nothing", async () => {
+    const data = newProject();
+    withMoreTypes(data);
+    withTask(data, "Aardvark", { Status: "Todo", Points: 3 });
+    withTask(data, "Beetle", { Status: "Todo" });
+    withTask(data, "Cricket", { Status: "Todo" });
+    const { sent } = await draw(data);
+    await pick("Beetle", "Cricket");
+    await setProperty("Points");
+    await chip().click();
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(byTestId("pick-set-confirm").elements()).toHaveLength(0);
+    expect(sent("POST", BULK)).toEqual([]);
+  });
+});

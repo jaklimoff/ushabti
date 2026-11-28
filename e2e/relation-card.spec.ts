@@ -108,7 +108,13 @@ test("Set… puts a Tasks value on every picked card, and clears it", async ({ p
   await expect(chipOf("Beetle")).toHaveText(twin.key);
   await page.screenshot({ path: testInfo.outputPath("seen-relation-set.png") });
 
-  await settles(page, BULK, () => menu.getByTestId("pick-clear-value").click());
+  // A clear asks first, naming how many hold a value.
+  await menu.getByTestId("pick-clear-value").click();
+  await expect(page.getByTestId("pick-set-confirm")).toHaveText(
+    "Clear Duplicate of on 2 tasks? 2 hold a value.",
+  );
+  await page.screenshot({ path: testInfo.outputPath("seen-relation-clear-ask.png") });
+  await settles(page, BULK, () => page.getByTestId("pick-set-yes").click());
   await expect(chipOf("Aardvark")).toHaveCount(0);
   await expect(chipOf("Beetle")).toHaveCount(0);
 

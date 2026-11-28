@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { canSetOnMany, type Change } from "@/lib/bulk";
+import { canClearOnMany, canSetOnMany, type Change } from "@/lib/bulk";
 import type { PropertyDTO, TaskValue } from "@/lib/types";
 import { useConfirm } from "@/components/ui/ConfirmRow";
 import { useDismiss } from "@/components/ui/useDismiss";
@@ -11,7 +11,7 @@ import { useShortcut } from "./keys";
 import { useBoard } from "./store";
 import styles from "./board.module.css";
 import { hasOptions } from "@/lib/types";
-import { pickedAsked, pickedDrops } from "@/lib/when";
+import { clearAsked, pickedAsked, pickedDrops } from "@/lib/when";
 import { Label } from "@/components/ui/Form";
 
 /**
@@ -48,6 +48,8 @@ function PickBar({ taskOpen }: { taskOpen: boolean }) {
     question: string;
     /** The picks the question counted. */
     picks: string;
+    /** What Yes says: a clear and a set read differently. */
+    yes: string;
   } | null>(null);
   /* Yes sets the picks of the moment it is pressed, so a question that
      counted other picks goes: a card picked under it would lose values
@@ -101,7 +103,7 @@ function PickBar({ taskOpen }: { taskOpen: boolean }) {
   const rows: Row[] = useMemo(() => {
     const wanted = query.trim().toLowerCase();
     return data.properties
-      .filter((p) => canSetOnMany(p.type))
+      .filter((p) => canSetOnMany(p.type) || canClearOnMany(p.type))
       .filter((p) => !wanted || p.name.toLowerCase().includes(wanted))
       .map((p) => ({ id: p.id, name: p.name, color: propertyColor(p) }));
   }, [data.properties, query]);
@@ -130,11 +132,34 @@ function PickBar({ taskOpen }: { taskOpen: boolean }) {
         value,
         question: pickedAsked(property, value, picked.length, drops),
         picks,
+        yes: "Yes, change",
       });
       return;
     }
     setDraft(value);
     void setPickedValue(property.id, value);
+  }
+
+  /*
+   * A clear takes values away, so it always asks while one pick holds one,
+   * and names how many do. Over picks that hold nothing it has nothing to do,
+   * so it writes nothing and asks nothing.
+   */
+  function clear(property: PropertyDTO) {
+    const wanted = new Set(picked);
+    const cards = data.tasks.filter((t) => wanted.has(t.id));
+    const holding = cards.filter((t) => holds(t.values[property.id])).length;
+    setDraft(null);
+    if (holding === 0) return;
+    const drops = pickedDrops(cards, data.properties, property.id, null);
+    close();
+    setAsking({
+      propertyId: property.id,
+      value: null,
+      question: clearAsked(property, picked.length, holding, drops),
+      picks,
+      yes: "Yes, clear",
+    });
   }
 
   async function archive() {
@@ -169,7 +194,7 @@ function PickBar({ taskOpen }: { taskOpen: boolean }) {
             void setPickedValue(asking.propertyId, asking.value);
           }}
         >
-          Yes, change
+          {asking.yes}
         </button>
         <button
           className={styles.pickSet}
@@ -244,6 +269,13 @@ function PickBar({ taskOpen }: { taskOpen: boolean }) {
                 </div>
                 {property.type === "multi_select" ? (
                   <OneOption property={property} />
+                ) : !canSetOnMany(property.type) ? (
+                  <>
+                    {/* A link pasted on many tasks would replace every list
+                    picked, so a Link is only ever cleared here. */}
+                    <span className={styles.filterNote}>A link is added one task at a time.</span>
+                    <ClearChip property={property} onClear={() => clear(property)} />
+                  </>
                 ) : (
                   <>
                     <div className={styles.pickControl}>
@@ -268,19 +300,11 @@ function PickBar({ taskOpen }: { taskOpen: boolean }) {
                         ? "It goes on the one task."
                         : `It goes on all ${picked.length} tasks.`}
                     </span>
-                    {/* The picker starts empty and only adds, so emptying a
-                    list it never drew needs a word of its own. */}
-                    {property.type === "relation" && (
-                      <div className={styles.chipRow}>
-                        <button
-                          className={styles.chip}
-                          data-testid="pick-clear-value"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => put(property, [])}
-                        >
-                          Clear {property.name}
-                        </button>
-                      </div>
+                    {/* The control starts empty because the picks may each
+                    hold something else, and an empty box sends nothing, so
+                    emptying them all needs a word of its own. */}
+                    {canClearOnMany(property.type) && (
+                      <ClearChip property={property} onClear={() => clear(property)} />
                     )}
                   </>
                 )}
@@ -455,4 +479,25 @@ function changeSaid(change: Change, option: string, name: string, have: number, 
   }
   if (have === 0) return n === 1 ? `It has no ${option}.` : `None of the ${n} has ${option}.`;
   return `Takes ${option} off ${tasks(have)}. Their other ${name} stay.`;
+}
+
+/** True when a value is there to lose: not nothing, not empty words, not an empty list. */
+function holds(value: TaskValue | undefined): boolean {
+  if (value === null || value === undefined || value === "") return false;
+  return !Array.isArray(value) || value.length > 0;
+}
+
+function ClearChip({ property, onClear }: { property: PropertyDTO; onClear: () => void }) {
+  return (
+    <div className={styles.chipRow}>
+      <button
+        className={styles.chip}
+        data-testid="pick-clear-value"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onClear}
+      >
+        Clear {property.name}
+      </button>
+    </div>
+  );
 }

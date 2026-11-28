@@ -141,6 +141,24 @@ export function canSetOnMany(type: PropertyType): boolean {
 }
 
 /**
+ * Whether **Set…** offers to clear a property on the picked tasks. These are
+ * the types whose control cannot say "nothing" on its own: a text, a number
+ * and a date box that is left empty sends nothing, and a list picker only
+ * adds. A Link is offered here though it cannot be set, because nothing is
+ * the one list every task may share. A select, a person and a checkbox
+ * already pick nothing in their own pickers.
+ */
+export function canClearOnMany(type: PropertyType): boolean {
+  return (
+    type === "text" ||
+    type === "number" ||
+    type === "date" ||
+    type === "link" ||
+    type === "relation"
+  );
+}
+
+/**
  * What a bulk set does to a multi-select: put one option on, or take it off.
  *
  * Each picked task carries labels of its own, so one list sent to all of them

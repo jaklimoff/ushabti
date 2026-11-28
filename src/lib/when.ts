@@ -241,6 +241,25 @@ export function pickedAsked(
 }
 
 /**
+ * The pick bar's question before a clear: "Clear Due on 4 tasks? 3 hold a
+ * value." A clear that also hides values says those as `pickedAsked` does.
+ */
+export function clearAsked(
+  property: PropertyDTO,
+  tasks: number,
+  holding: number,
+  drops: { values: number; names: string[] },
+): string {
+  const on = tasks === 1 ? "1 task" : `${tasks} tasks`;
+  const hold = holding === 1 ? "1 holds a value." : `${holding} hold a value.`;
+  const go =
+    drops.values === 0
+      ? ""
+      : ` ${drops.values === 1 ? "1 value goes" : `${drops.values} values go`} (${drops.names.join(", ")}).`;
+  return `Clear ${property.name} on ${on}? ${hold}${go}`;
+}
+
+/**
  * What a new rule on one property takes away: how many tasks lose a value,
  * and of which properties. A rule can hide a select that other rules name,
  * so the names can be more than the one property.
