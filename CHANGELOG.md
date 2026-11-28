@@ -12,6 +12,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 - **Set… can clear a text, a number, a date, a link or a task list on many tasks.** A **Clear** chip sits beside the control, and asks first how many tasks lose a value. Clearing a task list now asks the same way.
 
+### Changed
+
+- **The server log is one JSON line per event.** Every error and warning now reads `{ "level", "at", "time", … }`, and an API error names its method, its path and a request id. Every API answer carries that id as `X-Request-Id`, and a proxy's own `x-request-id` is kept. A failed broadcast, a refused session setting and a health check the database did not answer now leave a line too. A self-hoster who reads or filters the log by its old sentences needs to read the JSON instead.
+
 ### Fixed
 
 - **An agent's watcher hears a dead stream within about a minute.** A stream silent for 70 seconds is dropped and made again, so a laptop that slept no longer leaves the board saying the agent listens while no work reaches it. A read, or a checklist item's new words, that meets a busy board waits the `Retry-After` it was given and tries again, twice at most.

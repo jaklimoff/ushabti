@@ -1,4 +1,5 @@
 import type { Instrumentation } from "next";
+import { log } from "./lib/log";
 
 /**
  * Runs once as the server starts.
@@ -24,17 +25,19 @@ export async function register() {
   );
   const { mailConfig } = await import("./lib/mail");
   const config = mailConfig();
-  if (!config.on && config.why) console.warn(config.why);
+  if (!config.on && config.why) log("warn", "mail", { message: config.why });
   const { forgotConfig } = await import("./lib/forgot");
   const forgot = forgotConfig();
-  if (!forgot.on && forgot.why) console.warn(forgot.why);
+  if (!forgot.on && forgot.why) log("warn", "forgot", { message: forgot.why });
   const { attachmentConfig } = await import("./lib/attachments");
   const files = attachmentConfig();
-  if (!files.on && files.why) console.warn(files.why);
+  if (!files.on && files.why) log("warn", "attachments", { message: files.why });
   if (files.on) {
     // Not awaited: the server must not wait a minute for a store to wake.
     const { ensureBucket } = await import("./lib/storage");
-    void ensureBucket();
+    void ensureBucket().catch((err: unknown) =>
+      log("error", "bucket", { error: err instanceof Error ? err : String(err) }),
+    );
   }
 }
 
@@ -46,16 +49,12 @@ export async function register() {
 export const onRequestError: Instrumentation.onRequestError = (err, request, context) => {
   const error = err instanceof Error ? err : new Error(String(err));
   const digest = (err as { digest?: unknown } | null)?.digest;
-  console.error(
-    JSON.stringify({
-      at: "request",
-      method: request.method,
-      path: request.path,
-      route: context.routePath,
-      routeType: context.routeType,
-      digest: typeof digest === "string" ? digest : undefined,
-      error: error.message,
-      stack: error.stack,
-    }),
-  );
+  log("error", "request", {
+    method: request.method,
+    path: request.path,
+    route: context.routePath,
+    routeType: context.routeType,
+    digest: typeof digest === "string" ? digest : undefined,
+    error,
+  });
 };

@@ -21,8 +21,15 @@ describe("GET /api/health", () => {
 
   it("answers 503 when the database does not", async () => {
     vi.spyOn(db, "execute").mockRejectedValue(new Error("connection refused"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const res = await GET();
     expect(res.status).toBe(503);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({
+      level: "warn",
+      at: "health",
+      error: "connection refused",
+    });
     expect(await res.json()).toEqual({
       ok: false,
       error: "The database does not answer.",

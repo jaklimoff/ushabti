@@ -1,4 +1,5 @@
 import { createTransport } from "nodemailer";
+import { log } from "./log";
 
 /**
  * Mail, and the only place in Ushabti that knows it goes over SMTP.
@@ -101,7 +102,7 @@ export async function sendMail(
     return true;
   } catch (err) {
     // The address is in the log, and the reason; the body is not, because it carries a link.
-    console.error(`Could not email ${mail.to}: ${err instanceof Error ? err.message : err}`);
+    log("error", "mail", { to: mail.to, error: err instanceof Error ? err.message : String(err) });
     return false;
   } finally {
     clearTimeout(timer);

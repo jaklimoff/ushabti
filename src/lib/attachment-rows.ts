@@ -6,6 +6,7 @@ import { attachmentsOn, UNREADY_TTL_MS } from "./attachments";
 import { readId } from "./api";
 import type { AttachmentDTO } from "./types";
 import type { Tx } from "./queries";
+import { log } from "./log";
 
 export type { AttachmentDTO };
 
@@ -122,7 +123,7 @@ export async function sweepUnready(scope: { projectId: string } | { taskId: stri
       .returning({ key: attachments.key });
     removeObjects(gone.map((row) => row.key));
   } catch (err) {
-    console.error("[ushabti] the upload sweep failed", err);
+    log("error", "upload-sweep", { error: err instanceof Error ? err : String(err) });
   }
 }
 
@@ -135,13 +136,20 @@ export async function sweepUnready(scope: { projectId: string } | { taskId: stri
  */
 export function removeObjects(keys: string[]): void {
   if (keys.length === 0 || !attachmentsOn()) return;
-  void import("./storage").then(({ removeObject }) =>
-    Promise.allSettled(
-      keys.map((key) =>
-        removeObject(key).catch((err) => {
-          console.error("[ushabti] could not remove a file from the bucket", key, err);
-        }),
+  void import("./storage")
+    .then(({ removeObject }) =>
+      Promise.allSettled(
+        keys.map((key) =>
+          removeObject(key).catch((err) => {
+            log("error", "bucket-remove", {
+              key,
+              error: err instanceof Error ? err : String(err),
+            });
+          }),
+        ),
       ),
-    ),
-  );
+    )
+    .catch((err: unknown) =>
+      log("error", "bucket-remove", { error: err instanceof Error ? err : String(err) }),
+    );
 }

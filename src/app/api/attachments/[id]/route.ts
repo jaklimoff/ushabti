@@ -8,6 +8,8 @@ import { attachmentsOn, ATTACHMENTS_OFF } from "@/lib/attachments";
 import { canManage } from "@/lib/roles";
 import { touchTasks } from "@/lib/queries";
 import { presignGet, removeObject } from "@/lib/storage";
+import { log } from "@/lib/log";
+import { requestId } from "@/lib/via";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -65,7 +67,11 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
   });
   if (!gone) throw new HttpError(404, "File not found.");
   await removeObject(row.key).catch((err) => {
-    console.error("[ushabti] could not remove a file", row.key, err);
+    log("error", "attachment-remove", {
+      id: requestId(),
+      key: row.key,
+      error: err instanceof Error ? err : String(err),
+    });
   });
 
   if (row.readyAt) {

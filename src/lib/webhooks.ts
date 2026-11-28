@@ -24,6 +24,7 @@ import type {
   WebhookKind,
   WebhookPayload,
 } from "./types";
+import { log } from "./log";
 
 /**
  * The webhooks of a project, and the sender that rings them.
@@ -283,7 +284,7 @@ export function kickSender(): void {
   void drainWebhooks().catch((err: unknown) => {
     // A sender that throws must never reach the write that started it, but
     // the log hears it.
-    console.error(JSON.stringify({ at: "webhooks", error: messageOf(err) }));
+    log("error", "webhooks", { error: messageOf(err) });
   });
 }
 

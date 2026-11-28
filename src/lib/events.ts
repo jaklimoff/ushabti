@@ -3,6 +3,7 @@ import { Client } from "pg";
 import { pool } from "@/db";
 import { directDatabaseUrl } from "@/db/url";
 import type { PresenceSaid } from "./presence";
+import { log, logPublishFailed } from "./log";
 
 const CHANNEL = "ushabti_events";
 
@@ -127,9 +128,7 @@ export function makeHub(open: () => ListenClient): Hub {
         gone = true;
         lost = true;
         void next.end().catch(() => {});
-        console.error(
-          JSON.stringify({ at: "listen", error: err instanceof Error ? err.message : String(err) }),
-        );
+        log("error", "listen", { error: err instanceof Error ? err.message : String(err) });
         later();
         return;
       } finally {
@@ -193,7 +192,8 @@ export function hearsChanges(): boolean {
 export async function publish(event: StreamEvent): Promise<void> {
   try {
     await pool.query("SELECT pg_notify($1, $2)", [CHANNEL, JSON.stringify(event)]);
-  } catch {
+  } catch (err) {
     // A failed broadcast must never break the write that caused it.
+    logPublishFailed(err);
   }
 }

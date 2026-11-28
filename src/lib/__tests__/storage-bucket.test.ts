@@ -75,7 +75,11 @@ describe("ensureBucket", () => {
     await ensureBucket({ tries: 5, waitMs: 1 });
     expect(send).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith("Could not make the bucket ushabti: InvalidBucketName");
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({
+      at: "bucket",
+      bucket: "ushabti",
+      error: "InvalidBucketName",
+    });
   });
 
   it("says nothing to a 403, which a key scoped to its bucket answers", async () => {
@@ -94,7 +98,11 @@ describe("ensureBucket", () => {
       vi.spyOn(S3Client.prototype, "send").mockRejectedValue(refusal(name, 403));
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       await ensureBucket({ tries: 5, waitMs: 1 });
-      expect(warn).toHaveBeenCalledWith(`Could not make the bucket ushabti: ${name}`);
+      expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({
+        at: "bucket",
+        bucket: "ushabti",
+        error: name,
+      });
     },
   );
 

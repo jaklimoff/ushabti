@@ -9,6 +9,8 @@ import { forgotMail, sendMail } from "@/lib/mail";
 import { addressOf, forgotByAddress, forgotByEmail, limiter } from "@/lib/rate-limit";
 import { FORGOT_OFF, FORGOT_SENT, RESET_HOURS } from "@/lib/reset-link";
 import { makeResetToken } from "@/lib/resets";
+import { log } from "@/lib/log";
+import { requestId } from "@/lib/via";
 
 /**
  * "Forgot password?": emails a reset link to the account that uses this email.
@@ -69,6 +71,6 @@ async function emailLink(email: string, origin: string) {
       }),
     );
   } catch (err) {
-    console.error(`Could not make a forgot link: ${err instanceof Error ? err.message : err}`);
+    log("error", "forgot", { id: requestId(), error: err instanceof Error ? err : String(err) });
   }
 }

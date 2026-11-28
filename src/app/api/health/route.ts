@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { hearsChanges } from "@/lib/events";
 import { version } from "../../../../package.json";
+import { log } from "@/lib/log";
 
 /*
  * Open on purpose, with no guard(): Docker, Kubernetes and an uptime monitor
@@ -23,7 +24,8 @@ export async function GET() {
       { ok: true, listening, version },
       { headers: { "Cache-Control": "no-store" } },
     );
-  } catch {
+  } catch (err) {
+    log("warn", "health", { error: err instanceof Error ? err : String(err) });
     return Response.json(
       { ok: false, error: "The database does not answer.", listening, version },
       { status: 503, headers: { "Cache-Control": "no-store" } },

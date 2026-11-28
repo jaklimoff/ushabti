@@ -16,6 +16,7 @@ import {
   UPLOAD_TTL_SECONDS,
   type AttachmentConfig,
 } from "./attachments";
+import { log } from "./log";
 
 /**
  * The only module that speaks S3. It signs URLs and asks about objects; it
@@ -97,7 +98,7 @@ export async function ensureBucket({
       const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
       const final = status !== undefined && status < 500;
       if (final || attempt >= tries) {
-        console.warn(`Could not make the bucket ${config.bucket}: ${(err as Error).message}`);
+        log("warn", "bucket", { bucket: config.bucket, error: (err as Error).message });
         return;
       }
       await new Promise((done) => setTimeout(done, waitMs));

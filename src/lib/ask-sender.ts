@@ -16,6 +16,7 @@ import { addresseesOf, askLink, askMail, ASK_MAIL_AFTER_MS, questionOf } from ".
 import { forgotConfig } from "./forgot";
 import { sendMail } from "./mail";
 import { byPos } from "./order";
+import { log } from "./log";
 
 type Env = Record<string, string | undefined>;
 
@@ -50,7 +51,7 @@ export function kickAskMail(): void {
   globalForAsks.__ushabtiAskedAt = now;
   void sendDueAsks().catch((err: unknown) => {
     // An email must never reach the read that started it, but the log hears it.
-    console.error(JSON.stringify({ at: "ask-mail", error: messageOf(err) }));
+    log("error", "ask-mail", { error: messageOf(err) });
   });
 }
 
@@ -103,7 +104,7 @@ export async function sendDueAsks(
         sent += await sendOne(ask, config.origin, env);
       } catch (err) {
         // One ask that cannot be read must not keep the others from going out.
-        console.error(`Could not email an ask: ${err instanceof Error ? err.message : err}`);
+        log("error", "ask-mail", { error: err instanceof Error ? err : String(err) });
       }
     }
     return sent;

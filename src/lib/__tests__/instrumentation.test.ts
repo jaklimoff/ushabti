@@ -27,16 +27,20 @@ describe("register", () => {
     const { warn, done } = start({ SMTP_URL: "smtps://u:p@mail.example.com:465" });
     await done;
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith("Mail is off: SMTP_URL is set, but MAIL_FROM is not.");
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({
+      level: "warn",
+      message: "Mail is off: SMTP_URL is set, but MAIL_FROM is not.",
+    });
   });
 
   it("logs one line that says why when S3_BUCKET has no keys", async () => {
     const { warn, done } = start({ S3_BUCKET: "ushabti" });
     await done;
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      "Attachments are off: S3_BUCKET is set, but S3_ACCESS_KEY or S3_SECRET_KEY is not.",
-    );
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({
+      level: "warn",
+      message: "Attachments are off: S3_BUCKET is set, but S3_ACCESS_KEY or S3_SECRET_KEY is not.",
+    });
   });
 
   it("says nothing with neither, and nothing with both", async () => {
@@ -73,9 +77,11 @@ describe("register", () => {
     });
     await done;
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      "Forgot password is off: mail is on, but USHABTI_URL is not set, so the server does not know the address to put in the link.",
-    );
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({
+      level: "warn",
+      message:
+        "Forgot password is off: mail is on, but USHABTI_URL is not set, so the server does not know the address to put in the link.",
+    });
   });
 });
 
@@ -100,6 +106,7 @@ describe("onRequestError", () => {
     const line = error.mock.calls[0][0] as string;
     expect(line).not.toContain("\n  ");
     expect(JSON.parse(line)).toMatchObject({
+      level: "error",
       at: "request",
       method: "GET",
       path: "/p/1",

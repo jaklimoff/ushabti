@@ -15,7 +15,8 @@ import {
   type AgentActs,
 } from "./roles";
 import { originOf } from "./origin";
-import { inRequest } from "./via";
+import { log } from "./log";
+import { inRequest, requestId } from "./via";
 import { classifyDbError } from "@/db/timeouts";
 
 export { HttpError };
@@ -28,36 +29,56 @@ export function fail(status: number, message: string, headers?: Record<string, s
   return NextResponse.json({ error: message }, { status, headers });
 }
 
-/** Wraps a route handler so thrown HttpErrors become clean JSON responses. */
+/**
+ * Wraps a route handler so thrown HttpErrors become clean JSON responses.
+ * Every answer carries the request's id, and a 5xx writes one log line with
+ * the same id, so a person who reads the header can find the line.
+ */
 export function route<Ctx>(handler: (req: Request, ctx: Ctx) => Promise<Response>) {
-  return async (req: Request, ctx: Ctx): Promise<Response> => {
-    if (crossSite(req)) return fail(403, "This request came from another site.");
-    let res: Response;
-    try {
-      res = await inRequest(() => handler(req, ctx));
-    } catch (err) {
-      if (err instanceof HttpError) res = fail(err.status, err.message, err.headers);
-      else if (classifyDbError(err) === "busy") {
-        /* A wait ran out, a lock race was rolled back, or a connection went:
-           the database is busy, not broken, and a retry may pass. */
-        console.error(
-          "[ushabti] database busy",
-          codeOf(err),
-          req.method,
-          new URL(req.url).pathname,
-          err,
-        );
-        res = fail(503, "The server is busy. Try again in a moment.", { "Retry-After": "5" });
-      } else {
-        console.error("[ushabti] route error", err);
-        res = fail(500, "Something went wrong on the server.");
+  return (req: Request, ctx: Ctx): Promise<Response> =>
+    inRequest(async () => {
+      const started = Date.now();
+      const id = requestId();
+      if (crossSite(req)) return withId(fail(403, "This request came from another site."), id);
+      let res: Response;
+      try {
+        res = await handler(req, ctx);
+      } catch (err) {
+        const line = () => ({
+          id,
+          method: req.method,
+          path: new URL(req.url).pathname,
+          ms: Date.now() - started,
+          error: err instanceof Error ? err : String(err),
+        });
+        if (err instanceof HttpError) res = fail(err.status, err.message, err.headers);
+        else if (classifyDbError(err) === "busy") {
+          /* A wait ran out, a lock race was rolled back, or a connection went:
+             the database is busy, not broken, and a retry may pass. */
+          log("warn", "route", { ...line(), status: 503, code: codeOf(err) });
+          res = fail(503, "The server is busy. Try again in a moment.", { "Retry-After": "5" });
+        } else {
+          log("error", "route", { ...line(), status: 500 });
+          res = fail(500, "Something went wrong on the server.");
+        }
       }
-    }
-    /* Plain, never packed here: Next's own server packs a route's answer
-       (vercel/next.js#101220). A route must never set Content-Encoding, because
-       Next strips it and still sends the packed bytes (vercel/next.js#101192). */
-    return res;
-  };
+      /* Plain, never packed here: Next's own server packs a route's answer
+         (vercel/next.js#101220). A route must never set Content-Encoding, because
+         Next strips it and still sends the packed bytes (vercel/next.js#101192). */
+      return withId(res, id);
+    }, req.headers.get("x-request-id"));
+}
+
+/* The handler's own Response, with the id on it. A proxied response's
+   headers can be immutable, and then it goes out without one. */
+function withId(res: Response, id: string | undefined): Response {
+  if (!id) return res;
+  try {
+    res.headers.set("X-Request-Id", id);
+  } catch {
+    // Immutable headers: the answer matters more than the id.
+  }
+  return res;
 }
 
 /* The code the database or Node gave, for the log line. */
