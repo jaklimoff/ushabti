@@ -29,6 +29,7 @@ import {
   wordless,
   MODES_FOR_KIND,
   OFF_EDGE,
+  sampleParent,
   sampleTask,
   type CardItem,
 } from "@/lib/card-view";
@@ -600,8 +601,18 @@ function ChipPopover({
 function Sample({ items, item, task }: { items: CardItem[]; item: CardItem; task: TaskDTO }) {
   const { data, keys } = useBoard();
   const slots = useMemo(
-    () => buildOne(items, item, task, data.members, data.former, data.project.timeZone, keys),
-    [data.former, data.members, data.project.timeZone, item, items, task, keys],
+    () =>
+      buildOne(
+        items,
+        item,
+        task,
+        data.members,
+        data.former,
+        data.project.timeZone,
+        keys,
+        sampleParent(data.project.key),
+      ),
+    [data.former, data.members, data.project.timeZone, data.project.key, item, items, task, keys],
   );
 
   if (item.place === "edge") {

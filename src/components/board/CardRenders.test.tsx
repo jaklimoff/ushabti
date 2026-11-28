@@ -156,6 +156,25 @@ describe("on a board of two hundred cards", () => {
     expect(new Set(drawn)).toEqual(new Set([tasks[42].id]));
   });
 
+  test("renaming a parent draws it and its parts' cards again, and no other card", async () => {
+    const { data, tasks } = board();
+    const [epic, one, two] = [tasks[100], tasks[5], tasks[6]];
+    one.parentId = epic.id;
+    two.parentId = epic.id;
+    const { ring } = await draw(data, "card");
+    await expect.element(page.getByText("Card number 101", { exact: true }).nth(1)).toBeVisible();
+    await settle();
+    drawn.length = 0;
+
+    epic.title = "The parent, renamed";
+    ring();
+    await expect
+      .element(page.getByTestId("card-parent").filter({ hasText: "The parent, renamed" }).first())
+      .toBeVisible();
+    await settle();
+    expect(new Set(drawn)).toEqual(new Set([epic.id, one.id, two.id]));
+  });
+
   test("a pick draws the card it picks, once anything is picked", async () => {
     const { data, tasks } = board();
     await draw(data, "card");

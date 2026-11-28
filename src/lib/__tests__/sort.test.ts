@@ -165,6 +165,7 @@ function task(id: string, values: TaskDTO["values"] = {}, over: Partial<TaskDTO>
     commentCount: 0,
     blockedBy: [],
     parts: null,
+    parentId: null,
     ...over,
   };
 }
@@ -445,8 +446,8 @@ describe("ordering by a property a task does not show", () => {
 });
 
 describe("which headings can be pressed", () => {
-  it("is every column a list draws, but the count of children", () => {
-    const drawn = ITEMS.filter((i) => i.place !== "off" && i.id !== "_parts");
+  it("is every column a list draws, but the count of children and the parent", () => {
+    const drawn = ITEMS.filter((i) => i.place !== "off" && i.id !== "_parts" && i.id !== "_parent");
     expect(drawn.every(canSort)).toBe(true);
   });
 });

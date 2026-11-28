@@ -404,8 +404,10 @@ describe("The card drawn big", () => {
     await expect
       .element(off.getByRole("button", { name: "Description, not on the card" }))
       .toBeVisible();
+    // The body holds the parent a part names, under the title.
+    await expect.element(zone("body").getByRole("button", { name: /^Parent, / })).toBeVisible();
     await expect
-      .element(zone("body").getByText("Drop a chip here for a line under the title"))
+      .element(zone("footerR").getByText("Drop a chip here for the end of the bottom line"))
       .toBeVisible();
   });
 

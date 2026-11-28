@@ -41,6 +41,7 @@ function task(id: string, createdAt: string, updatedAt: string, position = "V"):
     commentCount: 0,
     blockedBy: [],
     parts: null,
+    parentId: null,
   };
 }
 

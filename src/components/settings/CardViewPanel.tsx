@@ -16,6 +16,7 @@ import {
   mainBoardGroupById,
   MODES_FOR_KIND,
   previewTasks,
+  sampleParent,
   sampleTask,
   setCardMode,
   setCardPlace,
@@ -611,7 +612,7 @@ function PlaceGrid({
  * release; this one cannot.
  */
 function Preview({ items, lit }: { items: CardItem[]; lit: string | null }) {
-  const { data, runOf, stoppedOf } = useBoard();
+  const { data, runOf, stoppedOf, nameOf } = useBoard();
   const cards = useRef<HTMLDivElement>(null);
   const tasks = useMemo(
     () => previewTasks(data.tasks, data.properties, data.members, data.project.key),
@@ -632,6 +633,8 @@ function Preview({ items, lit }: { items: CardItem[]; lit: string | null }) {
             key={task.id}
             task={task}
             items={items}
+            parentKey={task.parentId ? (nameOf(task.parentId)?.key ?? null) : null}
+            parentTitle={task.parentId ? (nameOf(task.parentId)?.title ?? null) : null}
             run={runOf(task.id)}
             stopped={stoppedOf(task.id)}
           />
@@ -656,6 +659,7 @@ function SampleCard({ items, lit }: { items: CardItem[]; lit: string | null }) {
     () => sampleTask(data.properties, data.members, data.project.key),
     [data.members, data.project.key, data.properties],
   );
+  const parent = sampleParent(data.project.key);
   useLit(cards, items, lit, task);
 
   /* Inert: it is a picture of a card, so it takes no click and no tab stop. */
@@ -668,7 +672,14 @@ function SampleCard({ items, lit }: { items: CardItem[]; lit: string | null }) {
       role="img"
     >
       <div inert>
-        <TaskCard task={task} items={items} run={runOf(task.id)} stopped={stoppedOf(task.id)} />
+        <TaskCard
+          task={task}
+          items={items}
+          parentKey={parent.key}
+          parentTitle={parent.title}
+          run={runOf(task.id)}
+          stopped={stoppedOf(task.id)}
+        />
       </div>
     </div>
   );

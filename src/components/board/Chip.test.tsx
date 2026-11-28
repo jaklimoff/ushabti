@@ -23,6 +23,7 @@ const base: CardChip = {
   mono: false,
   bar: null,
   bubble: false,
+  parent: null,
 };
 
 describe("A chip with no words", () => {

@@ -65,6 +65,7 @@ function serving(data: BoardData): Answer {
         commentCount: 0,
         blockedBy: [],
         parts: null,
+        parentId: null,
       };
       server = { ...server, tasks: [task, ...server.tasks] };
       return { body: { task } };

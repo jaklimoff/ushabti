@@ -51,6 +51,7 @@ function task(id: string, who: string | null): TaskDTO {
     commentCount: 0,
     blockedBy: [],
     parts: null,
+    parentId: null,
   };
 }
 

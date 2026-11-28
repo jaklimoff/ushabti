@@ -207,6 +207,7 @@ export function withTask(
     commentCount: 0,
     blockedBy: [],
     parts: null,
+    parentId: null,
   };
   data.tasks.push(task);
   return task;

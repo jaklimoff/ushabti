@@ -196,6 +196,13 @@ export type TaskDTO = {
    * deleted one is not counted. The card draws it and decides nothing.
    */
   parts: { done: number; total: number } | null;
+  /**
+   * The task this one is a part of, or null. It is a link, read on the
+   * server from the parent rows the count of parts already reads. The card
+   * names it from the board's own tasks, so a parent that was deleted, and
+   * is on no board, draws nothing.
+   */
+  parentId: string | null;
 };
 
 /**
@@ -256,7 +263,8 @@ export type DeletedTaskDTO = {
  * being any: its key, its title and its description. The checklist and the
  * comment count join them, because a card draws those too and somebody has to
  * be able to take them off. So do the two days the server stamps on every
- * task, when it was made and when somebody last changed it. Nothing here is a
+ * task, when it was made and when somebody last changed it, and the task it
+ * is a part of, which is a link the server reads. Nothing here is a
  * field on a task — the words are fixed, the values come from the task row the
  * board already has.
  */
@@ -264,6 +272,7 @@ export const CARD_BUILTINS = [
   "_key",
   "_title",
   "_desc",
+  "_parent",
   "_checklist",
   "_parts",
   "_comments",
@@ -277,6 +286,7 @@ export const CARD_BUILTIN_NAME: Record<CardBuiltin, string> = {
   _key: "Task ID",
   _title: "Title",
   _desc: "Description",
+  _parent: "Parent",
   _checklist: "Checklist",
   _parts: "Children",
   _comments: "Comments",
@@ -352,6 +362,7 @@ export const CARD_KINDS = [
   "desc",
   "checklist",
   "parts",
+  "parent",
   "comments",
   "stamp",
   "select",

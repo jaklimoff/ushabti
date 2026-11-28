@@ -105,6 +105,7 @@ const WIDTH_OF_BUILTIN: Record<CardBuiltin, number> = {
   _key: 100,
   _title: 0,
   _desc: 0,
+  _parent: 200,
   _checklist: 88,
   _parts: HEADING_WIDTH,
   _comments: HEADING_WIDTH,

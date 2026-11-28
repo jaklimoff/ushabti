@@ -203,6 +203,7 @@ describe("a filled chip", () => {
             mono: false,
             bar: null,
             bubble: false,
+            parent: null,
           },
         }),
       );

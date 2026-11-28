@@ -252,7 +252,9 @@ export function BoardCanvas({
   onOpenTask,
 }: {
   selectedTaskId: string | null;
-  onOpenTask: (task: TaskDTO | null) => void;
+  /** Opens a task in the panel, by its id and key: a card, or the parent
+      a card names. */
+  onOpenTask: (task: { id: string; key: string } | null) => void;
 }) {
   const {
     data,
@@ -271,6 +273,7 @@ export function BoardCanvas({
     patchOption,
     runOf,
     stoppedOf,
+    nameOf,
     isPicked,
     controlRun,
     notify,
@@ -511,6 +514,7 @@ export function BoardCanvas({
     );
 
   const activeTask = activeTaskId ? (data.tasks.find((t) => t.id === activeTaskId) ?? null) : null;
+  const activeParent = activeTask?.parentId ? nameOf(activeTask.parentId) : null;
   const activeColumn = activeColumnId
     ? (columns.find((c) => c.id === activeColumnId) ?? null)
     : null;
@@ -868,6 +872,8 @@ export function BoardCanvas({
         {activeTask && (
           <TaskCard
             task={activeTask}
+            parentKey={activeParent?.key ?? null}
+            parentTitle={activeParent?.title ?? null}
             run={runOf(activeTask.id)}
             stopped={stoppedOf(activeTask.id)}
             picked={isPicked(activeTask.id)}

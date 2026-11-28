@@ -2,7 +2,7 @@
 
 import { forwardRef, memo, useMemo } from "react";
 import type { AgentRunDTO, StoppedRunDTO, TaskDTO } from "@/lib/types";
-import { buildCard, type CardChip, type CardItem } from "@/lib/card-view";
+import { buildCard, type CardChip, type CardItem, type TaskName } from "@/lib/card-view";
 import { stoppedAt } from "@/lib/run-state";
 import { Avatar } from "@/components/ui/Avatar";
 import { Chip } from "./Chip";
@@ -24,6 +24,15 @@ type Props = {
   /** The run the board closed for silence, when there is no open one. */
   stopped?: StoppedRunDTO | null;
   onOpen?: () => void;
+  /**
+   * The key and the title of the task this one is a part of, read from the
+   * board's tasks. Two strings rather than an object, so they hold still
+   * while the parent does and a rename draws only its parts again.
+   */
+  parentKey?: string | null;
+  parentTitle?: string | null;
+  /** Opens a task by id: the parent the line under the title names. */
+  onOpenTask?: (taskId: string) => void;
   /**
    * Picks this card, or puts it back: the check in the corner, and a
    * Shift-click anywhere on the card. The event says which, because a range
@@ -64,6 +73,9 @@ function TaskCardDrawn(
     run = null,
     stopped: closed = null,
     onOpen,
+    parentKey = null,
+    parentTitle = null,
+    onOpenTask,
     onPick,
     style,
     dragProps,
@@ -81,9 +93,18 @@ function TaskCardDrawn(
      board while anything is picked, so the way out of a pick is where the way
      in was, on every card at once. */
 
+  const parentId = task.parentId;
+  const parent = useMemo<TaskName | null>(
+    () =>
+      parentId && parentKey !== null && parentTitle !== null
+        ? { id: parentId, key: parentKey, title: parentTitle }
+        : null,
+    [parentId, parentKey, parentTitle],
+  );
+
   const slots = useMemo(
-    () => buildCard(cardItems, task, members, former, timeZone, keys),
-    [cardItems, members, former, timeZone, task, keys],
+    () => buildCard(cardItems, task, members, former, timeZone, keys, parent),
+    [cardItems, members, former, timeZone, task, keys, parent],
   );
 
   /* One glyph, and never a list. A card with ten runs on it has to stay
@@ -188,7 +209,12 @@ function TaskCardDrawn(
       )}
 
       {hasHeader && (
-        <Strip left={slots.headerL} right={slots.headerR} className={styles.cardTop}>
+        <Strip
+          left={slots.headerL}
+          right={slots.headerR}
+          className={styles.cardTop}
+          onOpen={overlay ? undefined : onOpenTask}
+        >
           {/* Before the key, because the key is what it sits beside and a
               header is read from the left. */}
           {blocked && (
@@ -223,7 +249,7 @@ function TaskCardDrawn(
           {slots.bodyChips.length > 0 && (
             <span className={styles.cardMetaRow}>
               {slots.bodyChips.map((chip) => (
-                <Chip key={chip.key} chip={chip} />
+                <Chip key={chip.key} chip={chip} onOpen={overlay ? undefined : onOpenTask} />
               ))}
             </span>
           )}
@@ -231,7 +257,12 @@ function TaskCardDrawn(
       )}
 
       {hasFooter && (
-        <Strip left={slots.footerL} right={slots.footerR} className={styles.cardMetaRow} />
+        <Strip
+          left={slots.footerL}
+          right={slots.footerR}
+          className={styles.cardMetaRow}
+          onOpen={overlay ? undefined : onOpenTask}
+        />
       )}
 
       {run && <CardRun run={run} overlay={overlay === true} />}
@@ -272,11 +303,13 @@ function Strip({
   left,
   right,
   className,
+  onOpen,
   children,
 }: {
   left: CardChip[];
   right: CardChip[];
   className: string;
+  onOpen?: (taskId: string) => void;
   /** What the card draws of its own, at the left end. The chain glyph. */
   children?: React.ReactNode;
 }) {
@@ -284,13 +317,13 @@ function Strip({
     <div className={className}>
       {children}
       {left.map((chip) => (
-        <Chip key={chip.key} chip={chip} />
+        <Chip key={chip.key} chip={chip} onOpen={onOpen} />
       ))}
       {right.length > 0 && (
         <>
           <span style={{ flex: 1 }} />
           {right.map((chip) => (
-            <Chip key={chip.key} chip={chip} />
+            <Chip key={chip.key} chip={chip} onOpen={onOpen} />
           ))}
         </>
       )}

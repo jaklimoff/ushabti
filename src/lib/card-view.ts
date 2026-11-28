@@ -58,6 +58,7 @@ export const KIND_OF_BUILTIN: Record<CardBuiltin, CardKind> = {
   _key: "id",
   _title: "title",
   _desc: "desc",
+  _parent: "parent",
   _checklist: "checklist",
   _parts: "parts",
   _comments: "comments",
@@ -118,6 +119,10 @@ export const MODES_FOR_KIND: Record<CardKind, { id: CardMode; label: string }[]>
     { id: "bar", label: "Bar" },
     { id: "text", label: "Count" },
   ],
+  parent: [
+    { id: "text", label: "Plain" },
+    { id: "boxed", label: "Boxed" },
+  ],
   comments: [{ id: "text", label: "Count" }],
   stamp: [
     { id: "text", label: "Plain" },
@@ -165,6 +170,11 @@ export function fallbackRow(kind: CardKind): CardRow {
       return { place: "footerL", mode: "bar" };
     case "comments":
       return { place: "footerL", mode: "text" };
+    /* Under the title, which is what it names the task a part of. A card
+       arranged before the row existed gets it there too: a part that does
+       not say whose it is reads as a loose task. */
+    case "parent":
+      return { place: "body", mode: "text" };
     case "person":
       return { place: "headerR", mode: "avatar" };
     /* A link is something a person opens the task for. The card stays quiet
@@ -199,6 +209,7 @@ export function cardOrder(properties: readonly { id: string }[]): string[] {
     "_key",
     "_title",
     "_desc",
+    "_parent",
     ...properties.map((p) => p.id),
     "_checklist",
     "_parts",
@@ -243,6 +254,7 @@ export function defaultCardView(properties: PropertyDTO[], groupById: string | n
     _key: { place: "headerL", mode: "text" },
     _title: { place: "title", mode: "fixed" },
     _desc: { place: "off", mode: "two" },
+    _parent: fallbackRow("parent"),
     _checklist: { place: "footerL", mode: "bar" },
     _parts: { place: "footerL", mode: "bar" },
     _comments: { place: "footerL", mode: "text" },
@@ -561,6 +573,9 @@ export type CardChip = {
   bar: { done: number; total: number } | null;
   /** The speech bubble that goes in front of a comment count. */
   bubble: boolean;
+  /** The task this one is a part of: a glyph, its key and its title, which
+      opens it when pressed. */
+  parent: TaskName | null;
 };
 
 export type CardSlots = {
@@ -589,6 +604,7 @@ function chip(item: CardItem, key: string, value: string, extra: Partial<CardChi
     mono: true,
     bar: null,
     bubble: false,
+    parent: null,
     ...extra,
   };
 }
@@ -606,6 +622,13 @@ function chipColour(chip: CardChip | undefined): string | null {
 export type TaskKeys = ReadonlyMap<string, string>;
 
 const NO_KEYS: TaskKeys = new Map();
+
+/**
+ * A task as another card names it: the parent a part's card says it belongs
+ * to. It comes down as a prop, apart from the task, so renaming the parent
+ * draws its parts again and nothing else.
+ */
+export type TaskName = { id: string; key: string; title: string };
 
 /** The lookup a card is handed, from the tasks the board carries. */
 export function taskKeys(
@@ -638,6 +661,7 @@ function chipsFor(
   timeZone: string,
   keys: TaskKeys = NO_KEYS,
   whole = false,
+  parent: TaskName | null = null,
 ): CardChip[] {
   const boxed = item.mode === "boxed";
 
@@ -672,6 +696,20 @@ function chipsFor(
         chip(item, `${item.id}-${task.id}`, count, {
           text: count,
           bar: item.mode === "bar" ? task.parts : null,
+        }),
+      ];
+    }
+
+    /* The name comes from the board's tasks and not from this one, so a
+       parent that was deleted, and is on no board, draws nothing. */
+    case "parent": {
+      if (!parent || parent.id !== task.parentId) return [];
+      return [
+        chip(item, `${item.id}-${task.id}`, `${parent.key} ${parent.title}`, {
+          text: parent.title,
+          mono: false,
+          boxed,
+          parent,
         }),
       ];
     }
@@ -859,9 +897,10 @@ export function buildOne(
   former: FormerDTO[] = [],
   timeZone: string = "UTC",
   keys: TaskKeys = NO_KEYS,
+  parent: TaskName | null = null,
 ): CardSlots {
   const alone = items.map((i) => (i.id === item.id ? item : { ...i, place: "off" as const }));
-  return buildCard(alone, task, members, former, timeZone, keys);
+  return buildCard(alone, task, members, former, timeZone, keys, parent);
 }
 
 /**
@@ -876,6 +915,7 @@ export function buildCard(
   former: FormerDTO[] = [],
   timeZone: string = "UTC",
   keys: TaskKeys = NO_KEYS,
+  parent: TaskName | null = null,
 ): CardSlots {
   const properties = propertiesOf(items);
   const slots: CardSlots = {
@@ -902,7 +942,7 @@ export function buildCard(
       continue;
     }
 
-    const chips = chipsFor(item, task, members, former, properties, timeZone, keys);
+    const chips = chipsFor(item, task, members, former, properties, timeZone, keys, false, parent);
     if (!chips.length) continue;
     if (item.place === "headerL") slots.headerL.push(...chips);
     else if (item.place === "headerR") slots.headerR.push(...chips);
@@ -936,6 +976,7 @@ export function buildRow(
   former: FormerDTO[] = [],
   timeZone: string = "UTC",
   keys: TaskKeys = NO_KEYS,
+  parent: TaskName | null = null,
 ): RowSlots {
   const properties = propertiesOf(items);
   const slots: RowSlots = { edge: null, desc: null, cells: {} };
@@ -969,7 +1010,17 @@ export function buildRow(
      */
     const named: CardItem =
       item.mode === "colour" || item.mode === "avatar" ? { ...item, mode: "both" } : item;
-    slots.cells[item.id] = chipsFor(named, task, members, former, properties, timeZone, keys, true);
+    slots.cells[item.id] = chipsFor(
+      named,
+      task,
+      members,
+      former,
+      properties,
+      timeZone,
+      keys,
+      true,
+      parent,
+    );
   }
 
   return slots;
@@ -1098,7 +1149,15 @@ export function sampleTask(properties: PropertyDTO[], members: MemberDTO[], key:
     commentCount: 2,
     blockedBy: [],
     parts: { done: 3, total: 5 },
+    parentId: SAMPLE_PARENT_ID,
   };
+}
+
+const SAMPLE_PARENT_ID = "sample-parent";
+
+/** The parent the stand-in task is a part of, so its Parent row has words. */
+export function sampleParent(key: string): TaskName {
+  return { id: SAMPLE_PARENT_ID, key: `${key}-2`, title: "The bigger piece this is a part of" };
 }
 
 /** How many cards the preview draws. Settings reads this many and a parent. */

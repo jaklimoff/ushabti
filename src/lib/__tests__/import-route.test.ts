@@ -236,7 +236,7 @@ describe("Bringing a GitHub project in with its sub-issues", () => {
     return sent;
   }
 
-  type Parted = Task & { parts: { done: number; total: number } | null };
+  type Parted = Task & { parts: { done: number; total: number } | null; parentId: string | null };
 
   it("puts every sub-issue under its parent, once, with Priority as a select", async () => {
     const owner = await person("Ada Lovelace");
@@ -259,6 +259,9 @@ describe("Bringing a GitHub project in with its sub-issues", () => {
     const epic = read.tasks.find((t) => t.title === "Epic 1")!;
     expect(priority.options.find((o) => o.id === epic.values[priority.id])?.name).toBe("P1");
     expect(epic.parts).toEqual({ done: 0, total: 3 });
+    /* Each part names it, read from the same parent rows. */
+    expect(read.tasks.filter((t) => t.parentId === epic.id)).toHaveLength(3);
+    expect(epic.parentId).toBeNull();
 
     const rows = async () =>
       (

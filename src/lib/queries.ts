@@ -655,6 +655,7 @@ export async function pulseBoards(
         commentCount: 0,
         blockedBy: (waitsOn.get(t.id) ?? []).sort((a, b) => a - b).map(key),
         parts: null,
+        parentId: null,
       })),
       runs: inProject(runRows, row.id).map((r) => ({
         taskId: r.taskId,
@@ -1927,6 +1928,8 @@ async function loadProject(
   const over = new Map([...blockers].map(([id, b]) => [id, b.over]));
   for (const e of parentRows) if ("archived" in e && e.archived) over.set(e.toId, true);
   const parts = partsOf(parentRows, over);
+  /* One level deep, so a part has one parent row at most. */
+  const parentOf = new Map(parentRows.map((e) => [e.toId, e.fromId]));
 
   const waitsOn = new Map<string, number[]>();
   for (const link of linkRows) {
@@ -1958,6 +1961,7 @@ async function loadProject(
     commentCount: t.commentCount,
     blockedBy: (waitsOn.get(t.id) ?? []).map((n) => `${projectRow.key}-${n}`),
     parts: parts.get(t.id) ?? null,
+    parentId: parentOf.get(t.id) ?? null,
   }));
 
   /* The keys come from the key the stamp was worked out with, so a rename
@@ -2274,6 +2278,7 @@ export async function loadTaskDetail(taskId: string): Promise<TaskDetailDTO | nu
     commentCount: commentList.length,
     blockedBy: links.blockedBy.filter((t) => !t.over).map((t) => t.key),
     parts: countParts(children),
+    parentId: parent?.id ?? null,
     links,
     parent,
     children,

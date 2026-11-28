@@ -70,6 +70,7 @@ function task(id: string, values: TaskDTO["values"] = {}, position = "V"): TaskD
     commentCount: 0,
     blockedBy: [],
     parts: null,
+    parentId: null,
   };
 }
 

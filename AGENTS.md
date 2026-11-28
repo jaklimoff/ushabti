@@ -313,11 +313,17 @@ and what is easy to get wrong.
   question stay true; a project the caller is not in refuses the whole
   request. A copy makes, renames, moves and deletes nothing, and never touches
   a view's own card: a property with no match keeps the row it has.
-- **Eight rows of the card view are not properties.** `_key`, `_title`,
-  `_desc`, `_checklist`, `_parts`, `_comments`, `_created` and `_updated` are
-  the task row the board already has, given rows so that somebody can take
-  them off. `_parts` is the count of a parent's children that are done, worked
-  out by `loadBoard` from `isOver`. `_created` and `_updated` are the two
+- **Nine rows of the card view are not properties.** `_key`, `_title`,
+  `_desc`, `_parent`, `_checklist`, `_parts`, `_comments`, `_created` and
+  `_updated` are the task row the board already has, given rows so that
+  somebody can take them off. `_parts` is the count of a parent's children
+  that are done, worked out by `loadBoard` from `isOver`. `_parent` is the
+  task this one is a part of, under the title by default and on a card
+  arranged before it existed too. It is not a property because a parent is
+  a link, read on the server: `loadBoard` sends `parentId`, and the card is
+  handed the parent's key and title as two strings, so renaming a parent
+  draws its parts again and nothing else. A parent that was deleted is on no
+  board, so it draws nothing. `_created` and `_updated` are the two
   moments the server stamps, drawn as the day in the project's zone; they
   start off, also on a card somebody arranged before they existed, because
   every task has both. They are not fields on a task and must never become

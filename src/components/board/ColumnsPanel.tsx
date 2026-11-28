@@ -17,7 +17,14 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { buildRow, type CardItem, sampleTask, setCardMode, viewOf } from "@/lib/card-view";
+import {
+  buildRow,
+  type CardItem,
+  sampleParent,
+  sampleTask,
+  setCardMode,
+  viewOf,
+} from "@/lib/card-view";
 import { isColumn, listLookOf, listLooks, showColumn } from "@/lib/list-view";
 import type { CardMode, TaskDTO } from "@/lib/types";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -121,9 +128,11 @@ export function ColumnsPanel({
   const key = byId.get("_key");
   const title = byId.get("_title");
   const desc = byId.get("_desc");
+  const parent = byId.get("_parent");
   const descOn = desc ? isColumn(desc) : false;
-  const total = 2 + properties.length + fromTask.length;
-  const shown = 2 + [...properties, ...fromTask].filter(isColumn).length;
+  const extra = parent ? [parent] : [];
+  const total = 2 + extra.length + properties.length + fromTask.length;
+  const shown = 2 + [...extra, ...properties, ...fromTask].filter(isColumn).length;
   const mayOrder = data.project.mayStructure;
 
   /** The chips one look of one row draws on the sample task. */
@@ -135,6 +144,7 @@ export function ColumnsPanel({
       data.former,
       data.project.timeZone,
       keys,
+      sampleParent(data.project.key),
     ).cells;
     return (cells[item.id] ?? []).map((chip) => <Chip key={chip.key} chip={chip} />);
   };
@@ -308,6 +318,8 @@ export function ColumnsPanel({
               )}
             </FixedRow>
           )}
+          {/* Beside the title, where `cardOrder` puts it, and it does not move. */}
+          {parent && <ColumnRow {...rowProps(parent)} movable={false} />}
 
           {properties.length > 0 && (
             <div className={styles.columnsGroup}>

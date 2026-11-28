@@ -200,7 +200,8 @@ export function ListCanvas({
   litColumnId = null,
 }: {
   selectedTaskId: string | null;
-  onOpenTask: (task: TaskDTO | null) => void;
+  /** Opens a task in the panel: a row, or the parent a row names. */
+  onOpenTask: (task: { id: string; key: string } | null) => void;
   /** The column the Columns drawer is changing, whose heading lights up. */
   litColumnId?: string | null;
 }) {
@@ -220,6 +221,7 @@ export function ListCanvas({
     togglePick,
     pickTo,
     runOf,
+    nameOf,
     isPicked,
     controlRun,
     notify,
@@ -639,6 +641,10 @@ export function ListCanvas({
     const task = rows.find((t) => t.id === taskId);
     if (task) onOpenTask(task);
   });
+  const openAny = useStable((taskId: string) => {
+    const task = nameOf(taskId);
+    if (task) onOpenTask(task);
+  });
 
   useCursorBack(selectedTaskId, (taskId) => {
     const back = rows.some((t) => t.id === taskId) ? taskId : cursorTaskId;
@@ -843,7 +849,10 @@ export function ListCanvas({
                   frozen={sorted}
                   picked={isPicked(task.id)}
                   run={runOf(task.id)}
+                  parentKey={task.parentId ? (nameOf(task.parentId)?.key ?? null) : null}
+                  parentTitle={task.parentId ? (nameOf(task.parentId)?.title ?? null) : null}
                   onOpen={openRow}
+                  onOpenTask={openAny}
                   onPick={pickRow}
                 />
               ))}
@@ -898,6 +907,10 @@ export function ListCanvas({
           <div style={{ ["--list-cols" as string]: liftedCols ?? template }}>
             <TaskRow
               task={activeTask}
+              parentKey={activeTask.parentId ? (nameOf(activeTask.parentId)?.key ?? null) : null}
+              parentTitle={
+                activeTask.parentId ? (nameOf(activeTask.parentId)?.title ?? null) : null
+              }
               columns={columns}
               run={runOf(activeTask.id)}
               picked={isPicked(activeTask.id)}
@@ -923,7 +936,10 @@ const SortableRow = memo(function SortableRow({
   frozen,
   picked,
   run,
+  parentKey,
+  parentTitle,
   onOpen,
+  onOpenTask,
   onPick,
 }: {
   task: TaskDTO;
@@ -934,7 +950,10 @@ const SortableRow = memo(function SortableRow({
   frozen: boolean;
   picked: boolean;
   run: AgentRunDTO | null;
+  parentKey: string | null;
+  parentTitle: string | null;
   onOpen: (taskId: string) => void;
+  onOpenTask: (taskId: string) => void;
   onPick: (taskId: string, event: React.MouseEvent) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -963,7 +982,10 @@ const SortableRow = memo(function SortableRow({
       ghost={isDragging}
       picked={picked}
       run={run}
+      parentKey={parentKey}
+      parentTitle={parentTitle}
       onOpen={open}
+      onOpenTask={onOpenTask}
       onPick={pick}
       style={style}
       dragProps={dragProps}

@@ -224,6 +224,7 @@ export function serving(data: BoardData, user: SessionUser = ME, archived: TaskD
         commentCount: 0,
         blockedBy: [],
         parts: null,
+        parentId: null,
       };
       server.tasks.push(task);
       return { status: 201, body: { task } };

@@ -125,6 +125,7 @@ function serving(data: BoardData) {
         commentCount: 0,
         blockedBy: [],
         parts: null,
+        parentId: null,
       };
       server.tasks.unshift(task);
       return { status: 201, body: { task } };

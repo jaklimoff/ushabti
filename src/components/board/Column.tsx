@@ -52,7 +52,10 @@ const SortableTask = memo(function SortableTask({
   picked,
   run,
   stopped,
+  parentKey,
+  parentTitle,
   onOpen,
+  onOpenTask,
   onPick,
 }: {
   task: TaskDTO;
@@ -62,7 +65,10 @@ const SortableTask = memo(function SortableTask({
   picked: boolean;
   run: AgentRunDTO | null;
   stopped: StoppedRunDTO | null;
+  parentKey: string | null;
+  parentTitle: string | null;
   onOpen: (taskId: string) => void;
+  onOpenTask: (taskId: string) => void;
   onPick: (taskId: string, event: React.MouseEvent) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -90,7 +96,10 @@ const SortableTask = memo(function SortableTask({
       picked={picked}
       run={run}
       stopped={stopped}
+      parentKey={parentKey}
+      parentTitle={parentTitle}
       onOpen={open}
+      onOpenTask={onOpenTask}
       onPick={pick}
       style={style}
       dragProps={dragProps}
@@ -188,7 +197,9 @@ export function Column({
       so that a key pressed on the board can open it too. */
   composing: ComposerPlace | null;
   onCompose: (place: ComposerPlace | null) => void;
-  onOpenTask: (task: TaskDTO) => void;
+  /** Opens a task in the panel: a card of this column, or the parent a
+      card names, which may be anywhere on the board or archived. */
+  onOpenTask: (task: { id: string; key: string }) => void;
   /** Picks one card of this column, or puts it back. Shift asks for the run. */
   onPickTask: (taskId: string, event: React.MouseEvent) => void;
   /** Adds a task here, or null when a task added here would fail the filter:
@@ -253,10 +264,14 @@ export function Column({
     if (composing) inputRef.current?.focus();
   }, [composing]);
 
-  const { isPicked, runOf, stoppedOf } = useBoardState();
+  const { isPicked, runOf, stoppedOf, nameOf } = useBoardState();
   const taskIds = useSameIds(column.tasks);
   const openTask = useStable((taskId: string) => {
     const task = column.tasks.find((t) => t.id === taskId);
+    if (task) onOpenTask(task);
+  });
+  const openAny = useStable((taskId: string) => {
+    const task = nameOf(taskId);
     if (task) onOpenTask(task);
   });
   const pickTask = useStable((taskId: string, event: React.MouseEvent) =>
@@ -470,20 +485,26 @@ export function Column({
         )}
 
         <SortableContext items={taskIds} strategy={frozen ? HELD : verticalListSortingStrategy}>
-          {column.tasks.map((task) => (
-            <SortableTask
-              key={task.id}
-              task={task}
-              columnId={column.id}
-              selected={selectedTaskId === task.id}
-              cursor={cursorTaskId === task.id}
-              picked={isPicked(task.id)}
-              run={runOf(task.id)}
-              stopped={stoppedOf(task.id)}
-              onOpen={openTask}
-              onPick={pickTask}
-            />
-          ))}
+          {column.tasks.map((task) => {
+            const parent = task.parentId ? nameOf(task.parentId) : null;
+            return (
+              <SortableTask
+                key={task.id}
+                task={task}
+                columnId={column.id}
+                selected={selectedTaskId === task.id}
+                cursor={cursorTaskId === task.id}
+                picked={isPicked(task.id)}
+                run={runOf(task.id)}
+                stopped={stoppedOf(task.id)}
+                parentKey={parent?.key ?? null}
+                parentTitle={parent?.title ?? null}
+                onOpen={openTask}
+                onOpenTask={openAny}
+                onPick={pickTask}
+              />
+            );
+          })}
         </SortableContext>
 
         {onAddTask && composing === "bottom" && (

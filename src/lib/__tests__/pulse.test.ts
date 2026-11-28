@@ -79,6 +79,7 @@ function task(number: number, values: TaskDTO["values"]): TaskDTO {
     commentCount: 0,
     blockedBy: [],
     parts: null,
+    parentId: null,
   };
 }
 

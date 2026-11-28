@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { CornerDownRight } from "lucide-react";
 import type { CardChip } from "@/lib/card-view";
 import { ink } from "@/lib/colors";
 import { Avatar } from "@/components/ui/Avatar";
@@ -16,7 +17,69 @@ import styles from "./board.module.css";
  * cells, and both have to read the same. It lives on its own so that stays
  * true by construction rather than by luck.
  */
-export function Chip({ chip }: { chip: CardChip }) {
+export function Chip({
+  chip,
+  onOpen,
+}: {
+  chip: CardChip;
+  /** Opens a task by id: the parent a parent chip names. Without it the
+      chip is words, as in a picture of a card. */
+  onOpen?: (taskId: string) => void;
+}) {
+  if (chip.parent) return <ParentChip chip={chip} onOpen={onOpen} />;
+  return <ValueChip chip={chip} />;
+}
+
+/**
+ * The line a part wears: a glyph, its parent's key and its title. Pressing it
+ * opens the parent, as a row of the panel's Parent does, and never the card
+ * it sits on.
+ */
+function ParentChip({ chip, onOpen }: { chip: CardChip; onOpen?: (taskId: string) => void }) {
+  const parent = chip.parent!;
+  const className = [styles.cardChip, styles.cardParent, chip.boxed ? styles.cardChipBoxed : ""]
+    .filter(Boolean)
+    .join(" ");
+  const inside = (
+    <>
+      <CornerDownRight size={12} className={styles.cardParentGlyph} aria-hidden />
+      <span className={styles.cardParentKey}>{parent.key}</span>
+      <span className={styles.cardParentTitle}>{parent.title}</span>
+    </>
+  );
+  if (!onOpen) {
+    return (
+      <span className={className} title={chip.tip} data-testid="card-parent" data-item={chip.item}>
+        {inside}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={className}
+      title={chip.tip}
+      aria-label={`Open the parent, ${parent.key} ${parent.title}`}
+      data-testid="card-parent"
+      data-item={chip.item}
+      /* The board has one tab stop, the cursor card; Enter there opens the
+         part, and the panel names its parent. */
+      tabIndex={-1}
+      /* The card is the drag handle, and the press must not move the focus
+         off the cursor. */
+      onPointerDown={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpen(parent.id);
+      }}
+    >
+      {inside}
+    </button>
+  );
+}
+
+function ValueChip({ chip }: { chip: CardChip }) {
   const className = [
     styles.cardChip,
     chip.boxed ? styles.cardChipBoxed : "",

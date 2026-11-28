@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, memo, useMemo } from "react";
-import { buildRow } from "@/lib/card-view";
+import { buildRow, type TaskName } from "@/lib/card-view";
 import { cellCap, type ListColumn } from "@/lib/list-view";
 import { isOpen, lifeOf, runClock, runIsStill, runLine } from "@/lib/run-state";
 import type { AgentRunDTO, TaskDTO } from "@/lib/types";
@@ -23,6 +23,11 @@ type Props = {
   /** The task's open run. */
   run?: AgentRunDTO | null;
   onOpen?: () => void;
+  /** The parent's key and title, as `TaskCard` takes them. */
+  parentKey?: string | null;
+  parentTitle?: string | null;
+  /** Opens a task by id: the parent the row names. */
+  onOpenTask?: (taskId: string) => void;
   /** Picks this row, or puts it back. Absent on the drag overlay. */
   onPick?: (event: React.MouseEvent) => void;
   style?: React.CSSProperties;
@@ -48,6 +53,9 @@ function TaskRowDrawn(
     picked: mine = false,
     run = null,
     onOpen,
+    parentKey = null,
+    parentTitle = null,
+    onOpenTask,
     onPick,
     style,
     dragProps,
@@ -60,9 +68,18 @@ function TaskRowDrawn(
      whole list while anything is picked, so the way out of a pick is where
      the way in was. */
 
+  const parentId = task.parentId;
+  const parent = useMemo<TaskName | null>(
+    () =>
+      parentId && parentKey !== null && parentTitle !== null
+        ? { id: parentId, key: parentKey, title: parentTitle }
+        : null,
+    [parentId, parentKey, parentTitle],
+  );
+
   const slots = useMemo(
-    () => buildRow(cardItems, task, members, former, timeZone, keys),
-    [cardItems, members, former, timeZone, task, keys],
+    () => buildRow(cardItems, task, members, former, timeZone, keys, parent),
+    [cardItems, members, former, timeZone, task, keys, parent],
   );
 
   const className = [
@@ -205,7 +222,7 @@ function TaskRowDrawn(
             data-testid="list-cell"
           >
             {slots.cells[column.id]?.map((chip) => (
-              <Chip key={chip.key} chip={chip} />
+              <Chip key={chip.key} chip={chip} onOpen={overlay ? undefined : onOpenTask} />
             ))}
           </span>
         );

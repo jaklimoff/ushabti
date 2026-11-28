@@ -1593,6 +1593,48 @@
   flex: none;
 }
 
+/* The parent a part belongs to: one quiet line under the title. It is a
+   button, so it sheds the button's own ground, and it shortens its title
+   rather than wrapping. */
+.cardParent {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-meta);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cardParentGlyph {
+  flex: none;
+  color: var(--muted-2);
+}
+
+.cardParentKey {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--t-chip);
+  letter-spacing: 0.03em;
+  color: var(--text-meta);
+}
+
+.cardParentTitle {
+  min-width: 0;
+  font-size: var(--t-small);
+  color: var(--text-meta);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+button.cardParent:hover .cardParentKey,
+button.cardParent:hover .cardParentTitle {
+  color: var(--accent-soft);
+}
+
 /* A value on a quiet ground and no border, so a card of chips is not a card
    of boxes. */
 .cardChipBoxed {

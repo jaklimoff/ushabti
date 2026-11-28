@@ -202,6 +202,7 @@ function task(id: string, values: TaskDTO["values"] = {}, blockedBy: string[] = 
     commentCount: 0,
     blockedBy,
     parts: null,
+    parentId: null,
   };
 }
 

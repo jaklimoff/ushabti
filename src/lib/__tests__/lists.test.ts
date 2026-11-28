@@ -80,6 +80,7 @@ function task(project: string, number: number, values: TaskDTO["values"]): TaskD
     commentCount: 0,
     blockedBy: [],
     parts: null,
+    parentId: null,
   };
 }
 

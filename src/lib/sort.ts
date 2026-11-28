@@ -70,8 +70,10 @@ export function readSort(raw: unknown, properties: PropertyDTO[]): ViewSort | nu
   if (!known) return null;
 
   /* The description is not a column of a list, so it is not an order either.
-     The count of children is a column, but ordering by it was left for later. */
-  if (sort.columnId === "_desc" || sort.columnId === "_parts") return null;
+     The count of children and the parent are columns, but ordering by them
+     was left for later. */
+  if (sort.columnId === "_desc" || sort.columnId === "_parts" || sort.columnId === "_parent")
+    return null;
   /* Nor is a Tasks property yet: no list draws it. */
   const property = properties.find((p) => p.id === sort.columnId);
   if (property && KIND_OF_TYPE[property.type] === "tasks") return null;
@@ -283,6 +285,7 @@ const WAYS_OF_KIND: Record<CardKind, Record<SortDirection, string>> = {
   desc: { asc: "A→Z", desc: "Z→A" },
   checklist: { asc: "Least done first", desc: "Most done first" },
   parts: { asc: "Least done first", desc: "Most done first" },
+  parent: { asc: "A→Z", desc: "Z→A" },
   comments: { asc: "Fewest first", desc: "Most first" },
   stamp: { asc: "Oldest first", desc: "Newest first" },
   select: { asc: "Option order", desc: "Reverse order" },
@@ -336,5 +339,5 @@ export function sortLabel(
 export function canSort(item: CardItem): boolean {
   const kind = kindOf(item);
   /* Tasks is not ordered yet: which of several keys leads is a question of its own. */
-  return kind !== "desc" && kind !== "parts" && kind !== "tasks";
+  return kind !== "desc" && kind !== "parts" && kind !== "parent" && kind !== "tasks";
 }

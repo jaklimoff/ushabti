@@ -123,6 +123,7 @@ function task(values: TaskDTO["values"] = {}, over: Partial<TaskDTO> = {}): Task
     commentCount: 0,
     blockedBy: [],
     parts: null,
+    parentId: null,
     ...over,
   };
 }
@@ -338,6 +339,7 @@ describe("the order of the rows", () => {
       "_key",
       "_title",
       "_desc",
+      "_parent",
       "p-status",
       "p-prio",
       "p-who",
@@ -714,6 +716,69 @@ describe("the colour a panel takes from a card", () => {
       },
     });
     expect(cardAccent(words, task({ "p-prio": "o-urgent" }), [])).toBeNull();
+  });
+});
+
+describe("the parent a part names", () => {
+  const PARENT = { id: "t-epic", key: "USH-40", title: "Import a project from GitHub" };
+  const part = (over: Partial<TaskDTO> = {}) => task({}, { parentId: "t-epic", ...over });
+
+  it("sits in the body by default, as plain words", () => {
+    expect(defaultCardView(PROPERTIES, "p-status").rows._parent).toEqual({
+      place: "body",
+      mode: "text",
+    });
+  });
+
+  it("sits in the body on a card view saved before it existed", () => {
+    const older = { rows: { _checklist: { place: "footerR", mode: "bar" } } };
+    expect(readCardView(older, PROPERTIES, "p-status").rows._parent).toEqual({
+      place: "body",
+      mode: "text",
+    });
+  });
+
+  it("comes right after the description, before every property", () => {
+    const order = cardOrder(PROPERTIES);
+    expect(order.indexOf("_parent")).toBe(order.indexOf("_desc") + 1);
+  });
+
+  it("draws the parent's key and title under the title", () => {
+    const card = buildCard(items(null), part(), [ADA], [], "UTC", undefined, PARENT);
+    expect(card.bodyChips).toHaveLength(1);
+    expect(card.bodyChips[0]).toMatchObject({
+      item: "_parent",
+      parent: PARENT,
+      tip: "Parent · USH-40 Import a project from GitHub",
+    });
+  });
+
+  it("draws nothing for a task with no parent", () => {
+    const card = buildCard(items(null), task(), [ADA], [], "UTC", undefined, PARENT);
+    expect(card.bodyChips).toHaveLength(0);
+  });
+
+  it("draws nothing for a parent the board does not carry", () => {
+    const card = buildCard(items(null), part(), [ADA], [], "UTC", undefined, null);
+    expect(card.bodyChips).toHaveLength(0);
+  });
+
+  it("can be moved or taken off", () => {
+    const moved = { rows: { _parent: { place: "footerR", mode: "boxed" } } };
+    const card = buildCard(items(moved), part(), [ADA], [], "UTC", undefined, PARENT);
+    expect(card.footerR.map((c) => c.item)).toEqual(["_parent"]);
+    expect(card.footerR[0].boxed).toBe(true);
+    const off = { rows: { _parent: { place: "off", mode: "text" } } };
+    const gone = buildCard(items(off), part(), [ADA], [], "UTC", undefined, PARENT);
+    expect([...gone.bodyChips, ...gone.footerR, ...gone.footerL]).toHaveLength(0);
+  });
+
+  it("is a column of the list, right after the title", () => {
+    const resolved = items(null);
+    const ids = listColumns(resolved).map((c) => c.id);
+    expect(ids.indexOf("_parent")).toBe(ids.indexOf("_title") + 1);
+    const row = buildRow(resolved, part(), [ADA], [], "UTC", undefined, PARENT);
+    expect(row.cells._parent.map((c) => c.parent)).toEqual([PARENT]);
   });
 });
 

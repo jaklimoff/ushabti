@@ -21,6 +21,7 @@ import {
   taskKeys,
   sameKeys,
   type TaskKeys,
+  type TaskName,
 } from "@/lib/card-view";
 import type { CardItem } from "@/lib/card-view";
 import { deletedSaid } from "@/lib/deleted";
@@ -155,6 +156,11 @@ type Store = {
   cardItemsOf: (viewId: string | null) => CardItem[];
   /** The key of every live and archived task, by id, for a Tasks value to draw. */
   keys: TaskKeys;
+  /**
+   * The key and the title of a live or archived task, or null for one the
+   * board does not carry. A part's card names its parent with it.
+   */
+  nameOf: (taskId: string) => TaskName | null;
   /**
    * Arranges the card. It saves as you click; there is no Save button. With a
    * view it writes that view's own copy; without, the project's.
@@ -1036,6 +1042,14 @@ export function BoardProvider({
     return next;
   }, [data.tasks, data.archived]);
 
+  const names = useMemo(() => {
+    const map = new Map<string, TaskName>();
+    for (const t of data.archived) map.set(t.id, { id: t.id, key: t.key, title: t.title });
+    for (const t of data.tasks) map.set(t.id, { id: t.id, key: t.key, title: t.title });
+    return map;
+  }, [data.tasks, data.archived]);
+  const nameOf = useCallback<Store["nameOf"]>((taskId) => names.get(taskId) ?? null, [names]);
+
   const cardItemsOf = useCallback<Store["cardItemsOf"]>(
     (viewId) => {
       const target = viewId ? data.views.find((v) => v.id === viewId) : undefined;
@@ -1242,6 +1256,7 @@ export function BoardProvider({
           commentCount: 0,
           blockedBy: [],
           parts: null,
+          parentId: null,
           description: task.description ?? "",
           archivedAt: null,
         };
@@ -2106,6 +2121,7 @@ export function BoardProvider({
       cardItems: items,
       cardItemsOf,
       keys,
+      nameOf,
       runOf,
       stoppedOf,
       live,
@@ -2129,6 +2145,7 @@ export function BoardProvider({
       items,
       cardItemsOf,
       keys,
+      nameOf,
       runOf,
       stoppedOf,
       live,
