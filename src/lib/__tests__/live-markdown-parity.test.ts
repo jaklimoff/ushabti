@@ -1,7 +1,7 @@
 import { Marked, type Token, type Tokens } from "marked";
 import { describe, expect, it } from "vitest";
 import { markdownParser } from "../live-markdown";
-import { renderMarkdown, taskBox } from "../task-keys";
+import { renderMarkdown, taskBox } from "../markdown-render";
 
 /* marked as the page sets it up. The first test holds this to
    `renderMarkdown()`, so the two cannot drift apart. */

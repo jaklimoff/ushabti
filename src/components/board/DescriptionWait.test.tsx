@@ -51,7 +51,7 @@ test("the words are drawn in the box before the editor lands, and it moves nothi
   await renderWithBoard(<BoardShell initialTask={task.key} />, data, server.answer);
 
   const waiting = byTestId("live-editor-wait");
-  await expect.element(waiting.getByTestId("markdown")).toBeVisible();
+  await expect.element(waiting.getByTestId("markdown")).toHaveAttribute("data-rendered", "true");
   await expect.element(waiting.getByRole("heading", { name: "Plan" })).toBeVisible();
   expect(page.getByText("Click to edit").elements()).toHaveLength(0);
 

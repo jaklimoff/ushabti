@@ -57,7 +57,8 @@ async function saveBox(known: { id: string; key: string }[] = []) {
     </div>,
     { container: host },
   );
-  await expect.element(byTestId("markdown")).toBeVisible();
+  // The plain text is visible at once; the layout is compared with the HTML.
+  await expect.element(byTestId("markdown")).toHaveAttribute("data-rendered", "true");
 }
 
 /** Where an element's words sit, without the padding or the gap of its line. */

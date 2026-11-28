@@ -556,7 +556,11 @@ and what is easy to get wrong.
   parser is Lezer's GFM plus the single tilde marked strikes, and
   `live-markdown-parity.test.ts` holds it to marked. The editor is a lazy chunk
   that imports none of those rules: imported from there, they move into one
-  more chunk the board page has to fetch.
+  more chunk the board page has to fetch. The page's own Markdown is lazy too:
+  `markdown-html.ts` is the one place Markdown becomes HTML, the render and
+  the sanitiser together, and `Markdown` imports it only after it mounts, so
+  no first load carries marked or DOMPurify. `task-keys.ts` stays free of
+  marked, because the board and the live box read it.
 - **A fold is the person's; a view's starting fold is only where a browser
   starts.** `views.config.startFolded` names the options whose columns a
   browser draws folded while it has never folded or opened a column on that

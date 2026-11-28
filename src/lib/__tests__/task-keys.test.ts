@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, taskKeysIn, type TaskLinks } from "../task-keys";
+import { renderMarkdown } from "../markdown-render";
+import { taskKeysIn, type TaskLinks } from "../task-keys";
 
 const links: TaskLinks = { projectId: "p1", projectKey: "USH", keys: ["USH-12", "USH-3"] };
 const anchor = (written: string, key = written.toUpperCase()) =>

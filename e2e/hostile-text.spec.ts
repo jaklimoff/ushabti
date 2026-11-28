@@ -24,6 +24,8 @@ const FORBIDDEN = "style, form, input, button, textarea, select, option, [style]
 
 /** The Markdown drew the words and none of the hostile parts. */
 async function drawnAsText(page: Page, box: Locator) {
+  // The plain text comes first and holds no tag; what counts is the HTML.
+  await expect(box).toHaveAttribute("data-rendered", "true");
   await expect(box).toContainText("Plain words stay.");
   await expect(box).toContainText("covered");
   await expect(box.locator(FORBIDDEN)).toHaveCount(0);

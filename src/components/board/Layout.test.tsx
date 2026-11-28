@@ -151,7 +151,7 @@ for (const { name, width, height } of WIDTHS) {
       expect(block.getBoundingClientRect().height).toBeGreaterThan(50);
 
       const said = byTestId("comment-markdown");
-      await expect.element(said).toBeVisible();
+      await expect.element(said).toHaveAttribute("data-rendered", "true");
       expect(html(said).querySelector("a")!.textContent).toContain("example.com");
       nothingScrollsSideways(said);
     });

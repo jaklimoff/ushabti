@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Changed
+
+- **The board and the changelog load faster.** The Markdown renderer and its sanitiser now load after the page is up, so the board's first load is about 27 KB lighter and the public changelog's about half. Notes and descriptions show their plain words for that moment, as they already did, and then draw as before.
+
 ## 0.57.0 — 2026-11-28
 
 ### Added

@@ -1,11 +1,8 @@
 "use client";
 
-import DOMPurify from "dompurify";
 import { useMemo, useSyncExternalStore, type MouseEvent } from "react";
 import { taskByAddress } from "@/lib/board";
-import { inBrowser, onServer, tellNobody } from "@/lib/mounted";
-import { renderMarkdown } from "@/lib/task-keys";
-import { allowedVideoSrc, type FileFacts } from "@/lib/uploads";
+import type { FileFacts } from "@/lib/uploads";
 import styles from "./panel.module.css";
 
 /** A task a key can open: which one, and the key its link carries. */
@@ -20,53 +17,43 @@ export type TaskKeyLinks = {
   open: (task: Openable) => void;
 };
 
+type Render = typeof import("./markdown-html").markdownHtml;
+
 /*
- * A `<video>` passes on purpose, and only for a file of this board: anywhere
- * else a description could make every reader's browser fetch a stranger's
- * address. `<source>` and `<track>` would name an address the check never
- * reads, and `poster` is one more, so none of them pass. Nor does `<audio>`,
- * which nothing on the board writes. Text an agent copied in from anywhere
- * must stay text, so nothing that restyles the page (`<style>`, a `style`
- * attribute) or draws a form over it passes either; a GFM task box is drawn
- * as a span in `renderMarkdown` for that reason. The hook goes on once, the first time a browser
- * sanitises.
+ * marked and DOMPurify come in after the first Markdown mounts, as one chunk
+ * loaded once for every Markdown on the page, so no page carries them in its
+ * first load. The server's answer is null, so hydration matches the plain
+ * text it drew.
  */
-let hooked = false;
-function sanitise(html: string): string {
-  if (!hooked) {
-    DOMPurify.addHook("uponSanitizeElement", (node, data) => {
-      if (data.tagName !== "video") return;
-      const el = node as Element;
-      if (!allowedVideoSrc(el.getAttribute("src"))) el.parentNode?.removeChild(el);
-      else el.removeAttribute("poster");
-    });
-    hooked = true;
-  }
-  return DOMPurify.sanitize(html, {
-    USE_PROFILES: { html: true },
-    ADD_TAGS: ["video"],
-    ADD_ATTR: ["controls", "preload"],
-    FORBID_TAGS: [
-      "source",
-      "track",
-      "audio",
-      "style",
-      "form",
-      "input",
-      "button",
-      "textarea",
-      "select",
-      "option",
-    ],
-    FORBID_ATTR: ["poster", "style"],
-  });
+let render: Render | null = null;
+let loading: Promise<void> | null = null;
+const waiting = new Set<() => void>();
+
+function subscribe(tell: () => void) {
+  waiting.add(tell);
+  loading ??= import("./markdown-html").then(
+    (m) => {
+      render = m.markdownHtml;
+      for (const t of waiting) t();
+    },
+    () => {
+      // A chunk that failed to load leaves the plain text, and the next mount asks again.
+      loading = null;
+    },
+  );
+  return () => {
+    waiting.delete(tell);
+  };
 }
+const renderNow = () => render;
+const renderOnServer = () => null;
 
 /**
  * DOMPurify needs a real DOM, and Next renders client components on the server
- * too. Until the component is mounted in a browser we show the plain text,
- * which React escapes. The markdown is never turned into HTML without going
- * through the sanitiser first.
+ * too. Until the component is mounted in a browser, and the render has loaded,
+ * we show the plain text, which React escapes. The markdown is never turned
+ * into HTML without going through the sanitiser first: `markdownHtml` is the
+ * only way in.
  */
 export function Markdown({
   text,
@@ -80,7 +67,7 @@ export function Markdown({
   /** The task's own files, which say how a file the text names is drawn. */
   files?: FileFacts[] | null;
 }) {
-  const mounted = useSyncExternalStore(tellNobody, inBrowser, onServer);
+  const draw = useSyncExternalStore(subscribe, renderNow, renderOnServer);
   const projectId = links?.projectId;
   const projectKey = links?.projectKey;
   /* Every board read brings a new list of tasks. The keys in it rarely
@@ -98,7 +85,7 @@ export function Markdown({
   );
 
   const html = useMemo(() => {
-    if (!mounted) return null;
+    if (!draw) return null;
     const known =
       projectId && projectKey && keys !== null
         ? { projectId, projectKey, keys: keys ? keys.split(" ") : [] }
@@ -111,8 +98,8 @@ export function Markdown({
           size,
         }))
       : null;
-    return sanitise(renderMarkdown(text, known, list));
-  }, [mounted, text, projectId, projectKey, keys, shown]);
+    return draw(text, known, list);
+  }, [draw, text, projectId, projectKey, keys, shown]);
 
   /* A plain click on a task key opens the task in the panel, as search does,
      with no page load. A click with a key held, or a middle click, is the
@@ -139,6 +126,7 @@ export function Markdown({
     <div
       className={styles.markdown}
       data-testid={testId}
+      data-rendered="true"
       onClick={onClick}
       dangerouslySetInnerHTML={{ __html: html }}
     />
