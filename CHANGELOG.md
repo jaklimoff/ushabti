@@ -11,6 +11,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 ### Changed
 
 - **The board and the changelog load faster.** The Markdown renderer and its sanitiser now load after the page is up, so the board's first load is about 27 KB lighter and the public changelog's about half. Notes and descriptions show their plain words for that moment, as they already did, and then draw as before.
+- A board loads faster: the list, timeline and roadmap views and the Columns and roadmap drawers arrive only when they are opened, or as the pointer reaches their button.
+- A board loads faster: the list, timeline and roadmap views and the Card, Columns and roadmap drawers arrive only when they are opened, or as the pointer reaches their button.
 
 ## 0.57.0 — 2026-11-28
 

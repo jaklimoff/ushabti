@@ -2,18 +2,18 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef } from "react";
+import { IconButton } from "@/components/ui/Button";
+import { Meter } from "@/components/ui/Layout";
 import { formatDate, shippedOn, sortByPosition } from "@/lib/board";
 import { propertySettingsHref } from "@/lib/board-roles";
 import { isOver } from "@/lib/links";
 import { optionTasks } from "@/lib/roadmap";
 import { sortTasks } from "@/lib/sort";
 import { isTyping } from "./keys";
-import { Markdown, type TaskKeyLinks } from "./Markdown";
 import { countOf, useRoadmap } from "./RoadmapCanvas";
+import { Markdown, type TaskKeyLinks } from "./Markdown";
 import { useBoard } from "./store";
 import boardStyles from "./board.module.css";
-import { IconButton } from "@/components/ui/Button";
-import { Meter } from "@/components/ui/Layout";
 import styles from "./panel.module.css";
 
 type Openable = { id: string; key: string };

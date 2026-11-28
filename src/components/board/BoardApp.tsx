@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { taskByAddress } from "@/lib/board";
 import { waitingCount } from "@/lib/waiting";
 import { drawsCards, type BoardData } from "@/lib/types";
@@ -14,13 +14,20 @@ import { AppAction, AppHome, AppSep, useHomeInBar } from "@/components/ui/AppBar
 import { ProjectMark } from "@/components/ui/Marks";
 import { UserMenu, type SessionUser } from "@/components/ui/UserMenu";
 import { BoardCanvas } from "./BoardCanvas";
-import { CardPanel } from "./CardPanel";
-import { ColumnsPanel } from "./ColumnsPanel";
+/* The sheet the Card drawer's editor draws with, here and not in its chunk.
+   Loaded only by that lazy chunk, the CSS chunking hoisted it into the sheet
+   every page loads; here it keeps the place it always had on the board. */
+import "@/components/settings/settings.module.css";
 import { FilterChips } from "./Filters";
-import { ListCanvas } from "./ListCanvas";
-import { focusBar, RoadmapCanvas } from "./RoadmapCanvas";
-import { TimelineCanvas } from "./TimelineCanvas";
-import { RoadmapPanel } from "./RoadmapPanel";
+import {
+  CardPanel,
+  ColumnsPanel,
+  ListCanvas,
+  RoadmapCanvas,
+  RoadmapPanel,
+  TimelineCanvas,
+} from "./lazy-parts";
+import { focusBar } from "./roadmap-focus";
 import { Listening } from "./Listening";
 import { Search } from "./Search";
 import { Selection } from "./Selection";
@@ -303,20 +310,24 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
         />
         <FilterChips panelOpen={filterOpen || sortOpen} />
         {/* The same tasks, drawn three ways. Everything above and below this line
-            is the view's, whichever shape it takes. */}
-        {view?.kind === "list" ? (
-          <ListCanvas
-            selectedTaskId={openTask}
-            onOpenTask={open}
-            litColumnId={cardShown && !openTask ? litColumn : null}
-          />
-        ) : view?.kind === "timeline" ? (
-          <TimelineCanvas selectedTaskId={openTask} onOpenTask={open} />
-        ) : view?.kind === "roadmap" ? (
-          <RoadmapCanvas openOptionId={openBar?.optionId ?? null} onOpenOption={pressBar} />
-        ) : (
-          <BoardCanvas selectedTaskId={openTask} onOpenTask={open} />
-        )}
+            is the view's, whichever shape it takes. A list, a timeline and a
+            roadmap come in chunks of their own; one picked before its chunk is
+            here waits under this line rather than blanking the page. */}
+        <Suspense fallback={null}>
+          {view?.kind === "list" ? (
+            <ListCanvas
+              selectedTaskId={openTask}
+              onOpenTask={open}
+              litColumnId={cardShown && !openTask ? litColumn : null}
+            />
+          ) : view?.kind === "timeline" ? (
+            <TimelineCanvas selectedTaskId={openTask} onOpenTask={open} />
+          ) : view?.kind === "roadmap" ? (
+            <RoadmapCanvas openOptionId={openBar?.optionId ?? null} onOpenOption={pressBar} />
+          ) : (
+            <BoardCanvas selectedTaskId={openTask} onOpenTask={open} />
+          )}
+        </Suspense>
 
         {/* The project has tasks; this view is hiding all of them. Saying so
             is the difference between a filter and a board that looks broken. */}

@@ -159,6 +159,8 @@ describe("The panel and the view strip work without a mouse", () => {
     await byTestId("view-pill").filter({ hasText: "Rows" }).click();
 
     const first = byTestId("list-row").filter({ hasText: "Row one" });
+    /* The list canvas is its own chunk, so it arrives after the press. */
+    await expect.element(first).toBeVisible();
     (first.element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
     await expect.element(title()).toHaveFocus();

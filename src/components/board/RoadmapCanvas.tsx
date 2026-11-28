@@ -26,10 +26,15 @@ import {
   type RoadmapRow,
   type RoadmapState,
 } from "@/lib/roadmap";
+/* Column first: it reaches ui.module.css before board.module.css, as the
+   board page does. The other way round, this lazy chunk would order the two
+   sheets against the page, and the CSS chunking would hoist sheets into the
+   one every page loads. */
+import { ShipButton, ShipQuestion } from "./Column";
 import { Days, daysStyle, MONO_CH, useDays } from "./Days";
+import { warmRoadmapPanel } from "./warm";
 import { useBoard } from "./store";
 import { useAddOption } from "./useAddOption";
-import { ShipButton, ShipQuestion } from "./Column";
 import { useShipOffer } from "./useShipOffer";
 import styles from "./board.module.css";
 import { isSelect } from "@/lib/types";
@@ -145,15 +150,6 @@ function nounOf(name: string): string {
   return /^[A-Z]/.test(name) && rest === rest.toLowerCase() ? name[0].toLowerCase() + rest : name;
 }
 
-/** Where the cursor goes back to when the panel a bar opened closes. */
-export function focusBar(optionId: string) {
-  document
-    .querySelector<HTMLElement>(
-      `[data-testid="roadmap-bar"][data-option="${CSS.escape(optionId)}"]`,
-    )
-    ?.focus();
-}
-
 /**
  * The roadmap.
  *
@@ -189,6 +185,9 @@ export function RoadmapCanvas({
   const [draft, setDraft] = useState<{ name: string; target: string } | null>(null);
   const [leftDay, setLeftDay] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  /* A bar opens its list in a drawer of its own chunk. Fetch it now, so the
+     first press opens it at once. */
+  useEffect(() => warmRoadmapPanel(), []);
 
   const drawable = !!groupProperty && isSelect(groupProperty.type);
   const preview =

@@ -29,6 +29,7 @@ import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import { editedText } from "@/lib/leave";
 import { canManage } from "@/lib/roles";
 import { useEdgeFade } from "./edges";
+import { warmCanvas, warmDrawer } from "./warm";
 import { FilterButton, SortButton } from "./Filters";
 import { CardIcon, ColumnsIcon, PlusIcon } from "./icons";
 import { copyText } from "@/lib/clipboard";
@@ -215,6 +216,9 @@ export function ViewStrip({
               : `Arrange what a card on ${view.name} carries`
           }
           onClick={onCard}
+          /* The drawer comes in its own chunk: fetch it on the way to a press. */
+          onPointerEnter={() => warmDrawer(view.kind)}
+          onFocus={() => warmDrawer(view.kind)}
         >
           <span className={styles.toolMark}>
             {view.kind === "list" ? <ColumnsIcon size={13} /> : <CardIcon size={13} />}
@@ -474,6 +478,10 @@ function ViewPill({
           title={view.name}
           aria-current={active ? "true" : undefined}
           onClick={onPick}
+          /* Another kind of view draws a canvas of its own chunk. A board's
+             is always here, and the open view's is already drawn. */
+          onPointerEnter={() => warmCanvas(view.kind)}
+          onFocus={() => warmCanvas(view.kind)}
           {...buttonAttributes}
           {...listeners}
         >
@@ -661,6 +669,8 @@ function ViewMenu({
                 tabIndex={-1}
                 className={styles.menuItem}
                 onClick={then(onCard)}
+                onPointerEnter={() => warmDrawer(view.kind)}
+                onFocus={() => warmDrawer(view.kind)}
               >
                 {view.kind === "list" ? "Columns" : "Card"}
               </button>
