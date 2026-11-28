@@ -585,7 +585,14 @@ export const views = pgTable(
      */
     cardView: jsonb("card_view"),
   },
-  (t) => [index("views_project_idx").on(t.projectId)],
+  (t) => [
+    index("views_project_idx").on(t.projectId),
+    // One main view per project, whatever lock a future write forgets. A swap
+    // clears the old one before it sets the new one, so it passes.
+    uniqueIndex("views_one_main")
+      .on(t.projectId)
+      .where(sql`${t.isDefault}`),
+  ],
 );
 
 /**

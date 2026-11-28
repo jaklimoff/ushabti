@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "views_one_main" ON "views" USING btree ("project_id") WHERE "views"."is_default";
