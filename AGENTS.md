@@ -272,10 +272,15 @@ and what is easy to get wrong.
   only in this mode; the task count still counts what passes. What is open is
   the person's, in the browser, as a folded column is, and everything starts
   folded. The cursor walks the rows on screen through `cursorTarget`, Right
-  and Left open, fold and step between a parent and its parts, and a tree
-  holds still as a sorted list does, because a rank dropped among one
-  parent's parts says nothing about the tree. A part under its parent does
-  not name it again.
+  and Left open, fold and step between a parent and its parts. A part under
+  its parent does not name it again. An unsorted tree drags: a top row among
+  the top rows, carrying its open parts, and a part among its own parent's
+  parts. Each row carries `peersOf()` in its sortable data, and the list's
+  `closestCenter` and arrow keys see only the rows of the lifted one's set,
+  so the targets are limited and the collision is not. The drop names its
+  neighbours among those rows, so the one rank says where it is among its
+  siblings. No drag changes a parent; **Part of…** does. A sorted tree
+  holds still, as a sorted list does.
 - **A list is one column of rows, so it walks the board's own cursor.**
   `cursorTarget` over a single synthetic column already answers up, down, Home
   and End, and answers null sideways because its loop finds no second column.

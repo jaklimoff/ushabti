@@ -11,6 +11,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 ### Added
 
 - **A list can show each parent's parts under it.** Turn on **Parts under their parent** at the top of a list's Columns drawer, and each parent gets a chevron that opens it to show all its parts. The filter picks the top rows, so a view of your epics opens each one onto everything in it. What is open is yours, and everything starts folded. Right and Left open, fold and move between a parent and its parts.
+- **Drag to order a list of parts under their parents.** With no sort on, a top row drags among the top rows and takes its open parts with it, and a part drags among the parts of its own parent, so the order inside an epic is set where you read it. The board reads the same order. A drag never changes a parent: **Part of…** in the task menu does.
 
 ## 0.59.0 — 2026-11-28
 

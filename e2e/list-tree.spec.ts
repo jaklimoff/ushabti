@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addListView, createProject, listOrder, listRow, register, unique } from "./helpers";
+import {
+  addListView,
+  column,
+  createProject,
+  dragOnto,
+  listOrder,
+  listRow,
+  register,
+  unique,
+} from "./helpers";
 
 type Property = { id: string; name: string; options: { id: string; name: string }[] };
 
@@ -85,4 +94,53 @@ test("a list shows each parent's parts under it, folded until opened", async ({
     page.getByRole("button", { name: `Fold the parts of ${epic.key}`, exact: true }),
   ).toBeVisible();
   await expect(listRow(page, "Columns from the Status options")).toBeVisible();
+});
+
+test("two parts of one parent swap places, and the board reads the same order", async ({
+  page,
+}, testInfo) => {
+  const { epic } = await twoParentsAndALooseTask(page);
+  await page.reload();
+  await addListView(page, "Epics");
+  await page.getByTestId("card-button").click();
+  await page.getByRole("switch", { name: "Parts under their parent" }).click();
+  await page.getByRole("button", { name: "Close the columns" }).click();
+  await page.getByRole("button", { name: `Show the parts of ${epic.key}`, exact: true }).click();
+  await expect(listRow(page, "Read sub-issues into parents")).toBeVisible();
+
+  await dragOnto(
+    page,
+    listRow(page, "Bring Priority across as a select"),
+    listRow(page, "Read sub-issues into parents"),
+    /\/api\/tasks\/[0-9a-f-]+\/move$/,
+  );
+  const after = [
+    "Import a project from GitHub",
+    "Bring Priority across as a select",
+    "Read sub-issues into parents",
+    "Columns from the Status options",
+    "The board on a phone",
+    "Dark scrollbars on Windows",
+  ];
+  await expect.poll(() => listOrder(page)).toEqual(after);
+
+  await page.reload();
+  await expect(page.getByTestId("list-view")).toBeVisible();
+  await expect.poll(() => listOrder(page)).toEqual(after);
+  await expect(listRow(page, "Bring Priority across as a select")).toHaveAttribute(
+    "aria-level",
+    "2",
+  );
+  await page.screenshot({ path: testInfo.outputPath("seen-list-tree-moved.png") });
+
+  // One order, shared by every view. The board is the proof.
+  await page.getByTestId("view-pill").filter({ hasText: "Board" }).click();
+  await expect(column(page, "Todo").getByTestId("card-title")).toHaveText([
+    "Import a project from GitHub",
+    "Bring Priority across as a select",
+    "Read sub-issues into parents",
+    "The board on a phone",
+    "Swipe between columns",
+    "Dark scrollbars on Windows",
+  ]);
 });

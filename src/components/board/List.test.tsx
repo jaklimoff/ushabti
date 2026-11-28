@@ -823,10 +823,11 @@ describe("A list of parts under their parents", () => {
     await expect.element(listRow("Read sub-issues")).toHaveAttribute("aria-level", "1");
   });
 
-  test("holds still: no drag, and Space lifts nothing", async () => {
+  test("a sorted tree holds still: no drag, and Space lifts nothing", async () => {
     const data = newProject();
     epics(data);
     const { sent } = await draw(data);
+    await press(() => sent("PUT", LENS), "Title");
     const before = listOrder();
 
     html(listRow("Board on a phone")).focus();
@@ -835,6 +836,107 @@ describe("A list of parts under their parents", () => {
     await gone(byTestId("list-row-overlay"));
     expect(listOrder()).toEqual(before);
     expect(sent("POST", MOVE)).toEqual([]);
+  });
+
+  /** Lifts a row with Space, presses `keys`, and lets it go with Space. */
+  async function carry(title: string, keys: string) {
+    html(listRow(title)).focus();
+    await userEvent.keyboard(" ");
+    await expect.element(byTestId("list-row-overlay").first()).toBeVisible();
+    await pause(150);
+    for (const key of keys.split(" ")) {
+      await userEvent.keyboard(key);
+      await pause(80);
+    }
+    await userEvent.keyboard(" ");
+  }
+
+  test("a top row moves among the top rows and takes its open parts with it", async () => {
+    const data = newProject();
+    const { epic, other } = epics(data);
+    const { sent } = await draw(data);
+    await toggle(epic.key).click();
+    await expect.poll(listOrder).toHaveLength(5);
+
+    html(listRow("Import from GitHub")).focus();
+    await userEvent.keyboard(" ");
+    // The lifted copy carries the parent and both of its parts.
+    await expect.poll(() => byTestId("list-row-overlay").elements().length).toBe(3);
+    await gone(listRow("Read sub-issues"));
+    await pause(150);
+    await userEvent.keyboard("{ArrowDown}");
+    await pause(80);
+    await userEvent.keyboard(" ");
+
+    await wrote(() => sent("POST", MOVE), 1);
+    expect(sent("POST", MOVE)[0].path).toBe(`/api/tasks/${epic.id}/move`);
+    expect(sent("POST", MOVE)[0].body).toMatchObject({ afterId: other.id });
+    await expect
+      .poll(listOrder)
+      .toEqual([
+        "Board on a phone",
+        "Import from GitHub",
+        "Read sub-issues",
+        "Bring Priority across",
+        "Dark scrollbars",
+      ]);
+  });
+
+  test("a part moves among its siblings and nowhere else", async () => {
+    const data = newProject();
+    const { epic, other, a, b } = epics(data);
+    const { sent } = await draw(data);
+    await toggle(epic.key).click();
+    await toggle(other.key).click();
+    await expect.poll(listOrder).toHaveLength(6);
+    await expect
+      .element(listRow("Read sub-issues"))
+      .toHaveAttribute("title", expect.stringContaining("Part of…"));
+
+    // Dropped on the part of another parent, it lands on its own siblings:
+    // the last part is itself, so nothing is written.
+    await commands.drag(
+      middle(listRow("Bring Priority across")),
+      middle(listRow("Swipe a column")),
+    );
+    await pause(250);
+    expect(sent("POST", MOVE)).toEqual([]);
+    expect(listOrder()).toEqual([
+      "Import from GitHub",
+      "Read sub-issues",
+      "Bring Priority across",
+      "Board on a phone",
+      "Swipe a column",
+      "Dark scrollbars",
+    ]);
+
+    // The arrows step only among siblings: three downs from the first part
+    // still end after the second, never among the top rows.
+    await carry("Read sub-issues", "{ArrowDown} {ArrowDown} {ArrowDown}");
+    await wrote(() => sent("POST", MOVE), 1);
+    expect(sent("POST", MOVE)[0].path).toBe(`/api/tasks/${a.id}/move`);
+    expect(sent("POST", MOVE)[0].body).toMatchObject({ afterId: b.id });
+    await expect
+      .poll(listOrder)
+      .toEqual([
+        "Import from GitHub",
+        "Bring Priority across",
+        "Read sub-issues",
+        "Board on a phone",
+        "Swipe a column",
+        "Dark scrollbars",
+      ]);
+
+    // Dropped among the top rows, a part still lands among its siblings.
+    await commands.drag(
+      middle(listRow("Bring Priority across")),
+      middle(listRow("Dark scrollbars")),
+    );
+    await wrote(() => sent("POST", MOVE), 2);
+    expect(sent("POST", MOVE)[1].body).toMatchObject({ afterId: a.id });
+    await expect.element(listRow("Bring Priority across")).toHaveAttribute("aria-level", "2");
+    // No drag changes a parent.
+    expect(sent("PUT", /\/parent$/)).toEqual([]);
   });
 
   test("the switch in Columns turns it off, and the list is flat again", async () => {

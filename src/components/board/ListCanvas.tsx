@@ -15,6 +15,7 @@ import {
   type CollisionDetection,
   type DragStartEvent,
   type DropAnimation,
+  type KeyboardCoordinateGetter,
   type Modifier,
 } from "@dnd-kit/core";
 import {
@@ -189,8 +190,47 @@ function focusRow(root: HTMLElement | null, taskId: string) {
 /* Made once: a new options object is a new sensor, and a new sensor hands
    every row new listeners, which draws every row again for nothing. */
 const ROW_POINTER = { activationConstraint: { distance: 5 } };
+/*
+ * Which rows a lifted row may land among. A flat list is one set; a tree is
+ * the top rows, and each parent's parts apart. Every row carries its word in
+ * its sortable data, so the limit needs nothing but the drag itself.
+ */
+const FLAT = "list";
+const TOP = "top";
+function peersOf(row: TreeRow | undefined): string {
+  if (!row) return FLAT;
+  return row.depth === 1 ? `in:${row.task.parentId}` : TOP;
+}
+const peersOfDrag = (data: { current?: Record<string, unknown> | null } | undefined) =>
+  data?.current?.peers;
+
+/*
+ * dnd-kit's own `closestCenter`, over the rows the lifted one may land
+ * among. The collision is not changed; only the targets are.
+ */
+const amongPeers: CollisionDetection = (args) => {
+  const peers = peersOfDrag(args.active.data);
+  return closestCenter({
+    ...args,
+    droppableContainers: args.droppableContainers.filter((c) => peersOfDrag(c.data) === peers),
+  });
+};
+
+/* The arrows of a lifted row step only among the same rows, so the keys
+   cannot carry a part where the pointer could not drop it. */
+const peerKeys: KeyboardCoordinateGetter = (event, args) => {
+  const all = args.context.droppableContainers;
+  const peers = peersOfDrag(args.context.active?.data);
+  const only = all.getEnabled().filter((c) => peersOfDrag(c.data) === peers);
+  const limited = { getEnabled: () => only, get: (id: string | number) => all.get(id) };
+  return sortableKeyboardCoordinates(event, {
+    ...args,
+    context: { ...args.context, droppableContainers: limited as unknown as typeof all },
+  });
+};
+
 const ROW_KEYS = {
-  coordinateGetter: sortableKeyboardCoordinates,
+  coordinateGetter: peerKeys,
   keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] },
 };
 
@@ -307,19 +347,51 @@ export function ListCanvas({
         : null,
     [nested, data.tasks, visibleTasks, sort, cardItems, data.members, data.former, opened],
   );
-  const treeTasks = useMemo(() => tree?.map((r) => r.task) ?? null, [tree]);
   const treeOf = useMemo(() => new Map(tree?.map((r) => [r.task.id, r])), [tree]);
+  /* An open parent that is lifted carries its parts with it, in the lifted
+     copy, so they leave the rows until it is let go. */
+  const liftedParent = activeTaskId && treeOf.get(activeTaskId)?.open ? activeTaskId : null;
+  const shown = useMemo(
+    () => (tree && liftedParent ? tree.filter((r) => r.task.parentId !== liftedParent) : tree),
+    [tree, liftedParent],
+  );
+  const treeTasks = useMemo(() => shown?.map((r) => r.task) ?? null, [shown]);
   const rows = treeTasks ?? preview ?? base;
+  const liftedParts = useMemo(
+    () => (liftedParent && tree ? tree.filter((r) => r.task.parentId === liftedParent) : []),
+    [tree, liftedParent],
+  );
+
+  /*
+   * A top row passes a whole parent, its parts too. dnd-kit's list strategy
+   * lands a row going down right after the row it is over, which would draw
+   * it between a parent and its parts, so the over row is read as the end of
+   * its parent's block. Going up, the block already starts there.
+   */
+  const rowStrategy = useMemo<SortingStrategy>(() => {
+    if (!shown) return verticalListSortingStrategy;
+    const blockEnd = shown.map((row, at) => {
+      let end = at;
+      if (row.depth === 0) while (shown[end + 1]?.depth === 1) end += 1;
+      return end;
+    });
+    return (args) =>
+      args.overIndex > args.activeIndex &&
+      shown[args.activeIndex]?.depth === 0 &&
+      shown[args.overIndex]?.depth === 0
+        ? verticalListSortingStrategy({ ...args, overIndex: blockEnd[args.overIndex] })
+        : verticalListSortingStrategy(args);
+  }, [shown]);
 
   /*
    * A drag writes a rank, and a sorted list is not showing ranks. Dropping a
    * row between two others would write an order nobody on this screen can see
    * and then leave the row where the sort puts it, which reads as the drag
    * having failed. So the rows are held still, and the chip above says why.
-   * A tree holds still too: a rank dropped among the parts of one parent says
-   * nothing about the tree, and dragging in it is a task of its own.
+   * A tree that is not sorted moves: a top row among the top rows, and a part
+   * among the parts of its own parent. No drag changes a parent.
    */
-  const sorted = sort !== null || nested;
+  const sorted = sort !== null;
 
   /*
    * The cursor walks the same function the board walks, over a list that is one
@@ -605,12 +677,17 @@ export function ListCanvas({
 
   function onDragEnd(event: DragEndEvent) {
     const { active, over } = event;
-    const snapshot = preview;
+    const activeId = String(active.id);
+    /* In a tree a row lands among its peers only, and its neighbours are
+       named among them, so the rank says where it is among its siblings. */
+    const lifted = shown?.find((r) => r.task.id === activeId);
+    const snapshot = shown
+      ? shown.filter((r) => peersOf(r) === peersOf(lifted)).map((r) => r.task)
+      : preview;
     setActiveTaskId(null);
     setPreview(null);
     if (!over || !snapshot) return;
 
-    const activeId = String(active.id);
     const overId = String(over.id);
     const from = snapshot.findIndex((t) => t.id === activeId);
     const to = snapshot.findIndex((t) => t.id === overId);
@@ -766,8 +843,9 @@ export function ListCanvas({
       sensors={sensors}
       // One vertical list of rows, all the same height. There is no tall empty
       // container here to lose a sum of corner distances to, which is the whole
-      // reason the board cannot use this.
-      collisionDetection={closestCenter}
+      // reason the board cannot use this. A tree only limits which rows it
+      // may pick among.
+      collisionDetection={amongPeers}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onDragCancel={() => {
@@ -905,7 +983,7 @@ export function ListCanvas({
               </DragOverlay>
             </DndContext>
 
-            <SortableContext items={rowIds} strategy={verticalListSortingStrategy}>
+            <SortableContext items={rowIds} strategy={rowStrategy}>
               {rows.map((task) => (
                 <SortableRow
                   key={task.id}
@@ -915,6 +993,7 @@ export function ListCanvas({
                   cursor={cursorTaskId === task.id}
                   frozen={sorted}
                   tree={treeWord(treeOf.get(task.id))}
+                  peers={peersOf(treeOf.get(task.id))}
                   onToggle={toggleParts}
                   picked={isPicked(task.id)}
                   run={runOf(task.id)}
@@ -992,8 +1071,22 @@ export function ListCanvas({
               columns={columns}
               run={runOf(activeTask.id)}
               picked={isPicked(activeTask.id)}
+              tree={treeWord(treeOf.get(activeTask.id))}
               overlay
             />
+            {liftedParts.map((row) => (
+              <TaskRow
+                key={row.task.id}
+                task={row.task}
+                parentKey={null}
+                parentTitle={null}
+                columns={columns}
+                run={runOf(row.task.id)}
+                picked={isPicked(row.task.id)}
+                tree={treeWord(row)}
+                overlay
+              />
+            ))}
           </div>
         )}
       </DragOverlay>
@@ -1014,7 +1107,6 @@ function treeWord(row: TreeRow | undefined): React.ComponentProps<typeof TaskRow
 
 const underParent = (row: TreeRow | undefined) => row?.depth === 1;
 
-const ROW_DATA = { type: "row" };
 const ROW_MOVE = { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" };
 
 /* Every prop holds still while its task does, for the reason `SortableTask`
@@ -1026,6 +1118,7 @@ const SortableRow = memo(function SortableRow({
   cursor,
   frozen,
   tree,
+  peers,
   onToggle,
   picked,
   run,
@@ -1042,6 +1135,8 @@ const SortableRow = memo(function SortableRow({
   /** A sorted list is not showing ranks, so there is no rank to drag one to. */
   frozen: boolean;
   tree: React.ComponentProps<typeof TaskRow>["tree"];
+  /** The rows this one may land among, as `peersOf` names them. */
+  peers: string;
   onToggle: (taskId: string) => void;
   picked: boolean;
   run: AgentRunDTO | null;
@@ -1051,9 +1146,10 @@ const SortableRow = memo(function SortableRow({
   onOpenTask: (taskId: string) => void;
   onPick: (taskId: string, event: React.MouseEvent) => void;
 }) {
+  const rowData = useMemo(() => ({ type: "row", peers }), [peers]);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
-    data: ROW_DATA,
+    data: rowData,
     disabled: frozen,
     transition: ROW_MOVE,
   });
@@ -1093,6 +1189,11 @@ const SortableRow = memo(function SortableRow({
       dragProps={dragProps}
       tree={tree}
       onToggle={toggle}
+      grip={
+        !frozen && (tree === "part" || tree === "lastPart")
+          ? "Drags among the parts of its parent. Part of… in the task menu moves it to another parent."
+          : undefined
+      }
     />
   );
 });

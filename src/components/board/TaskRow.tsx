@@ -40,6 +40,8 @@ type Props = {
   tree?: "leaf" | "folded" | "open" | "part" | "lastPart";
   /** Opens or folds this parent's parts. */
   onToggle?: () => void;
+  /** What a drag of this row can and cannot do, said on hover. */
+  grip?: string;
 };
 
 /**
@@ -69,6 +71,7 @@ function TaskRowDrawn(
     dragProps,
     tree,
     onToggle,
+    grip,
   }: Props,
   ref: React.ForwardedRef<HTMLDivElement>,
 ) {
@@ -140,6 +143,7 @@ function TaskRowDrawn(
       role="button"
       aria-level={tree ? (part ? 2 : 1) : undefined}
       data-tree={tree}
+      title={grip}
       {...dragProps}
       /* dnd-kit hands every row a tab stop. The list keeps one, so Tab reaches
          the cursor in one press and the arrow keys do the walking. */
