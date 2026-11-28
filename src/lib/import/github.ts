@@ -13,6 +13,7 @@
 import {
   MAX_CARDS,
   SOURCE_NAMES,
+  type ExportFile,
   tooMany,
   type Dropped,
   type Source,
@@ -23,7 +24,8 @@ import {
   type SourceRead,
 } from "./source";
 
-/** The command the preview and the docs name. */
+/** The plain command the preview and the docs name, for a project with no
+ * sub-issues. */
 export const GH_COMMAND =
   "gh project item-list <number> --owner <owner> --format json --limit 2000";
 
@@ -41,6 +43,11 @@ const REVIEWERS = "reviewers";
 
 /** Keys of `Dropped` that are a field's name, not a count of something. */
 const FIELD = "field:";
+
+/** The key of `Dropped` that names one field left behind. */
+export function leftField(name: string): string {
+  return `${FIELD}${name}`;
+}
 
 /** GitHub, as the import names it and speaks of it. */
 export const GITHUB: Source = {
@@ -84,8 +91,8 @@ export const GITHUB: Source = {
 };
 
 /** A file of `gh project item-list` has items and a total. */
-export function isGitHub(file: Record<string, unknown>): boolean {
-  return Array.isArray(file.items) && typeof file.totalCount === "number";
+export function isGitHub(file: ExportFile): file is Record<string, unknown> {
+  return !Array.isArray(file) && Array.isArray(file.items) && typeof file.totalCount === "number";
 }
 
 /* ------------------------------------------------------------------ */
@@ -205,10 +212,12 @@ export function readGitHubFile(file: Raw): SourceRead {
       memberIds,
       checklist: [],
       comments: [],
+      parentId: null,
+      selects: {},
     });
   }
 
-  for (const name of fields) dropped[`${FIELD}${name}`] = 1;
+  for (const name of fields) dropped[leftField(name)] = 1;
 
   const total = typeof file.totalCount === "number" ? file.totalCount : items.length;
   const warning =
@@ -224,6 +233,7 @@ export function readGitHubFile(file: Raw): SourceRead {
       lists,
       labels,
       members,
+      selects: [],
       cards,
       dropped,
       warning,

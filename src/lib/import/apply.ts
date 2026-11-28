@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activity,
@@ -10,6 +10,7 @@ import {
   projects,
   properties,
   propertyOptions,
+  taskLinks,
   taskValues,
   tasks,
   users,
@@ -26,12 +27,15 @@ import {
 } from "@/lib/queries";
 import type { ActivityEntry } from "@/lib/activity";
 import { dropHidden } from "@/lib/hidden";
+import { PARENT } from "@/lib/links";
 import type { ImportMadeDTO } from "@/lib/types";
 import {
   alreadyOf,
   planImport,
+  takenOf,
   type MappingAsk,
   type PlanProperty,
+  type PlanTask,
   type ProjectShape,
 } from "./plan";
 import type { SourceBoard } from "./source";
@@ -90,7 +94,7 @@ export async function projectShape(
       .where(eq(projectMembers.projectId, projectId)),
     defaultGroupById(projectId, tx),
     handle
-      .select({ data: activity.data })
+      .select({ taskId: activity.taskId, data: activity.data })
       .from(activity)
       .where(and(eq(activity.projectId, projectId), eq(activity.kind, "import"))),
   ]);
@@ -105,6 +109,7 @@ export async function projectShape(
     members: memberRows,
     groupPropertyId,
     already: alreadyOf(importLines, source),
+    taken: takenOf(importLines, source),
   };
 }
 
@@ -261,6 +266,23 @@ export async function applyImport(input: {
       ? await ensureProperty(tx, projectId, plan.linkProperty, "link")
       : null;
 
+    /* A select is made only when a task holds a value of it, and then with
+       every option the source had, in its order. */
+    const selectIds = new Map<string, { propertyId: string; optionOf: Map<string, string> }>();
+    const selectOptions: string[] = [];
+    for (const select of plan.selects) {
+      if (select.cards === 0) continue;
+      const propertyId = await ensureProperty(tx, projectId, select.property, "select");
+      const added = await addOptions(tx, propertyId, asked(select.options));
+      selectOptions.push(...added.values());
+      const optionOf = new Map<string, string>();
+      for (const option of select.options) {
+        const id = option.optionId ?? added.get(option.sourceId);
+        if (id) optionOf.set(option.sourceId, id);
+      }
+      selectIds.set(select.sourceId, { propertyId, optionOf });
+    }
+
     /* One raise for the whole file. The numbers that come back are the last
        N, so the first card of the file takes the first of them. */
     const [project] = await tx
@@ -318,6 +340,11 @@ export async function applyImport(input: {
         values.push({ taskId, propertyId: assigneeId, value: task.assigneeId });
       }
       if (linkId && task.link) values.push({ taskId, propertyId: linkId, value: [task.link] });
+      for (const [selectId, optionSourceId] of Object.entries(task.selects)) {
+        const select = selectIds.get(selectId);
+        const option = select?.optionOf.get(optionSourceId);
+        if (select && option) values.push({ taskId, propertyId: select.propertyId, value: option });
+      }
 
       const itemRanks = rankSpread(null, task.checklist.length);
       task.checklist.forEach((item, i) => {
@@ -340,10 +367,16 @@ export async function applyImport(input: {
     for (const batch of batches(checks)) await tx.insert(checklistItems).values(batch);
     for (const batch of batches(notes)) await tx.insert(comments).values(batch);
 
+    /* The parent rows, once every task exists. A part is always a new task,
+       so no row here can be one an earlier import wrote. */
+    const parentRows = await parentLinksOf(tx, projectId, plan.tasks, rows);
+    for (const batch of batches(parentRows)) await tx.insert(taskLinks).values(batch);
+
     /* Only the options this import added. One that matched a name the board
        already had is not something it made, and two lists of one name added
        one between them. */
-    const options = new Set([...listOptions.values(), ...labelOptions.values()]).size;
+    const options = new Set([...listOptions.values(), ...labelOptions.values(), ...selectOptions])
+      .size;
 
     /* One line on the project and one on each task, all naming this import,
        so they go in as one statement and the webhooks ring once. The project
@@ -400,6 +433,50 @@ export async function applyImport(input: {
      happened, and a transaction that rolled back rang for nothing. */
   if (ring) await ring();
   return made;
+}
+
+/**
+ * The parent rows of the new tasks, from the parent to the part.
+ *
+ * A parent of this import is a row written in this transaction. A parent an
+ * earlier import brought is used only while it is still on the board and is
+ * not a part itself, read here under the lock: somebody may have deleted it
+ * or put it under another task since, and one level is all a board holds.
+ */
+async function parentLinksOf(
+  tx: Tx,
+  projectId: string,
+  planned: PlanTask[],
+  rows: { id: string }[],
+): Promise<(typeof taskLinks.$inferInsert)[]> {
+  const idOf = new Map(planned.map((task, at) => [task.sourceId, rows[at].id]));
+  const earlier = [...new Set(planned.flatMap((t) => (t.parent?.taskId ? [t.parent.taskId] : [])))];
+  const fit = new Set<string>();
+  if (earlier.length > 0) {
+    const live = await tx
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(
+        and(eq(tasks.projectId, projectId), inArray(tasks.id, earlier), isNull(tasks.deletedAt)),
+      );
+    const parts = await tx
+      .select({ id: taskLinks.toId })
+      .from(taskLinks)
+      .where(and(eq(taskLinks.kind, PARENT), inArray(taskLinks.toId, earlier)));
+    const isPart = new Set(parts.map((p) => p.id));
+    for (const { id } of live) if (!isPart.has(id)) fit.add(id);
+  }
+  const links: (typeof taskLinks.$inferInsert)[] = [];
+  planned.forEach((task, at) => {
+    if (!task.parent) return;
+    const fromId = task.parent.taskId
+      ? fit.has(task.parent.taskId)
+        ? task.parent.taskId
+        : undefined
+      : idOf.get(task.parent.sourceId);
+    if (fromId) links.push({ fromId, toId: rows[at].id, kind: PARENT });
+  });
+  return links;
 }
 
 /** What each new option is wanted for, named by the file's own id. */

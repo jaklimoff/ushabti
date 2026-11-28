@@ -1094,6 +1094,8 @@ export type ImportPreviewDTO = {
   lists: ImportRowDTO[];
   labels: ImportRowDTO[];
   tasks: { coming: number; already: number };
+  /** How many of the tasks coming go under a parent, and under how many. */
+  parents: { parts: number; parents: number };
   /** Of the tasks coming, how many have no column and come with the group
    * property empty. */
   columnless: number;

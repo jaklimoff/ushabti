@@ -26,8 +26,14 @@ export function tooMany(count: number): string {
  * read: the route answers it from the header and a reader from the bytes. */
 export const TOO_LARGE = "That file is larger than 5 MB. An import takes 5 MB at a time.";
 
+/**
+ * A file read as far as JSON. Most exports are one object; a paginated
+ * GraphQL answer is an array of pages, so a reader may be handed either.
+ */
+export type ExportFile = Record<string, unknown> | unknown[];
+
 /** A file read as far as JSON, before any reader looks at its shape. */
-export type ParsedFile = { ok: true; file: Record<string, unknown> } | { ok: false; said: string };
+export type ParsedFile = { ok: true; file: ExportFile } | { ok: false; said: string };
 
 /** Answers the size and the JSON of a file, which are the same for every source. */
 export function parseFile(raw: string): ParsedFile {
@@ -40,10 +46,10 @@ export function parseFile(raw: string): ParsedFile {
   } catch {
     return { ok: false, said: "That file is not JSON. Export the board again as JSON." };
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!parsed || typeof parsed !== "object") {
     return { ok: false, said: "That file is not a board export." };
   }
-  return { ok: true, file: parsed as Record<string, unknown> };
+  return { ok: true, file: parsed as ExportFile };
 }
 
 /**
@@ -105,6 +111,13 @@ export type SourceChecklistItem = { text: string; done: boolean };
 
 export type SourceComment = { author: string; text: string; at: string };
 
+/**
+ * A single choice the source holds beside its lists, such as a Priority. It
+ * becomes a select of the same name, found by name or made, with its options
+ * in the source's order.
+ */
+export type SourceSelect = { id: string; name: string; options: { id: string; name: string }[] };
+
 export type SourceCard = {
   id: string;
   /** How to find the item again on the other side, such as Trello's short code. */
@@ -125,6 +138,11 @@ export type SourceCard = {
   memberIds: string[];
   checklist: SourceChecklistItem[];
   comments: SourceComment[];
+  /** The id of the card this one is a part of, or null. It may name a card
+   * that is not in the file; the plan decides what comes of it. */
+  parentId: string | null;
+  /** `SourceSelect` id → the id of the option this card holds. */
+  selects: Record<string, string>;
 };
 
 export type SourceBoard = {
@@ -133,6 +151,8 @@ export type SourceBoard = {
   lists: SourceList[];
   labels: SourceLabel[];
   members: SourceMember[];
+  /** The single choices beside the lists. Most sources have none. */
+  selects: SourceSelect[];
   /** Every card that comes, lists in `pos` order and cards inside them. */
   cards: SourceCard[];
   /**

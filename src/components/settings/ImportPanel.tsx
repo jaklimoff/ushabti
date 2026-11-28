@@ -28,6 +28,7 @@ import {
   type PropertyDTO,
 } from "@/lib/types";
 import { GH_COMMAND } from "@/lib/import/github";
+import { GH_PROJECT_COMMAND, GH_PROJECT_QUERY } from "@/lib/import/github-project";
 import { PageHead } from "./SettingsShell";
 import styles from "./settings.module.css";
 
@@ -172,7 +173,12 @@ export function ImportPanel() {
                       <>
                         From Trello: <b>Board menu → More → Print and export → Export as JSON</b>.
                         From a GitHub project: run <code>gh auth refresh -s read:project</code>{" "}
-                        once, then <code>{GH_COMMAND} &gt; project.json</code>. Add{" "}
+                        once, save <a href={GH_PROJECT_QUERY}>the export query</a>, then{" "}
+                        <code>{GH_PROJECT_COMMAND} &gt; project.json</code>. It brings sub-issues
+                        under their parents, every Status option and every single select. For a
+                        project of a user, put <code>user</code> in place of{" "}
+                        <code>organization</code> in the query. A project with no sub-issues can use{" "}
+                        <code>{GH_COMMAND} &gt; project.json</code> instead, with{" "}
                         <code>--query &quot;is:issue&quot;</code> to leave pull requests out. Its
                         lists or its Status become columns and its cards or items tasks, and nothing
                         is made twice. Up to 5 MB and 2000 cards at a time.
@@ -315,6 +321,12 @@ function Preview({
               {preview.tasks.already > 0 && <Tag>{preview.tasks.already} already here</Tag>}
               {/* A card with no column still comes; its column is left empty,
                   and the count says so before anybody looks for it. */}
+              {preview.parents.parts > 0 && (
+                <Tag>
+                  {preview.parents.parts} {preview.parents.parts === 1 ? "part" : "parts"} under{" "}
+                  {preview.parents.parents} {preview.parents.parents === 1 ? "parent" : "parents"}
+                </Tag>
+              )}
               {preview.columnless > 0 && (
                 <Tag>
                   {preview.columnless} with no {preview.group.name}

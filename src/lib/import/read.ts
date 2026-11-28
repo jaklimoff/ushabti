@@ -1,5 +1,6 @@
-import { parseFile, type SourceRead } from "./source";
+import { parseFile, type ExportFile, type SourceRead } from "./source";
 import { GITHUB, isGitHub, readGitHubFile } from "./github";
+import { isGitHubProject, readGitHubProject } from "./github-project";
 import { isTrello, readTrelloFile, TRELLO } from "./trello";
 
 /**
@@ -11,18 +12,22 @@ import { isTrello, readTrelloFile, TRELLO } from "./trello";
  */
 type Reader = {
   name: string;
-  knows: (file: Record<string, unknown>) => boolean;
-  read: (file: Record<string, unknown>) => SourceRead;
+  knows: (file: ExportFile) => boolean;
+  read: (file: ExportFile) => SourceRead;
 };
 
+/* `knows` has already looked at the shape when `read` is asked, which is
+   what the casts lean on. */
 const READERS: Reader[] = [
-  { name: TRELLO.name, knows: isTrello, read: readTrelloFile },
-  { name: GITHUB.name, knows: isGitHub, read: readGitHubFile },
+  { name: TRELLO.name, knows: isTrello, read: (f) => readTrelloFile(f as Record<string, unknown>) },
+  { name: GITHUB.name, knows: isGitHub, read: (f) => readGitHubFile(f as Record<string, unknown>) },
+  /* The GraphQL export of a GitHub project: the same source, another file. */
+  { name: GITHUB.name, knows: isGitHubProject, read: readGitHubProject },
 ];
 
 /** The kinds the import takes, as one sentence names them: "Trello or GitHub". */
 function kinds(): string {
-  const names = READERS.map((r) => r.name);
+  const names = [...new Set(READERS.map((r) => r.name))];
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : names[0];
 }
 

@@ -1,0 +1,42 @@
+query($owner: String!, $number: Int!, $endCursor: String) {
+  organization(login: $owner) {
+    projectV2(number: $number) {
+      title
+      fields(first: 50) {
+        nodes {
+          ... on ProjectV2FieldCommon { id name dataType }
+          ... on ProjectV2SingleSelectField { options { id name } }
+        }
+      }
+      items(first: 100, after: $endCursor) {
+        totalCount
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          id
+          isArchived
+          fieldValues(first: 30) {
+            nodes {
+              ... on ProjectV2ItemFieldSingleSelectValue { name optionId field { ... on ProjectV2FieldCommon { id name } } }
+              ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2FieldCommon { id name } } }
+              ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { id name } } }
+              ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2FieldCommon { id name } } }
+              ... on ProjectV2ItemFieldIterationValue { title field { ... on ProjectV2FieldCommon { id name } } }
+            }
+          }
+          content {
+            __typename
+            ... on DraftIssue { title body }
+            ... on Issue {
+              url number title body state closedAt
+              repository { nameWithOwner }
+              parent { url }
+              labels(first: 20) { nodes { name } }
+              assignees(first: 10) { nodes { login name } }
+            }
+            ... on PullRequest { url number title body state repository { nameWithOwner } }
+          }
+        }
+      }
+    }
+  }
+}

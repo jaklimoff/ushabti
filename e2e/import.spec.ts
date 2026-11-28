@@ -160,3 +160,27 @@ test("a GitHub project comes in through the same box, and says what it leaves", 
   await showColumn(page, "Todo");
   await expect(card(page, "Write the launch note")).toBeVisible();
 });
+
+test("a GitHub project export brings its sub-issues under their parents", async ({ page }) => {
+  await register(page, "Ada Lovelace");
+  const projectId = await createProject(page, unique("GitHub parents"));
+
+  await openImport(page, projectId);
+  await expect(page.getByText("gh api graphql --paginate --slurp", { exact: false })).toBeVisible();
+
+  await settles(page, /\/import\/preview$/, async () => {
+    await page
+      .getByLabel("The export to bring in")
+      .setInputFiles("src/lib/import/__tests__/fixtures/github-project.json");
+  });
+  await expect(page.getByRole("heading", { name: "Platform" })).toBeVisible();
+  await expect(page.getByText("72 coming")).toBeVisible();
+  await expect(page.getByText("59 parts under 11 parents")).toBeVisible();
+  await expect(page.getByLabel("Where Done goes")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("seen-github-parents-preview.png") });
+
+  await settles(page, /\/import$/, () =>
+    page.getByRole("button", { name: "Import 72 tasks" }).click(),
+  );
+  await expect(page.getByText("72 tasks and", { exact: false })).toBeVisible();
+});

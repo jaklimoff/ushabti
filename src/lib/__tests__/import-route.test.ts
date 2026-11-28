@@ -8,6 +8,9 @@ vi.mock("next/headers", () => import("@/test/headers"));
 const { api, board, ok, person, project } = await import("@/test/route");
 const { readTrello } = await import("@/lib/import/trello");
 const { applyImport } = await import("@/lib/import/apply");
+const { db } = await import("@/db");
+const { taskLinks } = await import("@/db/schema");
+const { eq } = await import("drizzle-orm");
 
 /*
  * What an import writes. Each test here was a test of `e2e/import.spec.ts`
@@ -220,5 +223,54 @@ describe("Bringing a project in from GitHub", () => {
     const shared = await ok(me.post(`/api/projects/${p.id}/import`, github(JSON.stringify(other))));
     /* Only the draft is new: it lives in one project and is its own item. */
     expect(shared.made.tasks).toBe(1);
+  });
+});
+
+describe("Bringing a GitHub project in with its sub-issues", () => {
+  const PROJECT = "src/lib/import/__tests__/fixtures/github-project.json";
+
+  function upload() {
+    const sent = new FormData();
+    sent.set("file", new File([readFileSync(PROJECT, "utf8")], "project.json"));
+    sent.set("mapping", JSON.stringify({ lists: {}, labels: {}, archived: false }));
+    return sent;
+  }
+
+  type Parted = Task & { parts: { done: number; total: number } | null };
+
+  it("puts every sub-issue under its parent, once, with Priority as a select", async () => {
+    const owner = await person("Ada Lovelace");
+    const p = await project(owner);
+    const me = api(owner);
+
+    const made = await ok(me.post(`/api/projects/${p.id}/import`, upload()));
+    expect(made.made.tasks).toBe(72);
+
+    const read = (await board(owner, p.id)) as Omit<Board, "tasks"> & { tasks: Parted[] };
+    const status = read.properties.find((x) => x.name === "Status")!;
+    expect(status.options.map((o) => o.name)).toEqual(
+      expect.arrayContaining(["Todo", "In Progress", "Done"]),
+    );
+    /* A new project already has a Priority, so the import finds it and adds
+       its options after the ones it has, in GitHub's order. */
+    const priority = read.properties.find((x) => x.name === "Priority")!;
+    expect(priority.options.map((o) => o.name).slice(-3)).toEqual(["P0", "P1", "P2"]);
+    expect(read.properties.filter((x) => x.name === "Priority")).toHaveLength(1);
+    const epic = read.tasks.find((t) => t.title === "Epic 1")!;
+    expect(priority.options.find((o) => o.id === epic.values[priority.id])?.name).toBe("P1");
+    expect(epic.parts).toEqual({ done: 0, total: 3 });
+
+    const rows = async () =>
+      (
+        await db
+          .select({ fromId: taskLinks.fromId })
+          .from(taskLinks)
+          .where(eq(taskLinks.kind, "parent"))
+      ).length;
+    expect(await rows()).toBe(59);
+
+    /* The same file again takes nothing and writes no row twice. */
+    expect((await ok(me.post(`/api/projects/${p.id}/import`, upload()))).made.tasks).toBe(0);
+    expect(await rows()).toBe(59);
   });
 });

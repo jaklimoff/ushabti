@@ -148,7 +148,8 @@ Board  ·  List  ·  By assignee              ← views you create
   task and the moment, signed with HMAC-SHA256, and never the change itself.
   See [docs/webhooks.md](docs/webhooks.md).
 - **Import and export.** **Settings → Import** takes a Trello JSON export or
-  the JSON of `gh project item-list` for a GitHub project.
+  a GitHub project, with its sub-issues under their parents. See
+  [docs/import.md](docs/import.md).
   **Settings → Project → Export** saves one project as a JSON file.
 
 ![The task panel](docs/task.png)

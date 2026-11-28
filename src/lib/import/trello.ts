@@ -13,6 +13,7 @@
 import {
   MAX_CARDS,
   parseFile,
+  type ExportFile,
   SOURCE_NAMES,
   tooMany,
   type Source,
@@ -78,8 +79,8 @@ export const TRELLO: Source = {
 };
 
 /** A Trello board has lists and cards. Anything without both is another file. */
-export function isTrello(file: Record<string, unknown>): boolean {
-  return Array.isArray(file.lists) && Array.isArray(file.cards);
+export function isTrello(file: ExportFile): file is Record<string, unknown> {
+  return !Array.isArray(file) && Array.isArray(file.lists) && Array.isArray(file.cards);
 }
 
 /* ------------------------------------------------------------------ */
@@ -202,6 +203,8 @@ export function readTrelloFile(file: Raw): SourceRead {
       memberIds: ids(card.idMembers),
       checklist: checklists.get(id) ?? [],
       comments: comments.get(id) ?? [],
+      parentId: null,
+      selects: {},
     });
   }
 
@@ -231,6 +234,7 @@ export function readTrelloFile(file: Raw): SourceRead {
       lists,
       labels,
       members,
+      selects: [],
       cards: inOrder,
       dropped,
       warning: null,

@@ -42,6 +42,9 @@ export type ProjectShape = {
   /** `sourceId` of every card this project took from an earlier import of
    * the same source. An id of another source is another card. */
   already: Set<string>;
+  /** The task each of those cards became, by `sourceId`, so a new part can
+   * find a parent an earlier import brought. Absent, nothing is found. */
+  taken?: Map<string, string>;
 };
 
 /** What the owner changed on the preview. Everything here has a proposal. */
@@ -90,6 +93,32 @@ export type PlanTask = {
   archived: boolean;
   checklist: { text: string; done: boolean }[];
   comments: { body: string }[];
+  /** `SourceSelect` id → the id of the option the card holds. */
+  selects: Record<string, string>;
+  /** The task this one becomes a part of: another task of this import by its
+   * `sourceId`, or a task an earlier import made, by `taskId`. */
+  parent: { sourceId: string; taskId: string | null } | null;
+};
+
+/** A single choice of the source, the select it lands on and its options. */
+export type PlanSelect = {
+  sourceId: string;
+  property: PlanProperty;
+  options: PlanOption[];
+  /** How many tasks of this import hold a value of it. None, nothing is made. */
+  cards: number;
+};
+
+/** The parts this import puts under a parent, and the links it leaves out. */
+export type PlanParents = {
+  parts: number;
+  parents: number;
+  /** A parent that is not an item of this file. */
+  outside: number;
+  /** A parent that is itself a part: one level is all a board holds. */
+  deeper: number;
+  /** A parent in the file that stays behind, archived. */
+  behind: number;
 };
 
 export type Plan = {
@@ -102,6 +131,8 @@ export type Plan = {
   linkProperty: PlanProperty;
   lists: PlanOption[];
   labels: PlanOption[];
+  selects: PlanSelect[];
+  parents: PlanParents;
   /** The cards that become tasks, in the order they will be written. */
   tasks: PlanTask[];
   /** Cards this board took on an earlier import and will not take again. */
@@ -204,6 +235,67 @@ function titleOf(source: Source, card: SourceCard): string {
 }
 
 /**
+ * The task each card of one source became, by its `sourceId`, as the feed
+ * says. A card brought twice by two imports keeps the first task.
+ */
+export function takenOf(
+  lines: { taskId: string | null; data: unknown }[],
+  source: string,
+): Map<string, string> {
+  const taken = new Map<string, string>();
+  for (const line of lines) {
+    const data = (line.data ?? {}) as { source?: unknown; sourceId?: unknown };
+    if (data.source !== source || typeof data.sourceId !== "string" || !line.taskId) continue;
+    if (!taken.has(data.sourceId)) taken.set(data.sourceId, line.taskId);
+  }
+  return taken;
+}
+
+/**
+ * Which part goes under which parent, one level deep.
+ *
+ * A link counts only when its parent is an item of this file. A parent that
+ * is itself a part is a second level, so that link is left out and the top
+ * one kept: an epic keeps its stories, and a story's own sub-issues come in
+ * loose. A parent that stays behind archived leaves its part loose too.
+ */
+function parentsOf(
+  board: SourceBoard,
+  coming: SourceCard[],
+  taken: Map<string, string>,
+): { of: Map<string, PlanTask["parent"]>; counts: PlanParents } {
+  const inFile = new Map(board.cards.map((c) => [c.id, c]));
+  const linked = (c: SourceCard) =>
+    c.parentId !== null && c.parentId !== c.id && inFile.has(c.parentId);
+  const comingIds = new Set(coming.map((c) => c.id));
+  const of = new Map<string, PlanTask["parent"]>();
+  const counts: PlanParents = { parts: 0, parents: 0, outside: 0, deeper: 0, behind: 0 };
+  const under = new Set<string>();
+  for (const card of coming) {
+    if (card.parentId === null) continue;
+    if (!linked(card)) {
+      counts.outside += 1;
+      continue;
+    }
+    const parent = inFile.get(card.parentId)!;
+    if (linked(parent)) {
+      counts.deeper += 1;
+      continue;
+    }
+    const taskId = comingIds.has(parent.id) ? null : (taken.get(parent.id) ?? undefined);
+    if (taskId === undefined) {
+      counts.behind += 1;
+      continue;
+    }
+    of.set(card.id, { sourceId: parent.id, taskId });
+    counts.parts += 1;
+    under.add(parent.id);
+  }
+  counts.parents = under.size;
+  return { of, counts };
+}
+
+/**
  * The `sourceId` of every card the feed says this project took from one
  * source.
  *
@@ -244,6 +336,7 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
 
   const byName = new Map(shape.members.map((m) => [m.name.trim().toLowerCase(), m.id]));
   const memberName = new Map(board.members.map((m) => [m.id, m.name]));
+  const parents = parentsOf(board, coming, shape.taken ?? new Map());
   const matched = new Set<string>();
   const named = new Set<string>();
   let extraMembers = 0;
@@ -274,6 +367,8 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
       archived: card.closed,
       checklist: card.checklist,
       comments: card.comments.map((c) => ({ body: commentBody(board.source, c.author, c.text) })),
+      selects: card.selects,
+      parent: parents.of.get(card.id) ?? null,
     };
   });
 
@@ -306,6 +401,28 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
     ),
   );
 
+  /* A select of the name the columns already come from would write the
+     column twice, so the column wins and that select stays behind. */
+  const selects: PlanSelect[] = board.selects
+    .map((select) => {
+      const property = found(propertyNamed(shape, select.name, "select"), select.name);
+      const holds = (task: PlanTask) => Object.hasOwn(task.selects, select.id);
+      return {
+        sourceId: select.id,
+        property,
+        options: select.options.map((option) =>
+          row(
+            property,
+            undefined,
+            option,
+            count((task) => holds(task) && task.selects[select.id] === option.id),
+          ),
+        ),
+        cards: count(holds),
+      };
+    })
+    .filter((select) => !select.property.id || select.property.id !== group.id);
+
   return {
     source: board.source,
     board: board.name,
@@ -316,6 +433,8 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
     linkProperty,
     lists,
     labels,
+    selects,
+    parents: parents.counts,
     tasks,
     already: board.cards.filter((c) => shape.already.has(c.id)).length,
     archived: { inFile: board.cards.filter((c) => c.closed).length, coming: archived },
@@ -353,6 +472,19 @@ export function droppedSaid(plan: Plan): string[] {
     "label is on no card and does not come.",
     "labels are on no card and do not come.",
   );
+  const { outside, deeper, behind } = plan.parents;
+  const loose = outside + deeper + behind;
+  if (loose > 0) {
+    const why = [
+      outside > 0
+        ? `${outside} ${outside === 1 ? "names" : "name"} a parent outside this file`
+        : "",
+      deeper > 0 ? `${deeper} would be a second level` : "",
+      behind > 0 ? `${behind} ${behind === 1 ? "has its" : "have their"} parent stay behind` : "",
+    ].filter(Boolean);
+    const joined = why.length > 1 ? `${why.slice(0, -1).join(", ")} and ${why.at(-1)}` : why[0];
+    said.push(`${loose} ${loose === 1 ? "part comes" : "parts come"} without a parent: ${joined}.`);
+  }
   line(
     plan.extraMembers,
     "card names a second person; only the first one comes.",
@@ -394,6 +526,7 @@ export function previewOf(plan: Plan): ImportPreviewDTO {
       plan.dueProperty,
       plan.assigneeProperty,
       ...(plan.tasks.some((task) => task.link !== null) ? [plan.linkProperty] : []),
+      ...plan.selects.filter((select) => select.cards > 0).map((select) => select.property),
     ].map((p) => ({
       name: p.name,
       making: p.making,
@@ -403,6 +536,7 @@ export function previewOf(plan: Plan): ImportPreviewDTO {
        for no others, so the preview must not offer a chooser for the rest. */
     labels: plan.labels.filter((label) => label.cards > 0).map(row),
     tasks: { coming: plan.tasks.length, already: plan.already },
+    parents: { parts: plan.parents.parts, parents: plan.parents.parents },
     columnless: plan.tasks.filter((task) => task.listId === null).length,
     archived: plan.archived,
     people: plan.people,
