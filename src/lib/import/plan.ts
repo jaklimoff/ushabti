@@ -55,6 +55,9 @@ export type MappingAsk = {
   lists?: Record<string, string | null>;
   /** Source label id → an option of Labels, or null for a new one. */
   labels?: Record<string, string | null>;
+  /** Source select id → source option id → an option of the select it lands
+   * on, or null for a new one. */
+  selects?: Record<string, Record<string, string | null>>;
   /** Bring the archived cards in, archived. Off unless somebody says so. */
   archived?: boolean;
 };
@@ -413,7 +416,7 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
         options: select.options.map((option) =>
           row(
             property,
-            undefined,
+            ask.selects?.[select.id],
             option,
             count((task) => holds(task) && task.selects[select.id] === option.id),
           ),
@@ -535,6 +538,18 @@ export function previewOf(plan: Plan): ImportPreviewDTO {
     /* Only the labels a card wears. The write makes an option for those and
        for no others, so the preview must not offer a chooser for the rest. */
     labels: plan.labels.filter((label) => label.cards > 0).map(row),
+    /* Only the selects the write makes or writes into, each with every
+       option of the source, as the lists are, because the write adds every
+       one of them. */
+    selects: plan.selects
+      .filter((select) => select.cards > 0)
+      .map((select) => ({
+        sourceId: select.sourceId,
+        propertyId: select.property.id,
+        name: select.property.name,
+        making: select.property.making,
+        options: select.options.map(row),
+      })),
     tasks: { coming: plan.tasks.length, already: plan.already },
     parents: { parts: plan.parents.parts, parents: plan.parents.parents },
     columnless: plan.tasks.filter((task) => task.listId === null).length,

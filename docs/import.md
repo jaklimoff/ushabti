@@ -31,7 +31,10 @@ This file brings:
 
 - every Status option as a column, in GitHub's order, used or not;
 - every other single select, such as Priority, as a select of the same name.
-  A select of that name is found and its options added, or it is made;
+  A select of that name is found, or it is made. The preview shows a block
+  for each such select, with a row for every option and where it lands: an
+  option of the same name is proposed, and you can point any option at
+  another one, such as P0 at Urgent, rather than add it;
 - each sub-issue under its parent, when the parent is an item of the same
   project. A board holds one level, so a sub-issue of a sub-issue comes in on
   its own, and so does one whose parent is not in the project. The preview

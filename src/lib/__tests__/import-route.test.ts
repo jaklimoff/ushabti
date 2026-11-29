@@ -229,10 +229,10 @@ describe("Bringing a project in from GitHub", () => {
 describe("Bringing a GitHub project in with its sub-issues", () => {
   const PROJECT = "src/lib/import/__tests__/fixtures/github-project.json";
 
-  function upload() {
+  function upload(mapping: Record<string, unknown> = {}) {
     const sent = new FormData();
     sent.set("file", new File([readFileSync(PROJECT, "utf8")], "project.json"));
-    sent.set("mapping", JSON.stringify({ lists: {}, labels: {}, archived: false }));
+    sent.set("mapping", JSON.stringify({ lists: {}, labels: {}, archived: false, ...mapping }));
     return sent;
   }
 
@@ -275,5 +275,38 @@ describe("Bringing a GitHub project in with its sub-issues", () => {
     /* The same file again takes nothing and writes no row twice. */
     expect((await ok(me.post(`/api/projects/${p.id}/import`, upload()))).made.tasks).toBe(0);
     expect(await rows()).toBe(59);
+  });
+
+  it("writes P0, P1 and P2 into the options they are pointed at, and adds none", async () => {
+    const owner = await person("Ada Lovelace");
+    const p = await project(owner);
+    const me = api(owner);
+
+    const { preview } = await ok(me.post(`/api/projects/${p.id}/import/preview`, upload()));
+    const [select] = preview.selects as {
+      sourceId: string;
+      propertyId: string;
+      name: string;
+      options: { sourceId: string; name: string }[];
+    }[];
+    expect(select.name).toBe("Priority");
+    const before = ((await board(owner, p.id)) as Board).properties.find(
+      (x) => x.id === select.propertyId,
+    )!;
+    const targets = before.options.slice(0, 3);
+    const picks = Object.fromEntries(select.options.map((o, at) => [o.sourceId, targets[at].id]));
+
+    await ok(
+      me.post(`/api/projects/${p.id}/import`, upload({ selects: { [select.sourceId]: picks } })),
+    );
+
+    const read = (await board(owner, p.id)) as Board;
+    const after = read.properties.find((x) => x.id === select.propertyId)!;
+    expect(after.options.map((o) => o.name)).toEqual(before.options.map((o) => o.name));
+    const epic = read.tasks.find((t) => t.title === "Epic 1")!;
+    /* Epic 1 is P1 on GitHub. */
+    expect(epic.values[after.id]).toBe(targets[1].id);
+    const held = new Set(read.tasks.map((t) => t.values[after.id]).filter(Boolean));
+    expect([...held].every((id) => targets.some((o) => o.id === id))).toBe(true);
   });
 });

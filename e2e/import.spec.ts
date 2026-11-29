@@ -177,6 +177,20 @@ test("a GitHub project export brings its sub-issues under their parents", async 
   await expect(page.getByText("72 coming")).toBeVisible();
   await expect(page.getByText("59 parts under 11 parents")).toBeVisible();
   await expect(page.getByLabel("Where Done goes")).toBeVisible();
+
+  /* A new project already has a Priority of Urgent to Low, so GitHub's P0 to
+     P2 are offered a place in it rather than added beside it. */
+  await expect(page.getByRole("heading", { name: "Priority" })).toBeVisible();
+  await expect(page.getByText("Each option becomes an option of Priority.")).toBeVisible();
+  for (const [from, to] of [
+    ["P0", "Urgent"],
+    ["P1", "High"],
+    ["P2", "Medium"],
+  ]) {
+    await expect(mapping(page, from)).toBeVisible();
+    await settles(page, /\/import\/preview$/, () => choose(mapping(page, from), to));
+  }
+  await expect(page.getByText("Title is not brought in")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("seen-github-parents-preview.png") });
 
   await settles(page, /\/import$/, () =>

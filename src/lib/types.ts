@@ -1109,6 +1109,15 @@ export type ImportPreviewDTO = {
   properties: { name: string; making: boolean }[];
   lists: ImportRowDTO[];
   labels: ImportRowDTO[];
+  /** Each select the import writes into: the property, found or made, and a
+   * row for every option of the source, in its order. */
+  selects: {
+    sourceId: string;
+    propertyId: string | null;
+    name: string;
+    making: boolean;
+    options: ImportRowDTO[];
+  }[];
   tasks: { coming: number; already: number };
   /** How many of the tasks coming go under a parent, and under how many. */
   parents: { parts: number; parents: number };

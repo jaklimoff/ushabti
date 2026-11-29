@@ -71,6 +71,7 @@ function readMapping(raw: FormDataEntryValue | null): MappingAsk {
     groupPropertyId: typeof ask.groupPropertyId === "string" ? ask.groupPropertyId : null,
     lists: targets(ask.lists),
     labels: targets(ask.labels),
+    selects: selectTargets(ask.selects),
     archived: ask.archived === true,
   };
 }
@@ -82,6 +83,16 @@ function targets(raw: unknown): Record<string, string | null> {
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (value === null) out[key] = null;
     else if (typeof value === "string") out[key] = value;
+  }
+  return out;
+}
+
+/** Source select id → its own targets. A key that is not an object is dropped. */
+function selectTargets(raw: unknown): Record<string, Record<string, string | null>> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, Record<string, string | null>> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (value && typeof value === "object" && !Array.isArray(value)) out[key] = targets(value);
   }
   return out;
 }

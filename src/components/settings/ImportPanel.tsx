@@ -55,7 +55,7 @@ export function ImportPanel() {
   const file = useRef<File | null>(null);
   const [name, setName] = useState("");
   const [preview, setPreview] = useState<ImportPreviewDTO | null>(null);
-  const [ask, setAsk] = useState<Ask>({ lists: {}, labels: {}, archived: false });
+  const [ask, setAsk] = useState<Ask>({ lists: {}, labels: {}, selects: {}, archived: false });
   const [made, setMade] = useState<ImportMadeDTO | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,7 +112,7 @@ export function ImportPanel() {
     setPreview(null);
     setMade(null);
     setError(null);
-    setAsk({ lists: {}, labels: {}, archived: false });
+    setAsk({ lists: {}, labels: {}, selects: {}, archived: false });
   }
 
   return (
@@ -203,7 +203,7 @@ export function ImportPanel() {
                       file.current = picked;
                       setName(picked?.name ?? "");
                       setMade(null);
-                      const fresh: Ask = { lists: {}, labels: {}, archived: false };
+                      const fresh: Ask = { lists: {}, labels: {}, selects: {}, archived: false };
                       setAsk(fresh);
                       if (picked) void look(fresh);
                       else setPreview(null);
@@ -245,6 +245,8 @@ type Ask = {
   groupPropertyId?: string | null;
   lists: Record<string, string | null>;
   labels: Record<string, string | null>;
+  /** Source select id → source option id → an option, or null for a new one. */
+  selects: Record<string, Record<string, string | null>>;
   archived: boolean;
 };
 
@@ -409,6 +411,32 @@ function Preview({
         />
       )}
 
+      {/* A select of the source lands on a select of this name, found or
+          made, and each of its options is pointed as a list is. */}
+      {preview.selects.map((select) => (
+        <Rows
+          key={select.sourceId}
+          title={select.name}
+          note={
+            select.making
+              ? `${select.name} is made with these options.`
+              : `Each option becomes an option of ${select.name}.`
+          }
+          rows={select.options}
+          options={properties.find((p) => p.id === select.propertyId)?.options ?? []}
+          busy={busy}
+          onPick={(sourceId, optionId) =>
+            onAsk({
+              ...ask,
+              selects: {
+                ...ask.selects,
+                [select.sourceId]: { ...ask.selects[select.sourceId], [sourceId]: optionId },
+              },
+            })
+          }
+        />
+      ))}
+
       <Section title="What does not come">
         <Card>
           {preview.dropped.map((line) => (
@@ -442,7 +470,7 @@ function Preview({
   );
 }
 
-/** One block of lists or labels, each with the option it lands on. */
+/** One block of lists, labels or a select's options, each with the option it lands on. */
 function Rows({
   title,
   note,

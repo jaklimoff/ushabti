@@ -126,6 +126,79 @@ describe("The GraphQL export of a GitHub project", () => {
     ]);
   });
 
+  it("names a custom text field as left behind, and never the Title", () => {
+    const one = page([
+      {
+        ...issue(1, null),
+        fieldValues: {
+          nodes: [
+            { text: "Issue 1", field: { id: "FT", name: "Title" } },
+            { text: "Ask Ana first", field: { id: "FN", name: "Notes" } },
+          ],
+        },
+      },
+    ]);
+    one.data.user.projectV2.fields.nodes.push(
+      { id: "FT", name: "Title", dataType: "TITLE" } as never,
+      { id: "FN", name: "Notes", dataType: "TEXT" } as never,
+    );
+    const said = droppedSaid(planImport(read(JSON.stringify(one)), empty()));
+    expect(said.some((line) => line.includes("Title"))).toBe(false);
+    expect(said.some((line) => line.includes("Notes"))).toBe(true);
+  });
+
+  it("points P0, P1 and P2 at Urgent, High and Medium and adds no option", () => {
+    const board = read();
+    const [priority] = board.selects;
+    const shape = empty({
+      groupPropertyId: "prop-status",
+      properties: [
+        { id: "prop-status", name: "Status", type: "select", options: [] },
+        {
+          id: "prop-priority",
+          name: "Priority",
+          type: "select",
+          options: [
+            { id: "opt-urgent", name: "Urgent" },
+            { id: "opt-high", name: "High" },
+            { id: "opt-medium", name: "Medium" },
+            { id: "opt-low", name: "Low" },
+          ],
+        },
+      ],
+    });
+    const to = ["opt-urgent", "opt-high", "opt-medium"];
+    const picks = Object.fromEntries(priority.options.map((o, at) => [o.id, to[at]]));
+
+    const proposed = previewOf(planImport(board, shape)).selects;
+    expect(proposed.map((s) => [s.name, s.making])).toEqual([["Priority", false]]);
+    expect(proposed[0].options.map((o) => [o.name, o.optionId, o.making])).toEqual([
+      ["P0", null, true],
+      ["P1", null, true],
+      ["P2", null, true],
+    ]);
+
+    const plan = planImport(board, shape, { selects: { [priority.id]: picks } });
+    const [select] = plan.selects;
+    expect(select.options.map((o) => [o.name, o.optionName, o.making])).toEqual([
+      ["P0", "Urgent", false],
+      ["P1", "High", false],
+      ["P2", "Medium", false],
+    ]);
+    /* The write reads each value through the row of its option. */
+    const held = new Map(select.options.map((o) => [o.sourceId, o.optionId]));
+    const written = new Set(
+      plan.tasks.filter((t) => t.selects[priority.id]).map((t) => held.get(t.selects[priority.id])),
+    );
+    expect([...written].sort()).toEqual(["opt-high", "opt-medium", "opt-urgent"]);
+
+    /* A stale id falls back to the proposal. */
+    const stale = planImport(board, shape, {
+      selects: { [priority.id]: { [priority.options[0].id]: "gone" } },
+    });
+    expect(stale.selects[0].options[0].making).toBe(true);
+  });
+
   it("reads one page as well as an array of them, and the old file still reads", () => {
     const one = read(JSON.stringify(page([issue(1, null)])));
     expect(one.cards).toHaveLength(1);

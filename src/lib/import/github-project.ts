@@ -104,6 +104,11 @@ export function readGitHubProject(file: ExportFile): SourceRead {
         .map((o) => ({ id: text(o.id), name: text(o.name).trim() })),
     }));
   const status = singles.find((f) => f.name.toLowerCase() === STATUS) ?? null;
+  /* The title of an item comes as a text value of the field GitHub calls
+     Title. It does come in, as the task's title, so it is not left behind. */
+  const titles = new Set(
+    fieldNodes.filter((f) => text(f.dataType) === "TITLE").map((f) => text(f.id)),
+  );
 
   const lists: SourceList[] = (status?.options ?? []).map((o, at) => ({
     id: `status:${o.id}`,
@@ -156,6 +161,8 @@ export function readGitHubProject(file: ExportFile): SourceRead {
         } else if (selectOf.get(fieldId)?.options.some((o) => o.id === value.optionId)) {
           values[`field:${fieldId}`] = `option:${value.optionId}`;
         }
+      } else if (titles.has(fieldId)) {
+        continue;
       } else if (LEFT_KEYS.some((key) => value[key] !== null && value[key] !== undefined)) {
         const name = text(field?.name).trim();
         if (name) left.add(name);
