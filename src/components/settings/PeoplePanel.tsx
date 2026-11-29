@@ -1148,8 +1148,8 @@ function Connect({
   }, [answered, listening, reload]);
 
   const install = `mkdir -p ~/.claude/skills/ushabti && \\
-  curl -sL ${origin}/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \\
-  curl -sL ${origin}/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs`;
+  curl -fsSL --max-redirs 0 ${origin}/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \\
+  curl -fsSL --max-redirs 0 ${origin}/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs`;
   const env = `export USHABTI_URL=${origin}\nexport USHABTI_TOKEN=${secret}`;
   const check = `curl -s $USHABTI_URL/api/agent/me -H "Authorization: Bearer $USHABTI_TOKEN"`;
   const watch = `node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \\

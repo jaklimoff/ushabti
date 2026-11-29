@@ -89,20 +89,84 @@ function connectionDropped(err) {
   return DROPPED.includes(err?.cause?.code) || DROPPED.includes(err?.code);
 }
 
+/**
+ * Cloudflare Access, oauth2-proxy and every SSO gateway answer a call that
+ * carries no browser cookie with a redirect to a login page. Followed, that
+ * page arrives as a 200 that is not JSON, and a command crashed on it. So no
+ * board request follows a redirect, and an answer the board would never give
+ * becomes one marked error. It carries no `status` on purpose: a proxy's 404
+ * must not read as a run or a view that is gone.
+ *
+ * `kind` is "api" (the board answers JSON, refusals too), "stream" (an OK
+ * answer is an event stream, a refusal is JSON) or "file" (`update`, which
+ * checks what it fetched itself, so only a redirect counts).
+ */
+function notTheBoard(res, kind, text) {
+  const origin = new URL(BASE).origin;
+  if (res.status >= 300 && res.status < 400) {
+    let to = null;
+    try {
+      to = new URL(res.headers.get("location"), BASE + "/");
+    } catch {
+      to = null;
+    }
+    // http to https, or a slash added: the same place, so the address is off.
+    // A login on the board's own host goes elsewhere, and is a gateway.
+    const trim = (p) => p.replace(/\/+$/, "");
+    const from = new URL(res.url || BASE);
+    if (to && to.hostname === from.hostname && trim(to.pathname).endsWith(trim(from.pathname))) {
+      return gateway(
+        `The board at ${origin} answered ${res.status} with a redirect to ${to.origin}. Check USHABTI_URL.`,
+      );
+    }
+    return gateway(
+      `Something in front of the board at ${origin} answered, not the board: ${res.status}${to ? ` to ${to.host}` : ""}.`,
+    );
+  }
+  if (kind === "file") return null;
+  if (kind === "stream" && res.ok) {
+    const media = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (media === "text/event-stream") return null;
+  } else if (res.status === 204 || isJson(text)) {
+    return null;
+  }
+  return gateway(
+    `Something in front of the board at ${origin} answered, not the board: ${res.status}.`,
+  );
+}
+
+function isJson(text) {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function gateway(message) {
+  const error = new Error(message);
+  error.gateway = true;
+  return error;
+}
+
+/** What a command says when a call failed for any reason but the board's own answer. */
+function unreached(err) {
+  return err.gateway ? err.message : `The board at ${BASE} did not answer: ${err.message}`;
+}
+
 async function requestOnce(method, path, payload) {
   if (!TOKEN) fail("Set USHABTI_TOKEN. The owner issues one in Settings -> People, with Connect.");
   const res = await fetch(BASE + path, {
     method,
+    redirect: "manual",
     headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
     body: payload === undefined ? undefined : JSON.stringify(payload),
   });
   const text = await res.text();
-  let data = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = null;
-  }
+  const stranger = notTheBoard(res, "api", text);
+  if (stranger) throw stranger;
+  const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
     const error = new Error(`${res.status}: ${data?.error ?? text}`);
     error.status = res.status;
@@ -118,7 +182,7 @@ async function call(method, path, payload) {
     return await request(method, path, payload);
   } catch (err) {
     if (err.status === 409) fail(err.message, 9);
-    fail(err.status ? err.message : `The board at ${BASE} did not answer: ${err.message}`);
+    fail(err.status ? err.message : unreached(err));
   }
 }
 
@@ -132,9 +196,12 @@ async function trySend(method, path, payload) {
   try {
     const res = await fetch(BASE + path, {
       method,
+      redirect: "manual",
       headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
       body: payload === undefined ? undefined : JSON.stringify(payload),
     });
+    // A gateway's 404 is not the run being over: read it as no answer at all.
+    if (notTheBoard(res, "api", await res.text())) return 0;
     return res.status;
   } catch {
     return 0;
@@ -1263,7 +1330,7 @@ finish and watch need an agent token.`);
           9,
         );
       }
-      fail(err.status ? err.message : `The board at ${BASE} did not answer: ${err.message}`);
+      fail(err.status ? err.message : unreached(err));
     }
     console.log(`${task.key}: description replaced; the old one is in a comment`);
   },
@@ -1333,7 +1400,9 @@ finish and watch need an agent token.`);
     const fresh = {};
     for (const file of files) {
       try {
-        const res = await fetch(`${BASE}/skill/${file}`);
+        const res = await fetch(`${BASE}/skill/${file}`, { redirect: "manual" });
+        const stranger = notTheBoard(res, "file");
+        if (stranger) fail(`${stranger.message} Nothing changed.`);
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
         fresh[file] = await res.text();
       } catch (err) {
@@ -1508,7 +1577,7 @@ async function rewordItem(task, item, words) {
         9,
       );
     }
-    fail(err.status ? err.message : `The board at ${BASE} did not answer: ${err.message}`);
+    fail(err.status ? err.message : unreached(err));
   }
   console.log(`${task.key}: reworded${itemLine({ ...item, text: words })}`);
 }
@@ -2140,6 +2209,7 @@ commands.watch = async function watch() {
 
   async function listen() {
     let backoff = 1_000;
+    let stranded = false;
     while (!stopping) {
       const conn = new AbortController();
       const quit = () => conn.abort();
@@ -2157,14 +2227,19 @@ commands.watch = async function watch() {
         heard();
         const res = await fetch(`${BASE}/api/projects/${projectId}/stream`, {
           headers: { Authorization: `Bearer ${TOKEN}`, Accept: "text/event-stream" },
+          redirect: "manual",
           signal: conn.signal,
         });
+        const text = res.ok ? "" : await res.text();
+        const stranger = notTheBoard(res, "stream", text);
+        if (stranger) throw stranger;
         if (res.status === 401 || res.status === 403) {
           say(`the board refused the token (${res.status}). Stopping.`);
           return leave(1);
         }
         if (!res.ok || !res.body) throw new Error(`status ${res.status}`);
         backoff = 1_000;
+        stranded = false;
 
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -2193,7 +2268,11 @@ commands.watch = async function watch() {
       } catch (err) {
         if (stopping) return;
         if (silent) say(`the stream was silent for ${idleMs / 1000}s; dropping it`);
-        else say(`the stream broke: ${err.message}`);
+        // Once per run of failures: a gateway says the same thing every time.
+        else if (err.gateway) {
+          if (!stranded) say(err.message);
+          stranded = true;
+        } else say(`the stream broke: ${err.message}`);
       } finally {
         clearTimeout(idle);
         aborter.signal.removeEventListener("abort", quit);

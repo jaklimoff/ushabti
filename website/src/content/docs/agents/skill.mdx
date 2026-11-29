@@ -20,8 +20,8 @@ is talking to.
 
    ```bash
    mkdir -p ~/.claude/skills/ushabti && \
-     curl -sL $USHABTI_URL/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \
-     curl -sL $USHABTI_URL/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs
+     curl -fsSL --max-redirs 0 $USHABTI_URL/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \
+     curl -fsSL --max-redirs 0 $USHABTI_URL/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs
    ```
 
 2. **Set the environment.**

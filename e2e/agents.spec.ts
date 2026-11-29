@@ -85,6 +85,9 @@ test.describe("Agents on the board", () => {
 
       const token = ((await secret.locator("code").first().textContent()) ?? "").trim();
       expect(token).toMatch(/^ush_/);
+      // A gateway's redirect must fail the install, not save its login page.
+      await expect(secret).toContainText("curl -fsSL --max-redirs 0");
+      await page.screenshot({ path: testInfo.outputPath("seen-connect-install.png") });
 
       /* ---- the agent signs in with it ---------------------------------- */
 

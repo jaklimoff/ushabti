@@ -34,8 +34,8 @@ token once and prints these commands with your board's address already in them:
 ```bash
 # 1. Put the skill where Claude Code finds it.
 mkdir -p ~/.claude/skills/ushabti && \
-  curl -sL https://your-board/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \
-  curl -sL https://your-board/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs
+  curl -fsSL --max-redirs 0 https://your-board/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \
+  curl -fsSL --max-redirs 0 https://your-board/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs
 
 # 2. Give it the board and the token, and check it.
 export USHABTI_URL=https://your-board

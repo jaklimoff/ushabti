@@ -1455,8 +1455,8 @@ already in them, so you should not have to type any of this by hand:
 
 ```bash
 mkdir -p ~/.claude/skills/ushabti && \
-  curl -sL $USHABTI_URL/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \
-  curl -sL $USHABTI_URL/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs
+  curl -fsSL --max-redirs 0 $USHABTI_URL/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \
+  curl -fsSL --max-redirs 0 $USHABTI_URL/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs
 
 export USHABTI_URL=https://board.example.com
 export USHABTI_TOKEN=ush_…

@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Fixed
+
+- **board.mjs says when a gateway answers instead of the board.** Behind Cloudflare Access or another SSO gateway, a command used to crash on the login page, and `watch` reconnected every second. Now board.mjs follows no redirect, a command ends with one sentence naming what answered, and `watch` says it once and waits longer before each retry. The install commands use `curl -fsSL --max-redirs 0`, so a redirect fails instead of saving a login page as `board.mjs`.
+
 ## 0.61.0 — 2026-11-29
 
 ### Changed

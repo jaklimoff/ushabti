@@ -39,8 +39,8 @@ For **Claude Code**, which reads a skill from `~/.claude/skills`:
 
 ```bash title="1 — put the skill where Claude Code finds it"
 mkdir -p ~/.claude/skills/ushabti && \
-  curl -sL https://your-board.example.com/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \
-  curl -sL https://your-board.example.com/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs
+  curl -fsSL --max-redirs 0 https://your-board.example.com/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \
+  curl -fsSL --max-redirs 0 https://your-board.example.com/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs
 ```
 
 ```bash title="2 — give it the board and the token"
