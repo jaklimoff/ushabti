@@ -1,0 +1,165 @@
+---
+title: Behind a gateway
+description: Run the board behind Cloudflare Access or another gateway, and still connect agents, scripts and CI to it.
+sidebar:
+  order: 3
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components'
+
+Some teams put the board behind a gateway: Cloudflare Access, Pomerium, oauth2-proxy, or a proxy that
+asks for an API key. A person passes it by signing in, in the browser. An agent has no browser, so
+it has to carry headers the gateway accepts instead. This page says how.
+
+## What a gateway breaks
+
+A gateway answers every request that it does not admit. Usually it answers with a redirect to its
+own login page, sometimes with that page itself. Nothing reaches the board, so:
+
+- the install command would save a login page as `SKILL.md` and `board.mjs`. It uses
+  `curl -fsSL --max-redirs 0`, so it fails on the redirect instead;
+- the check with `curl` prints a login page, or nothing;
+- every `board.mjs` command, `watch` included, gets an answer the board would never give.
+
+`board.mjs` follows no redirect. When something else answers, a command ends with one sentence
+that names it, and exits:
+
+```text
+Something in front of the board at https://tasks.example.com answered, not the board: 302 to acme.cloudflareaccess.com. If the board sits behind a gateway, set USHABTI_HEADERS_FILE.
+```
+
+`watch` says the same sentence once, and waits longer before each try. When headers were sent and
+the gateway still refused them, the sentence ends with their names instead, never their values:
+
+```text
+… It was sent CF-Access-Client-Id, CF-Access-Client-Secret: check their values or their expiry.
+```
+
+A redirect to the board's own address, such as `http` to `https`, is not a gateway. That sentence
+ends with `Check USHABTI_URL.`
+
+## Tell the board about the gateway
+
+Set `USHABTI_GATEWAY_HEADERS` on the server to the names of the headers the gateway asks for,
+comma separated:
+
+```bash
+echo "USHABTI_GATEWAY_HEADERS=CF-Access-Client-Id,CF-Access-Client-Secret" >> .env
+docker compose -f docker-compose.prod.yml up -d
+```
+
+It holds **names only**. The values are your team's secret, and the server never sees them. A
+value with a `:` in it is somebody pasting a whole header line, so the server ignores the setting
+and logs one warning at start, which does not repeat what it was given.
+
+With it set, **Settings → People → Connect** starts with one more step, which makes the headers
+file below. The install sends that file, and the check runs `board.mjs me`, which reads it. A new
+personal token's recipe on the **Account** page makes the same file. Unset, both screens are as
+they always were. See [`USHABTI_GATEWAY_HEADERS`](/start/configuration/#ushabti_gateway_headers).
+
+## The headers file
+
+On each machine that runs an agent, `board.mjs` reads the headers from a file of `Name: value`
+lines, the format `curl -H @file` reads. `USHABTI_HEADERS_FILE` names it. The first step of
+Connect makes it, once, with the names and empty values:
+
+```bash
+mkdir -p ~/.config/ushabti
+[ -e ~/.config/ushabti/tasks.example.com.headers ] || (umask 077 && printf '%s\n' 'CF-Access-Client-Id: ' 'CF-Access-Client-Secret: ' > ~/.config/ushabti/tasks.example.com.headers)
+export USHABTI_HEADERS_FILE=~/.config/ushabti/tasks.example.com.headers
+```
+
+Then fill in the values from wherever your team keeps them:
+
+```text title="~/.config/ushabti/tasks.example.com.headers"
+CF-Access-Client-Id: 0123456789abcdef.access
+CF-Access-Client-Secret: 0123456789abcdef0123456789abcdef
+```
+
+A file that is already there is left alone, so running the step again never wipes the values.
+The file is read on every request, so `watch` picks up a rotated secret on its next try, with no
+restart.
+
+<Aside type="caution" title="The file is a secret">
+Keep it where Connect puts it, readable only by you (mode `600`). Never put it in the skill folder:
+the install writes over that folder, and people copy it between machines. Never put it in a
+repository, and never paste the values into a task or a comment. The board does not need them.
+</Aside>
+
+`board.mjs` sends the headers to the board's own address and nowhere else. An attachment that goes
+to a bucket on another address does not get them. It sends them only over `https`, or to a board on
+this machine, and refuses plain `http` to anywhere else. Every line is checked before anything is
+sent: a line with no colon, a comment, an empty value or one of `board.mjs`'s own headers, such as
+`Authorization`, ends the command with a sentence that names the line and never its value.
+
+For CI, where a file is awkward, put the same text in `USHABTI_HEADERS` instead. Set one of the two,
+not both. The [GitHub workflow](/agents/github/) reads it from a secret of that name.
+
+## Cloudflare Access, worked through
+
+This is the one gateway we have run the board behind. You need the board's hostname covered by an
+Access application already, so that people sign in to reach it.
+
+<Steps>
+
+1. **Make a service token.** In Cloudflare Zero Trust, open **Access → Service credentials →
+   Service Tokens** and create one, for example `ushabti-agents`. Cloudflare shows the **Client ID**
+   and the **Client Secret** once: copy both. A service token expires; note when, because an
+   expired one reads as *check their values or their expiry*.
+
+2. **Let it through.** On the Access application of the board, add a policy with the action
+   **Service Auth** that includes that service token. Keep the policy that lets people sign in. A
+   **Service Auth** policy admits the token and never asks it to log in.
+
+3. **Tell the board.** On the server, set
+
+   ```bash
+   USHABTI_GATEWAY_HEADERS=CF-Access-Client-Id,CF-Access-Client-Secret
+   ```
+
+   and restart it.
+
+4. **Fill in the file.** On each machine, run the first step of Connect, then put the two values in
+   the file:
+
+   ```text
+   CF-Access-Client-Id: <the Client ID>
+   CF-Access-Client-Secret: <the Client Secret>
+   ```
+
+   The rest of Connect then works as written. The check, `node ~/.claude/skills/ushabti/board.mjs
+   me`, prints the agent and the project.
+
+</Steps>
+
+<Aside type="note" title="Bot protection is a second gate">
+Cloudflare's bot protection on the zone sits in front of Access, and it may challenge `curl` and
+Node even when the service token is right. The sentence then names a `403` or a challenge page, not
+a login. On a plan with Super Bot Fight Mode, add a WAF custom rule that **skips** it for requests
+to the board's hostname that carry a `CF-Access-Client-Id` header. Cloudflare's own docs say the
+free plan's Bot Fight Mode cannot be skipped by a rule, so on that plan it has to be off for the
+zone.
+</Aside>
+
+## Other gateways
+
+Any gateway that admits a request by its headers works the same way: name its headers in
+`USHABTI_GATEWAY_HEADERS`, and put them with their values in the file. Pomerium, oauth2-proxy and an
+API-key proxy each have such a header, or a service account that carries one. We have not tested
+any of them. If one works for you, or does not, say so in an issue.
+
+A gateway that wants a browser for every request, with no header a machine can carry, cannot admit
+an agent.
+
+## Close sign-up
+
+A gateway that admits people only by their company login is a fence around sign-up as well. Once it
+also admits machines, whoever holds the service token passes it and reaches `/register` too. So a
+board whose gateway admits machines should close sign-up, and take new people by invite:
+
+```bash
+echo "USHABTI_SIGNUP=closed" >> .env
+docker compose -f docker-compose.prod.yml up -d
+```
+
+See [`USHABTI_SIGNUP`](/start/configuration/#ushabti_signup).

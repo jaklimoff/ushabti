@@ -15,7 +15,9 @@ token, as any agent does. The activity of the task names that agent as the one w
 
 - **A board that the GitHub runner can reach.** The runner calls your board over the internet.
   A board behind a firewall or on `localhost` does not work with GitHub's hosted runners. Use a
-  self-hosted runner inside your network for such a board.
+  self-hosted runner inside your network for such a board. A board behind a gateway such as
+  Cloudflare Access works too, with the gateway's headers in a second secret: see
+  [Behind a gateway](/agents/gateway/).
 - **An agent token.** In **Settings → People → Agents**, add an agent, for example `GitHub`, and
   press **Connect**. The token opens this one project.
 - **A Link property on the board**, called `Pull requests`. Another name works: set it in the
@@ -27,7 +29,9 @@ token, as any agent does. The activity of the task names that agent as the one w
 
 1. In your repository on GitHub, open **Settings → Secrets and variables → Actions**.
 
-2. On the **Secrets** tab, add `USHABTI_TOKEN` with the agent token.
+2. On the **Secrets** tab, add `USHABTI_TOKEN` with the agent token. Only when a
+   [gateway](/agents/gateway/) sits in front of the board, add `USHABTI_HEADERS` too, with its
+   header lines, one `Name: value` per line.
 
 3. On the **Variables** tab, add `USHABTI_URL`, the address of your board, such as
    `https://board.example.com`, and `USHABTI_PROJECT_KEY`, the key in front of your task
@@ -47,6 +51,8 @@ token, as any agent does. The activity of the task names that agent as the one w
 # USHABTI_PROJECT_KEY, such as USH. USHABTI_LINK_PROPERTY only if your Link
 # property is not called "Pull requests".
 # Repository secret: USHABTI_TOKEN, an agent token from Settings -> People.
+# USHABTI_HEADERS only if a gateway sits in front of the board: its header
+# lines, one "Name: value" per line. See https://ushabti.dev/agents/gateway/
 name: Ushabti links
 
 on:
@@ -63,13 +69,14 @@ jobs:
         env:
           USHABTI_URL: ${{ vars.USHABTI_URL }}
           USHABTI_TOKEN: ${{ secrets.USHABTI_TOKEN }}
+          USHABTI_HEADERS: ${{ secrets.USHABTI_HEADERS }}
           PROJECT_KEY: ${{ vars.USHABTI_PROJECT_KEY }}
           LINK_PROPERTY: ${{ vars.USHABTI_LINK_PROPERTY || 'Pull requests' }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           # A fixed commit, so a change upstream never changes this step.
-          BOARD_MJS: https://raw.githubusercontent.com/jaklimoff/ushabti/cf981756e4fc402e8ea20643d1d84d9138dc41e7/examples/skill/ushabti/board.mjs
+          BOARD_MJS: https://raw.githubusercontent.com/jaklimoff/ushabti/9ee4a3a803ab20ad7639286d59cb4d91ca045632/examples/skill/ushabti/board.mjs
         run: |
           if [ -z "$USHABTI_TOKEN" ]; then
             echo "No USHABTI_TOKEN secret. A pull request from a fork gets none. Nothing written."

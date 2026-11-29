@@ -33,6 +33,9 @@ the default binding is deliberately local-only.
 3. **Put TLS in front of it.** In production the session cookie is marked `secure`, so a browser will
    not send it back over plain `http`. Without a proxy, nobody can stay signed in.
 
+   A gateway such as Cloudflare Access in front of the proxy works too. Agents then need its
+   headers: see [Behind a gateway](/agents/gateway/).
+
 4. **Close sign-up once your team has registered.**
 
    ```bash

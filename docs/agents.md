@@ -18,12 +18,16 @@ owner of the project and its admins see the controls.
 2. Press **Connect**. A box asks for a name for the token, filled in with
    today's date. Change it if you like, for example to the machine that will
    use it, and press **Make token** or Enter. A panel opens with the token and
-   the three commands that put it to work, each with a copy button and each
+   the four steps that put it to work, each with a copy button and each
    already carrying this board's own address. Copy the token now: the
    database keeps a SHA-256 digest, so nothing can read it back — not the
    owner, not the server, not you.
 3. Paste the commands. The panel says **Waiting for the first call…** until the
-   token is used, and then says the agent answered.
+   token is used, then says the agent answered, and then that it is listening.
+
+A board behind Cloudflare Access or another gateway needs the gateway's headers
+on every call, and the panel shows one more step first, which makes a file for
+them. See [Behind a gateway](https://ushabti.dev/agents/gateway/).
 
 A token opens **one project**. An agent can have more than one token, for
 example one for each machine. Each token row shows its name, its prefix and
@@ -650,7 +654,9 @@ for each key it runs `board.mjs set KEY "Pull requests" --add <url>`. It does no
 It needs a board that the GitHub runner can reach, and an agent token from **Settings → People**.
 Put the token in the repository secret `USHABTI_TOKEN`, the board address in the variable
 `USHABTI_URL` and the project key in `USHABTI_PROJECT_KEY`. Set `USHABTI_LINK_PROPERTY` only when
-the Link property is not called `Pull requests`. A key that names no task or an archived task, or a board without that
+the Link property is not called `Pull requests`. When a gateway sits in front of the board, put
+its header lines in the secret `USHABTI_HEADERS`, one `Name: value` per line; see
+[Behind a gateway](https://ushabti.dev/agents/gateway/). A key that names no task or an archived task, or a board without that
 property, writes one line in the job log and does not fail the job. A board that does not answer, a token
 it refuses, a write it refuses, or a variable that is not set fails the job, after the other keys
 are written, so links never stop with no sign. `board.mjs` comes from a fixed
@@ -665,6 +671,8 @@ the step writes a line and does nothing.
 # USHABTI_PROJECT_KEY, such as USH. USHABTI_LINK_PROPERTY only if your Link
 # property is not called "Pull requests".
 # Repository secret: USHABTI_TOKEN, an agent token from Settings -> People.
+# USHABTI_HEADERS only if a gateway sits in front of the board: its header
+# lines, one "Name: value" per line. See https://ushabti.dev/agents/gateway/
 name: Ushabti links
 
 on:
@@ -681,13 +689,14 @@ jobs:
         env:
           USHABTI_URL: ${{ vars.USHABTI_URL }}
           USHABTI_TOKEN: ${{ secrets.USHABTI_TOKEN }}
+          USHABTI_HEADERS: ${{ secrets.USHABTI_HEADERS }}
           PROJECT_KEY: ${{ vars.USHABTI_PROJECT_KEY }}
           LINK_PROPERTY: ${{ vars.USHABTI_LINK_PROPERTY || 'Pull requests' }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           # A fixed commit, so a change upstream never changes this step.
-          BOARD_MJS: https://raw.githubusercontent.com/jaklimoff/ushabti/cf981756e4fc402e8ea20643d1d84d9138dc41e7/examples/skill/ushabti/board.mjs
+          BOARD_MJS: https://raw.githubusercontent.com/jaklimoff/ushabti/9ee4a3a803ab20ad7639286d59cb4d91ca045632/examples/skill/ushabti/board.mjs
         run: |
           if [ -z "$USHABTI_TOKEN" ]; then
             echo "No USHABTI_TOKEN secret. A pull request from a fork gets none. Nothing written."
@@ -1450,8 +1459,10 @@ An agent knows none of the above until you put it in front of one. Nothing here
 is discovered automatically.
 
 The short way is the **skill**, which the board serves to you. **Settings →
-People → Connect** prints these three commands with your address and your token
-already in them, so you should not have to type any of this by hand:
+People → Connect** prints these four steps with your address and your token
+already in them, so you should not have to type any of this by hand. Behind a
+gateway it adds a step first; see
+[Behind a gateway](https://ushabti.dev/agents/gateway/).
 
 ```bash
 mkdir -p ~/.claude/skills/ushabti && \
@@ -1460,6 +1471,11 @@ mkdir -p ~/.claude/skills/ushabti && \
 
 export USHABTI_URL=https://board.example.com
 export USHABTI_TOKEN=ush_…
+
+curl -s $USHABTI_URL/api/agent/me -H "Authorization: Bearer $USHABTI_TOKEN"
+
+node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
+  --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
 ```
 
 It is two files: a `SKILL.md` that says how to behave on somebody else's board,

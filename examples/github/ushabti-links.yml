@@ -5,6 +5,8 @@
 # USHABTI_PROJECT_KEY, such as USH. USHABTI_LINK_PROPERTY only if your Link
 # property is not called "Pull requests".
 # Repository secret: USHABTI_TOKEN, an agent token from Settings -> People.
+# USHABTI_HEADERS only if a gateway sits in front of the board: its header
+# lines, one "Name: value" per line. See https://ushabti.dev/agents/gateway/
 name: Ushabti links
 
 on:
@@ -21,13 +23,14 @@ jobs:
         env:
           USHABTI_URL: ${{ vars.USHABTI_URL }}
           USHABTI_TOKEN: ${{ secrets.USHABTI_TOKEN }}
+          USHABTI_HEADERS: ${{ secrets.USHABTI_HEADERS }}
           PROJECT_KEY: ${{ vars.USHABTI_PROJECT_KEY }}
           LINK_PROPERTY: ${{ vars.USHABTI_LINK_PROPERTY || 'Pull requests' }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           # A fixed commit, so a change upstream never changes this step.
-          BOARD_MJS: https://raw.githubusercontent.com/jaklimoff/ushabti/cf981756e4fc402e8ea20643d1d84d9138dc41e7/examples/skill/ushabti/board.mjs
+          BOARD_MJS: https://raw.githubusercontent.com/jaklimoff/ushabti/9ee4a3a803ab20ad7639286d59cb4d91ca045632/examples/skill/ushabti/board.mjs
         run: |
           if [ -z "$USHABTI_TOKEN" ]; then
             echo "No USHABTI_TOKEN secret. A pull request from a fork gets none. Nothing written."

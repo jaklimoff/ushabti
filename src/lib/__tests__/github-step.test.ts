@@ -27,6 +27,7 @@ async function fakeBoard(
   putStatus = 200,
 ) {
   const puts: { task: string; value: unknown }[] = [];
+  const gates: (string | undefined)[] = [];
   const tasks = [
     { id: "t12", key: "USH-12", values: {} },
     { id: "t123", key: "USH-123", values: {} },
@@ -36,6 +37,7 @@ async function fakeBoard(
     let raw = "";
     req.on("data", (chunk) => (raw += chunk));
     req.on("end", () => {
+      gates.push(req.headers["x-gate"] as string | undefined);
       let body: unknown = {};
       const detail = req.url?.match(/^\/api\/tasks\/(\w+)$/);
       const put = req.url?.match(/^\/api\/tasks\/(\w+)\/values\/p-prs$/);
@@ -68,7 +70,7 @@ async function fakeBoard(
   });
   await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
   const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}`, puts };
+  return { url: `http://127.0.0.1:${port}`, puts, gates };
 }
 
 const base = { token: "ush_test", projectKey: "USH", prUrl: PR };
@@ -206,6 +208,29 @@ describe("The GitHub Actions step", { timeout: 30_000 }, () => {
     const theirs = await runStep({ ...base, url, title: "USH-7", branch: "x", board: "pinned" });
     expect(theirs.code).toBe(0);
     expect(theirs.boardMjs).toEqual(pinned);
+  });
+
+  it("sends the USHABTI_HEADERS secret on every call, with the pinned board.mjs", async () => {
+    const { url, puts, gates } = await fakeBoard();
+    const result = await runStep({
+      ...base,
+      url,
+      title: "USH-7",
+      branch: "x",
+      board: "pinned",
+      headers: "X-Gate: open\n",
+    });
+    expect(result.code).toBe(0);
+    expect(puts).toEqual([{ task: "t7", value: [PR] }]);
+    expect(gates.length).toBeGreaterThan(0);
+    expect(gates.every((gate) => gate === "open")).toBe(true);
+  });
+
+  it("sends no gateway header when the secret is not set", async () => {
+    const { url, gates } = await fakeBoard();
+    const result = await runStep({ ...base, url, title: "USH-7", branch: "x", board: "pinned" });
+    expect(result.code).toBe(0);
+    expect(gates.every((gate) => gate === undefined)).toBe(true);
   });
 
   it("is shown whole in both places a team copies it from", () => {

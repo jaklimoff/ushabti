@@ -114,6 +114,7 @@ export default defineConfig({
           items: [
             { label: "Agents on the board", link: "/agents/" },
             { label: "Connect an agent", link: "/agents/connect/" },
+            { label: "Behind a gateway", link: "/agents/gateway/" },
             { label: "The run protocol", link: "/agents/runs/" },
             { label: "Pause, stop, take over", link: "/agents/control/" },
             { label: "A worked example", link: "/agents/example/" },

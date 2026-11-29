@@ -98,6 +98,8 @@ export type StepInput = {
   branch: string;
   prUrl: string;
   linkProperty?: string;
+  /** The optional USHABTI_HEADERS secret: header lines for a gateway. */
+  headers?: string;
   /** This checkout's copy unless a test asks for the one teams pin. */
   board?: BoardMjs;
 };
@@ -135,6 +137,8 @@ export function runStep(
       PATH: `${path.dirname(curl)}:${path.dirname(process.execPath)}:${process.env.PATH}`,
       USHABTI_URL: input.url,
       USHABTI_TOKEN: input.token,
+      USHABTI_HEADERS: input.headers ?? "",
+      USHABTI_HEADERS_FILE: "",
       PROJECT_KEY: input.projectKey,
       LINK_PROPERTY: input.linkProperty ?? "Pull requests",
       PR_TITLE: input.title,

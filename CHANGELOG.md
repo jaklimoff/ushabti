@@ -12,6 +12,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 - **board.mjs reaches a board behind a gateway.** Name a file of `Name: value` lines in `USHABTI_HEADERS_FILE`, or put the same text in `USHABTI_HEADERS`, and every call to the board carries those headers: the two Cloudflare Access ones, or a gateway's API key. They go only to the board's own address, never over plain http off the machine, and no message prints a value. `watch` reads the file again on each request, so a rotated secret needs no restart.
 - **Connect knows the board is behind a gateway.** Set `USHABTI_GATEWAY_HEADERS` to the header names the gateway asks for, such as `CF-Access-Client-Id,CF-Access-Client-Secret`, and Connect starts by making a headers file with those names to fill in, sends it with the install, and checks with `board.mjs me`. A new personal token's recipe makes the same file. The server holds names only: a value with a `:` is ignored, with a warning at start.
+- **The docs say how to run the board behind a gateway.** A new page, Behind a gateway, walks through Cloudflare Access: a service token, a Service Auth policy, the two header lines and the bot protection rule. The GitHub workflow takes an optional `USHABTI_HEADERS` secret for such a board, and pins a `board.mjs` that sends it. Every count of the Connect steps now says four.
 
 ### Fixed
 

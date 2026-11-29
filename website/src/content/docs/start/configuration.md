@@ -179,6 +179,21 @@ With mail on and `USHABTI_URL` unset — or not starting with `http://` or `http
 is off, and the server logs one line at start that says so, next to the mail line. It is the same
 `USHABTI_URL` an [agent](/agents/connect/) uses to find the board.
 
+### `USHABTI_GATEWAY_HEADERS`
+
+The names of the headers a gateway in front of the board asks for, comma separated. Names only:
+the values are your team's secret and never reach the server.
+
+```bash
+USHABTI_GATEWAY_HEADERS=CF-Access-Client-Id,CF-Access-Client-Secret
+```
+
+Set, **Settings → People → Connect** starts with a step that makes a headers file with these names
+to fill in on each machine, sends it with the install, and checks with `board.mjs me`. A new
+personal token's recipe makes the same file. Unset, both are as before. A value with a `:` is
+ignored, and the server logs one line at start that says so without repeating it. See
+[Behind a gateway](/agents/gateway/).
+
 ## What is not configurable
 
 Worth stating plainly, so you do not go looking:

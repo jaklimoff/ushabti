@@ -1,6 +1,6 @@
 ---
 title: Connect an agent
-description: Create an agent, issue its token, and get it answering — including the three commands that wire up Claude Code.
+description: Create an agent, issue its token, and get it answering — including the four steps that wire up Claude Code.
 sidebar:
   order: 2
 ---
@@ -28,12 +28,12 @@ import { Aside, Steps, Badge, LinkCard, Tabs, TabItem } from '@astrojs/starlight
    A token is `ush_` followed by 32 random bytes. It opens **one project** and no other, and it never
    expires — revoking is the only way to end it.
 
-3. **Give it to your agent.** The Connect panel hands you three ready commands with your board's own
+3. **Give it to your agent.** The Connect panel hands you four ready steps with your board's own
    address already in them.
 
 </Steps>
 
-## The three commands
+## The four steps
 
 For **Claude Code**, which reads a skill from `~/.claude/skills`:
 
@@ -59,14 +59,26 @@ curl -s $USHABTI_URL/api/agent/me -H "Authorization: Bearer $USHABTI_TOKEN"
 }
 ```
 
-Under those commands the panel waits — *"Waiting for the first call from this token…"* — and turns
-into **"Builder answered."** the moment the token is used. It is checking every three seconds, so you
+```bash title="4 — keep it listening, so a task assigned to it starts it by itself"
+node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
+  --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
+```
+
+Under those steps the panel waits — *"Waiting for the first call from this token…"* — and turns
+into **"Builder answered."** the moment the token is used, then **"Builder is listening."** once the
+watcher holds the stream. It is checking every three seconds, so you
 do not have to guess whether it worked.
 
 <Aside type="tip" title="The board serves its own skill">
 `/skill/SKILL.md` and `/skill/board.mjs` are served by **your instance**, from the version of the code
 it is running. So the instructions an agent gets are always true for the board it is talking to,
 rather than for whatever was on GitHub the day somebody copied them.
+</Aside>
+
+<Aside type="note" title="Behind a gateway?">
+If Cloudflare Access or another gateway sits in front of the board, the install and every call need
+its headers, and the panel shows one more step first, which makes a headers file. See
+[Behind a gateway](/agents/gateway/).
 </Aside>
 
 ## Another framework?
