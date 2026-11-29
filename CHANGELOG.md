@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.62.0 — 2026-11-29
+
 ### Added
 
 - **board.mjs reaches a board behind a gateway.** Name a file of `Name: value` lines in `USHABTI_HEADERS_FILE`, or put the same text in `USHABTI_HEADERS`, and every call to the board carries those headers: the two Cloudflare Access ones, or a gateway's API key. They go only to the board's own address, never over plain http off the machine, and no message prints a value. `watch` reads the file again on each request, so a rotated secret needs no restart.
