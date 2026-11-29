@@ -302,9 +302,10 @@ export function ListCanvas({
      and written once when it is let go. A write on every pixel would be a
      request on every pixel. */
   const [live, setLive] = useState<Record<string, number> | null>(null);
+  const nested = view?.kind === "list" && !!view.nested;
   const columns = useMemo(
-    () => listColumns(cardItems, lensWidths, live),
-    [cardItems, lensWidths, live],
+    () => listColumns(cardItems, lensWidths, live, { nested }),
+    [cardItems, lensWidths, live, nested],
   );
   const template = useMemo(() => listTemplate(columns), [columns]);
   /* The columns the rows are handed, kept while a held edge moves only a
@@ -332,7 +333,6 @@ export function ListCanvas({
    * this person's, in this browser, and everything starts folded.
    */
   const viewId = view?.id ?? "";
-  const nested = view?.kind === "list" && view.nested;
   const opened = useSyncExternalStore(subscribeFolded, () => openPartsOf(viewId), noneOpen);
   const tree = useMemo<TreeRow[] | null>(
     () =>
@@ -1064,9 +1064,15 @@ export function ListCanvas({
           <div style={{ ["--list-cols" as string]: liftedCols ?? template }}>
             <TaskRow
               task={activeTask}
-              parentKey={activeTask.parentId ? (nameOf(activeTask.parentId)?.key ?? null) : null}
+              parentKey={
+                activeTask.parentId && !underParent(treeOf.get(activeTask.id))
+                  ? (nameOf(activeTask.parentId)?.key ?? null)
+                  : null
+              }
               parentTitle={
-                activeTask.parentId ? (nameOf(activeTask.parentId)?.title ?? null) : null
+                activeTask.parentId && !underParent(treeOf.get(activeTask.id))
+                  ? (nameOf(activeTask.parentId)?.title ?? null)
+                  : null
               }
               columns={columns}
               run={runOf(activeTask.id)}

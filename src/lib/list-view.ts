@@ -185,6 +185,9 @@ function widthOf(item: ListColumn["item"]): number {
   return WIDTH_OF_TYPE[item.property.type];
 }
 
+/** The columns a tree of parts leaves out, because its rows already tell them. */
+export const TREE_TOLD: ReadonlySet<string> = new Set(["_parts", "_parent"]);
+
 /**
  * The columns of a list, settled the way `readCardView` settles a card.
  *
@@ -198,11 +201,15 @@ function widthOf(item: ListColumn["item"]): number {
  * from Settings, the checklist and the comments after them. A place says where
  * a chip sits on a card, and a row is one line. Only `off` and `edge` still say
  * anything, which is why the card view page needs no new place and no new mode.
+ *
+ * A tree of parts, `nested`, leaves out `TREE_TOLD`. The sort choices ask with
+ * no option, so a tree can still be sorted by them.
  */
 export function listColumns(
   items: CardItem[],
   shares: ColumnWidths = {},
   live: Record<string, number> | null = null,
+  { nested = false }: { nested?: boolean } = {},
 ): ListColumn[] {
   const columns: ListColumn[] = [];
   /* Pixels while an edge is held, because the drag works in what is on the
@@ -223,6 +230,9 @@ export function listColumns(
   for (const item of items) {
     if (item.place === "off" || item.place === "edge") continue;
     if (item.id === "_desc") continue;
+    /* In a tree the parts bar sits by a parent's title and a part sits under
+       its parent, so both columns would say what the rows already say. */
+    if (nested && TREE_TOLD.has(item.id)) continue;
 
     columns.push({
       id: item.id,

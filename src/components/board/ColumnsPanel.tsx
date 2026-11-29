@@ -25,7 +25,7 @@ import {
   setCardMode,
   viewOf,
 } from "@/lib/card-view";
-import { isColumn, listLookOf, listLooks, showColumn } from "@/lib/list-view";
+import { isColumn, listLookOf, listLooks, showColumn, TREE_TOLD } from "@/lib/list-view";
 import type { CardMode, TaskDTO } from "@/lib/types";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Form";
@@ -217,6 +217,8 @@ export function ColumnsPanel({
 
   const rowProps = (item: CardItem) => ({
     item,
+    /* A tree draws these by the title, so their ticks wait for it to end. */
+    told: view.nested && TREE_TOLD.has(item.id),
     open: open === item.id,
     looks: looksOf(item),
     look: listLookOf(item),
@@ -303,6 +305,11 @@ export function ColumnsPanel({
               data-testid="columns-nested"
               onChange={() => void updateView(view.id, { nested: !view.nested })}
             />
+            {view.nested && (
+              <span className={styles.columnsNestedNote} data-testid="columns-nested-note">
+                In a tree, the parts and the parent sit by the title.
+              </span>
+            )}
           </div>
           {key && (
             <FixedRow
@@ -434,6 +441,7 @@ function FixedRow({
 
 function ColumnRow({
   item,
+  told,
   movable,
   open,
   looks,
@@ -446,6 +454,8 @@ function ColumnRow({
   onPick,
 }: {
   item: CardItem;
+  /** A tree tells this column by the title, so its tick is held as it is. */
+  told: boolean;
   movable: boolean;
   open: boolean;
   looks: Look[];
@@ -512,11 +522,12 @@ function ColumnRow({
           type="checkbox"
           className={styles.columnsCheck}
           checked={on}
+          disabled={told}
           onChange={(event) => onToggle(event.target.checked)}
         />
         <span className={styles.columnsName}>{item.name}</span>
       </label>
-      {!on ? (
+      {told ? null : !on ? (
         hover && <span className={styles.columnsFixed}>Tick to show</span>
       ) : looks.length === 1 ? (
         <span className={styles.columnsFixed} title={`The one way ${item.name} reads`}>

@@ -2244,6 +2244,13 @@
   margin-bottom: 4px;
 }
 
+.columnsNestedNote {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--t-micro);
+  color: var(--text-meta);
+}
+
 .columnsGroup {
   display: flex;
   align-items: baseline;

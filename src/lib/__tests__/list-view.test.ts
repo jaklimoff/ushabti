@@ -364,3 +364,42 @@ describe("the Columns drawer's rules", () => {
     expect(isColumn({ ...item("p-prio"), place: "edge" })).toBe(false);
   });
 });
+
+describe("a tree of parts", () => {
+  const items = () =>
+    cardItems(
+      readCardView(
+        {
+          rows: {
+            _parts: { place: "footerL", mode: "bar" },
+            _parent: { place: "body", mode: "text" },
+          },
+        },
+        PROPERTIES,
+        "p-status",
+      ),
+      PROPERTIES,
+    );
+
+  it("draws Children and Parent as columns of a flat list", () => {
+    const ids = listColumns(items()).map((c) => c.id);
+    expect(ids).toContain("_parts");
+    expect(ids).toContain("_parent");
+  });
+
+  it("leaves both out, and nothing else, with the tree on", () => {
+    const flat = listColumns(items()).map((c) => c.id);
+    const tree = listColumns(items(), {}, null, { nested: true }).map((c) => c.id);
+    expect(tree).not.toContain("_parts");
+    expect(tree).not.toContain("_parent");
+    expect(tree).toEqual(flat.filter((id) => id !== "_parts" && id !== "_parent"));
+  });
+
+  it("keeps a width saved for either column out of the way, unread", () => {
+    const tree = listColumns(items(), { _parent: 0.2, _parts: 0.1 }, null, { nested: true });
+    expect(tree.map((c) => c.id)).not.toContain("_parent");
+    expect(listColumns(items(), { _parent: 0.2 }).find((c) => c.id === "_parent")!.track).toBe(
+      "max(40px, calc(var(--list-panel, 100%) * 0.2))",
+    );
+  });
+});

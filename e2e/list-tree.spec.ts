@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  addFilter,
   addListView,
   column,
   createProject,
   dragOnto,
+  inDatabase,
   listOrder,
   listRow,
   register,
@@ -43,7 +45,7 @@ async function twoParentsAndALooseTask(page: Page) {
   const phone = await make("The board on a phone");
   await make("Swipe between columns", "Todo", phone.id);
   await make("Dark scrollbars on Windows");
-  return { epic, phone };
+  return { epic, phone, projectId };
 }
 
 test("a list shows each parent's parts under it, folded until opened", async ({
@@ -143,4 +145,86 @@ test("two parts of one parent swap places, and the board reads the same order", 
     "Swipe between columns",
     "Dark scrollbars on Windows",
   ]);
+});
+
+test("a tree draws no Children or Parent column, and a loose part names its parent by the title", async ({
+  page,
+}, testInfo) => {
+  const { epic, projectId } = await twoParentsAndALooseTask(page);
+  await page.reload();
+  await addListView(page, "Epics");
+  const head = page.getByTestId("list-head");
+  await expect(head.getByText("Children", { exact: true })).toHaveCount(1);
+  await expect(head.getByText("Parent", { exact: true })).toHaveCount(1);
+
+  /* What the card view and the lens hold before the tree, to show it wrote neither. */
+  const saved = () =>
+    inDatabase(async (client) => {
+      const { rows } = await client.query<{ card: unknown; lens: unknown; project: unknown }>(
+        `select v.card_view as card, p.card_view as project,
+                (select l.filters from view_lenses l where l.view_id = v.id) as lens
+           from views v join projects p on p.id = v.project_id
+          where v.project_id = $1 and v.name = 'Epics'`,
+        [projectId],
+      );
+      return rows[0];
+    });
+  const before = await saved();
+
+  await page.getByTestId("card-button").click();
+  await page.getByRole("switch", { name: "Parts under their parent" }).click();
+  await expect(page.getByTestId("columns-nested-note")).toHaveText(
+    "In a tree, the parts and the parent sit by the title.",
+  );
+  for (const id of ["_parts", "_parent"]) {
+    const tick = page.locator(`[data-testid="columns-row"][data-column="${id}"] input`);
+    await expect(tick).toBeDisabled();
+    await expect(tick).toBeChecked();
+  }
+  await page.getByRole("button", { name: "Close the columns" }).click();
+
+  await expect(head.getByText("Children", { exact: true })).toHaveCount(0);
+  await expect(head.getByText("Parent", { exact: true })).toHaveCount(0);
+
+  /* The parent shows its parts bar once, by the title. */
+  const parent = listRow(page, "Import a project from GitHub");
+  await expect(parent).toContainText("1/3");
+  await expect(parent.getByText("1/3")).toHaveCount(1);
+
+  /* A part under its parent names nothing. */
+  await page.getByRole("button", { name: `Show the parts of ${epic.key}`, exact: true }).click();
+  await expect(
+    listRow(page, "Read sub-issues into parents").getByTestId("card-parent"),
+  ).toHaveCount(0);
+
+  /* A part whose parent did not pass is a top row, and names its parent by its title. */
+  await addFilter(page, "Status", "Done");
+  await expect.poll(() => listOrder(page)).toEqual(["Columns from the Status options"]);
+  const loose = listRow(page, "Columns from the Status options");
+  const name = loose.getByTestId("list-row-title").locator("..").getByTestId("card-parent");
+  await expect(name).toContainText(epic.key);
+  await expect(name).toContainText("Import a project from GitHub");
+  await page.screenshot({ path: testInfo.outputPath("seen-list-tree-loose.png") });
+  const filtered = (await saved()).lens;
+  expect(filtered).not.toBeNull();
+
+  await name.click();
+  const panel = page.getByTestId("task-panel");
+  await expect(panel.getByTestId("task-title")).toHaveValue("Import a project from GitHub");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+
+  /* Off again, both headings are back as they were. */
+  await page.getByTestId("card-button").click();
+  await page.getByRole("switch", { name: "Parts under their parent" }).click();
+  await expect(page.getByTestId("columns-nested-note")).toHaveCount(0);
+  await page.getByRole("button", { name: "Close the columns" }).click();
+  await expect(head.getByText("Children", { exact: true })).toHaveCount(1);
+  await expect(head.getByText("Parent", { exact: true })).toHaveCount(1);
+
+  const after = await saved();
+  expect(after.card).toEqual(before.card);
+  expect(after.project).toEqual(before.project);
+  /* The filter wrote the lens; turning the tree off wrote nothing more there. */
+  expect(after.lens).toEqual(filtered);
 });

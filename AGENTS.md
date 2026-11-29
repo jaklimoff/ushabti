@@ -280,7 +280,11 @@ and what is easy to get wrong.
   so the targets are limited and the collision is not. The drop names its
   neighbours among those rows, so the one rank says where it is among its
   siblings. No drag changes a parent; **Part of…** does. A sorted tree
-  holds still, as a sorted list does.
+  holds still, as a sorted list does. In a tree the Children and Parent
+  columns are not drawn, because a parent carries its parts bar by its title
+  and a part under its parent needs no name; a part drawn as a top row names
+  its parent by its title instead. `listColumns()` is still the one place that
+  says so, with `{ nested }`, and the card view is never written for it.
 - **A list is one column of rows, so it walks the board's own cursor.**
   `cursorTarget` over a single synthetic column already answers up, down, Home
   and End, and answers null sideways because its loop finds no second column.

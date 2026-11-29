@@ -136,6 +136,8 @@ describe("The projects on Home", () => {
     await expect.poll(() => getComputedStyle(keyOf(1)).color).toBe("rgb(139, 145, 155)");
 
     (keyOf(1).closest("a") as HTMLElement).focus();
+    // Under load a Tab sent before the focus lands moves nothing.
+    await expect.poll(() => document.activeElement).toBe(keyOf(1).closest("a"));
     await userEvent.keyboard("{Tab}");
     // A real key: under load its focus move can land after a fixed pause.
     await expect.poll(() => document.activeElement).toBe(keyOf(2).closest("a"));

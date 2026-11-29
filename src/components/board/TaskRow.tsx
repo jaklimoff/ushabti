@@ -239,6 +239,12 @@ function TaskRowDrawn(
                 {task.title}
               </span>
               {bar && <Chip chip={bar} />}
+              {/* A tree has no Parent column, so a part drawn as a top row
+                  names its parent here. Under its parent it is handed none. */}
+              {tree &&
+                slots.cells._parent?.map((chip) => (
+                  <Chip key={chip.key} chip={chip} onOpen={overlay ? undefined : onOpenTask} />
+                ))}
               {slots.desc && <span className={styles.listDesc}>{slots.desc}</span>}
               {run && <RowRun run={run} />}
             </span>
