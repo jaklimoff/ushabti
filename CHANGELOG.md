@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.61.0 — 2026-11-29
+
 ### Changed
 
 - **A tree of parts drops the Children and Parent columns.** With **Parts under their parent** on, a parent already shows its parts by its title and a part sits under its parent, so the two columns step aside. A part whose parent the filter hides names its parent next to its title, and pressing the name opens it. Turn the tree off and both columns come back as they were.
