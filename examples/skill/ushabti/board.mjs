@@ -120,7 +120,7 @@ function notTheBoard(res, kind, text) {
       );
     }
     return gateway(
-      `Something in front of the board at ${origin} answered, not the board: ${res.status}${to ? ` to ${to.host}` : ""}.`,
+      `Something in front of the board at ${origin} answered, not the board: ${res.status}${to ? ` to ${to.host}` : ""}. ${gatewayHint()}`,
     );
   }
   if (kind === "file") return null;
@@ -131,7 +131,7 @@ function notTheBoard(res, kind, text) {
     return null;
   }
   return gateway(
-    `Something in front of the board at ${origin} answered, not the board: ${res.status}.`,
+    `Something in front of the board at ${origin} answered, not the board: ${res.status}. ${gatewayHint()}`,
   );
 }
 
@@ -152,7 +152,123 @@ function gateway(message) {
 
 /** What a command says when a call failed for any reason but the board's own answer. */
 function unreached(err) {
-  return err.gateway ? err.message : `The board at ${BASE} did not answer: ${err.message}`;
+  return err.gateway || err.headers
+    ? err.message
+    : `The board at ${BASE} did not answer: ${err.message}`;
+}
+
+/**
+ * A board behind Cloudflare Access, Pomerium or an API-key gateway needs
+ * headers of its own on every call. USHABTI_HEADERS_FILE names a file of
+ * `Name: value` lines, the format `curl -H @file` reads; USHABTI_HEADERS
+ * holds the same text inline, for CI. The file is read on every request, so
+ * a watcher picks up a rotated secret without a restart.
+ *
+ * The values are secrets. They go to the board's own origin and nowhere
+ * else, never over plain http off this machine, and no message prints one:
+ * Node's own header errors echo the value, so every line is checked here
+ * before any fetch sees it.
+ */
+const REFUSED_HEADERS = new Set(
+  [
+    "Authorization",
+    "Host",
+    "Content-Type",
+    "Content-Length",
+    "Accept",
+    "Connection",
+    "Keep-Alive",
+    "Upgrade",
+    "Expect",
+    "Transfer-Encoding",
+  ].map((name) => name.toLowerCase()),
+);
+const TOKEN_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const HEADER_VALUE = /^[\t\x20-\x7e]+$/;
+
+function headerError(message) {
+  const error = new Error(message);
+  error.headers = true;
+  return error;
+}
+
+/** Where the headers come from, or null when neither variable is set. */
+function headerSource() {
+  const file = process.env.USHABTI_HEADERS_FILE || "";
+  const inline = process.env.USHABTI_HEADERS || "";
+  if (file && inline) throw headerError("Set USHABTI_HEADERS_FILE or USHABTI_HEADERS, not both.");
+  if (inline) return { label: "USHABTI_HEADERS", text: inline };
+  if (!file) return null;
+  try {
+    return { label: file, text: readFileSync(file, "utf8") };
+  } catch (err) {
+    throw headerError(
+      `Cannot read the header file ${file} named by USHABTI_HEADERS_FILE (${err.code ?? "unreadable"}). Nothing was sent.`,
+    );
+  }
+}
+
+/** The headers, checked line by line, as [name, value] pairs. */
+function readHeaders() {
+  const source = headerSource();
+  if (!source) return [];
+  const pairs = [];
+  const seen = new Set();
+  source.text.split("\n").forEach((raw, index) => {
+    const line = raw.replace(/\r/g, "");
+    if (!line.trim()) return;
+    const at = `${source.label} line ${index + 1}`;
+    if (line.trimStart().startsWith("#"))
+      throw headerError(`${at} starts with #. Remove it: a header file holds no comments.`);
+    const colon = line.indexOf(":");
+    if (colon < 0) throw headerError(`${at} has no colon. Write it as Name: value.`);
+    const name = line.slice(0, colon).trim();
+    const value = line.slice(colon + 1).trim();
+    if (!TOKEN_NAME.test(name)) throw headerError(`${at} does not start with a header name.`);
+    const key = name.toLowerCase();
+    if (REFUSED_HEADERS.has(key))
+      throw headerError(`${at}: ${name} is board.mjs's own header, and cannot be set here.`);
+    if (seen.has(key)) throw headerError(`${at}: ${name} is given twice.`);
+    if (!value) throw headerError(`${at}: ${name} has no value.`);
+    if (!HEADER_VALUE.test(value))
+      throw headerError(`${at}: the value of ${name} holds a character a header cannot carry.`);
+    seen.add(key);
+    pairs.push([name, value]);
+  });
+  return pairs;
+}
+
+// The whole dotted form: a name such as 127.evil.com is not this machine.
+const isLoopback = (host) =>
+  host === "localhost" || host === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+
+/**
+ * The extra headers for one URL: all of them for the board's own origin, and
+ * none for anywhere else, such as the bucket an attachment goes to. Every
+ * fetch asks this.
+ */
+function headersFor(url) {
+  const board = new URL(BASE);
+  if (new URL(url, BASE + "/").origin !== board.origin) return {};
+  const pairs = readHeaders();
+  if (!pairs.length) return {};
+  if (board.protocol !== "https:" && !isLoopback(board.hostname.toLowerCase()))
+    throw headerError(
+      `The headers in ${process.env.USHABTI_HEADERS_FILE ? "USHABTI_HEADERS_FILE" : "USHABTI_HEADERS"} go only over https, and ${board.origin} is plain http. Use https, or a board on this machine.`,
+    );
+  return Object.fromEntries(pairs);
+}
+
+/** The end of the gateway sentence: what to set, or what was sent. */
+function gatewayHint() {
+  let names = [];
+  try {
+    names = readHeaders().map(([name]) => name);
+  } catch {
+    names = [];
+  }
+  if (!names.length) return "If the board sits behind a gateway, set USHABTI_HEADERS_FILE.";
+  return `It was sent ${names.join(", ")}: check their values or their expiry.`;
 }
 
 async function requestOnce(method, path, payload) {
@@ -160,7 +276,11 @@ async function requestOnce(method, path, payload) {
   const res = await fetch(BASE + path, {
     method,
     redirect: "manual",
-    headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+    headers: {
+      ...headersFor(BASE + path),
+      Authorization: `Bearer ${TOKEN}`,
+      "Content-Type": "application/json",
+    },
     body: payload === undefined ? undefined : JSON.stringify(payload),
   });
   const text = await res.text();
@@ -197,7 +317,11 @@ async function trySend(method, path, payload) {
     const res = await fetch(BASE + path, {
       method,
       redirect: "manual",
-      headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+      headers: {
+        ...headersFor(BASE + path),
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
       body: payload === undefined ? undefined : JSON.stringify(payload),
     });
     // A gateway's 404 is not the run being over: read it as no answer at all.
@@ -773,6 +897,12 @@ A long text can come from a file: --file notes.md, or --file - for stdin.
 Every command needs USHABTI_TOKEN. Set USHABTI_URL if the board is not at
 http://localhost:3000, where the production compose serves it.
 
+A board behind a gateway needs headers of its own. USHABTI_HEADERS_FILE names
+a file with one "Name: value" per line, as curl -H @file reads; USHABTI_HEADERS
+holds the same text inline, for CI. The file holds a secret: keep it out of
+this skill folder and out of any repo. The headers go only to the board's own
+address, and only over https or to this machine.
+
 An agent token (ush_) opens one project and can hold a run. A personal token
 (ushp_) acts as its person on all their projects: a task key names its
 project, and me, props, prop, list, new, release and ship take --project KEY or
@@ -1038,9 +1168,13 @@ finish and watch need an agent token.`);
     });
     let put;
     try {
-      put = await fetch(upload.uploadUrl, { method: "PUT", headers: upload.headers, body: bytes });
+      put = await fetch(upload.uploadUrl, {
+        method: "PUT",
+        headers: { ...headersFor(upload.uploadUrl), ...upload.headers },
+        body: bytes,
+      });
     } catch (err) {
-      fail(`The bucket did not answer: ${err.message}`);
+      fail(err.headers ? err.message : `The bucket did not answer: ${err.message}`);
     }
     if (!put.ok) fail(`The bucket refused the file: ${put.status} ${await put.text()}`);
     const { attachment } = await call("POST", `/api/attachments/${upload.id}/ready`, {});
@@ -1400,7 +1534,10 @@ finish and watch need an agent token.`);
     const fresh = {};
     for (const file of files) {
       try {
-        const res = await fetch(`${BASE}/skill/${file}`, { redirect: "manual" });
+        const res = await fetch(`${BASE}/skill/${file}`, {
+          headers: headersFor(`${BASE}/skill/${file}`),
+          redirect: "manual",
+        });
         const stranger = notTheBoard(res, "file");
         if (stranger) fail(`${stranger.message} Nothing changed.`);
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
@@ -2226,7 +2363,11 @@ commands.watch = async function watch() {
       try {
         heard();
         const res = await fetch(`${BASE}/api/projects/${projectId}/stream`, {
-          headers: { Authorization: `Bearer ${TOKEN}`, Accept: "text/event-stream" },
+          headers: {
+            ...headersFor(`${BASE}/api/projects/${projectId}/stream`),
+            Authorization: `Bearer ${TOKEN}`,
+            Accept: "text/event-stream",
+          },
           redirect: "manual",
           signal: conn.signal,
         });
@@ -2272,7 +2413,8 @@ commands.watch = async function watch() {
         else if (err.gateway) {
           if (!stranded) say(err.message);
           stranded = true;
-        } else say(`the stream broke: ${err.message}`);
+        } else if (err.headers) say(err.message);
+        else say(`the stream broke: ${err.message}`);
       } finally {
         clearTimeout(idle);
         aborter.signal.removeEventListener("abort", quit);

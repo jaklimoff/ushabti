@@ -112,7 +112,7 @@ describe("a command behind a gateway", () => {
     expect(out.code).toBe(1);
     const host = new URL(login.url).host;
     expect(out.output.trim()).toBe(
-      `Something in front of the board at ${url} answered, not the board: 302 to ${host}.`,
+      `Something in front of the board at ${url} answered, not the board: 302 to ${host}. If the board sits behind a gateway, set USHABTI_HEADERS_FILE.`,
     );
     expect(out.output).not.toContain("secret");
     expect(out.output).not.toContain("    at ");
@@ -128,7 +128,7 @@ describe("a command behind a gateway", () => {
     const out = await runBoard(url, ["me"]);
     expect(out.code).toBe(1);
     expect(out.output.trim()).toBe(
-      `Something in front of the board at ${url} answered, not the board: 200.`,
+      `Something in front of the board at ${url} answered, not the board: 200. If the board sits behind a gateway, set USHABTI_HEADERS_FILE.`,
     );
   });
 
@@ -196,7 +196,7 @@ describe("the watcher behind a gateway", () => {
     });
     const watch = start(url, ["watch", "--run", "exit 0"]);
     await until(() => watch.output().includes("reconnecting in 2s"), 10_000);
-    expect(watch.output()).toContain("answered, not the board: 200.");
+    expect(watch.output()).toContain("answered, not the board: 200. If the board");
   }, 15_000);
 
   it("stops on the board's own JSON 401", async () => {
@@ -241,7 +241,7 @@ describe("update behind a gateway", () => {
     const out = await runBoard(url, ["update"], script);
     expect(out.code).toBe(1);
     expect(out.output.trim()).toBe(
-      `Something in front of the board at ${url} answered, not the board: 302 to ${new URL(login.url).host}. Nothing changed.`,
+      `Something in front of the board at ${url} answered, not the board: 302 to ${new URL(login.url).host}. If the board sits behind a gateway, set USHABTI_HEADERS_FILE. Nothing changed.`,
     );
     expect(readFileSync(script, "utf8")).toBe(readFileSync(BOARD_MJS, "utf8"));
     expect(readFileSync(path.join(dir, "SKILL.md"), "utf8")).toBe("old skill");

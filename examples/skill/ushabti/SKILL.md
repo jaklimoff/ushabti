@@ -24,6 +24,14 @@ not at `http://localhost:3000`, where the production compose serves it. If the
 token is missing, stop and ask for one:
 the owner or an admin issues it in **Settings → People**, with the **Connect** button.
 
+A board behind a gateway (Cloudflare Access, Pomerium, an API key) needs
+headers of its own. `USHABTI_HEADERS_FILE` names a file with one `Name: value`
+per line, the format `curl -H @file` reads, and `USHABTI_HEADERS` holds the
+same text inline, for CI. Cloudflare Access takes two lines,
+`CF-Access-Client-Id` and `CF-Access-Client-Secret`. The file holds a secret:
+keep it out of this skill folder and out of any repo. The headers go only to
+the board's own address, and only over https or to this machine.
+
 There are two kinds of token, and they do different things:
 
 - An **agent token** (`ush_…`) is an agent on one project. It does everything
