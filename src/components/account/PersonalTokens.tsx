@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "@/lib/client";
+import { headerFileLines } from "@/lib/gateway";
 import { tokenAgo, tokenExpiry } from "@/lib/token-dates";
 import type { PersonalTokenDTO } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
@@ -26,10 +27,13 @@ const EXPIRIES = [
 export function PersonalTokens({
   notify,
   revoked = 0,
+  gateway = [],
 }: {
   notify: (text: string, kind?: Toast["kind"]) => void;
   /** Goes up each time the page revoked every token, so the list is read again. */
   revoked?: number;
+  /** The header names a gateway in front of the board asks for. */
+  gateway?: readonly string[];
 }) {
   const [tokens, setTokens] = useState<PersonalTokenDTO[] | null>(null);
   /* When the list was read, so every row of one answer counts from the same
@@ -113,6 +117,7 @@ export function PersonalTokens({
                 now={now}
                 secret={made?.id === token.id ? made.secret : undefined}
                 onRevoke={() => void revoke(token)}
+                gateway={gateway}
               />
             ))}
           </div>
@@ -181,12 +186,14 @@ function PersonalTokenRow({
   now,
   secret,
   onRevoke,
+  gateway,
 }: {
   token: PersonalTokenDTO;
   now: number;
   /** Only on the row just made, and only until the page is left. */
   secret?: string;
   onRevoke: () => void;
+  gateway: readonly string[];
 }) {
   const shown = useRef<HTMLDivElement>(null);
 
@@ -203,6 +210,14 @@ function PersonalTokenRow({
     () => window.location.origin,
     () => "",
   );
+  const host = useSyncExternalStore(
+    subscribeNothing,
+    () => window.location.hostname,
+    () => "",
+  );
+  /* Behind a gateway a script needs its headers file as well, so the recipe
+     makes one; the rest of the screen stays as it is. */
+  const headers = gateway.length > 0 ? `${headerFileLines(host, gateway)}\n` : "";
 
   return (
     <TokenRow
@@ -225,7 +240,7 @@ function PersonalTokenRow({
           <CopyField value={secret} label="the token" loud />
           <Label className={styles.secretHead}>Use it</Label>
           <CopyField
-            value={`export USHABTI_URL=${origin}\nexport USHABTI_TOKEN=${secret}`}
+            value={`${headers}export USHABTI_URL=${origin}\nexport USHABTI_TOKEN=${secret}`}
             label="the environment"
           />
           <span className={styles.secretSay}>

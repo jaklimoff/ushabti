@@ -69,6 +69,10 @@ export default defineConfig({
     // server is allowed to call one; nothing else in the suite reads this.
     env: {
       USHABTI_WEBHOOK_PRIVATE: "1",
+      // As a board behind Cloudflare Access would name them. The test server
+      // has no gateway, so the headers board.mjs sends are simply ignored;
+      // e2e/gateway-connect.spec.ts reads the steps Connect prints for them.
+      USHABTI_GATEWAY_HEADERS: "CF-Access-Client-Id,CF-Access-Client-Secret",
       ...(smtpPort
         ? {
             SMTP_URL: `smtp://127.0.0.1:${smtpPort}`,

@@ -29,6 +29,9 @@ export async function register() {
   const { forgotConfig } = await import("./lib/forgot");
   const forgot = forgotConfig();
   if (!forgot.on && forgot.why) log("warn", "forgot", { message: forgot.why });
+  const { gatewayConfig } = await import("./lib/gateway");
+  const gateway = gatewayConfig();
+  if (!gateway.on && gateway.why) log("warn", "gateway", { message: gateway.why });
   const { attachmentConfig } = await import("./lib/attachments");
   const files = attachmentConfig();
   if (!files.on && files.why) log("warn", "attachments", { message: files.why });

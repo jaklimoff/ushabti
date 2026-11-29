@@ -74,8 +74,12 @@ function agentsRoute(agents: AgentDTO[]): Answer {
   };
 }
 
-async function draw(agents: AgentDTO[], data: BoardData = newProject()) {
-  const drawn = await renderWithBoard(<PeoplePanel mail={false} />, data, agentsRoute(agents));
+async function draw(agents: AgentDTO[], data: BoardData = newProject(), gatewayHeaders?: string[]) {
+  const drawn = await renderWithBoard(
+    <PeoplePanel mail={false} gatewayHeaders={gatewayHeaders} />,
+    data,
+    agentsRoute(agents),
+  );
   return { ...drawn, patches: () => drawn.sent("PATCH", AGENT) };
 }
 
@@ -168,6 +172,41 @@ describe("Agents in Settings -> People", () => {
     await box("Twin").getByRole("button", { name: "Make token" }).click();
     await expect.element(page.getByText(/^Name the token/)).toBeVisible();
     expect(sent("POST")).toEqual([]);
+  });
+
+  test("Connect makes a headers file first only when a gateway names its headers", async () => {
+    await draw([agent("Gated")], newProject(), ["X-Gate-Id", "X-Gate-Secret"]);
+    await unfold("Gated");
+    await box("Gated").getByRole("button", { name: "Connect" }).click();
+    await box("Gated").getByRole("button", { name: "Make token" }).click();
+    const secret = page.getByTestId("agent-secret");
+    await expect.poll(() => secret.element().textContent).toMatch(/ush_/);
+    // The token is still the first thing to copy.
+    expect(secret.element().querySelector("code")?.textContent).toMatch(/^ush_/);
+    const text = secret.element().textContent ?? "";
+    expect(text).toContain("Make the headers file the gateway asks for");
+    expect(text).toContain("printf '%s\\n' 'X-Gate-Id: ' 'X-Gate-Secret: '");
+    expect(text).toContain("export USHABTI_HEADERS_FILE=~/.config/ushabti/localhost.headers");
+    expect(text).toContain(`curl -fsSL --max-redirs 0 -H @"$USHABTI_HEADERS_FILE"`);
+    expect(text).toContain("node ~/.claude/skills/ushabti/board.mjs me");
+    expect(text).not.toContain("/api/agent/me");
+  });
+
+  test("Connect with no gateway has no headers step", async () => {
+    await draw([agent("Open")]);
+    await unfold("Open");
+    await box("Open").getByRole("button", { name: "Connect" }).click();
+    await box("Open").getByRole("button", { name: "Make token" }).click();
+    const secret = page.getByTestId("agent-secret");
+    await expect.poll(() => secret.element().textContent).toMatch(/ush_/);
+    expect(secret.element().querySelector("code")?.textContent).toMatch(/^ush_/);
+    const text = secret.element().textContent ?? "";
+    expect(text).not.toContain("headers");
+    expect(text).not.toContain("-H @");
+    expect(text).toContain("curl -fsSL --max-redirs 0 http");
+    expect(text).toContain(
+      `curl -s $USHABTI_URL/api/agent/me -H "Authorization: Bearer $USHABTI_TOKEN"`,
+    );
   });
 
   // Was e2e/agents.spec.ts, the whole test.

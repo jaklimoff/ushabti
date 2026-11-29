@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { directDatabaseUrl, poolMax } from "@/db/url";
+import { gatewayHeaders } from "../gateway";
 import { signupIsOpen } from "../signup";
 import { privateAddressesAllowed } from "../webhook-address";
 
@@ -14,6 +15,7 @@ const SETTINGS = [
   "USHABTI_WEBHOOK_PRIVATE",
   "DATABASE_POOL_MAX",
   "DATABASE_DIRECT_URL",
+  "USHABTI_GATEWAY_HEADERS",
 ];
 
 function appEnvironment(): string {
@@ -40,6 +42,12 @@ describe("an empty setting reads as an unset one", () => {
     expect(privateAddressesAllowed({ USHABTI_WEBHOOK_PRIVATE: "" })).toBe(false);
     expect(privateAddressesAllowed({})).toBe(false);
     expect(privateAddressesAllowed({ USHABTI_WEBHOOK_PRIVATE: "1" })).toBe(true);
+  });
+
+  it("keeps the gateway step off", () => {
+    expect(gatewayHeaders({ USHABTI_GATEWAY_HEADERS: "" })).toEqual([]);
+    expect(gatewayHeaders({})).toEqual([]);
+    expect(gatewayHeaders({ USHABTI_GATEWAY_HEADERS: "X-Gate" })).toEqual(["X-Gate"]);
   });
 
   it("keeps the pool at 12", () => {

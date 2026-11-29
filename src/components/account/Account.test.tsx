@@ -26,9 +26,19 @@ function serving(more: Answer = () => undefined): Answer {
   };
 }
 
-async function draw(emoji: string | null = null, answer?: Answer, askMailOn = false) {
+async function draw(
+  emoji: string | null = null,
+  answer?: Answer,
+  askMailOn = false,
+  gatewayHeaders?: string[],
+) {
   const drawn = await renderWithBoard(
-    <Account user={{ ...ME, emoji, askMail: true }} version="0.0.0" askMailOn={askMailOn} />,
+    <Account
+      user={{ ...ME, emoji, askMail: true }}
+      version="0.0.0"
+      askMailOn={askMailOn}
+      gatewayHeaders={gatewayHeaders}
+    />,
     newProject(),
     serving(answer),
   );
@@ -355,6 +365,44 @@ describe("Your own account", () => {
     await expect
       .poll(() => secret.element().textContent)
       .toContain(`export USHABTI_TOKEN=ushp_77e2secret`);
+    await expect.element(page.getByText("Authorization: Bearer <token>")).toBeVisible();
+    // With no gateway the recipe is the two exports and nothing more.
+    expect(secret.element().textContent).not.toContain("USHABTI_HEADERS_FILE");
+  });
+
+  test("behind a gateway a new token's recipe makes the headers file too, and nothing else", async () => {
+    const made: PersonalTokenDTO = {
+      id: "t9",
+      name: "Raycast",
+      prefix: "ushp_77e2",
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 90 * 86_400_000).toISOString(),
+      lastUsedAt: null,
+    };
+    const tokens: PersonalTokenDTO[] = [];
+    await draw(
+      null,
+      ({ path, method }) => {
+        if (path !== "/api/auth/tokens") return;
+        if (method === "POST") {
+          tokens.unshift(made);
+          return { body: { token: made, secret: "ushp_77e2secret" } };
+        }
+        return { body: { tokens } };
+      },
+      false,
+      ["X-Gate-Id"],
+    );
+    await page.getByLabelText("Token name").fill("Raycast");
+    await page.getByRole("button", { name: "Make token" }).click();
+    const secret = page.getByTestId("personal-secret");
+    await expect.poll(() => secret.element().textContent).toContain("ushp_77e2secret");
+    const text = secret.element().textContent ?? "";
+    expect(text).toContain("printf '%s\\n' 'X-Gate-Id: '");
+    expect(text).toContain(
+      "export USHABTI_HEADERS_FILE=~/.config/ushabti/localhost.headers\nexport USHABTI_URL=",
+    );
+    expect(text).not.toContain("board.mjs");
     await expect.element(page.getByText("Authorization: Bearer <token>")).toBeVisible();
   });
 

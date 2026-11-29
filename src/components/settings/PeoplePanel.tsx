@@ -42,12 +42,23 @@ import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import { Card, EmptyState, Foot, FootNote, Note, Row, Section, Tag } from "@/components/ui/Layout";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { TokenRow } from "@/components/ui/TokenRow";
+import { headerFileLines } from "@/lib/gateway";
 import type { AgentDTO, InviteDTO, MemberDTO } from "@/lib/types";
 import { PageHead } from "./SettingsShell";
 import styles from "./settings.module.css";
 
-/** `mail` is whether the server sends email at all; off, no screen mentions it. */
-export function PeoplePanel({ mail }: { mail: boolean }) {
+/**
+ * `mail` is whether the server sends email at all; off, no screen mentions it.
+ * `gatewayHeaders` names the headers a gateway in front of the board asks
+ * for; none, and Connect has no headers step.
+ */
+export function PeoplePanel({
+  mail,
+  gatewayHeaders = [],
+}: {
+  mail: boolean;
+  gatewayHeaders?: readonly string[];
+}) {
   const { data } = useBoard();
   const [agents, setAgents] = useState<AgentDTO[] | null>(null);
   const projectId = data.project.id;
@@ -81,7 +92,7 @@ export function PeoplePanel({ mail }: { mail: boolean }) {
         note="Who works on this board, people and agents, and what each may do."
       />
       <Members mail={mail} />
-      <Agents agents={agents} reload={loadAgents} />
+      <Agents agents={agents} reload={loadAgents} gateway={gatewayHeaders} />
       <AgentRules />
     </>
   );
@@ -514,7 +525,15 @@ function InviteRow({
  * them. Only two things are theirs alone: they are created here rather than
  * invited by email, and they sign in with a token rather than a password.
  */
-function Agents({ agents, reload }: { agents: AgentDTO[] | null; reload: () => Promise<void> }) {
+function Agents({
+  agents,
+  reload,
+  gateway,
+}: {
+  agents: AgentDTO[] | null;
+  reload: () => Promise<void>;
+  gateway: readonly string[];
+}) {
   const { data, notify, refresh, send } = useBoard();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -667,6 +686,7 @@ function Agents({ agents, reload }: { agents: AgentDTO[] | null; reload: () => P
             onRename={(next) => rename(agent, next)}
             onAct={(act, on) => changeAct(agent, act, on)}
             reload={reload}
+            gateway={gateway}
           />
         ))}
 
@@ -720,6 +740,7 @@ function AgentBox({
   onRename,
   onAct,
   reload,
+  gateway,
 }: {
   agent: AgentDTO;
   projectId: string;
@@ -734,6 +755,7 @@ function AgentBox({
   onRename: (name: string) => Promise<boolean>;
   onAct: (act: AgentAct, on: boolean) => Promise<void>;
   reload: () => Promise<void>;
+  gateway: readonly string[];
 }) {
   const confirm = useConfirm();
   /** The name of the token about to be made; null while nobody is making one. */
@@ -826,6 +848,7 @@ function AgentBox({
                   canEdit={canEdit}
                   onRevoke={() => onRevoke(token.id)}
                   reload={reload}
+                  gateway={gateway}
                 />
               ))}
               {!canEdit && tokens === 0 && <span className={styles.tokensNone}>None yet.</span>}
@@ -1061,6 +1084,7 @@ function AgentTokenRow({
   canEdit,
   onRevoke,
   reload,
+  gateway,
 }: {
   token: AgentDTO["tokens"][number];
   /** How many live tokens the agent keeps once this one is gone. */
@@ -1070,6 +1094,7 @@ function AgentTokenRow({
   canEdit: boolean;
   onRevoke: () => void;
   reload: () => Promise<void>;
+  gateway: readonly string[];
 }) {
   return (
     <TokenRow
@@ -1105,6 +1130,7 @@ function AgentTokenRow({
             answered={token.lastUsedAt !== null}
             listening={isListening(token.listeningAt)}
             reload={reload}
+            gateway={gateway}
           />
         </div>
       )}
@@ -1123,18 +1149,26 @@ function Connect({
   answered,
   listening,
   reload,
+  gateway,
 }: {
   secret: string;
   agentName: string;
   answered: boolean;
   listening: boolean;
   reload: () => Promise<void>;
+  /** The header names a gateway in front of the board asks for; none, and there is no headers step. */
+  gateway: readonly string[];
 }) {
   // The board knows its own address; the person was being asked to remember
   // it. Read through a store so the server render stays empty.
   const origin = useSyncExternalStore(
     subscribeNothing,
     () => window.location.origin,
+    () => "",
+  );
+  const host = useSyncExternalStore(
+    subscribeNothing,
+    () => window.location.hostname,
     () => "",
   );
 
@@ -1147,11 +1181,22 @@ function Connect({
     return () => clearInterval(timer);
   }, [answered, listening, reload]);
 
+  /* Behind a gateway every request carries the headers file, the install too,
+     and --max-redirs 0 keeps a redirect from taking the file's secret to
+     another host. curl's own check would need the headers spelled out again,
+     so board.mjs, which reads the file, does the check. */
+  const gated = gateway.length > 0;
+  const curl = gated
+    ? `curl -fsSL --max-redirs 0 -H @"$USHABTI_HEADERS_FILE"`
+    : "curl -fsSL --max-redirs 0";
   const install = `mkdir -p ~/.claude/skills/ushabti && \\
-  curl -fsSL --max-redirs 0 ${origin}/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \\
-  curl -fsSL --max-redirs 0 ${origin}/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs`;
+  ${curl} ${origin}/skill/SKILL.md  -o ~/.claude/skills/ushabti/SKILL.md && \\
+  ${curl} ${origin}/skill/board.mjs -o ~/.claude/skills/ushabti/board.mjs`;
   const env = `export USHABTI_URL=${origin}\nexport USHABTI_TOKEN=${secret}`;
-  const check = `curl -s $USHABTI_URL/api/agent/me -H "Authorization: Bearer $USHABTI_TOKEN"`;
+  const check = gated
+    ? "node ~/.claude/skills/ushabti/board.mjs me"
+    : `curl -s $USHABTI_URL/api/agent/me -H "Authorization: Bearer $USHABTI_TOKEN"`;
+  const step = gated ? 1 : 0;
   const watch = `node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \\
   --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'`;
 
@@ -1164,23 +1209,33 @@ function Connect({
 
       <div className={styles.connectStep}>
         <Label>Connect Claude Code</Label>
+        {gated && (
+          <>
+            <span className={styles.connectSay}>
+              <span className={styles.connectNum}>1</span>
+              Make the headers file the gateway asks for, then fill in the values from wherever your
+              team keeps them. A file that is already there is left alone.
+            </span>
+            <CopyField value={headerFileLines(host, gateway)} label="the headers file" />
+          </>
+        )}
         <span className={styles.connectSay}>
-          <span className={styles.connectNum}>1</span>
+          <span className={styles.connectNum}>{1 + step}</span>
           Put the skill where Claude Code finds it.
         </span>
         <CopyField value={install} label="the install command" />
         <span className={styles.connectSay}>
-          <span className={styles.connectNum}>2</span>
+          <span className={styles.connectNum}>{2 + step}</span>
           Give it the board and the token.
         </span>
         <CopyField value={env} label="the environment" />
         <span className={styles.connectSay}>
-          <span className={styles.connectNum}>3</span>
+          <span className={styles.connectNum}>{3 + step}</span>
           Check it.
         </span>
         <CopyField value={check} label="the check command" />
         <span className={styles.connectSay}>
-          <span className={styles.connectNum}>4</span>
+          <span className={styles.connectNum}>{4 + step}</span>
           Keep it listening, so a task assigned to {agentName} starts it by itself.
         </span>
         <CopyField value={watch} label="the watch command" />

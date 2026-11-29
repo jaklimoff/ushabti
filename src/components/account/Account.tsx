@@ -23,11 +23,14 @@ export function Account({
   user,
   version,
   askMailOn,
+  gatewayHeaders = [],
 }: {
   user: SessionUser & { askMail: boolean };
   version: string;
   /** Whether this server emails an unanswered ask at all. */
   askMailOn: boolean;
+  /** The header names a gateway in front of the board asks for; none, and a token's recipe has no headers file. */
+  gatewayHeaders?: readonly string[];
 }) {
   const router = useRouter();
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -214,7 +217,7 @@ export function Account({
         </Section>
 
         {/* Both above revoke every personal token, so the list is read again. */}
-        <PersonalTokens notify={notify} revoked={revoked} />
+        <PersonalTokens notify={notify} revoked={revoked} gateway={gatewayHeaders} />
 
         {askMailOn && <EmailSection on={user.askMail} notify={notify} />}
 
