@@ -26,7 +26,7 @@ import {
   canEdge,
   CHIP_PLACES,
   drawOrder,
-  wordless,
+  leadsPlace,
   MODES_FOR_KIND,
   OFF_EDGE,
   sampleParent,
@@ -193,7 +193,7 @@ export function CardDrawing({
       /* Only a property moves, and only along the zone it already sits in. */
       if (!mayOrder || !target || item.builtin || target.builtin) return;
       if (target.place !== item.place || target.id === item.id) return;
-      if (wordless(item) !== wordless(target)) setStayedFirst(item.name);
+      if (leadsPlace(item) !== leadsPlace(target)) setStayedFirst(item.name);
       void moveProperty(item.id, target.id);
       return;
     }
@@ -309,8 +309,8 @@ export function CardDrawing({
         </Note>
         {stayedFirst && (
           <Note>
-            {stayedFirst} moved in the order. A chip with no words, a square or a face, is still
-            drawn first in its place, as on the board.
+            {stayedFirst} moved in the order. A square of colour is still drawn first in its place,
+            as on the board.
           </Note>
         )}
       </div>

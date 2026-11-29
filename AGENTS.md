@@ -77,10 +77,12 @@ and what is easy to get wrong.
   their `position`, then `_checklist`, `_parts`, `_comments`, `_created` and
   `_updated`. The chips
   that share a place on a card, the columns of a list and the fields of the
-  task panel all follow it. One rule sits on top, on a card only: in each place a chip with no
-  words — mode `colour` or `avatar`, or a checkbox in mode `icon` — comes first, so a card nobody rearranged
-  still opens with its square of colour. `buildCard` keys it off the mode, never
-  off a property. The card view used to keep an `order` of its own, so a
+  task panel all follow it. One rule sits on top, on a card only: in each place a square of
+  colour — a chip in mode `colour` — comes first, so a card nobody rearranged
+  still opens with its square. Only the square: a face and a checkbox's icon
+  carry no words either, but they follow `cardOrder()`, so Assignee dragged to
+  the left of the header lands after the key. That is the owner's decision of
+  2026-11-29. `buildCard` keys it off the mode, never off a property. The card view used to keep an `order` of its own, so a
   property dragged up in Settings moved in the panel and stayed where it was on
   the card. Old rows still carry that `order`; `readCardView()` does not read it
   and does not write it back, so no migration was needed. Do not give the card

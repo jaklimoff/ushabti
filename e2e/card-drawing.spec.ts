@@ -137,4 +137,58 @@ test.describe("Card drawing", () => {
       .evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset.property));
     expect(fields.indexOf("Due")).toBe(fields.indexOf("Estimate") - 1);
   });
+
+  test("a face follows the order of the properties, after the key", async ({ page }, testInfo) => {
+    await register(page, "Ada Lovelace");
+    const projectId = await createProject(page, unique("Faces"));
+    const board = await (await page.request.get(`/api/projects/${projectId}/board`)).json();
+    type Prop = { id: string; name: string; options: { id: string; name: string }[] };
+    const prop = (name: string) => (board.properties as Prop[]).find((p) => p.name === name)!;
+    const option = (name: string, of: string) => prop(name).options.find((o) => o.name === of)!.id;
+    const made = await page.request.post(`/api/projects/${projectId}/tasks`, {
+      data: {
+        title: "Has a face",
+        values: {
+          [prop("Status").id]: option("Status", "Todo"),
+          [prop("Priority").id]: option("Priority", "Urgent"),
+          [prop("Assignee").id]: board.members[0].id,
+          [prop("Labels").id]: [option("Labels", "bug")],
+        },
+      },
+    });
+    expect(made.status()).toBe(201);
+    const assignee = prop("Assignee").id;
+    const labels = prop("Labels").id;
+    const priority = prop("Priority").id;
+
+    await gotoSettings(page, projectId, "card");
+    const drawing = page.getByTestId("card-drawing");
+    const chip = (name: string) => drawing.getByRole("button", { name: new RegExp(`^${name}, `) });
+    const inZone = (place: string) =>
+      page
+        .getByTestId(`card-zone-${place}`)
+        .getByTestId("card-drawn")
+        .evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).title));
+
+    // A face dropped on a chip with words moves, and no note says it stayed.
+    await dragOnto(page, chip("Assignee"), chip("Labels"), /\/api\/properties\/[0-9a-f-]+$/);
+    await expect.poll(() => inZone("headerR")).toEqual(["Labels", "Assignee"]);
+    await expect(drawing.getByText("moved in the order.")).toHaveCount(0);
+
+    // On the left of the header it lands after the key; the square stays first.
+    await dragOnto(page, chip("Assignee"), page.getByTestId("card-zone-headerL"), /\/card-view$/);
+    await expect.poll(() => inZone("headerL")).toEqual(["Priority", "Task ID", "Assignee"]);
+    await page.screenshot({ path: testInfo.outputPath("seen-face-after-key.png"), fullPage: true });
+
+    await page.goto(`/p/${projectId}`);
+    await expect(card(page, "Has a face")).toBeVisible();
+    const items = () =>
+      card(page, "Has a face")
+        .getByTestId("card-chip")
+        .evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset.item));
+    await expect.poll(items).toEqual(expect.arrayContaining([priority, "_key", assignee, labels]));
+    const drawn = (await items()).filter((i) => [priority, "_key", assignee].includes(i!));
+    expect(drawn).toEqual([priority, "_key", assignee]);
+    await page.screenshot({ path: testInfo.outputPath("seen-board-face-after-key.png") });
+  });
 });

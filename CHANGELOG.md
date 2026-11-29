@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Changed
+
+- **A face on a card sits where the property order puts it.** Only a square of colour still opens its place, ahead of the key. A face, and a checkbox drawn as its icon, now follow the order like any other chip, so Assignee moved to the left of the header lands after the key, and dragging a face along its row in Settings → Card moves it on the board.
+
 ## 0.62.0 — 2026-11-29
 
 ### Added

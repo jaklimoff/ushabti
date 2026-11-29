@@ -705,9 +705,28 @@ describe("The card drawn big", () => {
     await wrote(() => sent("PATCH", PROPERTY), 1);
     expect(sent("PATCH", PROPERTY)[0].path).toBe(`/api/properties/${estimate.id}`);
     await expect
-      .element(page.getByText("Estimate moved in the order. A chip with no words"))
+      .element(page.getByText("Estimate moved in the order. A square of colour is still"))
       .toBeVisible();
     expect(inZone("headerL")[0]).toBe("Priority");
+  });
+
+  test("a face dropped on a chip with words moves on the card, with no hint", async () => {
+    const data = newProject();
+    const { sent } = await draw(data, <CardEditor />, "Card");
+    const assignee = data.properties.find((p) => p.name === "Assignee")!;
+    const labels = data.properties.find((p) => p.name === "Labels")!;
+    expect(inZone("headerR").indexOf("Assignee")).toBeLessThan(inZone("headerR").indexOf("Labels"));
+
+    await commands.drag(middle(drawn("Assignee")), middle(drawn("Labels")));
+    await wrote(() => sent("PATCH", PROPERTY), 1);
+    const [move] = sent("PATCH", PROPERTY);
+    expect(move.path).toBe(`/api/properties/${assignee.id}`);
+    expect(move.body).toEqual({ afterId: labels.id });
+    await expect
+      .poll(() => inZone("headerR").indexOf("Assignee"))
+      .toBe(inZone("headerR").indexOf("Labels") + 1);
+    await expect.element(page.getByText("moved in the order.")).not.toBeInTheDocument();
+    expect(sent("PATCH", PROJECT_CARD)).toEqual([]);
   });
 
   test("somebody who may not change the structure drags nothing along a zone", async () => {

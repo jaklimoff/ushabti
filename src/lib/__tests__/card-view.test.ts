@@ -373,7 +373,7 @@ describe("the order of the rows", () => {
     expect(tips([DUE, PRIORITY])).toEqual(["Due · Aug 29", "Priority · Urgent"]);
   });
 
-  it("opens a place with the chips that carry no words, keyed off the mode", () => {
+  it("opens a place with a square of colour, keyed off the mode", () => {
     const saved = (prio: string, who: string) => ({
       rows: {
         _key: { place: "footerL", mode: "text" },
@@ -385,26 +385,42 @@ describe("the order of the rows", () => {
     const values = task({ "p-prio": "o-urgent", "p-who": "m-ada", "p-due": "2026-08-29" });
     const tips = (view: unknown) => buildCard(items(view), values, [ADA]).footerL.map((c) => c.tip);
 
-    /* A square and a face come first, in the order of the properties. */
+    /* A square comes first. A face follows the order, after the key. */
     expect(tips(saved("colour", "avatar"))).toEqual([
       "Priority · Urgent",
-      "Assignee · Ada Lovelace",
       "Task ID · USH-1",
+      "Assignee · Ada Lovelace",
       "Due · Aug 29",
     ]);
     /* The same property with words is back in its order. */
     expect(tips(saved("text", "avatar"))).toEqual([
-      "Assignee · Ada Lovelace",
       "Task ID · USH-1",
       "Priority · Urgent",
+      "Assignee · Ada Lovelace",
       "Due · Aug 29",
     ]);
+    /* A face carries no words and still sits where the order puts it. */
+    expect(tips(saved("text", "avatar"))).toEqual(tips(saved("text", "text")));
     expect(tips(saved("text", "text"))).toEqual([
       "Task ID · USH-1",
       "Priority · Urgent",
       "Assignee · Ada Lovelace",
       "Due · Aug 29",
     ]);
+  });
+
+  it("draws a face on the left of the header after the key, and a square before it", () => {
+    const saved = {
+      rows: {
+        _key: { place: "headerL", mode: "text" },
+        "p-prio": { place: "headerL", mode: "colour" },
+        "p-who": { place: "headerL", mode: "avatar" },
+      },
+    };
+    const card = buildCard(items(saved), task({ "p-prio": "o-urgent", "p-who": "m-ada" }), [ADA]);
+    expect(card.headerL.map((c) => c.item)).toEqual(["p-prio", "_key", "p-who"]);
+    /* Still no words: only the order changed. */
+    expect(card.headerL[2]).toMatchObject({ text: null, tip: "Assignee · Ada Lovelace" });
   });
 
   it("does not read an order an older release saved, and does not write one", () => {
@@ -497,10 +513,11 @@ describe("drawing a card", () => {
     expect(moved.headerR).toMatchObject([{ item: "p-due", boxed: false }]);
   });
 
-  it("orders a place as the card does, wordless chips first", () => {
+  it("orders a place as the card does, a square of colour first", () => {
     const order = drawOrder(resolved).map((i) => i.id);
     expect(order.indexOf("p-prio")).toBeLessThan(order.indexOf("_key"));
-    expect(order.indexOf("p-who")).toBeLessThan(order.indexOf("_key"));
+    /* A face is no square, so it follows the order, after the key. */
+    expect(order.indexOf("p-who")).toBeGreaterThan(order.indexOf("_key"));
   });
 
   it("draws only what the task holds", () => {
@@ -630,9 +647,9 @@ describe("drawing a card", () => {
       }
     });
 
-    it("opens its place, ahead of the key, as a colour square does", () => {
+    it("follows the order after the key, as a colour square does not", () => {
       const chips = buildCard(iconList("Flag"), task({ "p-blocked": true }), []).footerL;
-      expect(chips.map((c) => c.item)).toEqual(["p-blocked", "_key"]);
+      expect(chips.map((c) => c.item)).toEqual(["_key", "p-blocked"]);
     });
 
     it("wears the checkbox's colour, and the ink of words with none or a bad one", () => {

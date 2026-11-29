@@ -242,8 +242,9 @@ export function mainBoardGroupById(
  * The card a project has before anybody arranges one: the card this board drew
  * for its first six versions. The lead colour and the key open the header, the
  * people and the labels close it, and everything else lines up in the footer.
- * The colour comes first because a wordless chip opens its place in
- * `buildCard`, not because the card view holds an order.
+ * The colour comes first because a square of colour opens its place in
+ * `buildCard`, not because the card view holds an order. The people follow
+ * the order of the properties, as every chip but a square does.
  *
  * It does not go through `fallbackRow`, and it should not. That answers "a
  * property arrived, where does it go"; this answers "nobody has ever said", and
@@ -879,19 +880,21 @@ function propertiesOf(items: CardItem[]): PropertyDTO[] {
 }
 
 /**
- * A chip that carries no words: a square, a face, or a checkbox's icon. It opens its
- * place, ahead of the key and of any chip that reads as words, so a card that
- * nobody rearranged still leads with its square of colour. The rule keys off
- * the mode and never off a property, so it names nothing and moves with the
- * mode a person picks.
+ * A chip that opens its place: a square of colour, ahead of the key and of
+ * every other chip, so a card that nobody rearranged still leads with its
+ * square. Only the square does. A face and a checkbox's icon carry no words
+ * either, but they follow `cardOrder()` like any chip with words, so a face
+ * dragged after the key stays after the key. The rule keys off the mode and
+ * never off a property, so it names nothing and moves with the mode a person
+ * picks.
  */
-export function wordless(item: CardItem): boolean {
-  return item.mode === "colour" || item.mode === "avatar" || item.mode === "icon";
+export function leadsPlace(item: CardItem): boolean {
+  return item.mode === "colour";
 }
 
-/** The rows in the order a card draws them: wordless first, each half in `cardOrder`. */
+/** The rows in the order a card draws them: squares first, each half in `cardOrder`. */
 export function drawOrder(items: CardItem[]): CardItem[] {
-  return [...items.filter(wordless), ...items.filter((item) => !wordless(item))];
+  return [...items.filter(leadsPlace), ...items.filter((item) => !leadsPlace(item))];
 }
 
 /** How many lines of the description a mode draws. */
