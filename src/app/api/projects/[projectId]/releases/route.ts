@@ -5,6 +5,7 @@ import { adminOnly, broadcast, clientIdOf, guard, json, route } from "@/lib/api"
 import { withProjectLock } from "@/lib/queries";
 import { rankAfter } from "@/lib/rank";
 import { RELEASE, releaseToReuse, ROADMAP } from "@/lib/releases";
+import { newPropertyRank } from "@/lib/row-order-write";
 
 type Ctx = { params: Promise<{ projectId: string }> };
 
@@ -56,7 +57,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
         projectId,
         name: RELEASE,
         type: "select",
-        position: rankAfter(props.at(-1)?.position ?? null),
+        position: await newPropertyRank(tx, projectId, props.at(-1)?.position ?? null),
         config: { dated: true },
       })
       .returning({ id: properties.id });

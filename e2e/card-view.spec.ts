@@ -61,7 +61,7 @@ test.describe("Card view", () => {
       page,
       page.getByRole("button", { name: "Move Phase" }),
       page.getByLabel("Name of the Estimate property"),
-      /^\/api\/properties\/[0-9a-f-]+$/,
+      /^\/api\/projects\/[0-9a-f-]+\/row-order$/,
     );
 
     await page.goto(`/p/${projectId}`);

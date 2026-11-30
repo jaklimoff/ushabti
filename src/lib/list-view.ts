@@ -197,8 +197,8 @@ export const TREE_TOLD: ReadonlySet<string> = new Set(["_parts", "_parent"]);
  * read from the left and the name of the task is what somebody looks for.
  *
  * The five places of a card collapse here. `headerL`, `body`, `footerR` and
- * the rest all mean "a column", in `cardOrder`: the properties in their order
- * from Settings, the checklist and the comments after them. A place says where
+ * the rest all mean "a column", in `cardOrder`: the one order Settings drags,
+ * the parts a task has of its own among the properties. A place says where
  * a chip sits on a card, and a row is one line. Only `off` and `edge` still say
  * anything, which is why the card view page needs no new place and no new mode.
  *

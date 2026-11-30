@@ -1,3 +1,4 @@
+import type { RowRanks } from "../row-order";
 import { describe, expect, it } from "vitest";
 import {
   buildCard,
@@ -406,6 +407,40 @@ describe("the order of the rows", () => {
       "Priority · Urgent",
       "Assignee · Ada Lovelace",
       "Due · Aug 29",
+    ]);
+  });
+
+  it("lets the order alone decide once somebody moves the key", () => {
+    const saved = {
+      rows: {
+        _key: { place: "footerL", mode: "text" },
+        "p-prio": { place: "footerL", mode: "colour" },
+        "p-who": { place: "footerL", mode: "avatar" },
+      },
+    };
+    const values = task({ "p-prio": "o-urgent", "p-who": "m-ada" });
+    const tips = (ranks: RowRanks) =>
+      buildCard(cardItems(readCardView(saved, PROPERTIES, "p-status"), PROPERTIES, ranks), values, [
+        ADA,
+      ]).footerL.map((c) => c.tip);
+
+    /* Another part moved leaves the square where it was. */
+    expect(tips({ _parent: "1" })).toEqual([
+      "Priority · Urgent",
+      "Task ID · USH-1",
+      "Assignee · Ada Lovelace",
+    ]);
+    /* The key holds a rank, so it stands where it was put, before the square. */
+    expect(tips({ _key: "1" })).toEqual([
+      "Task ID · USH-1",
+      "Priority · Urgent",
+      "Assignee · Ada Lovelace",
+    ]);
+    /* Or after the face. */
+    expect(tips({ _key: "t" })).toEqual([
+      "Priority · Urgent",
+      "Assignee · Ada Lovelace",
+      "Task ID · USH-1",
     ]);
   });
 

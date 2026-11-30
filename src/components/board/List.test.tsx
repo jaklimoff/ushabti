@@ -30,7 +30,7 @@ const VIEW = /^\/api\/views\/[0-9a-f-]+$/;
 const VIEWS = /^\/api\/projects\/[0-9a-f-]+\/views$/;
 const TASKS = /^\/api\/projects\/[0-9a-f-]+\/tasks$/;
 const MOVE = /^\/api\/tasks\/[0-9a-f-]+\/move$/;
-const PROPERTY = /^\/api\/properties\/[0-9a-f-]+$/;
+const ROW_ORDER = /^\/api\/projects\/[0-9a-f-]+\/row-order$/;
 
 const LIST_ID = "00000000-0000-4000-8000-777777777777";
 
@@ -643,9 +643,8 @@ describe("A list view", () => {
     await commands.drag(middle(listHead(one.name)), middle(listHead(two.name)));
 
     // It names what it landed on, as Settings does, and writes no order of mine.
-    await wrote(() => sent("PATCH", PROPERTY), 1);
-    expect(sent("PATCH", PROPERTY)[0].path).toBe(`/api/properties/${one.id}`);
-    expect(sent("PATCH", PROPERTY)[0].body).toEqual({ afterId: two.id });
+    await wrote(() => sent("POST", ROW_ORDER), 1);
+    expect(sent("POST", ROW_ORDER)[0].body).toEqual({ id: one.id, afterId: two.id });
     expect(sent("PUT", LENS)).toEqual([]);
     await expect.poll(() => headOrder().indexOf(first) > headOrder().indexOf(second)).toBe(true);
   });
@@ -661,7 +660,7 @@ describe("A list view", () => {
 
     await commands.drag(middle(listHead("Title")), middle(listHead(props[0])));
     await pause(200);
-    expect(sent("PATCH", PROPERTY)).toEqual([]);
+    expect(sent("POST", ROW_ORDER)).toEqual([]);
     expect(
       headOrder()
         .slice(0, 2)

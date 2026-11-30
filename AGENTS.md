@@ -62,31 +62,50 @@ and what is easy to get wrong.
   hands every card a new style. A read of the board goes through
   `shareEqual()`, so a task nobody touched stays the same object and a read
   that changed nothing changes nothing. `CardRenders.test.tsx` counts it.
-- **Properties have one order, and it is the Settings drag.** The card view
-  holds no order. The card editor is a second handle on the same order: a
-  property chip dropped on another in its place calls `moveProperty`, naming
-  what it landed on, and writes nothing to the card view. A built-in chip is
-  no target and does not move. A list's heading is a third handle, the same
-  way: a property heading dropped on another calls `moveProperty`, so the
-  column moves on every list, card and panel at once. Nothing in the head
-  slides while one is carried, because the values under it cannot; a bar
-  says where it lands. The key, the title and the built-in columns do not
-  move, and a finger never lifts a heading, because a finger on a heading is
-  somebody scrolling a wide list. `cardOrder()` in `card-view.ts` is the one place that says
-  which row comes first: `_key`, `_title` and `_desc`, then the properties in
-  their `position`, then `_checklist`, `_parts`, `_comments`, `_created` and
-  `_updated`. The chips
-  that share a place on a card, the columns of a list and the fields of the
-  task panel all follow it. One rule sits on top, on a card only: in each place a square of
-  colour — a chip in mode `colour` — comes first, so a card nobody rearranged
-  still opens with its square. Only the square: a face and a checkbox's icon
-  carry no words either, but they follow `cardOrder()`, so Assignee dragged to
-  the left of the header lands after the key. That is the owner's decision of
-  2026-11-29. `buildCard` keys it off the mode, never off a property. The card view used to keep an `order` of its own, so a
-  property dragged up in Settings moved in the panel and stayed where it was on
-  the card. Old rows still carry that `order`; `readCardView()` does not read it
-  and does not write it back, so no migration was needed. Do not give the card
-  view an order again, and do not let a task row move among the properties.
+- **The rows have one order, and it is the Settings drag.** The properties
+  carry it in `position`. Seven parts a task has of its own — `_key`,
+  `_parent`, `_checklist`, `_parts`, `_comments`, `_created` and `_updated` —
+  sit in the same order: `projects.row_ranks` holds a rank for each one
+  somebody moved, in the rank space of `position`, and nothing for the rest.
+  A row nobody moved stands where it always did: `_key` and `_parent` before
+  every other row, the rest after every other row. `rowOrder()` in
+  `src/lib/row-order.ts` is the one place that merges the two, and
+  `cardOrder()` in `card-view.ts` reads it and puts `_title` and `_desc`, which
+  have places of their own, behind the key while it leads. The chips that
+  share a place on a card and the columns of a list follow it; the task panel
+  follows it for the properties and keeps its own sections for the rest.
+  The card view holds no order. Every handle on the order calls `moveRow`,
+  naming what it landed on, and writes nothing to the card view: the Settings
+  rows, where the built-ins are rows too; a chip of the card editor dropped
+  on another in its place; a list's heading dropped on another; a grip in the
+  Columns drawer. The title and the description are no target and do not
+  move. On a list the key and the title do not move either, because they
+  open every row. Nothing in a list's head slides while one is carried,
+  because the values under it cannot; a bar says where it lands. A finger
+  never lifts a heading, because a finger on a heading is somebody scrolling
+  a wide list.
+  The move is one route, `POST /api/projects/{id}/row-order`, guarded as a
+  property move is, and `planMove()` makes it: one new rank for a property
+  that moved, between the properties around it, and every run of built-ins
+  that no longer fits between its two properties spread out again. The
+  browser runs the same `planMove()` for its guess and takes the route's
+  answer, because a built-in sits by rank and a stale rank would draw it on
+  the wrong side. Every writer of a property's rank asks the built-ins too:
+  a property made now takes `rankForNewProperty()`, after the last property
+  and before any built-in behind it. A writer that read only the properties
+  would hand out the very rank a built-in holds.
+  One rule sits on top, on a card only: until somebody moves the key, in each
+  place a square of colour — a chip in mode `colour` — comes first, so a card
+  nobody rearranged still opens with its square. Once `_key` holds a rank the
+  order alone decides, so the key can stand before a square or after it. That
+  is the owner's decision of 2026-11-30, after the one of 2026-11-29 that
+  sent a face and a checkbox's icon back into the order. `buildCard` keys it
+  off the mode and the key, never off a property. The card view used to keep
+  an `order` of its own, so a property dragged up in Settings moved in the
+  panel and stayed where it was on the card. Old rows still carry that
+  `order`; `readCardView()` does not read it and does not write it back. Do
+  not give the card view an order again, and do not keep a second order for
+  the built-ins: it would drift from Settings the same way.
 - **A view has a kind, and a list is the same tasks lying down.** `views.kind`
   is `board`, `list`, `roadmap` or `timeline`, and nothing else about a view changes with it: one
   filter set, one card view, one card order. The kind touches the card view in
@@ -175,9 +194,9 @@ and what is easy to get wrong.
   on, a look is a mode. So the drawer offers only the looks a row draws,
   `listLooks()`, and never Colour or Avatar alone. It always writes the list's
   own copy and never asks about the default card, because a list draws no
-  card and nobody arranging columns is thinking of one. The parts every task
-  has sit last without a grip, as `cardOrder()` puts them; a property's grip
-  calls `moveProperty`, like the heading drag.
+  card and nobody arranging columns is thinking of one. Every column but the
+  key and the title has a grip, in the one order, and the grip calls
+  `moveRow`, like the heading drag.
 - **One view is the main one, and it is named rather than unnamed.** The word
   says two things at once: which view a board opens on when nobody has picked
   one, and which view cannot be deleted. So the route takes `isDefault: true`
@@ -190,8 +209,8 @@ and what is easy to get wrong.
   and the settings page write the same one order, so `landedAfter` in
   `src/lib/landed.ts` is the only place that works the neighbour out and the
   route is the only place that makes a rank, under the project lock. A
-  property in Settings is dragged the same way: `moveProperty` takes what it
-  landed on and asks that one helper. So is a project on Home, with one
+  row in Settings is dragged the same way: `moveRow` takes what it landed on
+  and asks that one helper. So is a project on Home, with one
   difference: the order is the person's, a `position` on their membership, so
   its route reads only their memberships and locks their user row instead of
   a project. `joinProject` in `src/lib/membership.ts` writes every membership,
@@ -355,7 +374,8 @@ and what is easy to get wrong.
   moments the server stamps, drawn as the day in the project's zone; they
   start off, also on a card somebody arranged before they existed, because
   every task has both. They are not fields on a task and must never become
-  any: nothing writes them, and the words are fixed.
+  any: nothing writes them, and the words are fixed. All but `_title` and
+  `_desc` move in the one order, by a rank on the project, never on a task.
 - **A read that crossed this tab's own write is thrown away, and asked
   again.** The stream asks for the board the moment it connects, and that
   answer is stale the instant somebody clicks. A write sent just before a read

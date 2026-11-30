@@ -81,7 +81,7 @@ test.describe("Card drawing", () => {
     const drawing = page.getByTestId("card-drawing");
     await expect(
       drawing.getByText(
-        "Drag it along its row to change the order. That order is the one order, so the task panel follows it.",
+        "Drag it along its row to change the order. That order is the one order, so a list and Settings → Properties follow it.",
       ),
     ).toBeVisible();
     const chip = (name: string) => drawing.getByRole("button", { name: new RegExp(`^${name}, `) });
@@ -91,7 +91,7 @@ test.describe("Card drawing", () => {
     await page
       .getByTestId("card-zone-footerL")
       .evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await dragOnto(page, chip("Due"), chip("Estimate"), /\/api\/properties\/[0-9a-f-]+$/);
+    await dragOnto(page, chip("Due"), chip("Estimate"), /\/row-order$/);
     const footer = await page
       .getByTestId("card-zone-footerL")
       .getByTestId("card-drawn")
@@ -99,32 +99,46 @@ test.describe("Card drawing", () => {
     expect(footer.indexOf("Due")).toBe(footer.indexOf("Estimate") - 1);
     await page.screenshot({ path: testInfo.outputPath("seen-chip-reordered.png"), fullPage: true });
 
-    // A built-in chip holds its spot: dropped on a property, it writes nothing.
-    const writes: string[] = [];
-    page.on("request", (r) => {
-      if (r.method() === "PATCH") writes.push(r.url());
-    });
-    const from = (await chip("Checklist").boundingBox())!;
-    const onto = (await chip("Due").boundingBox())!;
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(from.x + from.width / 2 + 6, from.y + from.height / 2, { steps: 4 });
-    await page.mouse.move(onto.x + onto.width / 2, onto.y + onto.height / 2, { steps: 20 });
-    await page.mouse.up();
-    await page.waitForTimeout(300);
-    expect(writes).toEqual([]);
-    expect(
-      await page
+    // A built-in chip moves along its row as a property does, and stays after a reload.
+    await dragOnto(page, chip("Checklist"), chip("Due"), /\/row-order$/);
+    const moved = () =>
+      page
         .getByTestId("card-zone-footerL")
         .getByTestId("card-drawn")
-        .evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).title)),
-    ).toEqual(footer);
+        .evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).title));
+    await expect
+      .poll(async () => (await moved()).indexOf("Checklist"))
+      .toBe((await moved()).indexOf("Due") - 1);
+    await page.reload();
+    await expect
+      .poll(async () => {
+        const now = await moved();
+        return now.indexOf("Checklist") === now.indexOf("Due") - 1;
+      })
+      .toBe(true);
 
     await gotoSettings(page, projectId, "properties");
     await expect
       .poll(async () => {
         const rows = await propertyRowOrder(page);
         return rows.indexOf("Due") === rows.indexOf("Estimate") - 1;
+      })
+      .toBe(true);
+    // Settings lists the built-ins in the same order, so Checklist stands before Due.
+    const everyRow = () =>
+      page
+        .locator('[data-testid="property-box"], [data-testid="builtin-row"]')
+        .evaluateAll((rows) =>
+          rows.map(
+            (row) =>
+              row.querySelector<HTMLInputElement>('input[aria-label$=" property"]')?.value ??
+              row.textContent?.replace("built in", "").trim(),
+          ),
+        );
+    await expect
+      .poll(async () => {
+        const rows = await everyRow();
+        return rows.indexOf("Checklist") === rows.indexOf("Due") - 1;
       })
       .toBe(true);
 
@@ -138,7 +152,9 @@ test.describe("Card drawing", () => {
     expect(fields.indexOf("Due")).toBe(fields.indexOf("Estimate") - 1);
   });
 
-  test("a face follows the order of the properties, after the key", async ({ page }, testInfo) => {
+  test("a face follows the order, and the key moved once may lead the square", async ({
+    page,
+  }, testInfo) => {
     await register(page, "Ada Lovelace");
     const projectId = await createProject(page, unique("Faces"));
     const board = await (await page.request.get(`/api/projects/${projectId}/board`)).json();
@@ -171,7 +187,7 @@ test.describe("Card drawing", () => {
         .evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).title));
 
     // A face dropped on a chip with words moves, and no note says it stayed.
-    await dragOnto(page, chip("Assignee"), chip("Labels"), /\/api\/properties\/[0-9a-f-]+$/);
+    await dragOnto(page, chip("Assignee"), chip("Labels"), /\/row-order$/);
     await expect.poll(() => inZone("headerR")).toEqual(["Labels", "Assignee"]);
     await expect(drawing.getByText("moved in the order.")).toHaveCount(0);
 
@@ -179,6 +195,11 @@ test.describe("Card drawing", () => {
     await dragOnto(page, chip("Assignee"), page.getByTestId("card-zone-headerL"), /\/card-view$/);
     await expect.poll(() => inZone("headerL")).toEqual(["Priority", "Task ID", "Assignee"]);
     await page.screenshot({ path: testInfo.outputPath("seen-face-after-key.png"), fullPage: true });
+
+    // The key moved once stands where the order puts it, before the square too.
+    await dragOnto(page, chip("Task ID"), chip("Priority"), /\/row-order$/);
+    await dragOnto(page, chip("Task ID"), chip("Priority"), /\/row-order$/);
+    await expect.poll(() => inZone("headerL")).toEqual(["Task ID", "Priority", "Assignee"]);
 
     await page.goto(`/p/${projectId}`);
     await expect(card(page, "Has a face")).toBeVisible();
@@ -188,7 +209,7 @@ test.describe("Card drawing", () => {
         .evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset.item));
     await expect.poll(items).toEqual(expect.arrayContaining([priority, "_key", assignee, labels]));
     const drawn = (await items()).filter((i) => [priority, "_key", assignee].includes(i!));
-    expect(drawn).toEqual([priority, "_key", assignee]);
+    expect(drawn).toEqual(["_key", priority, assignee]);
     await page.screenshot({ path: testInfo.outputPath("seen-board-face-after-key.png") });
   });
 });

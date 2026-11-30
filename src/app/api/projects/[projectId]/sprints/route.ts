@@ -10,6 +10,7 @@ import { isoDay } from "@/lib/option-dates";
 import { defaultGroupById, withProjectLock } from "@/lib/queries";
 import { rankAfter } from "@/lib/rank";
 import { SPRINT, sprintToReuse, sprintViews } from "@/lib/sprints";
+import { newPropertyRank } from "@/lib/row-order-write";
 
 type Ctx = { params: Promise<{ projectId: string }> };
 
@@ -61,7 +62,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
         name: SPRINT,
         // An iteration always carries dates, so its boxes are there from the start.
         type: "iteration",
-        position: rankAfter(props.at(-1)?.position ?? null),
+        position: await newPropertyRank(tx, projectId, props.at(-1)?.position ?? null),
         config: { cadence },
       })
       .returning({ id: properties.id });

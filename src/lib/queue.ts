@@ -30,7 +30,7 @@ export function viewQueue(data: BoardData, viewId: string, viewer: string): Queu
     kind: view.kind,
     groupById: view.groupById,
   });
-  const items = cardItems(cardView, data.properties);
+  const items = cardItems(cardView, data.properties, data.rowRanks);
 
   const shown = applyFilters(
     data.tasks,

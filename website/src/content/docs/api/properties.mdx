@@ -64,11 +64,35 @@ All optional and applied independently.
   for `"Duplicate of"`, at most 40 characters. It is kept in `config.reverseName`; `null` or `""`
   takes it off, and the other side then reads under the property's own name. It asks what a
   rename asks. Any type but a relation gets `400`.
-- `afterId` moves it. **`null` means the front**, and so does an id that names nothing. It is the
-  presence of the key that triggers the move, not its value.
+- `afterId` moves it, as [`POST …/row-order`](#post-apiprojectsprojectidrow-order) does: after
+  that row of the order, which may be a property or one of the task's own rows. **`null` means the
+  front.** An id that is in no row of the order is `400`. It is the presence of the key that
+  triggers the move, not its value.
 
 `200 {"ok": true}`. A body with nothing recognisable in it is a no-op that still answers `200`, and
 broadcasts nothing.
+
+### `POST /api/projects/{projectId}/row-order`
+
+Moves one row of the order a card, a list and Settings → Properties share: a property, or one of
+the rows every task has of its own — `_key`, `_parent`, `_checklist`, `_parts`, `_comments`,
+`_created` and `_updated`. `_title` and `_desc` have places of their own and are in no order.
+
+```json
+{ "id": "_comments", "afterId": "<propertyId>" }
+```
+
+`afterId` is the row it lands after, or `null` for the front. The rank is made here, under the
+project lock. A task's own row nobody moved stands where it always did: `_key` and `_parent`
+before everything, the rest after everything.
+
+```json title="200"
+{ "property": null, "rowRanks": { "_comments": "kV" } }
+```
+
+`property` is `{ "id", "position" }` when a property moved, and `rowRanks` is every rank of the
+task's own rows after the move. Both are `null` when the move changed nothing. `400` for a row
+that is not in the order. An agent with **Change structure** off gets `403`.
 
 ### `DELETE /api/properties/{propertyId}` <Badge text="owner and admins" variant="caution" size="small" />
 

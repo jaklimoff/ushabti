@@ -1,5 +1,4 @@
-import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
-import { byPos } from "@/lib/order";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { projects, properties, views } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
@@ -27,7 +26,7 @@ import {
   type Tx,
 } from "@/lib/queries";
 import { dropHidden, lockTasks, projectTaskIds } from "@/lib/hidden";
-import { rankBetween } from "@/lib/rank";
+import { moveRow } from "@/lib/row-order-write";
 import { canStartAs, carriesValue, readDefault, readTypeBy, readWhen, readWhens } from "@/lib/when";
 
 type Ctx = { params: Promise<{ propertyId: string }> };
@@ -247,18 +246,6 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     return (await dropHidden(tx, { projectId, taskIds, actorId: user.id })).ring;
   };
 
-  const rankAfter = async (tx: Tx) => {
-    const siblings = await tx
-      .select({ id: properties.id, position: properties.position })
-      .from(properties)
-      .where(and(eq(properties.projectId, projectId), ne(properties.id, propertyId)))
-      .orderBy(byPos(properties.position));
-    const index = input.afterId ? siblings.findIndex((s) => s.id === input.afterId) : -1;
-    const before = index >= 0 ? siblings[index].position : null;
-    const after = siblings[index + 1]?.position ?? null;
-    return rankBetween(before, after);
-  };
-
   /* The rule is checked before anything is written, so a refused rule
      leaves the card view as it was too. */
   if (
@@ -272,8 +259,15 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     const ring = await withProjectLock(projectId, async (tx) => {
       await writeWhen(tx);
       await writeDefaults(tx);
-      const set = input.afterId === undefined ? patch : { ...patch, position: await rankAfter(tx) };
-      await tx.update(properties).set(set).where(eq(properties.id, propertyId));
+      if (Object.keys(patch).length > 0) {
+        await tx.update(properties).set(patch).where(eq(properties.id, propertyId));
+      }
+      /* The move of the one order, as the row route makes it: the built-ins
+         sit among the properties, so a rank made from the properties alone
+         could be one a built-in holds. */
+      if (input.afterId !== undefined) {
+        await moveRow(tx, projectId, propertyId, input.afterId);
+      }
       return dropForRule(tx);
     });
     await ring();

@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "row_ranks" jsonb DEFAULT '{}'::jsonb NOT NULL;

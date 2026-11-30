@@ -45,6 +45,8 @@ export type SetupView = {
 /** What the new project takes from the source's own row. */
 export type SetupPointers = {
   cardView: Json;
+  /** The built-in ranks share the properties' rank space, and the ranks are copied as they are. */
+  rowRanks: Json;
   doneWhen: Json;
   progressBy: string | null;
   typeBy: string | null;
@@ -133,6 +135,7 @@ export function copySetup(source: Setup, newId: () => string): Setup {
   return {
     project: {
       cardView: map(source.project.cardView),
+      rowRanks: source.project.rowRanks,
       doneWhen: doneNamesNothing ? null : doneWhen,
       progressBy: pointer(source.project.progressBy),
       typeBy: pointer(source.project.typeBy),

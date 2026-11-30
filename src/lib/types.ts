@@ -1,4 +1,5 @@
 import type { AgentActs } from "./roles";
+import type { RowRanks } from "./row-order";
 export const PROPERTY_TYPES = [
   "select",
   "multi_select",
@@ -932,6 +933,8 @@ export type BoardData = {
   views: ViewDTO[];
   /** What a card carries, read afresh: a row naming a dead property is gone. */
   cardView: CardView;
+  /** Where each part a task has of its own sits among the properties, for the ones somebody moved. */
+  rowRanks: RowRanks;
   /** The live tasks. Every board, every list and every filter reads only these. */
   tasks: TaskDTO[];
   /**

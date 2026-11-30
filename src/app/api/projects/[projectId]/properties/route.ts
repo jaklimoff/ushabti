@@ -5,10 +5,11 @@ import { properties, propertyOptions } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { body, broadcast, clientIdOf, guard, json, mayOnly, route, str } from "@/lib/api";
 import { optionColumns, toOptionDTO, withProjectLock } from "@/lib/queries";
-import { rankAfter, rankSequence } from "@/lib/rank";
+import { rankSequence } from "@/lib/rank";
 import { hasOptions, PROPERTY_TYPES, type PropertyOptionDTO, type PropertyType } from "@/lib/types";
 import { PALETTE } from "@/lib/colors";
 import { OPTIONS_MAX, takenBy, takenSaid, tooManySaid } from "@/lib/option-name";
+import { newPropertyRank } from "@/lib/row-order-write";
 
 type Ctx = { params: Promise<{ projectId: string }> };
 
@@ -52,7 +53,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
         projectId,
         name,
         type,
-        position: rankAfter(last.at(-1)?.position ?? null),
+        position: await newPropertyRank(tx, projectId, last.at(-1)?.position ?? null),
         config: {},
       })
       .returning();

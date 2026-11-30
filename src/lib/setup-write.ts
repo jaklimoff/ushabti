@@ -76,6 +76,7 @@ async function readSetups(
       project: {
         name: row.name,
         cardView: row.cardView,
+        rowRanks: row.rowRanks,
         doneWhen: row.doneWhen,
         progressBy: row.progressBy,
         typeBy: row.typeBy,
@@ -145,6 +146,7 @@ export async function writeSetupFrom(
     .update(projects)
     .set({
       cardView: copy.project.cardView,
+      rowRanks: copy.project.rowRanks ?? {},
       doneWhen: copy.project.doneWhen,
       progressBy: copy.project.progressBy,
       typeBy: copy.project.typeBy,

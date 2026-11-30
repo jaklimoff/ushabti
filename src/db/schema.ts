@@ -123,6 +123,13 @@ export const projects = pgTable(
      */
     cardView: jsonb("card_view"),
     /**
+     * Where each part a task has of its own sits among the properties: a rank
+     * in the same space as `properties.position`, for the rows somebody moved
+     * and no other. Read through `readRowRanks`, which drops an id it does not
+     * know. A row missing from it stands where it always stood.
+     */
+    rowRanks: jsonb("row_ranks").notNull().default({}),
+    /**
      * What this project calls done: `{ propertyId, optionIds }`, or null. A
      * row saved before the list holds `optionId`, and reads as a list of one.
      *

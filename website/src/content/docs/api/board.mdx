@@ -58,12 +58,17 @@ curl -s "$USHABTI_URL/api/projects/$PROJECT/board" \
   ],
 
   "cardView": {              // what every card carries, already read afresh
-    "rows": {                // in a shared place: wordless rows (colour, avatar) first,
-                             // then the order of "properties" — see api/projects
+    "rows": {                // in a shared place: the one order of "properties" and
+                             // "rowRanks", a colour row first until _key is moved
+                             // — see api/projects
       "<propertyId>": { "place": "headerL", "mode": "colour" },
       "_title": { "place": "title", "mode": "fixed" }
     }
   },
+
+  "rowRanks": {              // where the task's own rows sit among the properties,
+    "_comments": "kV"        // in the rank space of "position". Only the rows somebody
+  },                         // moved; the rest stand where they always did
 
   "tasks": [                 // ONE global order for the project
     {

@@ -158,6 +158,12 @@ function callsOf(owner: Caller, projectId: string) {
         const { options } = await status();
         return api(who).patch(`/api/options/${options[0].id}`, { afterId: options[1].id });
       },
+      /* A built-in moves in the one order, as a property does. */
+      "POST row order": (who) =>
+        api(who).post(`/api/projects/${projectId}/row-order`, {
+          id: "_comments",
+          afterId: Math.random() < 0.5 ? null : "_key",
+        }),
       "PATCH property name": async (who) =>
         api(who).patch(`/api/properties/${(await status()).id}`, {
           name: `Stage ${Math.random().toString(36).slice(2, 7)}`,

@@ -28,6 +28,7 @@ import { ViewsPanel } from "./ViewsPanel";
  */
 
 const PROPERTY = /^\/api\/properties\/[0-9a-f-]+$/;
+const ROW_ORDER = /^\/api\/projects\/[0-9a-f-]+\/row-order$/;
 const OPTION = /^\/api\/options\/[0-9a-f-]+$/;
 const PROJECT_CARD = /^\/api\/projects\/[0-9a-f-]+\/card-view$/;
 
@@ -290,13 +291,13 @@ describe("Custom properties", () => {
       { x: from.x + from.width / 2, y: from.y + from.height / 2 },
       { x: to.x + to.width / 2, y: to.y + to.height / 2 },
     );
-    await wrote(() => sent("PATCH", PROPERTY), 1);
+    await wrote(() => sent("POST", ROW_ORDER), 1);
     expect(propertyOrder().slice(0, 2)).toEqual(["Priority", "Status"]);
-    // Dropped on the first row, it lands after nothing.
-    expect(sent("PATCH", PROPERTY)[0].path).toBe(
-      `/api/properties/${propertyOf(data, "Priority").id}`,
-    );
-    expect(sent("PATCH", PROPERTY)[0].body).toEqual({ afterId: null });
+    // Dropped on the first property, it lands after the parts that stand before it.
+    expect(sent("POST", ROW_ORDER)[0].body).toEqual({
+      id: propertyOf(data, "Priority").id,
+      afterId: "_parent",
+    });
   });
 
   test("the keyboard moves a property as well as the pointer", async () => {
@@ -309,8 +310,11 @@ describe("Custom properties", () => {
     await keyboardDrag(grip, "{ArrowDown}");
 
     await expect.poll(() => propertyOrder().slice(0, 2)).toEqual(["Priority", "Status"]);
-    await wrote(() => sent("PATCH", PROPERTY), 1);
-    expect(sent("PATCH", PROPERTY)[0].body).toEqual({ afterId: propertyOf(data, "Priority").id });
+    await wrote(() => sent("POST", ROW_ORDER), 1);
+    expect(sent("POST", ROW_ORDER)[0].body).toEqual({
+      id: propertyOf(data, "Status").id,
+      afterId: propertyOf(data, "Priority").id,
+    });
   });
 
   test("an option is dragged into its place, and the sort follows it", async () => {

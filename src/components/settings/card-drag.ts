@@ -43,15 +43,17 @@ export function zoneToward(
  * then the one it overlaps most. Never the distance between corners: the edge
  * is as tall as the card, so its corners are far from everything.
  *
- * A property chip under the pointer wins over its zone only when the lifted
- * chip is a property in that same zone: that drop moves the order, and any
- * other drop is still the zone's. The keyboard walks zones and never spots.
+ * A chip of the order under the pointer wins over its zone only when the
+ * lifted chip is one too, in that same zone: that drop moves the order, and
+ * any other drop is still the zone's. A row of the order is a property or a
+ * built-in that moves; the title and the description are not. The keyboard
+ * walks zones and never spots.
  */
 export const zoneCollision: CollisionDetection = (args) => {
   const lifted = args.active.data.current as LiftedData | undefined;
   const zones = args.droppableContainers.filter((c) => spotItem(c.id) === null);
   const under = pointerWithin(args);
-  if (lifted?.property) {
+  if (lifted?.ordered) {
     const spot = under.find((c) => {
       const item = spotItem(c.id);
       const data = c.data?.droppableContainer?.data.current as SpotData | undefined;
@@ -73,8 +75,8 @@ export const zoneCollision: CollisionDetection = (args) => {
   return rectIntersection({ ...args, droppableContainers: zones });
 };
 
-/* A property chip on the card is a target of its own, beside the zone it sits
-   in: landing on it moves the property along the one order. */
+/* A chip of the order is a target of its own, beside the zone it sits in:
+   landing on it moves the lifted chip along the one order. */
 const SPOT = "spot:";
 
 export function spotId(itemId: string): string {
@@ -86,7 +88,7 @@ export function spotItem(id: string | number): string | null {
   return typeof id === "string" && id.startsWith(SPOT) ? id.slice(SPOT.length) : null;
 }
 
-/** What a lifted chip tells the collision: where it sits, and whether it is a property. */
-export type LiftedData = { place: string; property: boolean };
+/** What a lifted chip tells the collision: where it sits, and whether it moves in the order. */
+export type LiftedData = { place: string; ordered: boolean };
 /** What a spot tells it: the place of the chip it stands for. */
 export type SpotData = { place: string };

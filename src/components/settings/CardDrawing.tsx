@@ -24,15 +24,18 @@ import { useDismiss } from "@/components/ui/useDismiss";
 import {
   buildOne,
   canEdge,
+  cardOrder,
   CHIP_PLACES,
   drawOrder,
   leadsPlace,
+  squaresLead,
   MODES_FOR_KIND,
   OFF_EDGE,
   sampleParent,
   sampleTask,
   type CardItem,
 } from "@/lib/card-view";
+import { isMovingBuiltin } from "@/lib/row-order";
 import { CARD_PLACE_LABEL, type CardMode, type CardPlace, type TaskDTO } from "@/lib/types";
 import {
   DROP_ZONES,
@@ -92,9 +95,9 @@ export function CardDrawing({
   onPlace: (id: string, place: CardPlace) => void;
   onMode: (id: string, mode: CardMode) => void;
 }) {
-  const { data, moveProperty } = useBoard();
-  /* The order is the properties' own, so only somebody the property PATCH
-     answers may move it from here. */
+  const { data, moveRow } = useBoard();
+  /* The order is the properties' own, and the built-ins sit in it, so only
+     somebody the move route answers may move it from here. */
   const mayOrder = data.project.mayStructure;
   /* A stand-in that holds a value for every property, so every chip has a
      real value to show, however empty the project's own tasks are. */
@@ -109,7 +112,11 @@ export function CardDrawing({
   const [lifted, setLifted] = useState<CardItem | null>(null);
   /* Said after a drop that moved a property where its chip cannot be drawn. */
   const [stayedFirst, setStayedFirst] = useState<string | null>(null);
-  const rank = useMemo(() => new Map(data.properties.map((p, i) => [p.id, i])), [data.properties]);
+  const rank = useMemo(
+    () => new Map(cardOrder(data.properties, data.rowRanks).map((id, i) => [id, i])),
+    [data.properties, data.rowRanks],
+  );
+  const lead = squaresLead(items);
   const closed = useCallback(
     (zone: DropZone) => zone === "edge" && !!lifted && !canEdge(lifted.kind),
     [lifted],
@@ -190,11 +197,15 @@ export function CardDrawing({
     const spot = spotItem(over.id);
     if (spot) {
       const target = items.find((i) => i.id === spot);
-      /* Only a property moves, and only along the zone it already sits in. */
-      if (!mayOrder || !target || item.builtin || target.builtin) return;
+      /* A row of the order moves, and only along the zone it already sits in.
+         The title and the description are no rows of it. */
+      if (!mayOrder || !target || !inOrder(item) || !inOrder(target)) return;
       if (target.place !== item.place || target.id === item.id) return;
-      if (leadsPlace(item) !== leadsPlace(target)) setStayedFirst(item.name);
-      void moveProperty(item.id, target.id);
+      /* Moving the key is what ends the squares' lead, so it never stays. */
+      if (lead && item.id !== "_key" && leadsPlace(item) !== leadsPlace(target)) {
+        setStayedFirst(item.name);
+      }
+      void moveRow(item.id, target.id);
       return;
     }
     const zone = over.id as DropZone;
@@ -212,7 +223,7 @@ export function CardDrawing({
       edgeHolder={edgeHolder}
       open={open === item.id}
       droppedAt={droppedAt}
-      spot={mayOrder && !item.builtin && (CHIP_PLACES as readonly string[]).includes(item.place)}
+      spot={mayOrder && inOrder(item) && (CHIP_PLACES as readonly string[]).includes(item.place)}
       landsAfter={!!lifted && (rank.get(lifted.id) ?? 0) < (rank.get(item.id) ?? 0)}
       onOpen={onOpen}
       onNear={onNear}
@@ -222,7 +233,10 @@ export function CardDrawing({
   );
 
   const zone = (place: ChipPlace, wide = false) => {
-    const here = drawOrder(items.filter((i) => i.place === place));
+    const here = drawOrder(
+      items.filter((i) => i.place === place),
+      lead,
+    );
     return (
       <DropBox
         place={place}
@@ -305,12 +319,12 @@ export function CardDrawing({
         <Note>
           Drag a chip to another place, or off the card.
           {mayOrder &&
-            " Drag it along its row to change the order. That order is the one order, so the task panel follows it."}
+            " Drag it along its row to change the order. That order is the one order, so a list and Settings → Properties follow it."}
         </Note>
         {stayedFirst && (
           <Note>
-            {stayedFirst} moved in the order. A square of colour is still drawn first in its place,
-            as on the board.
+            {stayedFirst} moved in the order. A square of colour is still drawn first in its place
+            until the Task ID is moved, as on the board.
           </Note>
         )}
       </div>
@@ -395,7 +409,7 @@ function ChipButton({
     useDraggable({
       id: item.id,
       disabled: item.fixed,
-      data: { place: item.place, property: !item.builtin } satisfies LiftedData,
+      data: { place: item.place, ordered: inOrder(item) } satisfies LiftedData,
     });
   const { setNodeRef: setSpotRef, isOver } = useDroppable({
     id: spotId(item.id),
@@ -646,4 +660,9 @@ function Sample({ items, item, task }: { items: CardItem[]; item: CardItem; task
       ))}
     </span>
   );
+}
+
+/** A row that holds a place in the one order: a property, or a built-in that moves. */
+function inOrder(item: CardItem): boolean {
+  return !item.builtin || isMovingBuiltin(item.id);
 }

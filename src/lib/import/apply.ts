@@ -39,6 +39,7 @@ import {
   type ProjectShape,
 } from "./plan";
 import type { SourceBoard } from "./source";
+import { newPropertyRank } from "../row-order-write";
 
 /**
  * Writing a whole board, once.
@@ -139,7 +140,7 @@ async function ensureProperty(
       projectId,
       name: want.name,
       type,
-      position: rankAfter(last.at(-1)?.position ?? null),
+      position: await newPropertyRank(tx, projectId, last.at(-1)?.position ?? null),
       config: {},
     })
     .returning({ id: properties.id });

@@ -44,6 +44,7 @@ import { attachmentsOn } from "./attachments";
 import { HttpError } from "./auth";
 import { inviteIsLive } from "./invite-link";
 import { mainBoardGroupById, ownCardView, PREVIEW_COUNT, readCardView } from "./card-view";
+import { readRowRanks } from "./row-order";
 import { goesAt, sweepCutoff } from "./deleted";
 import { DEFAULT_PROPERTIES, DEFAULT_VIEWS, defaultViewConfig } from "./defaults";
 import { readFilters } from "./filters";
@@ -2021,6 +2022,7 @@ async function loadProject(
     properties: propertyList,
     views: viewList,
     cardView,
+    rowRanks: readRowRanks(projectRow.rowRanks),
     tasks: taskList,
     ...(archivedList ? { archived: archivedList } : {}),
     ...(archive ? { archivedStamp: archive.stamp } : {}),

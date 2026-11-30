@@ -17,6 +17,7 @@ function source(): Setup & { project: Setup["project"] & { name: string } } {
           typ: { place: "edge", mode: "colour" },
         },
       },
+      rowRanks: { _comments: "a05" },
       doneWhen: { propertyId: "status", optionIds: ["done"] },
       progressBy: "estimate",
       typeBy: "typ",
@@ -172,6 +173,10 @@ describe("copySetup", () => {
     expect(copy.properties.find((p) => p.name === "Version")!.config).toEqual({ dated: true });
   });
 
+  it("keeps where the built-in rows sit, because the ranks are copied as they are", () => {
+    expect(copySetup(source(), counter()).project.rowRanks).toEqual({ _comments: "a05" });
+  });
+
   it("copies the options of a plain select, with their colour, icon and order", () => {
     const copy = copySetup(source(), counter());
     const status = copy.properties.find((p) => p.name === "Status")!;
@@ -206,6 +211,7 @@ describe("copySetup", () => {
           [id("Type")]: { place: "edge", mode: "colour" },
         },
       },
+      rowRanks: { _comments: "a05" },
       doneWhen: { propertyId: id("Status"), optionIds: [option("Done")] },
       progressBy: id("Estimate"),
       typeBy: id("Type"),

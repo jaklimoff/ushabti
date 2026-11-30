@@ -645,7 +645,7 @@ describe("The card drawn big", () => {
       .toBeVisible();
   });
 
-  const PROPERTY = /^\/api\/properties\/[0-9a-f-]+$/;
+  const ROW_ORDER = /^\/api\/projects\/[0-9a-f-]+\/row-order$/;
   /* The chips of one zone, in the order the card draws them. */
   const inZone = (place: string) =>
     Array.from(
@@ -662,11 +662,11 @@ describe("The card drawn big", () => {
     const before = names[names.indexOf("Estimate") - 1];
 
     await commands.drag(middle(drawn("Due")), middle(drawn("Estimate")));
-    await wrote(() => sent("PATCH", PROPERTY), 1);
-    const [move] = sent("PATCH", PROPERTY);
-    expect(move.path).toBe(`/api/properties/${due.id}`);
+    await wrote(() => sent("POST", ROW_ORDER), 1);
+    const [move] = sent("POST", ROW_ORDER);
     // Named by what it landed on, as the Properties drag names it.
     expect(move.body).toEqual({
+      id: due.id,
       afterId: data.properties.find((p) => p.name === before)!.id,
     });
     await expect
@@ -676,18 +676,37 @@ describe("The card drawn big", () => {
     expect(sent("PATCH", PROJECT_CARD)).toEqual([]);
   });
 
-  test("built-in chips cannot be moved along the order", async () => {
+  test("a built-in chip moves along its zone, as a property does", async () => {
     const data = newProject();
     const { sent } = await draw(data, <CardEditor />, "Card");
-    const footer = inZone("footerL");
+    expect(inZone("footerL").indexOf("Checklist")).toBeGreaterThan(
+      inZone("footerL").indexOf("Due"),
+    );
 
     await commands.drag(middle(drawn("Checklist")), middle(drawn("Due")));
-    await commands.drag(middle(drawn("Due")), middle(drawn("Comments")));
-    await commands.drag(middle(drawn("Task ID")), middle(drawn("Priority")));
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(sent("PATCH", PROPERTY)).toEqual([]);
+    await wrote(() => sent("POST", ROW_ORDER), 1);
+    expect(sent("POST", ROW_ORDER)[0].body).toMatchObject({ id: "_checklist" });
+    await expect
+      .poll(() => inZone("footerL").indexOf("Checklist"))
+      .toBe(inZone("footerL").indexOf("Due") - 1);
     expect(sent("PATCH", PROJECT_CARD)).toEqual([]);
-    expect(inZone("footerL")).toEqual(footer);
+  });
+
+  test("the key moved once may stand before a square of colour", async () => {
+    const data = newProject();
+    const priority = data.properties.find((p) => p.name === "Priority")!;
+    const { sent } = await draw(data, <CardEditor />, "Card");
+    // Nobody moved the key, so the square opens the header.
+    expect(inZone("headerL")).toEqual(["Priority", "Task ID"]);
+
+    await commands.drag(middle(drawn("Task ID")), middle(drawn("Priority")));
+    await wrote(() => sent("POST", ROW_ORDER), 1);
+    expect(sent("POST", ROW_ORDER)[0].body).toEqual({ id: "_key", afterId: priority.id });
+    await expect.element(page.getByText("moved in the order.")).not.toBeInTheDocument();
+
+    await commands.drag(middle(drawn("Task ID")), middle(drawn("Priority")));
+    await wrote(() => sent("POST", ROW_ORDER), 2);
+    await expect.poll(() => inZone("headerL")).toEqual(["Task ID", "Priority"]);
   });
 
   test("a word chip dropped before a colour chip moves, and the hint says why it is not first", async () => {
@@ -702,8 +721,8 @@ describe("The card drawn big", () => {
       .toBeVisible();
 
     await commands.drag(middle(drawn("Estimate")), middle(drawn("Priority")));
-    await wrote(() => sent("PATCH", PROPERTY), 1);
-    expect(sent("PATCH", PROPERTY)[0].path).toBe(`/api/properties/${estimate.id}`);
+    await wrote(() => sent("POST", ROW_ORDER), 1);
+    expect(sent("POST", ROW_ORDER)[0].body).toMatchObject({ id: estimate.id });
     await expect
       .element(page.getByText("Estimate moved in the order. A square of colour is still"))
       .toBeVisible();
@@ -718,10 +737,8 @@ describe("The card drawn big", () => {
     expect(inZone("headerR").indexOf("Assignee")).toBeLessThan(inZone("headerR").indexOf("Labels"));
 
     await commands.drag(middle(drawn("Assignee")), middle(drawn("Labels")));
-    await wrote(() => sent("PATCH", PROPERTY), 1);
-    const [move] = sent("PATCH", PROPERTY);
-    expect(move.path).toBe(`/api/properties/${assignee.id}`);
-    expect(move.body).toEqual({ afterId: labels.id });
+    await wrote(() => sent("POST", ROW_ORDER), 1);
+    expect(sent("POST", ROW_ORDER)[0].body).toEqual({ id: assignee.id, afterId: labels.id });
     await expect
       .poll(() => inZone("headerR").indexOf("Assignee"))
       .toBe(inZone("headerR").indexOf("Labels") + 1);
@@ -737,7 +754,7 @@ describe("The card drawn big", () => {
 
     await commands.drag(middle(drawn("Due")), middle(drawn("Estimate")));
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(sent("PATCH", PROPERTY)).toEqual([]);
+    expect(sent("POST", ROW_ORDER)).toEqual([]);
     expect(sent("PATCH", PROJECT_CARD)).toEqual([]);
   });
 
@@ -748,7 +765,7 @@ describe("The card drawn big", () => {
         page
           .getByTestId("card-drawing")
           .getByText(
-            "Drag it along its row to change the order. That order is the one order, so the task panel follows it.",
+            "Drag it along its row to change the order. That order is the one order, so a list and Settings → Properties follow it.",
           ),
       )
       .toBeVisible();

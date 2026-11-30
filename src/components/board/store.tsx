@@ -80,6 +80,7 @@ import type { OptionIcon } from "@/lib/option-icons";
 import type { ShipDone, ShipRest } from "@/lib/ship";
 import { personOf } from "@/lib/people";
 import { landedAfter } from "@/lib/landed";
+import { planMove, rowOrder, type MovePlan, type Ranked, type RowRanks } from "@/lib/row-order";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import { Toasts, useToasts, type Notify, type Toast } from "@/components/ui/Toasts";
 import { useLendStream } from "@/components/ui/SidebarProvider";
@@ -374,11 +375,12 @@ type Store = {
     },
   ) => Promise<void>;
   /**
-   * Puts one property where another one sits. A drag names the property it
-   * landed on, not a rank, and the neighbour is worked out by the same
-   * `landedAfter` a view's drag uses.
+   * Puts one row of the order — a property, or a part a task has of its own —
+   * where another one sits. A drag names the row it landed on, not a rank,
+   * and the neighbour is worked out by the same `landedAfter` a view's drag
+   * uses, over the whole order.
    */
-  moveProperty: (propertyId: string, overId: string) => Promise<void>;
+  moveRow: (id: string, overId: string) => Promise<void>;
   deleteProperty: (propertyId: string) => Promise<void>;
 };
 
@@ -443,7 +445,7 @@ const ACTION_KEYS = [
   "deleteOption",
   "addProperty",
   "patchProperty",
-  "moveProperty",
+  "moveRow",
   "deleteProperty",
 ] as const satisfies readonly (keyof Store)[];
 
@@ -1030,7 +1032,10 @@ export function BoardProvider({
     [view?.cardView, data.properties, defaultGroupById, projectCardView, viewKind, viewGroupById],
   );
 
-  const items = useMemo(() => cardItems(cardView, data.properties), [cardView, data.properties]);
+  const items = useMemo(
+    () => cardItems(cardView, data.properties, data.rowRanks),
+    [cardView, data.properties, data.rowRanks],
+  );
   /* Every chip of every card reads this, so it stays the same Map until a
      key itself changes: a value written on one task is no reason to draw
      the other cards again. */
@@ -1057,9 +1062,10 @@ export function BoardProvider({
       return cardItems(
         readCardView(target?.cardView, data.properties, defaultGroupById, projectCardView, target),
         data.properties,
+        data.rowRanks,
       );
     },
-    [data.views, data.properties, defaultGroupById, projectCardView],
+    [data.views, data.properties, data.rowRanks, defaultGroupById, projectCardView],
   );
 
   /* The day comes off the board answer and never off this browser's clock,
@@ -2023,19 +2029,43 @@ export function BoardProvider({
   /*
    * Moving a property six rows used to be six clicks and six whole-board
    * refetches, with the page visibly reloading under the hand doing it. The
-   * order is ours to work out; the broadcast reconciles it.
+   * order is ours to guess, with the same `planMove` the route runs, and the
+   * route answers what it wrote, so the ranks here are never left stale: a
+   * built-in sits among the properties by rank, and an old rank would draw
+   * it on the wrong side of the property that moved.
    */
-  const moveProperty = useCallback<Store["moveProperty"]>(
-    async (propertyId, overId) => {
-      const landed = landedAfter(data.properties, propertyId, overId);
+  const moveRow = useCallback<Store["moveRow"]>(
+    async (id, overId) => {
+      const order = rowOrder(data.properties, data.rowRanks).map((row) => ({ id: row }));
+      const landed = landedAfter(order, id, overId);
       if (!landed) return;
+      let plan: MovePlan | null;
+      try {
+        plan = planMove(data.properties, data.rowRanks, id, landed.afterId);
+      } catch {
+        return;
+      }
+      if (!plan) return;
+      const guess = plan;
 
-      setData((current) => ({ ...current, properties: landed.ordered }));
+      setData((current) => ({
+        ...current,
+        properties: placed(current.properties, guess.property),
+        rowRanks: guess.ranks,
+      }));
       await guarded(async () => {
-        await tracked.patch(`/api/properties/${propertyId}`, { afterId: landed.afterId });
+        const res = await tracked.post<{ property: Ranked | null; rowRanks: RowRanks | null }>(
+          `/api/projects/${data.project.id}/row-order`,
+          { id, afterId: landed.afterId },
+        );
+        setData((current) => ({
+          ...current,
+          properties: placed(current.properties, res.property),
+          rowRanks: res.rowRanks ?? current.rowRanks,
+        }));
       });
     },
-    [data.properties, guarded, tracked],
+    [data.properties, data.rowRanks, data.project.id, guarded, tracked],
   );
 
   const deleteProperty = useCallback<Store["deleteProperty"]>(
@@ -2093,7 +2123,7 @@ export function BoardProvider({
     deleteOption,
     addProperty,
     patchProperty,
-    moveProperty,
+    moveRow,
     deleteProperty,
   };
   /* The newest closures are put in place before any effect runs, a child's
@@ -2185,4 +2215,12 @@ export function BoardProvider({
 function withReverseName(config: PropertyConfig, said: string | null): PropertyConfig {
   const { reverseName: _, ...rest } = config;
   return said?.trim() ? { ...rest, reverseName: said.trim() } : rest;
+}
+
+/** The properties with one of them at its new rank, in their order again. */
+function placed(list: PropertyDTO[], moved: Ranked | null): PropertyDTO[] {
+  if (!moved) return list;
+  return list
+    .map((p) => (p.id === moved.id ? { ...p, position: moved.position } : p))
+    .sort((a, b) => (a.position < b.position ? -1 : a.position > b.position ? 1 : 0));
 }

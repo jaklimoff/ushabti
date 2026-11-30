@@ -36,9 +36,7 @@ import { isTyping } from "./keys";
 import { useBoard } from "./store";
 import boardStyles from "./board.module.css";
 import styles from "./panel.module.css";
-
-/** The parts a task has of its own that a list can draw, always last. */
-const FROM_THE_TASK = ["_checklist", "_parts", "_comments", "_created", "_updated"];
+import { isMovingBuiltin } from "@/lib/row-order";
 
 /** The two ways the title reads: alone, or with the description after it. */
 const TITLE_LOOKS = [
@@ -66,17 +64,8 @@ export function ColumnsPanel({
   /** Names the column being changed, so the list can light its heading. */
   onLit: (id: string | null) => void;
 }) {
-  const {
-    data,
-    view,
-    keys,
-    cardItemsOf,
-    setCardView,
-    updateView,
-    lensWidths,
-    setWidths,
-    moveProperty,
-  } = useBoard();
+  const { data, view, keys, cardItemsOf, setCardView, updateView, lensWidths, setWidths, moveRow } =
+    useBoard();
   const panelRef = useRef<HTMLElement>(null);
   /* The row under the pointer or the keys, the row whose looks are open, and
      the look the pointer rests on. The sample answers all three. */
@@ -88,7 +77,9 @@ export function ColumnsPanel({
   const items = useMemo(() => (viewId ? cardItemsOf(viewId) : []), [cardItemsOf, viewId]);
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const properties = items.filter((i) => i.property);
-  const fromTask = FROM_THE_TASK.map((id) => byId.get(id)).filter((i): i is CardItem => !!i);
+  /* Every column but the key and the title, in the one order: the parts a
+     task has of its own sit among the properties wherever they were moved. */
+  const ordered = items.filter((i) => i.property || (isMovingBuiltin(i.id) && i.id !== "_key"));
 
   const task = useMemo<TaskDTO>(
     () => ({
@@ -138,11 +129,9 @@ export function ColumnsPanel({
   const key = byId.get("_key");
   const title = byId.get("_title");
   const desc = byId.get("_desc");
-  const parent = byId.get("_parent");
   const descOn = desc ? isColumn(desc) : false;
-  const extra = parent ? [parent] : [];
-  const total = 2 + extra.length + properties.length + fromTask.length;
-  const shown = 2 + [...extra, ...properties, ...fromTask].filter(isColumn).length;
+  const total = 2 + ordered.length;
+  const shown = 2 + ordered.filter(isColumn).length;
   const mayOrder = data.project.mayStructure;
 
   /** The chips one look of one row draws on the sample task. */
@@ -210,7 +199,7 @@ export function ColumnsPanel({
 
   function onDragEnd({ active, over }: DragEndEvent) {
     if (!over || active.id === over.id) return;
-    void moveProperty(String(active.id), String(over.id));
+    void moveRow(String(active.id), String(over.id));
   }
 
   const sized = Object.keys(lensWidths).length;
@@ -346,12 +335,9 @@ export function ColumnsPanel({
               )}
             </FixedRow>
           )}
-          {/* Beside the title, where `cardOrder` puts it, and it does not move. */}
-          {parent && <ColumnRow {...rowProps(parent)} movable={false} />}
-
-          {properties.length > 0 && (
+          {ordered.length > 0 && (
             <div className={styles.columnsGroup}>
-              <span className={styles.columnsGroupName}>Properties</span>
+              <span className={styles.columnsGroupName}>In order</span>
               <span className={styles.columnsGroupNote} id="columns-move-help">
                 {mayOrder ? "A move here moves it on every view" : "The order is set in Settings"}
               </span>
@@ -365,24 +351,14 @@ export function ColumnsPanel({
             onDragEnd={onDragEnd}
           >
             <SortableContext
-              items={properties.map((p) => p.id)}
+              items={ordered.map((p) => p.id)}
               strategy={verticalListSortingStrategy}
             >
-              {properties.map((item) => (
+              {ordered.map((item) => (
                 <ColumnRow key={item.id} {...rowProps(item)} movable={mayOrder} />
               ))}
             </SortableContext>
           </DndContext>
-
-          {fromTask.length > 0 && (
-            <div className={styles.columnsGroup}>
-              <span className={styles.columnsGroupName}>From the task</span>
-              <span className={styles.columnsGroupNote}>Always last, in this order</span>
-            </div>
-          )}
-          {fromTask.map((item) => (
-            <ColumnRow key={item.id} {...rowProps(item)} movable={false} />
-          ))}
         </div>
       </div>
 

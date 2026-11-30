@@ -1,6 +1,14 @@
 "use client";
 
-import { type ChangeEvent, type FocusEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  type FocusEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -48,6 +56,7 @@ import {
 } from "@/lib/board-roles";
 import {
   type BoardData,
+  CARD_BUILTIN_NAME,
   GROUPED_KINDS,
   hasOptions,
   isSelect,
@@ -58,6 +67,7 @@ import {
   type PropertyDTO,
   type PropertyType,
 } from "@/lib/types";
+import { isMovingBuiltin, rowOrder, type MovingBuiltin } from "@/lib/row-order";
 import { PageHead } from "./SettingsShell";
 import { useWhenWrite } from "./useWhenWrite";
 import { RolePanel, RoleRow } from "./RolePanel";
@@ -77,7 +87,7 @@ function useGripSensors() {
 }
 
 export function PropertiesPanel() {
-  const { data, addProperty, moveProperty } = useBoard();
+  const { data, addProperty, moveRow } = useBoard();
   const [name, setName] = useState("");
   const [type, setType] = useState<PropertyType>("select");
   const [options, setOptions] = useState("");
@@ -86,6 +96,11 @@ export function PropertiesPanel() {
   const named = name.trim() !== "";
   const listed = hasOptions(type) ? optionLines(options) : [];
   const tooMany = listed.length > OPTIONS_MAX;
+  const rows = useMemo(
+    () => rowOrder(data.properties, data.rowRanks),
+    [data.properties, data.rowRanks],
+  );
+  const byId = useMemo(() => new Map(data.properties.map((p) => [p.id, p])), [data.properties]);
 
   /* The drag names the row it landed on, never a rank. The store works the
      neighbour out, as it does for a view, and the rank is made on the server
@@ -93,7 +108,7 @@ export function PropertiesPanel() {
   function onDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
-    void moveProperty(String(active.id), String(over.id));
+    void moveRow(String(active.id), String(over.id));
   }
 
   async function create() {
@@ -124,13 +139,16 @@ export function PropertiesPanel() {
           collisionDetection={closestCenter}
           onDragEnd={onDragEnd}
         >
-          <SortableContext
-            items={data.properties.map((p) => p.id)}
-            strategy={verticalListSortingStrategy}
-          >
-            {data.properties.map((property) => (
-              <PropertyRow key={property.id} property={property} canEdit={canEdit} />
-            ))}
+          {/* The one order, the parts every task has among the properties: this
+              is the drag that order is, so it shows all of it. */}
+          <SortableContext items={rows} strategy={verticalListSortingStrategy}>
+            {rows.map((id) => {
+              const property = byId.get(id);
+              if (property) {
+                return <PropertyRow key={id} property={property} canEdit={canEdit} />;
+              }
+              return isMovingBuiltin(id) ? <BuiltinRow key={id} id={id} /> : null;
+            })}
           </SortableContext>
         </DndContext>
 
@@ -179,6 +197,56 @@ export function PropertiesPanel() {
         </Foot>
       </Card>
     </>
+  );
+}
+
+/**
+ * A part every task has of its own, in the order among the properties. It can
+ * only move: its name and what it draws are fixed, and it cannot go.
+ */
+function BuiltinRow({ id }: { id: MovingBuiltin }) {
+  const name = CARD_BUILTIN_NAME[id];
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id, transition: { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" } });
+  return (
+    <div
+      ref={setNodeRef}
+      className={`${styles.propBox} ${isDragging ? styles.rowLifted : ""}`}
+      data-testid="builtin-row"
+      style={{ transform: CSS.Translate.toString(transform), transition: transition ?? undefined }}
+    >
+      <div className={`${styles.propHead} ${styles.builtinHead}`}>
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          className={styles.grip}
+          aria-label={`Move ${name}`}
+          title="Drag to change where it sits on a card and in a list"
+          {...attributes}
+          {...listeners}
+        >
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+        </button>
+        <span className={styles.builtinName}>{name}</span>
+        <div className={styles.propTags}>
+          <Tag title="Every task has it. It moves, and nothing else about it changes here.">
+            built in
+          </Tag>
+        </div>
+      </div>
+    </div>
   );
 }
 

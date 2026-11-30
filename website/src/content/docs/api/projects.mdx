@@ -110,15 +110,17 @@ saved one away and goes back to the default.
 | `rows[id].place` | `edge`, `headerL`, `headerR`, `body`, `footerL`, `footerR`, `off` |
 | `rows[id].mode` | `colour`, `both`, `avatar`, `text`, `boxed`, `one`, `two`, `bar`, `fixed` — the row's kind decides which it may use |
 
-Eight ids are not properties: `_key`, `_title`, `_desc`, `_checklist`, `_parts`, `_comments`,
-`_created` and `_updated`. The last two are the days the task was made and last changed, in the
+Nine ids are not properties: `_key`, `_title`, `_desc`, `_parent`, `_checklist`, `_parts`,
+`_comments`, `_created` and `_updated`. The last two are the days the task was made and last changed, in the
 project's time zone, and are `off` until somebody turns them on.
 
-A card view has **no order**. Where two rows share a place they follow the order of the properties
-(set with `afterId` on [`PATCH /api/properties/{id}`](/api/properties/)), after `_key`,
-`_title` and `_desc` and before `_checklist`, `_parts`, `_comments`, `_created` and `_updated`. A row whose mode is `colour` or
-`avatar` carries no words and is drawn first in its place. An `order` in the body is ignored and
-never stored.
+A card view has **no order**. Where two rows share a place they follow the project's one order
+(set with [`POST /api/projects/{id}/row-order`](/api/properties/#post-apiprojectsprojectidrow-order)):
+the properties, with the task's own rows among them where somebody moved them. A row nobody
+moved stands where it always did, `_key` and `_parent` before the properties and `_checklist`,
+`_parts`, `_comments`, `_created` and `_updated` after them. Until somebody moves `_key`, a row
+whose mode is `colour` is drawn first in its place; after that the order alone decides. An `order`
+in the body is ignored and never stored.
 
 The body is read the way the board reads it, so what comes back is what was stored, not what was
 sent: a row naming a property that is gone is dropped, `_title` stays in `title`/`fixed`, only one

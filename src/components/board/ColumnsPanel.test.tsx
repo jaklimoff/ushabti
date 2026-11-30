@@ -20,7 +20,7 @@ import { BoardShell } from "./BoardApp";
 const LIST_ID = "00000000-0000-4000-8000-777777777777";
 const CARD_VIEW = /^\/api\/views\/[0-9a-f-]+\/card-view$/;
 const LENS = /^\/api\/views\/[0-9a-f-]+\/lens$/;
-const PROPERTY = /^\/api\/properties\/[0-9a-f-]+$/;
+const ROW_ORDER = /^\/api\/projects\/[0-9a-f-]+\/row-order$/;
 
 function withList(data: BoardData, name = "Rows") {
   for (const view of data.views) view.isDefault = false;
@@ -189,16 +189,17 @@ describe("The Columns drawer", () => {
     await says(rowOf(created), "Tick to show");
   });
 
-  test("the parts of a task stay last and do not move", async () => {
+  test("the parts of a task move among the properties, and the key and the title do not", async () => {
     const data = project();
     await draw(data);
     await openDrawer();
 
-    for (const name of ["Checklist", "Children", "Comments", "Created", "Updated"]) {
+    for (const name of ["Parent", "Checklist", "Children", "Comments", "Created", "Updated"]) {
       await expect.element(tick(name)).toBeVisible();
-      await gone(drawer().getByRole("button", { name: `Move ${name}` }));
+      await expect.element(drawer().getByRole("button", { name: `Move ${name}` })).toBeVisible();
     }
-    await expect.element(drawer().getByRole("button", { name: "Move Priority" })).toBeVisible();
+    await gone(drawer().getByRole("button", { name: "Move Task ID" }));
+    await gone(drawer().getByRole("button", { name: "Move Title" }));
   });
 
   test("a grip moves a property by the keyboard, as Settings does", async () => {
@@ -213,10 +214,8 @@ describe("The Columns drawer", () => {
     await userEvent.keyboard(" ");
     await userEvent.keyboard("{ArrowDown}");
     await userEvent.keyboard(" ");
-    await wrote(() => sent("PATCH", PROPERTY), 1);
-    const move = sent("PATCH", PROPERTY)[0];
-    expect(move.path).toBe(`/api/properties/${priority}`);
-    expect(move.body).toEqual({ afterId: assignee });
+    await wrote(() => sent("POST", ROW_ORDER), 1);
+    expect(sent("POST", ROW_ORDER)[0].body).toEqual({ id: priority, afterId: assignee });
   });
 
   test("somebody who may not change the structure ticks and picks, but moves nothing", async () => {

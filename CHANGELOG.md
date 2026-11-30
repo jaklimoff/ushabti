@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Added
+
+- **Every part of a card can move, the Task ID too.** The parent, the checklist, the children, the comments and the two dates sit in the same order as the properties: drag a chip along its row in Settings → Card, a row in Settings → Properties, a heading of a list or a row of the Columns drawer. Settings → Properties lists them among the properties, marked built in. Once the Task ID is moved, the order alone decides, so a square of colour can sit after it. Only the title and the description stay where they are.
+
 ### Changed
 
 - **A face on a card sits where the property order puts it.** Only a square of colour still opens its place, ahead of the key. A face, and a checkbox drawn as its icon, now follow the order like any other chip, so Assignee moved to the left of the header lands after the key, and dragging a face along its row in Settings → Card moves it on the board.

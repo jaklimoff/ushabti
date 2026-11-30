@@ -198,7 +198,7 @@ test.describe("Card panel", () => {
 
     // A chip dragged along its place moves the property, as on Settings.
     const chip = (name: string) => drawing.getByRole("button", { name: new RegExp(`^${name}, `) });
-    await dragOnto(page, chip("Due"), chip("Estimate"), /\/api\/properties\/[0-9a-f-]+$/);
+    await dragOnto(page, chip("Due"), chip("Estimate"), /\/row-order$/);
     const footer = await zone("footerL")
       .getByTestId("card-drawn")
       .evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).title));

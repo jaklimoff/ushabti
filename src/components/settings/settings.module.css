@@ -237,6 +237,18 @@
   border-bottom: 0;
 }
 
+/* A built-in row says less than a property: it only moves, so it sits lower
+   and quieter, and its name is no box to type in. */
+.builtinHead {
+  padding-block: 8px;
+}
+
+.builtinName {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-meta);
+}
+
 .propHead {
   display: flex;
   align-items: center;
@@ -293,7 +305,8 @@
   .propHead .grip {
     grid-area: grip;
   }
-  .propName {
+  .propName,
+  .builtinName {
     grid-area: name;
   }
   .propTags {

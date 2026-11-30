@@ -61,6 +61,7 @@ import { Composer } from "./Column";
 import { useBoard } from "./store";
 import { TaskRow, capOf, pinProps } from "./TaskRow";
 import styles from "./board.module.css";
+import { isMovingBuiltin } from "@/lib/row-order";
 
 const dropAnimation: DropAnimation = {
   duration: 210,
@@ -266,7 +267,7 @@ export function ListCanvas({
     setSort,
     lensWidths,
     setWidths,
-    moveProperty,
+    moveRow,
     moveTask,
     createTask,
     togglePick,
@@ -489,18 +490,24 @@ export function ListCanvas({
   const activeTask = activeTaskId ? (data.tasks.find((t) => t.id === activeTaskId) ?? null) : null;
 
   /*
-   * A heading of a property moves that property, in the one order Settings
-   * drags: a list holds no order of its own, so a column moved here moves on
-   * every card and in the panel too. It is dropped by naming what it landed
-   * on, exactly as Settings does. The key, the title and the parts a task has
-   * of its own stay where `listColumns` puts them.
+   * A heading moves its column in the one order Settings drags: a list holds
+   * no order of its own, so a column moved here moves on every card too, and
+   * a property's in the panel. It is dropped by naming what it landed on,
+   * exactly as Settings does. The parts a task has of its own move the same
+   * way; only the key and the title stay where `listColumns` puts them,
+   * because they open every row.
    *
    * A mouse only. A finger on a heading is somebody scrolling a wide list
    * sideways, and a phone moves a property in Settings.
    */
   const mayMove = data.project.mayStructure;
   const movable = useMemo(
-    () => (mayMove ? columns.filter((c) => c.item.property).map((c) => c.id) : []),
+    () =>
+      mayMove
+        ? columns
+            .filter((c) => c.item.property || (isMovingBuiltin(c.id) && c.id !== "_key"))
+            .map((c) => c.id)
+        : [],
     [columns, mayMove],
   );
   const headSensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 5 } }));
@@ -524,7 +531,7 @@ export function ListCanvas({
   function onHeadDragEnd({ active, over }: DragEndEvent) {
     setCarried(null);
     if (!over || active.id === over.id) return;
-    void moveProperty(String(active.id), String(over.id));
+    void moveRow(String(active.id), String(over.id));
   }
 
   /*

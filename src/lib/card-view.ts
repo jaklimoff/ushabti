@@ -23,6 +23,7 @@ import { personName, personOf, type Person } from "./people";
 import { isShown } from "./when";
 import { readOptionIcon, type OptionIcon } from "./option-icons";
 import { readHex } from "./colors";
+import { rowOrder, type RowRanks } from "./row-order";
 
 /**
  * What a card carries, and how.
@@ -199,24 +200,24 @@ export function fallbackRow(kind: CardKind): CardRow {
 /**
  * The one order of the rows, and a card view holds none of its own. The
  * properties follow their order in Settings → Properties, and the parts a task
- * has of its own stand fixed around them. The card view once kept a second
- * order beside that one, so a property dragged up in Settings moved in the
- * panel and stayed where it was on the card. `properties` must be in their
- * order, which is how the board carries them.
+ * has of its own sit among them where `ranks` puts them: `rowOrder()` in
+ * `row-order.ts` says how, and a part nobody moved stands where it always
+ * did. The card view once kept a second order beside that one, so a property
+ * dragged up in Settings moved in the panel and stayed where it was on the
+ * card. `properties` must be in their order, which is how the board carries
+ * them. The title and the description have places of their own, so they ride
+ * along behind the key while it leads and at the front once it does not.
  */
-export function cardOrder(properties: readonly { id: string }[]): string[] {
-  return [
-    "_key",
-    "_title",
-    "_desc",
-    "_parent",
-    ...properties.map((p) => p.id),
-    "_checklist",
-    "_parts",
-    "_comments",
-    "_created",
-    "_updated",
-  ];
+export function cardOrder(
+  properties: readonly { id: string; position?: string }[],
+  ranks: RowRanks = {},
+): string[] {
+  const rows = rowOrder(
+    properties.map((p) => ({ id: p.id, position: p.position ?? "" })),
+    ranks,
+  );
+  const at = rows[0] === "_key" ? 1 : 0;
+  return [...rows.slice(0, at), "_title", "_desc", ...rows.slice(at)];
 }
 
 /* ------------------------------------------------------------------ */
@@ -484,16 +485,22 @@ export type CardItem = {
   builtin: boolean;
   /** The title cannot move and cannot come off. */
   fixed: boolean;
+  /** A built-in somebody moved in the order, so it holds a rank of its own. */
+  moved?: boolean;
 };
 
 const BUILTIN_COLOR = "#8b8f98";
 
 /** Every row of the card view, in `cardOrder`, with the property behind it. */
-export function cardItems(view: CardView, properties: PropertyDTO[]): CardItem[] {
+export function cardItems(
+  view: CardView,
+  properties: PropertyDTO[],
+  ranks: RowRanks = {},
+): CardItem[] {
   const byId = new Map(properties.map((p) => [p.id, p]));
   const items: CardItem[] = [];
 
-  for (const id of cardOrder(properties)) {
+  for (const id of cardOrder(properties, ranks)) {
     const row = view.rows[id];
     if (!row) continue;
     const property = byId.get(id) ?? null;
@@ -525,6 +532,7 @@ export function cardItems(view: CardView, properties: PropertyDTO[]): CardItem[]
       color: builtin === "_title" ? "#cdd2d9" : BUILTIN_COLOR,
       builtin: true,
       fixed: builtin === "_title",
+      ...(ranks[builtin as keyof RowRanks] !== undefined ? { moved: true } : {}),
     });
   }
 
@@ -882,18 +890,29 @@ function propertiesOf(items: CardItem[]): PropertyDTO[] {
 /**
  * A chip that opens its place: a square of colour, ahead of the key and of
  * every other chip, so a card that nobody rearranged still leads with its
- * square. Only the square does. A face and a checkbox's icon carry no words
- * either, but they follow `cardOrder()` like any chip with words, so a face
- * dragged after the key stays after the key. The rule keys off the mode and
- * never off a property, so it names nothing and moves with the mode a person
- * picks.
+ * square. Only the square does, and only until somebody moves the key: from
+ * then on the order alone decides, so the key can sit before a square or
+ * after it. A face and a checkbox's icon carry no words either, but they
+ * follow `cardOrder()` like any chip with words. The rule keys off the mode
+ * and never off a property, so it names nothing and moves with the mode a
+ * person picks.
  */
 export function leadsPlace(item: CardItem): boolean {
   return item.mode === "colour";
 }
 
-/** The rows in the order a card draws them: squares first, each half in `cardOrder`. */
-export function drawOrder(items: CardItem[]): CardItem[] {
+/** Whether the squares still open their places: until the key holds a rank. */
+export function squaresLead(items: CardItem[]): boolean {
+  return !items.some((item) => item.id === "_key" && item.moved);
+}
+
+/**
+ * The rows in the order a card draws them: in `cardOrder`, with the squares
+ * first while they lead. `lead` is asked of the whole card, because a place
+ * alone may not hold the key.
+ */
+export function drawOrder(items: CardItem[], lead: boolean = squaresLead(items)): CardItem[] {
+  if (!lead) return items;
   return [...items.filter(leadsPlace), ...items.filter((item) => !leadsPlace(item))];
 }
 

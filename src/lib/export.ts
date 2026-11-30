@@ -37,6 +37,7 @@ import type {
   ViewKind,
   ViewSort,
 } from "./types";
+import { readRowRanks, type RowRanks } from "./row-order";
 
 /**
  * The whole project as one file, for a team that wants its work out.
@@ -57,6 +58,8 @@ export type ProjectExport = {
     key: string;
     timeZone: string;
     cardView: CardView;
+    /** Where the built-in rows sit among the properties, in their rank space. */
+    rowRanks: RowRanks;
     doneWhen: DoneWhen | null;
     progressBy: string | null;
     typeBy: string | null;
@@ -281,6 +284,7 @@ export async function loadExport(
       key: projectRow.key,
       timeZone: readTimeZone(projectRow.timeZone),
       cardView: readCardView(projectRow.cardView, propertyList, mainBoardGroupById(viewRows)),
+      rowRanks: readRowRanks(projectRow.rowRanks),
       doneWhen: readDoneWhen(projectRow.doneWhen, propertyList),
       progressBy: readProgressBy(projectRow.progressBy, propertyList),
       typeBy: readTypeBy(projectRow.typeBy, propertyList),

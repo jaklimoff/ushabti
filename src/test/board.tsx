@@ -104,6 +104,7 @@ export function newProject(): BoardData {
     properties,
     views,
     cardView: defaultCardView(properties, views[0].groupById),
+    rowRanks: {},
     tasks: [],
     archived: [],
     archivedUnder: {},
