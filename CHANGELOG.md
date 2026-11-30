@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.63.0 — 2026-11-30
+
 ### Added
 
 - **Every part of a card can move, the Task ID too.** The parent, the checklist, the children, the comments and the two dates sit in the same order as the properties: drag a chip along its row in Settings → Card, a row in Settings → Properties, a heading of a list or a row of the Columns drawer. Settings → Properties lists them among the properties, marked built in. Once the Task ID is moved, the order alone decides, so a square of colour can sit after it. Only the title and the description stay where they are.
