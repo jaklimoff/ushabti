@@ -40,7 +40,7 @@ const { projectMembers } = await import("@/db/schema");
 const { agent, api, board, join, ok, person, project } = await import("@/test/route");
 const { listProjectsWithPulse, loadBoard } = await import("@/lib/queries");
 const { agentsAtWork, headingOf, mainColumns } = await import("@/lib/pulse");
-const { BLOCKED_KEY } = await import("@/lib/filters");
+const { BLOCKED_KEY, PARENT_KEY } = await import("@/lib/filters");
 const { dayBefore } = await import("@/lib/charts");
 
 /*
@@ -196,6 +196,49 @@ describe("Home's pulse", { timeout: 30_000 }, () => {
     expect(full.tasks.find((t) => t.id === blocked)?.blockedBy).toHaveLength(1);
     expect(home.pulse.heading).toMatchObject({ kind: "release", done: 1, total: 3 });
     expect(home.pulse.agents).toEqual({ names: ["Builder"], silent: [] });
+  });
+
+  it("counts what the board shows under a Parent rule, the view's and the lens's", async () => {
+    const owner = await person("Pulse Parent");
+    const me = api(owner);
+    const p = await project(owner);
+    const first = (await board(owner, p.id)) as Board;
+    const status = first.properties.find((x) => x.name === "Status")!;
+    const todo = status.options.find((o) => o.name === "Todo")!.id;
+    const main = first.views.find((v) => v.isDefault)!;
+    const make = async (title: string, parentId?: string) => {
+      const id = (
+        await ok<{ task: { id: string } }>(
+          me.post(`/api/projects/${p.id}/tasks`, { title, values: { [status.id]: todo } }),
+        )
+      ).task.id;
+      if (parentId) await ok(me.put(`/api/tasks/${id}/parent`, { parentId }));
+      return id;
+    };
+    const epic = await make("Epic");
+    await make("Part one", epic);
+    await make("Part two", epic);
+    const gone = await make("Deleted epic");
+    await make("Part of a deleted epic", gone);
+    await make("Loose");
+    await ok(me.del(`/api/tasks/${gone}`));
+
+    const same = async (rules: { view: unknown[]; lens: unknown[] }, want: number) => {
+      await ok(
+        me.patch(`/api/views/${main.id}`, { groupById: status.id, filters: { rules: rules.view } }),
+      );
+      await ok(
+        me.put(`/api/views/${main.id}/lens`, { filters: { rules: rules.lens }, sort: null }),
+      );
+      const { pulse } = await boardSays(owner, p.id);
+      const [home] = await listProjectsWithPulse(owner.id);
+      expect(home.pulse.columns).toEqual(pulse.columns);
+      expect(home.pulse.columns!.reduce((n, c) => n + c.count, 0)).toBe(want);
+    };
+    await same({ view: [{ propertyId: PARENT_KEY, op: "is", values: [epic] }], lens: [] }, 2);
+    await same({ view: [], lens: [{ propertyId: PARENT_KEY, op: "empty" }] }, 2);
+    await same({ view: [{ propertyId: PARENT_KEY, op: "is", values: [gone] }], lens: [] }, 1);
+    await same({ view: [], lens: [{ propertyId: PARENT_KEY, op: "not_empty" }] }, 3);
   });
 
   it("names somebody who left as the board does, on a board grouped by a person", async () => {

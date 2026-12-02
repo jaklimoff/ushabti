@@ -83,6 +83,17 @@ export const AGENT_WAITING_KEY = "_agent_waiting";
  * they are the same two days.
  */
 export const CREATED_KEY = "_created";
+
+/**
+ * "Which task is this one a part of?"
+ *
+ * A parent is a link on the task row, not a property, so it is a built-in
+ * word as Blocked is. It reads as a Tasks property from here down: the same
+ * four operators, the same picker, a chip that names the parent by its key.
+ * Only the direct parent counts. It shares its id with the card's row, because
+ * it is the same link.
+ */
+export const PARENT_KEY = "_parent";
 export const UPDATED_KEY = "_updated";
 
 /**
@@ -239,6 +250,16 @@ export const AGENT_WAITING_PROPERTY: PropertyDTO = {
   options: [],
 };
 
+/** The stand-in of the parent, a Tasks property, since a parent is a task. */
+export const PARENT_PROPERTY: PropertyDTO = {
+  id: PARENT_KEY,
+  name: "Parent",
+  type: "relation",
+  position: "",
+  config: {},
+  options: [],
+};
+
 /** The stand-ins of the two days, dates for the same reason. */
 export const CREATED_PROPERTY: PropertyDTO = {
   id: CREATED_KEY,
@@ -262,6 +283,7 @@ export const UPDATED_PROPERTY: PropertyDTO = {
 const BUILT_IN: PropertyDTO[] = [
   BLOCKED_PROPERTY,
   AGENT_WAITING_PROPERTY,
+  PARENT_PROPERTY,
   CREATED_PROPERTY,
   UPDATED_PROPERTY,
 ];
@@ -461,7 +483,9 @@ export function matches(
           ? todayIn(timeZone, new Date(task.createdAt))
           : rule.propertyId === UPDATED_KEY
             ? todayIn(timeZone, new Date(task.updatedAt))
-            : (task.values[rule.propertyId] ?? null);
+            : rule.propertyId === PARENT_KEY
+              ? (task.parentId ?? null)
+              : (task.values[rule.propertyId] ?? null);
   const type = property.type;
 
   switch (rule.op) {
@@ -866,6 +890,16 @@ export function seedValues(
        and hidden, which is the cost "Priority is High or Urgent" already
        carries. */
     if (rule.op !== "is" || rule.propertyId === groupPropertyId) continue;
+    /* "Parent is X" makes the new task a part of X. Only a parent the parent
+       route would take: one that is on the board, live, and not a part
+       itself, which is the one refusal a task with no parts can meet. The
+       server asks `parentRefusal` again and writes no parent when it says no. */
+    if (rule.propertyId === PARENT_KEY) {
+      const keys = rule.values ?? [];
+      const parent = keys.length === 1 ? tasks.find((t) => t.id === keys[0]) : undefined;
+      if (parent && !parent.archivedAt && !parent.parentId) seed[PARENT_KEY] = parent.id;
+      continue;
+    }
     /* Nothing writes a link or a run from the composer, and a value for a
        word that is not a property would be written to a property that is not
        there. */
@@ -925,7 +959,7 @@ export function seedNote(
   starts: Record<string, TaskValue> = {},
   tasks: readonly TaskName[] = [],
 ): string {
-  const byId = new Map(properties.map((p) => [p.id, p]));
+  const byId = byIdWithBuiltIn(properties);
   const said: string[] = [];
 
   for (const [propertyId, value] of Object.entries(seed)) {
@@ -962,7 +996,12 @@ function startsSaid(
 }
 
 /** What a Tasks rule needs to name a task: every task, live and archived. */
-export type TaskName = Pick<TaskDTO, "id" | "key" | "title">;
+export type TaskName = Pick<TaskDTO, "id" | "key" | "title"> & {
+  /* A seeded parent must be live and not a part itself, so the seed reads
+     both when they are there. An archived task carries no parent. */
+  archivedAt?: string | null;
+  parentId?: string | null;
+};
 
 /* ------------------------------------------------------------------ */
 /* Saying what a rule asks                                             */

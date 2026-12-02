@@ -21,6 +21,7 @@ import {
   matches,
   OPS_FOR_TYPE,
   ME_KEY,
+  PARENT_KEY,
   mergeFilters,
   offersCurrent,
   readFilters,
@@ -1109,6 +1110,7 @@ describe("the blocked rule", () => {
       "p-status",
       BLOCKED_KEY,
       AGENT_WAITING_KEY,
+      PARENT_KEY,
       CREATED_KEY,
       UPDATED_KEY,
     ]);
@@ -1181,6 +1183,7 @@ describe("the agent waiting rule", () => {
     expect(filterProperties([]).map((p) => p.name)).toEqual([
       "Blocked",
       "Agent waiting",
+      "Parent",
       "Created",
       "Updated",
     ]);

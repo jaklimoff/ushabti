@@ -7,6 +7,7 @@ import {
   keyColor,
   keyName,
   keysOf,
+  PARENT_KEY,
   readFilters,
   waitingTasks,
   type TaskName,
@@ -120,6 +121,13 @@ const QUIET = "#6b7280";
 export function matchedChip(task: TaskDTO, rule: FilterRule, board: SourceBoard): RowChip | null {
   const property = filterProperties(board.properties).find((p) => p.id === rule.propertyId);
   if (!property) return null;
+  /* A parent is a link, but the task holds one, so the chip names the
+     parent this task has: "Parent is USH-42", or "No parent". */
+  if (property.id === PARENT_KEY) {
+    const key = task.parentId;
+    const text = key ? `Parent is ${keyName(key, property, [], [], named(board))}` : "No parent";
+    return { text, color: QUIET };
+  }
   if (isBuiltIn(property.id)) {
     return {
       text: describeRule(rule, property, board.members, board.former, named(board)),

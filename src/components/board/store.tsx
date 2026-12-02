@@ -33,6 +33,7 @@ import {
   EMPTY_FILTERS,
   groupsAnew,
   mergeFilters,
+  PARENT_KEY,
   startsOnCurrent,
   waitingTasks,
 } from "@/lib/filters";
@@ -1228,6 +1229,8 @@ export function BoardProvider({
 
   const createTask = useCallback<Store["createTask"]>(
     async (input) => {
+      /* A seeded parent is a link, not a value: it goes as its own field. */
+      const { [PARENT_KEY]: parent, ...valuesOf } = input.values ?? {};
       try {
         /* What the route really answers: the row it wrote, and the key it
            wears. Not a whole card — calling it one is how a card reached the
@@ -1244,10 +1247,12 @@ export function BoardProvider({
             | "createdAt"
             | "updatedAt"
             | "values"
+            | "parentId"
           >;
         }>(`/api/projects/${projectId}/tasks`, {
           title: input.title,
-          values: input.values ?? {},
+          values: valuesOf,
+          ...(typeof parent === "string" ? { parentId: parent } : {}),
           afterId: input.afterId ?? null,
           atTop: input.atTop ?? false,
         });
@@ -1263,7 +1268,7 @@ export function BoardProvider({
           commentCount: 0,
           blockedBy: [],
           parts: null,
-          parentId: null,
+          parentId: task.parentId ?? null,
           description: task.description ?? "",
           archivedAt: null,
         };

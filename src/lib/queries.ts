@@ -551,12 +551,15 @@ export async function pulseBoards(
       .where(live),
     /* What a live task waits on, as the board's `waitingLinks` reads it. A
        blocker that is archived is over and one that is deleted counts not
-       at all, so only a live blocker can matter, and `isOver` below decides. */
+       at all, so only a live blocker can matter, and `isOver` below decides.
+       The parent of a live task comes in the same statement, because a
+       Parent rule reads it; a parent that was deleted still counts, as on
+       the board. */
     db
-      .select({ fromId: taskLinks.fromId, toId: taskLinks.toId })
+      .select({ fromId: taskLinks.fromId, toId: taskLinks.toId, kind: taskLinks.kind })
       .from(taskLinks)
       .innerJoin(tasks, eq(tasks.id, taskLinks.toId))
-      .where(and(live, eq(taskLinks.kind, BLOCKS))),
+      .where(and(live, inArray(taskLinks.kind, [BLOCKS, PARENT]))),
     runs,
   ]);
 
@@ -566,6 +569,10 @@ export async function pulseBoards(
     bag[v.propertyId] = v.value as TaskValue;
     valuesByTask.set(v.taskId, bag);
   }
+  /* One level deep, so a part has one parent row at most. */
+  const parentOf = new Map(
+    blockRows.filter((l) => l.kind === PARENT).map((l) => [l.toId, l.fromId]),
+  );
   const lenses = new Map(lensRows.map((r) => [r.viewId, r.filters]));
   const inProject = <T extends { projectId: string }>(list: T[], id: string) =>
     list.filter((r) => r.projectId === id);
@@ -611,6 +618,7 @@ export async function pulseBoards(
     );
     const waitsOn = new Map<string, number[]>();
     for (const link of blockRows) {
+      if (link.kind !== BLOCKS) continue;
       const blocker = blockers.get(link.fromId);
       if (!blocker || blocker.over || !blockers.has(link.toId)) continue;
       waitsOn.set(link.toId, [...(waitsOn.get(link.toId) ?? []), blocker.number]);
@@ -639,7 +647,8 @@ export async function pulseBoards(
         .map(({ projectId: _, ...f }) => ({ ...f, kind: f.kind === "agent" ? "agent" : "human" })),
       properties: propertyList,
       views: viewList,
-      /* The words of a task are left out: no filter and no count reads them. */
+      /* The words of a task are left out: no filter and no count reads them.
+         Its parent is in, because a Parent rule reads it. */
       tasks: here.map((t) => ({
         id: t.id,
         number: t.number,
@@ -656,7 +665,7 @@ export async function pulseBoards(
         commentCount: 0,
         blockedBy: (waitsOn.get(t.id) ?? []).sort((a, b) => a - b).map(key),
         parts: null,
-        parentId: null,
+        parentId: parentOf.get(t.id) ?? null,
       })),
       runs: inProject(runRows, row.id).map((r) => ({
         taskId: r.taskId,

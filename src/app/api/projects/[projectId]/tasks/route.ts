@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { projects, tasks, taskValues } from "@/db/schema";
+import { projects, taskLinks, tasks, taskValues } from "@/db/schema";
 import { dropHidden } from "@/lib/hidden";
 import {
   body,
@@ -9,14 +9,18 @@ import {
   json,
   mayOnly,
   optionalStr,
+  readId,
   route,
   str,
 } from "@/lib/api";
+import { PARENT, parentRefusal } from "@/lib/links";
 import {
   loadProperties,
+  projectLinks,
   rankedTask,
   rankNeighbour,
   rankOnTheEnd,
+  taskCards,
   withProjectLock,
 } from "@/lib/queries";
 import { rankBefore, rankBetween } from "@/lib/rank";
@@ -38,9 +42,18 @@ export const POST = route<Ctx>(async (req, ctx) => {
     /** Put the new task straight after this one. Used by the column "+" button. */
     afterId?: string | null;
     atTop?: boolean;
+    /**
+     * Make the new task a part of this one. A filter "Parent is X" seeds it.
+     * A parent that is gone, archived, on another board or a part itself is
+     * left out and the task is written with no parent, as a seed the server
+     * would not take is never the reason a task is lost.
+     */
+    parentId?: string | null;
   }>(req);
 
   const title = str(input.title, "Title", { max: 400 });
+  const askedParent =
+    input.parentId === undefined || input.parentId === null ? null : readId(input.parentId, "task");
   const description = optionalStr(input.description, "Description") ?? "";
 
   /* The values are checked before the lock, through the shared pool. Checked
@@ -94,6 +107,40 @@ export const POST = route<Ctx>(async (req, ctx) => {
       .returning();
     const task = { ...row, key: `${project.key}-${row.number}` };
 
+    /* The parent goes through the same rule as the parent route, under the
+       same lock. The new task has no parts, so only a parent that is a part
+       itself is refused; a refusal writes no parent rather than no task. */
+    let parentId: string | null = null;
+    let parentNumber = 0;
+    if (askedParent) {
+      const [parent] = await tx
+        .select({
+          id: tasks.id,
+          number: tasks.number,
+          projectId: tasks.projectId,
+          archivedAt: tasks.archivedAt,
+          deletedAt: tasks.deletedAt,
+        })
+        .from(tasks)
+        .where(eq(tasks.id, askedParent));
+      if (parent && parent.projectId === projectId && !parent.archivedAt && !parent.deletedAt) {
+        const touching = (await projectLinks(projectId, tx, PARENT)).filter(
+          (e) => e.toId === parent.id,
+        );
+        /* A deleted task is off every board, so its rows refuse nothing. */
+        const cards = await taskCards(
+          touching.map((e) => e.fromId),
+          tx,
+        );
+        const live = touching.filter((e) => !cards.get(e.fromId)?.gone);
+        if (!parentRefusal(live, parent.id, task.id, () => "")) {
+          await tx.insert(taskLinks).values({ fromId: parent.id, toId: task.id, kind: PARENT });
+          parentId = parent.id;
+          parentNumber = parent.number;
+        }
+      }
+    }
+
     /* The seeds are written under the lock that wrote the task, as a rule in
        Settings is: a rule written beside this create either sees the task or
        is seen by the drop. A seed can hide another one, so the drop follows. */
@@ -136,6 +183,17 @@ export const POST = route<Ctx>(async (req, ctx) => {
           kind: "created",
           data: { title, assigneeIds, options: optionsOf(shown, props) },
         },
+        ...(parentId
+          ? [
+              {
+                projectId,
+                taskId: task.id,
+                actorId: user.id,
+                kind: "link" as const,
+                data: { action: "parented", parentKey: `${project.key}-${parentNumber}` },
+              },
+            ]
+          : []),
       ],
     });
     /* The tab that made the task hears no bell, so the answer carries what
@@ -147,11 +205,13 @@ export const POST = route<Ctx>(async (req, ctx) => {
       .where(eq(taskValues.taskId, task.id));
     const kept: Record<string, TaskValue> = {};
     for (const row of stored) kept[row.propertyId] = row.value as TaskValue;
-    return { task: { ...task, values: kept }, rewrote, ring };
+    return { task: { ...task, values: kept, parentId }, rewrote, ring };
   });
 
   await ring();
-  /* A rewrite moved rows this tab did not ask about, so it hears the bell too. */
-  await broadcast({ projectId, scope: "board", clientId: rewrote ? undefined : clientIdOf(req) });
+  /* A rewrite moved rows this tab did not ask about, so it hears the bell
+     too. So does a new part: the parent's count of parts is the server's. */
+  const own = rewrote || task.parentId ? undefined : clientIdOf(req);
+  await broadcast({ projectId, scope: "board", clientId: own });
   return json({ task }, 201);
 });
