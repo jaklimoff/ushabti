@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.64.0 — 2026-12-02
+
 ### Added
 
 - **Filter by Parent.** The filter menu offers Parent beside Blocked and Created: "Parent is USH-42" shows the parts of that task, "Parent is empty" shows only the top-level tasks, and "is not" keeps the tasks with no parent. A task added under "Parent is USH-42" becomes a part of USH-42, and the composer says so first.
