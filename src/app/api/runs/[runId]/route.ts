@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { agentRuns } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
@@ -27,6 +27,9 @@ import {
 type Ctx = { params: Promise<{ runId: string }> };
 
 const OVER = "That run is over.";
+
+/** The statuses a `lost` may close, as `mayReportLost` says, for the SQL. */
+const LOST_MAY_CLOSE: RunStatus[] = RUN_STATUSES.filter(mayReportLost);
 
 /**
  * The run with the tail of its log, or with `?before=<line id>` the hundred
@@ -173,17 +176,37 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
    * leave a row both ended and running, which `isOpen` would then accept.
    */
   const rings = await db.transaction(async (tx) => {
+    /* The door above read the status a moment ago, and a hand-over can
+       commit in between. So a `lost` asks the same question again in the
+       statement that writes it, or it would overwrite that hand-over. */
     const [written] = await tx
       .update(agentRuns)
       .set(patch)
-      .where(and(eq(agentRuns.id, runId), isNull(agentRuns.endedAt)))
+      .where(
+        and(
+          eq(agentRuns.id, runId),
+          isNull(agentRuns.endedAt),
+          status === "lost" ? inArray(agentRuns.status, LOST_MAY_CLOSE) : undefined,
+        ),
+      )
       .returning({
         updatedAt: agentRuns.updatedAt,
         reportDueAt: agentRuns.reportDueAt,
         endedAt: agentRuns.endedAt,
         step: agentRuns.step,
       });
-    if (!written) throw new HttpError(409, OVER);
+    if (!written) {
+      if (status === "lost") {
+        const [now] = await tx
+          .select({ status: agentRuns.status, endedAt: agentRuns.endedAt })
+          .from(agentRuns)
+          .where(eq(agentRuns.id, runId));
+        if (now && !now.endedAt && !mayReportLost(now.status as RunStatus)) {
+          throw new HttpError(409, LOST_ON_WAITING);
+        }
+      }
+      throw new HttpError(409, OVER);
+    }
     if (texts) await replaceSteps(runId, texts, tx);
     if (typeof stepIndex === "number") await setCurrentStep(runId, stepIndex, tx);
     if (line) await addLog(runId, line, tx);
