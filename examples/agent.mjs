@@ -114,7 +114,16 @@ for (let index = 0; index < plan.length; index += 1) {
     for (;;) {
       await wait(2000);
       const { run: fresh } = await call("GET", `/api/runs/${run.id}`);
-      if (fresh.control === "stop" || fresh.endedAt) process.exit(0);
+      // Ended under us: a person took the card over, so there is nothing to close.
+      if (fresh.endedAt) process.exit(0);
+      if (fresh.control === "stop") {
+        await call("PATCH", `/api/runs/${run.id}`, {
+          status: "stopped",
+          log: "stopped on request",
+        });
+        console.log("A person asked me to stop while paused. Run closed.");
+        process.exit(0);
+      }
       if (fresh.control === "resume") break;
     }
     // Saying "running" is what clears the resume word and moves the card.

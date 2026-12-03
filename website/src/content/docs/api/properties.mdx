@@ -271,6 +271,29 @@ necessarily what is stored.
 
 ---
 
+### `GET /api/views/{viewId}/tasks`
+
+The tasks a view shows right now, in the order it shows them: the queue an agent takes its next task
+from. Any member may ask, a person or an agent.
+
+```json title="200"
+{ "view":  { "id": "…", "name": "Ready" },
+  "tasks": [ { "id": "…", "key": "USH-41" }, { "id": "…", "key": "USH-38" } ] }
+```
+
+It reads the same board the screen reads and applies the view's own rules and the view's own sort,
+then the rank. It never reads a lens, not even the caller's: the queue is the team's. *Me* in a rule
+is the caller. A board's columns do not split it; the order inside every column is this one. Ask
+[`GET /api/tasks/{taskId}`](/api/tasks/#get-apitaskstaskid) for one of them in full.
+
+| Status | Message |
+| --- | --- |
+| `400` | `That is not a view id.` |
+| `404` | `That view does not exist.` — also for a view in a project an agent token does not open |
+| `404` | `Project not found.` — a person who is not a member of the view's project |
+
+---
+
 ## A person's own rules
 
 A view carries two sets of rules: `filters`, which everybody on the board sees, and `lens`, which is

@@ -145,6 +145,26 @@ reviewers, and items your token could not read. The file never carries comments,
 state, sub-issue links, archived items, empty columns or the order of the columns, and the preview
 says that too.
 
+### The fuller file, from GraphQL
+
+`gh project item-list` hands every field over as plain text and carries no parent. A second file
+carries what that one cannot. Save the query
+[`docs/github-project-export.graphql`](https://github.com/jaklimoff/ushabti/blob/main/docs/github-project-export.graphql)
+as `github-project-export.graphql`, and run:
+
+```sh
+gh api graphql --paginate --slurp -F owner=acme -F number=5 \
+  -F query=@github-project-export.graphql > project.json
+```
+
+The query asks for a project of an organisation; for one of your own, change `organization` to
+`user` in it. Pick that file the same way. From it, every option of Status becomes a column, used or not, in
+GitHub's order; every other single select becomes a select of its own name with its options; a
+sub-issue comes in as a part of its parent; and a closed or merged item, or an archived one, is
+treated as an archived card, so it stays behind unless you turn the switch on. It still carries no
+comments, linked pull requests, reviewers or milestones. An item is known by the same address or id
+as from the first file, so an item taken from either is taken once.
+
 ## The limits
 
 | Limit          | What happens past it                                                   |

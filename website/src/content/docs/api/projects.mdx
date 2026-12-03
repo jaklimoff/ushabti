@@ -87,6 +87,23 @@ A task does not store its own key; `USH-14` is built from the prefix each time. 
 every link and every agent instruction that used the old one stops working.
 </Aside>
 
+`agentRules` is how to work on this board, in words every agent of it is given: at most 20000
+characters, trimmed, `""` for none. A change writes a `rules` line on the project carrying the words
+and their `hash`, so the rules a run was given can be matched to the change that wrote them. Saving
+the same words again writes nothing.
+
+## `GET /api/projects/{projectId}/agent-rules`
+
+The rules for agents, for any member, a person or an agent. The claim of a run carries the same
+object; this is for an agent that files or refines tasks and holds no run.
+
+```json title="200"
+{ "rules": { "text": "Write the tests first.", "hash": "3f9a1c0b7e24" } }
+```
+
+`text` is `""` when nobody wrote any. `hash` is the first twelve hex characters of the SHA-256 of
+`text`, the same as on the `rules` line that wrote them.
+
 ## `PATCH /api/projects/{projectId}/card-view` <Badge text="people only" variant="note" size="small" />
 
 Arranges the card every board of this project draws. Any member may; **an agent may not**, because
@@ -438,11 +455,17 @@ Creating an agent does **not** create a token. That is the next call, deliberate
 
 ### `PATCH /api/projects/{projectId}/agents/{agentId}` <Badge text="owner and admins" variant="caution" size="small" />
 
-Changes the colour and the emoji of an agent. Send either one, or both.
+Changes the name, the colour and the emoji of an agent, and its switches. Send any of them. It needs
+a session: a personal token gets `403 A personal token cannot do this. Sign in to do it.`
 
 ```json title="request"
-{ "color": "#2f9e7a", "emoji": "🦊" }
+{ "name": "Builder", "color": "#2f9e7a", "emoji": "🦊", "acts": { "delete": true, "ship": false } }
 ```
+
+`name` is at most 80 characters, and no other agent of the project may hold it, whatever the case.
+`acts` switches [acts](/api/#an-agents-switches) on or off for this agent on this board alone: each
+key is one of `create`, `delete`, `archive`, `checklist`, `structure` and `ship`, each value `true`
+or `false`. Only an act that changes is written, and each writes one `may` line on the project.
 
 `color` is one of the eleven avatar colours, the same list a person picks from on `/account`.
 `emoji` is exactly one emoji, checked as a person's is, and `null` clears it so the agent wears ◆
@@ -458,8 +481,10 @@ not even for itself. The change is broadcast, so every open board draws it.
 | `400` | `That member is a person, not an agent.` |
 | `400` | `Pick one of the colours on offer.` |
 | `400` | `A face is one emoji, or null for the ◆.` |
+| `400` | `The acts are an object of act and on or off.` · `There is no act called {act}.` · `An act is on or off.` |
 | `403` | `Only the owner or an admin can change an agent.` |
 | `404` | `That agent is not in this project.` |
+| `409` | `Another agent here is already called {name}.` |
 
 ### `DELETE /api/projects/{projectId}/agents/{agentId}` <Badge text="owner and admins" variant="caution" size="small" />
 

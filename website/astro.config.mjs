@@ -106,7 +106,7 @@ export default defineConfig({
             { label: "The task panel", link: "/guides/task-panel/" },
             { label: "Settings", link: "/guides/settings/" },
             { label: "People and projects", link: "/guides/people/" },
-            { label: "Bring a board from Trello", link: "/guides/import/" },
+            { label: "Bring a board from Trello or GitHub", link: "/guides/import/" },
           ],
         },
         {
@@ -133,6 +133,7 @@ export default defineConfig({
             { label: "Properties and views", link: "/api/properties/" },
             { label: "Agents and runs", link: "/api/runs/" },
             { label: "Live events", link: "/api/events/" },
+            { label: "Files", link: "/api/attachments/" },
             { label: "Webhooks", link: "/api/webhooks/" },
           ],
         },

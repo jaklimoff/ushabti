@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PROPERTY_TYPES, VIEW_KINDS, VIEW_KIND_LABEL } from "../types";
@@ -103,5 +103,22 @@ describe("the README and the guides follow the code", () => {
     const heading = doc.match(/^## .*kinds.*$/im)?.[0] ?? "";
     expect(heading).not.toBe("");
     expect(NUMBERS.filter((n) => says(heading, n))).toEqual([]);
+  });
+});
+
+describe("the API pages hold together", () => {
+  it("open every page under api/ from the sidebar", () => {
+    const config = read("website/astro.config.mjs");
+    const dir = path.resolve(process.cwd(), "website/src/content/docs/api");
+    const pages = readdirSync(dir)
+      .filter((f) => f.endsWith(".mdx"))
+      .map((f) => (f === "index.mdx" ? "/api/" : `/api/${f.replace(/\.mdx$/, "")}/`));
+    expect(pages.filter((link) => !config.includes(`link: "${link}"`))).toEqual([]);
+  });
+
+  it("show the example agent as the repository holds it", () => {
+    const doc = read("website/src/content/docs/agents/example.mdx");
+    const block = doc.match(/```js title="examples\/agent\.mjs"\n([\s\S]*?)```\n/)?.[1];
+    expect(block).toBe(read("examples/agent.mjs"));
   });
 });

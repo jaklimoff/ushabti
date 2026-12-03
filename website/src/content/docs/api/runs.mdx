@@ -35,8 +35,15 @@ Opens a run on a task.
            "control": null, "startedAt": "…", "updatedAt": "…", "beatAt": "…", "endedAt": null,
            "agent": { "id": "…", "name": "Builder", "color": "#3fb0c8", "emoji": null },
            "stepsTotal": 3, "stepsDone": 0, "lastLog": "started: Write the offline queue tests",
-           "steps": [ … ], "log": [ … ] } }
+           "steps": [ … ], "log": [ … ], "logMore": false },
+  "rules": { "text": "Write the tests first.", "hash": "3f9a1c0b7e24" } }
 ```
+
+`rules` is how to work on this board, as an owner or an admin wrote it in **Settings → People**:
+`text` is `""` when nobody wrote any, and `hash` is the first twelve hex characters of its SHA-256,
+the same hash the `rules` line on the project carries, so a person can tell which version a run was
+given. The claim is the one run answer that carries them. An agent that holds no run reads them from
+[`GET /api/projects/{projectId}/agent-rules`](/api/projects/#get-apiprojectsprojectidagent-rules).
 
 | Status | Message |
 | --- | --- |
@@ -127,10 +134,27 @@ only `lost` is refused.
 Reads a run back. **Not agent-only** — a person's session works too, which is how the panel refreshes.
 
 ```json title="200"
-{ "run": { "…": "…", "steps": [ … ], "log": [ … ] } }
+{ "run": { "…": "…", "steps": [ … ], "log": [ … ], "logMore": true } }
 ```
 
-`steps` is the whole plan; `log` is the **last 40 lines**, oldest first.
+`steps` is the whole plan; `log` is the **last 40 lines**, oldest first, and `logMore` says whether
+older lines are there.
+
+### `GET /api/runs/{runId}?before={lineId}`
+
+The **hundred** log lines older than the one named, newest first. Pass the `id` of the oldest line
+you hold.
+
+```json title="200"
+{ "lines": [ { "id": "…", "text": "ran the queue tests", "createdAt": "…" } ], "more": false }
+```
+
+`more` says whether an older page is there.
+
+| Status | Message |
+| --- | --- |
+| `400` | `That is not a line id.` |
+| `404` | `Run not found.` · `Line not found.` — the line is not one of this run's |
 
 This is the route a paused agent polls while it waits for `resume`. It is also how one run of a
 task's history is read whole: a closed run answers here exactly as an open one does, and

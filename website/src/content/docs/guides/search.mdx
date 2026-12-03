@@ -81,11 +81,16 @@ Opening a task closes the list and **keeps the words**, so working through three
 
 ## What it costs
 
-Nothing on the server. The board is already in your browser — every task, with its description — so
-the search runs there and answers between keystrokes.
+Almost nothing on the server. The board is already in your browser — every live task with its
+description, and every archived task without one — so the search runs there and answers between
+keystrokes.
 
-That is also its limit: it can only find what the board loaded, and a board loads every task at
-once. The day a board pages, this becomes a query.
+The descriptions of the archived tasks stay on the server. The search asks
+[`GET /api/projects/{projectId}/search`](/api/board/#get-apiprojectsprojectidsearchq) for those, and
+what it finds joins the bottom of the list when it arrives, so it never moves the row you are on.
+
+The browser half can only find what the board loaded, and a board loads every task at once. The day
+a board pages, that half becomes a query too.
 
 <LinkCard
   title="The task panel"

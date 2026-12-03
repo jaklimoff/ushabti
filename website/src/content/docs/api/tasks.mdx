@@ -103,6 +103,7 @@ The task in full — everything the panel shows.
         "data": { "property": "Status", "value": "In Progress" },
         "actor": { "id": "…", "name": "Ada", "color": "#6d5bd0", "emoji": null } }
     ],
+    "activityMore": true,               // older lines are there: read them with ?before=
 
     "run": null,                        // or the open run, with `steps` and the last 40 `log` lines
 
@@ -131,6 +132,8 @@ or `restored`, and so does a `deleted` one — see
 in from Trello or GitHub (`data.source`) and names the card or item it came from in `data.sourceId`; the webhook behind it rings once
 for the whole import, off the line about the project. An `attachment` entry carries `data.action`,
 `added` or `removed`, with `data.attachmentId` and `data.name`.
+A `description` entry carries `data.versionId`: both texts of that edit are read with
+[`GET /api/tasks/{taskId}/description-versions/{versionId}`](#get-apitaskstaskiddescription-versionsversionid).
 `author` and `actor` are `null` when the user row has been deleted.
 
 This route answers for an archived task exactly as it does for a live one, which is what makes a
@@ -139,6 +142,46 @@ link to one still open it.
 <Aside type="note" title="A 200 with a null task is possible">
 If the row disappears between the lookup and the read, the answer is `{"task": null}` at `200`.
 </Aside>
+
+---
+
+## `GET /api/tasks/{taskId}/activity?before={lineId}`
+
+The activity of a task older than the line named, **sixty at a time**, newest first. The task read
+carries the newest sixty, with `activityMore`, so this only goes on from there: pass the `id` of the
+last line you hold.
+
+```json title="200"
+{ "activity": [ { "id": "…", "kind": "value", "createdAt": "…", "data": { … }, "actor": { … } } ],
+  "more": false }
+```
+
+A line has the shape of an `activity` line of the task. `more` says whether an older page is there.
+Any member, a person or an agent, may read it.
+
+| Status | Message |
+| --- | --- |
+| `400` | `Name the line to read before, as ?before=.` · `That is not a line id.` |
+| `404` | `Task not found.` — also for an agent token of another project · `Line not found.` — the line is not one of this task's |
+| `404` | `Project not found.` — a person who is not a member of the task's project |
+
+## `GET /api/tasks/{taskId}/description-versions/{versionId}`
+
+One edit of a task's description, both texts. The `description` line of the activity names it in
+`data.versionId`. Any member, a person or an agent, may read it.
+
+```json title="200"
+{ "version": { "id": "…", "before": "The old words", "after": "The new words", "createdAt": "…",
+               "actor": { "id": "…", "name": "Ada", "kind": "human" } } }
+```
+
+`actor` is `null` when the user row has been deleted.
+
+| Status | Message |
+| --- | --- |
+| `400` | `That is not a version id.` |
+| `403` | `That token belongs to another project.` |
+| `404` | `Task not found.` · `Version not found.` — also a version of another task · `Project not found.` |
 
 ---
 

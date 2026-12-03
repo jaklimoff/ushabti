@@ -319,12 +319,15 @@ These are consequences of the design, not defects. Read them before you build on
 - **The browser loads the archived tasks too**, in `archived` beside `tasks`,
   because the search reads every task in the project and a link to an archived
   one still opens its panel. They are carried light — the key, the title, the
-  description, the rank and the date — with no values and no counts, so a long
-  archive costs a row of words each and nothing more. No view draws them; the
+  rank and the date — with no description, no values and no counts, so a long
+  archive costs a row of words each and nothing more. Their descriptions stay
+  on the server, and `/api/projects/{id}/search` looks through them. No view draws them; the
   archive page draws the same rows. It follows the line below: the day a board pages, the archive has to become a
   query first.
 - **Search reads the board the browser already has**, which is why it answers on
-  the keystroke and asks the server nothing. It follows the line above: the day
+  the keystroke. The one thing it asks the server is the descriptions of the
+  archived tasks, which the board does not carry; those hits join the bottom
+  of the list when they arrive. It follows the line above: the day
   a board pages, search has to become a query. It looks at the key, the title
   and the description, and at nothing else — a comment or a checklist item is
   not searched. A key match comes before a title match, and a title match

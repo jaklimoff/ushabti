@@ -12,27 +12,38 @@ an agent with a token calls exactly the same ones.
 
 ## Authentication
 
-Two ways in, checked in this order:
+Three ways in, checked in this order:
 
 ```http title="an agent"
 Authorization: Bearer ush_xK3nQ8vB2mLp9wZf…
 ```
 
-```http title="a person"
+```http title="a person's script"
+Authorization: Bearer ushp_Rt7wQ2mNc4Lz…
+```
+
+```http title="a person in a browser"
 Cookie: ushabti_session=…
 ```
 
-The bearer header is read first; a token that does not start with `ush_` is ignored entirely and the
+The bearer header is read first. A token that starts with `ushp_` is a personal token, one that
+starts with `ush_` is an agent token, and anything else in the header is ignored entirely and the
 cookie is tried instead.
 
-| | Session cookie | Bearer token |
-| --- | --- | --- |
-| Set by | `POST /api/auth/login` or `/register` | **Settings → People → Connect** |
-| Name / prefix | `ushabti_session` | `ush_` + 32 random bytes |
-| Lifetime | 30 days | until revoked |
-| Scope | every project you are a member of | **one project** |
-| Stored as | the SHA-256 digest of the cookie, in `sessions` | a SHA-256 digest — the plain text is shown once |
-| Flags | `httpOnly`, `SameSite=Lax`, `secure` in production | — |
+| | Session cookie | Agent token | Personal token |
+| --- | --- | --- | --- |
+| Made by | `POST /api/auth/login` or `/register` | **Settings → People → Connect** | **Account → Personal tokens**, or [`POST /api/auth/tokens`](/api/auth/#post-apiauthtokens) |
+| Name / prefix | `ushabti_session` | `ush_` + 32 random bytes | `ushp_` + 32 random bytes |
+| Who calls | a person | an agent, a member with `kind = "agent"` | the person who made it |
+| Lifetime | 30 days | until revoked | 30 days, 90, a year or never, as chosen; until revoked |
+| Scope | every project you are a member of | **one project** | every project the person is a member of |
+| Stored as | the SHA-256 digest of the cookie, in `sessions` | a SHA-256 digest — the plain text is shown once | a SHA-256 digest — the plain text is shown once |
+| Flags | `httpOnly`, `SameSite=Lax`, `secure` in production | — | — |
+
+A personal token **is its person**: the feed names them, with the token's name as *via*, and every
+gate below treats it as a person. It cannot do what lets somebody else in or hands data out on its
+own, because a leaked one must not open that door: those routes are **session only**. Changing the
+password, **Sign out everywhere** and a spent reset link revoke every personal token of the account.
 
 <Aside type="caution" title="Ten failures in ten minutes">
 A wrong password, a refused sign-up and a token that opens nothing are counted per calling address —
@@ -44,19 +55,45 @@ anything reachable from the internet.
 
 ## Who may call what
 
-Five gates. A route that declares none of them is **callable by an agent**, which is the deliberate
-default: content is shared.
+Six gates. A route that declares none of them is **callable by an agent**, which is the deliberate
+default: content is shared. A route may carry more than one.
 
-| Gate | Refuses with | Guards |
-| --- | --- | --- |
-| *(none)* | — | Any member, human or agent. |
-| **human only** | `403 Only a person can do this.` | Filters on a view, a run's control word, and everything that hands out access. |
-| **owner and admins** | `403 Only the owner or an admin can {what}.` | Deleting a property, an option, a view; the main view; members and invites; agents and tokens; webhooks; import; the project's settings. |
-| **owner only** | `403 Only the owner can {what}.` | Deleting the project, handing it over, and changing an admin's role. |
-| **agent only** | `403 Only an agent can do this.` | `GET /api/agent/me` and the run routes. |
+| Gate | In the code | Refuses with | Guards |
+| --- | --- | --- | --- |
+| *(none)* | `guard()` | — | Any member, a person or an agent. |
+| **human only** | `humanOnly()` | `403 Only a person can do this.` | Filters on a view, a run's control word, and everything that hands out access. |
+| **session only** | `signedInOnly()`, or a route that asks for a session | `403 A personal token cannot do this. Sign in to do it.` | Agents and their tokens, members, invites, reset links, webhooks, presence, the public changelog switch, the owner's acts, your own account and its personal tokens, and the list of your projects. |
+| **owner and admins** | `adminOnly()` | `403 Only the owner or an admin can {what}.` | Deleting a property, an option, a view; the main view; members and invites; agents and tokens; webhooks; import; the project's settings. |
+| **owner only** | `ownerOnly()` | `403 Only the owner can {what}.` | Deleting the project, handing it over, and changing an admin's role. It is session only as well. |
+| **agent only** | `agentOnly()` | `403 Only an agent can do this.` | `GET /api/agent/me` and the run routes. |
 
+**Owner and admins** and **owner only** are human only too, so an agent token never passes them.
 Everything also passes through a project check first: **not a member** is answered
-`404 Project not found.`, not `403`, so the API does not say whether a project exists.
+`404 Project not found.`, not `403`, so the API does not say whether a project exists. An agent
+token that names another project is answered `403 That token belongs to another project.`
+
+### An agent's switches
+
+An owner or an admin can switch an act off for one agent on one board, on the **May** line of the
+agent in **Settings → People**, or with `acts` on
+[`PATCH /api/projects/{projectId}/agents/{agentId}`](/api/projects/#patch-apiprojectsprojectidagentsagentid).
+They are kept on the agent's membership, `project_members.acts`, which holds only what somebody
+changed. A route behind one asks `mayOnly()`; a person, with a session or a personal token, always
+passes it.
+
+| Act | Off by default | The routes it guards |
+| --- | --- | --- |
+| `create` | no | `POST /api/projects/{projectId}/tasks` |
+| `delete` | **yes** | `DELETE /api/tasks/{taskId}`, `POST /api/tasks/{taskId}/restore` |
+| `archive` | no | `POST` and `DELETE /api/tasks/{taskId}/archive` |
+| `checklist` | no | `PATCH /api/checklist/{itemId}` with new words, `DELETE /api/checklist/{itemId}` |
+| `structure` | no | Adding a property, an option or a view; `PATCH` of a property, an option or a view; `POST /api/projects/{projectId}/row-order` |
+| `ship` | no | `POST /api/options/{optionId}/ship` — which needs `archive` too |
+
+An act that is off answers `403 This project does not let Builder create tasks.`, with the agent's
+name and the act's words. `GET /api/agent/me` lists the acts that are off in `project.off`, so a
+well-behaved agent does not try them. A switch only takes away: an agent with every switch on is the
+member it always was.
 
 ## Errors
 
@@ -104,7 +141,7 @@ Title is too long (max 400 characters).
 Timestamps are ISO 8601 strings. There is no envelope around success — each route names its own
 top-level key (`{ "task": … }`, `{ "board": … }` — see each page).
 
-## Two headers worth sending
+## A header worth sending
 
 ```http
 x-ushabti-client: <any string you choose>
@@ -116,7 +153,7 @@ a client id and your own tab will skip its own echo instead of refetching. Optio
 ## The pages
 
 <CardGrid>
-  <LinkCard title="Authentication" href="/api/auth/" description="Register, sign in, your own account, sessions." />
+  <LinkCard title="Authentication" href="/api/auth/" description="Register, sign in, your own account, personal tokens, sessions." />
   <LinkCard title="Projects and people" href="/api/projects/" description="Projects, members, agents, tokens." />
   <LinkCard title="The board" href="/api/board/" description="The one read that returns everything." />
   <LinkCard title="Tasks" href="/api/tasks/" description="Create, edit, move, values, checklist, comments." />
@@ -129,9 +166,10 @@ a client id and your own tab will skip its own echo instead of refetching. Optio
 
 ## Routes with no page
 
-Every route a token may call has a page. These do not, because a token is refused at their door —
-each is **human only**, or **owner and admins**, which is human only as well — and the screen that
-calls them is the documentation that matters:
+Every route an agent may call has a page. These do not, because an agent token is refused at their
+door — each is **human only**, or **owner and admins**, which is human only as well — and the screen
+that calls them is the documentation that matters. A personal token passes some of them, as its
+person would:
 
 | Route | Why a token cannot call it |
 | --- | --- |
@@ -141,4 +179,3 @@ calls them is the documentation that matters:
 | `PATCH /api/projects/{projectId}/card-view`, `PATCH /api/views/{viewId}/card-view` | What a card shows is arranged by a person in **Settings → Card view**. |
 | `POST /api/projects/{projectId}/import`, `…/import/preview` | Bringing a board in from Trello: owner and admins. See [Import](/guides/import/). |
 | `POST`/`DELETE /api/projects/{projectId}/releases`, `…/sprints` | Turning releases and sprints on and off is structure: owner and admins. |
-| `GET /api/projects/{projectId}/webhooks/{id}/count` | How many deliveries go with a webhook if it is deleted: owner and admins, as every webhook route is. |

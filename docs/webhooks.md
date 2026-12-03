@@ -194,7 +194,7 @@ overlap and no second secret.
 
 ## The routes
 
-All four are `adminOnly`, and a token is refused: a webhook is structure, and
+All six are `adminOnly` and need a session: an agent token and a personal token are both refused. A webhook is structure, and
 structure is the owner's and the admins'.
 
 | What | Call |
@@ -204,6 +204,7 @@ structure is the owner's and the admins'.
 | URL, kinds, on or off, or `{"roll": true}` | `PATCH /api/projects/{projectId}/webhooks/{id}` |
 | Send a test | `POST /api/projects/{projectId}/webhooks/{id}` |
 | Delete it | `DELETE /api/projects/{projectId}/webhooks/{id}` |
+| How many deliveries go with it if it is deleted | `GET /api/projects/{projectId}/webhooks/{id}/count` |
 
 ## What a receiver should do
 

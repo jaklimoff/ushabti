@@ -1,14 +1,16 @@
 ---
 title: Authentication API
-description: Register, sign in, sign out, change your name, colour and password, and end your other sessions.
+description: Register, sign in, sign out, read and change who you are, make personal tokens, and end your other sessions.
 sidebar:
   order: 2
 ---
 
 import { Aside, Badge } from '@astrojs/starlight/components'
 
-These routes are for people. **A bearer token is ignored here** — an agent has no account to manage
-and no password to change.
+These routes are for people. An agent has no account to manage and no password to change, so an
+agent token is refused or ignored here. A personal token reads who it is with
+[`GET /api/auth/me`](#get-apiauthme), and nothing else on this page: a token that could change a
+password or make a token could outlive its own revoking.
 
 <Aside type="caution" title="Ten failures in ten minutes">
 `register`, `login`, `reset` and `forgot` are rate limited. Ten **failures** inside ten minutes —
@@ -95,6 +97,25 @@ it without a cookie is a no-op that still succeeds.
 
 ---
 
+## `GET /api/auth/me`
+
+Who you are, and how you came: with a session or with a personal token. A person may call it either
+way; an agent token gets `403 Only a person can do this.`, and asks
+[`GET /api/agent/me`](#get-apiagentme) instead.
+
+```json title="200"
+{
+  "user":  { "id": "…", "name": "Ada", "color": "#6d5bd0", "emoji": null, "kind": "human" },
+  "via":   "token",
+  "token": { "id": "…", "name": "Release script" }
+}
+```
+
+`via` is `session` or `token`. `token` names the personal token the request came with, and is
+`null` for a session. With neither, the answer is `401 Sign in first, or send an agent token.`
+
+---
+
 ## `PATCH /api/auth/me`
 
 Changes your display name, avatar colour and face. Every field is optional; send any of them.
@@ -118,7 +139,7 @@ the route takes any single emoji. Every member, comment author, activity actor a
 board carries `emoji` beside `color`; it is `null` for somebody who wears their initials.
 
 ```json title="200"
-{ "user": { "id": "…", "name": "Ada L.", "color": "#3fb0c8", "emoji": "🦊", "email": "ada@example.com" } }
+{ "user": { "id": "…", "name": "Ada L.", "color": "#3fb0c8", "emoji": "🦊", "email": "ada@example.com", "askMail": true } }
 ```
 
 <Aside type="caution" title="Two shapes from one route">
@@ -255,6 +276,67 @@ well.
 
 ---
 
+## Personal tokens
+
+A personal token is you, for a script: it opens every project you are a member of, as you, until it
+expires or you revoke it. See [the overview](/api/#authentication) for what it may not do. These
+three routes need a session; a personal token gets
+`403 A personal token cannot do this. Sign in to do it.`, and an agent token `401 Sign in first.`
+
+### `GET /api/auth/tokens`
+
+Your tokens that still open something, newest first. A revoked or expired one is not listed.
+
+```json title="200"
+{
+  "tokens": [{
+    "id": "…", "name": "Release script", "prefix": "ushp_Rt7wQ2mN",
+    "createdAt": "…", "expiresAt": "2027-03-03T10:02:11.000Z", "lastUsedAt": null
+  }]
+}
+```
+
+`prefix` is the first thirteen characters, all that is ever readable again. `expiresAt` is `null`
+for a token that never expires. `lastUsedAt` is refreshed at most once a minute.
+
+### `POST /api/auth/tokens`
+
+```json title="request"
+{ "name": "Release script", "days": 90 }
+```
+
+| Field | Rules |
+| --- | --- |
+| `name` | required, ≤ 80 characters |
+| `days` | `30`, `90`, `365`, or `null` for never. Left out, it is `90`. |
+
+```json title="201"
+{
+  "token":  { "id": "…", "name": "Release script", "prefix": "ushp_Rt7wQ2mN",
+              "createdAt": "…", "expiresAt": "…", "lastUsedAt": null },
+  "secret": "ushp_Rt7wQ2mNc4Lz…"
+}
+```
+
+`secret` is the token. It is shown **once**: the server keeps only its SHA-256 digest.
+
+| Status | Message |
+| --- | --- |
+| `400` | `Token name cannot be empty.` · `Token name is too long (max 80 characters).` |
+| `400` | `A token expires in 30 days, 90 days, 1 year, or never.` |
+
+### `DELETE /api/auth/tokens/{tokenId}`
+
+Revokes one of your tokens. The next request that carries it gets `401 That token is not valid any
+more.` `200 {"ok": true}`.
+
+| Status | Message |
+| --- | --- |
+| `400` | `That is not a token id.` |
+| `404` | `That token is gone already.` — revoked already, or not yours |
+
+---
+
 ## `GET /api/agent/me` <Badge text="agent only" variant="note" size="small" />
 
 The agent counterpart. It exists so that nothing else needs the project id in configuration.
@@ -262,9 +344,14 @@ The agent counterpart. It exists so that nothing else needs the project id in co
 ```json title="200"
 {
   "agent":   { "id": "…", "name": "Builder", "color": "#3fb0c8", "emoji": null },
-  "project": { "id": "…", "name": "Ushabti roadmap", "key": "USH", "role": "member", "waiting": 2 }
+  "project": { "id": "…", "name": "Ushabti roadmap", "key": "USH", "role": "member", "waiting": 2,
+               "off": [{ "act": "delete", "words": "delete tasks" }] }
 }
 ```
+
+`off` lists the acts an admin switched off for this agent on this board, with the words a refusal
+uses — see [an agent's switches](/api/#an-agents-switches). Delete starts off, so it is there until
+somebody switches it on.
 
 `waiting` is how many live tasks of the project have an open run that waits for a person — the
 same number as **N waiting** in the top bar. An archived or deleted task does not count.

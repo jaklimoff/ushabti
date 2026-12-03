@@ -152,8 +152,18 @@ the first time somebody loads the board.
 ## Checking it is up
 
 `GET /api/health` answers **200** while the app can reach its database and **503** when it cannot.
-It needs no session and no token, and the answer is only `{"ok":true}`, so point Uptime Kuma, a
-load balancer or a Kubernetes probe at it:
+It needs no session and no token, and the answer names no project, user or count, so point
+Uptime Kuma, a load balancer or a Kubernetes probe at it:
+
+```json title="200"
+{ "ok": true, "listening": true, "version": "0.64.0" }
+```
+
+`version` is the release the process runs. `listening` says whether this process hears changes to
+pass on to open streams; it still answers `200` when it does not, because the listener comes back
+by itself and a restart would drop every open stream for nothing. A monitor that cares reads
+`listening`. A `503` carries `listening` and `version` too, with `"error": "The database does not
+answer."`, or with `"stopping": true` while a process that was told to stop drains.
 
 ```bash
 curl -fsS http://127.0.0.1:3000/api/health
