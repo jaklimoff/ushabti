@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button";
 import { Input } from "./Form";
+import { useEscapeCancels } from "./escape-cancels";
 import styles from "./ui.module.css";
 
 /**
@@ -24,6 +25,9 @@ import styles from "./ui.module.css";
  *
  * `unasked` is a question nobody pressed a button for: a blur raised it, so
  * the next key may still be a stray one. The focus waits on the way back.
+ *
+ * Escape anywhere in the row is Cancel, and goes no further: the drawer
+ * around a question stays open, and the focus goes back to what asked.
  */
 export function ConfirmRow({
   question,
@@ -49,6 +53,7 @@ export function ConfirmRow({
 }) {
   const row = useRef<HTMLDivElement>(null);
   const said = useId();
+  const onKeyDown = useEscapeCancels(onCancel);
   const [text, setText] = useState("");
   /* A key is capitals, so the box writes capitals and a lower-case answer is
      not a wrong one. */
@@ -71,6 +76,7 @@ export function ConfirmRow({
       ref={row}
       className={styles.confirm}
       role="alertdialog"
+      onKeyDown={onKeyDown}
       /* A plain question names the row itself; one with a word set apart in
          it is named by its words. */
       aria-label={typeof question === "string" ? question : undefined}

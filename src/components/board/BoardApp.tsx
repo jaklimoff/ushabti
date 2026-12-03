@@ -267,7 +267,7 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
       <div className={styles.main}>
         {/* The bar itself is named, so a test that measures what hangs out
             of it holds the bar and not whatever the mark sits in. */}
-        <div className={styles.top} data-testid="top-bar">
+        <header className={styles.top} data-testid="top-bar">
           {/* The bar reads as the one on every project page: the project, then
               quiet words at the end. The sidebar leads Home, and where none is
               drawn the Ushabti mark does. The name is plain words: the sidebar
@@ -285,9 +285,9 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
               color={data.project.color}
               data-testid="board-mark"
             />
-            <span className={styles.crumbName} data-testid="board-crumb">
+            <h1 className={styles.crumbName} data-testid="board-crumb">
               {data.project.name}
-            </span>
+            </h1>
           </SidebarMark>
           {/* The view is not named here: the strip under the bar already
               names it, on the pill that is lit. */}
@@ -350,7 +350,7 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
             </AppAction>
           </div>
           <UserMenu user={user} />
-        </div>
+        </header>
 
         <ViewStrip
           filterOpen={filterOpen}
@@ -365,21 +365,25 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
             is the view's, whichever shape it takes. A list, a timeline and a
             roadmap come in chunks of their own; one picked before its chunk is
             here waits under this line rather than blanking the page. */}
-        <Suspense fallback={null}>
-          {view?.kind === "list" ? (
-            <ListCanvas
-              selectedTaskId={openTask}
-              onOpenTask={open}
-              litColumnId={cardShown && !openTask ? litColumn : null}
-            />
-          ) : view?.kind === "timeline" ? (
-            <TimelineCanvas selectedTaskId={openTask} onOpenTask={open} />
-          ) : view?.kind === "roadmap" ? (
-            <RoadmapCanvas openOptionId={openBar?.optionId ?? null} onOpenOption={pressBar} />
-          ) : (
-            <BoardCanvas selectedTaskId={openTask} onOpenTask={open} />
-          )}
-        </Suspense>
+        {/* The one main landmark, and it lays nothing out: each canvas sits in
+            the column as it always has. */}
+        <main className={styles.canvasMain}>
+          <Suspense fallback={null}>
+            {view?.kind === "list" ? (
+              <ListCanvas
+                selectedTaskId={openTask}
+                onOpenTask={open}
+                litColumnId={cardShown && !openTask ? litColumn : null}
+              />
+            ) : view?.kind === "timeline" ? (
+              <TimelineCanvas selectedTaskId={openTask} onOpenTask={open} />
+            ) : view?.kind === "roadmap" ? (
+              <RoadmapCanvas openOptionId={openBar?.optionId ?? null} onOpenOption={pressBar} />
+            ) : (
+              <BoardCanvas selectedTaskId={openTask} onOpenTask={open} />
+            )}
+          </Suspense>
+        </main>
 
         {/* The project has tasks; this view is hiding all of them. Saying so
             is the difference between a filter and a board that looks broken. */}

@@ -31,6 +31,7 @@ import { MentionList, useMentions } from "./Mentions";
 import { TaskCard } from "./TaskCard";
 import { useBoard, useBoardState } from "./store";
 import { useSameIds, useStable } from "@/components/ui/useStable";
+import { useEscapeCancels } from "@/components/ui/escape-cancels";
 import styles from "./board.module.css";
 
 export const COLUMN_PREFIX = "column:";
@@ -359,29 +360,13 @@ export function Column({
         /* Not ConfirmRow: that row is sized for a page, and a column head is
            narrow. The ship question beside this one needs several answers,
            so both ask in the board's compact form, this one in the red. */
-        <div
+        <ArchiveQuestion
+          name={column.name}
+          count={column.tasks.length}
           className={`${styles.colHead} ${styles.colHeadAsking}`}
-          role="alertdialog"
-          aria-label={`Archive everything in ${column.name}`}
-        >
-          <span className={styles.colConfirm} data-testid="column-confirm">
-            Archive {column.tasks.length} {column.tasks.length === 1 ? "task" : "tasks"} in{" "}
-            {column.name}?{" "}
-            {column.tasks.length === 1
-              ? "It leaves the board and keeps its history."
-              : "They leave the board and keep their history."}
-          </span>
-          <button
-            className={styles.colConfirmYes}
-            autoFocus
-            onClick={() => sweep.confirm(() => onArchiveAll?.())}
-          >
-            Yes, archive
-          </button>
-          <button className={styles.colConfirmNo} onClick={sweep.cancel}>
-            Cancel
-          </button>
-        </div>
+          onConfirm={() => sweep.confirm(() => onArchiveAll?.())}
+          onCancel={sweep.cancel}
+        />
       ) : (
         <div className={`${styles.colHead} ${ended ? styles.colHeadEnded : ""}`}>
           {draggable ? (
@@ -579,6 +564,44 @@ export function ShipButton({
  * A release also counts the over tasks that are in no release, from the same
  * split, and offers to take them with a tick that starts on.
  */
+/** Archive everything in a column, asked in the head's own compact form. */
+function ArchiveQuestion({
+  name,
+  count,
+  className,
+  onConfirm,
+  onCancel,
+}: {
+  name: string;
+  count: number;
+  className: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const onKeyDown = useEscapeCancels(onCancel);
+  return (
+    <div
+      className={className}
+      role="alertdialog"
+      aria-label={`Archive everything in ${name}`}
+      onKeyDown={onKeyDown}
+    >
+      <span className={styles.colConfirm} data-testid="column-confirm">
+        Archive {count} {count === 1 ? "task" : "tasks"} in {name}?{" "}
+        {count === 1
+          ? "It leaves the board and keeps its history."
+          : "They leave the board and keep their history."}
+      </span>
+      <button className={styles.colConfirmYes} autoFocus onClick={onConfirm}>
+        Yes, archive
+      </button>
+      <button className={styles.colConfirmNo} onClick={onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
 export function ShipQuestion({
   name,
   optionId,
@@ -612,8 +635,14 @@ export function ShipQuestion({
     : rest.length
       ? shipRestsFor(ship.nextName !== null)
       : ["leave"];
+  const onKeyDown = useEscapeCancels(onCancel);
   return (
-    <div className={className} role="alertdialog" aria-label={`${shipWord(ship.closing)} ${name}`}>
+    <div
+      className={className}
+      role="alertdialog"
+      aria-label={`${shipWord(ship.closing)} ${name}`}
+      onKeyDown={onKeyDown}
+    >
       <span className={`${styles.colConfirm} ${styles.colShipQuestion}`} data-testid="ship-confirm">
         {shipQuestion(name, over.length, rest.length, ship.closing, counts)}
         {counts && rest.length > 0 && " What happens to them?"}

@@ -35,6 +35,7 @@ import {
 import type { TaskDTO } from "@/lib/types";
 import { Composer } from "./Column";
 import { Days, daysStyle, MONO_CH, useDays } from "./Days";
+import { useShortcut } from "./keys";
 import { TimelineDatesChips } from "./TimelineDates";
 import { useBoard } from "./store";
 import styles from "./board.module.css";
@@ -98,6 +99,16 @@ export function TimelineCanvas({
   /* A drag across an empty row: the day it was pressed on and the day under it. */
   const [sweep, setSweep] = useState<{ id: string; from: string; to: string } | null>(null);
   const sweeping = useRef<{ id: string; from: string; x: number; moved: boolean } | null>(null);
+
+  /* A timeline has one composer, under the last row, so `n` opens it as a
+     list's does, and never while a bar or a sweep is held. */
+  useShortcut("n", () => {
+    if (!moving && !sweep) setComposing(true);
+  });
+
+  useEffect(() => {
+    if (composing) inputRef.current?.focus();
+  }, [composing]);
   const [hover, setHover] = useState<{ id: string; day: string } | null>(null);
   /* A write is one release: until its answer comes, nothing moves again. */
   const writing = useRef(false);

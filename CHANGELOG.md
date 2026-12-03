@@ -18,6 +18,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **Escape takes back a question and nothing more.** Escape on a "Yes, delete" row, or on a column's archive or ship question, now cancels the question, keeps the panel around it open and puts the focus back on the button that asked. On a timeline, **New task** and `n` put the caret straight in the box. A screen reader finds the board's main area, its top bar and the project name as the page heading.
 - **Writes that land at the same moment keep what they said.** Putting back a deleted task as its thirty days run out either brings it back with its files or says it is gone, and never keeps the task without them. Archiving a column takes only the cards still in it, deleting a comment twice writes one line, two card toggles both stay, and a new property with options is made whole or not at all.
 
 - **A hand-over stays a hand-over when the agent's heartbeat dies a moment later.** A late `lost` report that arrived while the hand-over was being written could turn the card's "handed over to …" into lost. It now answers 409 and leaves the run handed over, or waiting on its question.

@@ -220,6 +220,33 @@ test.describe("A timeline", () => {
     await expect(page.getByTestId("timeline-unscheduled")).toBeVisible();
   });
 
+  test("opens its composer on n and on New task, with the caret in it", async ({
+    page,
+  }, testInfo) => {
+    const { row } = await makeTimeline(page);
+    const box = page.getByPlaceholder("What needs doing?");
+
+    // `n` from the page, as on a board and a list: the caret is in the box.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("n");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("");
+    await page.keyboard.type("Typed at once");
+    await page.keyboard.press("Enter");
+    await expect(row("Typed at once")).toHaveCount(1);
+    await expect(page.getByTestId("task-panel")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("task-panel")).toHaveCount(0);
+
+    // The button takes the focus there too, and Escape puts the box away.
+    await page.getByTestId("timeline-add").click();
+    await expect(box).toBeFocused();
+    await shot(page, testInfo.outputPath("seen-timeline-composer.png"));
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    await expect(page.getByTestId("timeline-add")).toBeVisible();
+  });
+
   test("cannot be made without a date property", async ({ page }, testInfo) => {
     await register(page);
     const projectId = await createProject(page, unique("Timeline"));

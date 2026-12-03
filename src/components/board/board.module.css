@@ -23,6 +23,11 @@
 
 /* ------------------------------------------------------------- top bar */
 
+/* A landmark with no box: the canvas inside lays out in the board's column. */
+.canvasMain {
+  display: contents;
+}
+
 .top {
   display: flex;
   align-items: center;
@@ -35,6 +40,8 @@
 }
 
 .crumbName {
+  /* The page's one heading, drawn as the plain name it always was. */
+  margin: 0;
   font-size: var(--t-ui);
   font-weight: 600;
   color: var(--text);
