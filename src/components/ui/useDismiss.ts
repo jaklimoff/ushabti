@@ -1,21 +1,28 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 /** Closes a popover on an outside click or on Escape. */
 export function useDismiss<T extends HTMLElement>(close: () => void, active: boolean) {
   const ref = useRef<T>(null);
+  /* Most callers hand in a new `close` on every render. Read through a ref,
+     it reaches the listeners without taking them off and putting them back
+     each time the popover draws again. */
+  const latest = useRef(close);
+  useLayoutEffect(() => {
+    latest.current = close;
+  });
 
   useEffect(() => {
     if (!active) return;
 
     function onPointerDown(event: MouseEvent | TouchEvent) {
-      if (ref.current && !ref.current.contains(event.target as Node)) close();
+      if (ref.current && !ref.current.contains(event.target as Node)) latest.current();
     }
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.stopPropagation();
-        close();
+        latest.current();
       }
     }
 
@@ -27,7 +34,7 @@ export function useDismiss<T extends HTMLElement>(close: () => void, active: boo
       document.removeEventListener("touchstart", onPointerDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [active, close]);
+  }, [active]);
 
   return ref;
 }

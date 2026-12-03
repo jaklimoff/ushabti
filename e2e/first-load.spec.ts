@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { addTask, card, createProject, register, unique } from "./helpers";
 
 /*
  * The list, timeline and roadmap canvases are chunks of their own, so a
@@ -52,4 +52,39 @@ test("the Card drawer opens after a hover", async ({ page }, testInfo) => {
   await button.click();
   await expect(page.getByTestId("card-panel")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("seen-card-drawer.png") });
+});
+
+/*
+ * The task panel and the icons of options come in chunks of their own, so a
+ * board's first load does not carry them. The server still draws both, so a
+ * link to a task opens on its panel and a column head wears its icon in the
+ * first paint, before either chunk is here.
+ */
+
+test.describe("A board's first load", () => {
+  test("a link to a task arrives with its panel drawn, and the icons too", async ({
+    page,
+  }, testInfo) => {
+    await register(page);
+    const projectId = await createProject(page, unique("First load"));
+    await addTask(page, "Todo", "Open me from a link");
+    await card(page, "Open me from a link").click();
+    await expect(page.getByTestId("task-panel")).toBeVisible();
+    const link = page.url();
+    expect(link).toContain(`/p/${projectId}?task=`);
+
+    // What the server sends, before any script runs.
+    const html = await (await page.request.get(link)).text();
+    expect(html).toContain('data-testid="task-panel"');
+    expect(html).toContain("Open me from a link");
+    expect(html).toMatch(/<svg[^>]*data-icon="/);
+
+    await page.goto("about:blank");
+    await page.goto(link);
+    await expect(page.getByTestId("task-panel")).toBeVisible();
+    await expect(page.getByTestId("task-title")).toHaveValue("Open me from a link");
+    await expect(page.locator("[data-icon-pending]")).toHaveCount(0);
+    await expect(page.locator("svg[data-icon]").first()).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("seen-first-load.png") });
+  });
 });

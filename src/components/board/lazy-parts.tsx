@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { lazy, Suspense, type ComponentProps } from "react";
 import { ready } from "./ready";
-import { loaded, loadCardPanel, loadColumnsPanel, loadRoadmapPanel } from "./warm";
+import { loaded, loadCardPanel, loadColumnsPanel, loadRoadmapPanel, loadTaskPanel } from "./warm";
 
 /* The parts of a board that its first paint may not draw: the canvases of the
    other view kinds and the three drawers. Each comes in its own chunk, so a
@@ -32,6 +32,7 @@ export const RoadmapCanvas = dynamic(() =>
 type CardPanelProps = ComponentProps<typeof import("./CardPanel").CardPanel>;
 type ColumnsPanelProps = ComponentProps<typeof import("./ColumnsPanel").ColumnsPanel>;
 type RoadmapPanelProps = ComponentProps<typeof import("./RoadmapPanel").RoadmapPanel>;
+type TaskPanelProps = ComponentProps<typeof import("./TaskPanel").TaskPanel>;
 
 /* A drawer is never on the first paint, so the server never draws one. A
    drawer whose chunk was warmed reads it in the same render, as a canvas
@@ -46,6 +47,13 @@ const LazyColumnsPanel = lazy(() =>
 );
 const LazyRoadmapPanel = lazy(() =>
   loaded.roadmapPanel ? ready({ default: loaded.roadmapPanel }) : loadRoadmapPanel(),
+);
+
+/* The task panel is the largest part of a board, and a board opens without
+   it unless the address names a task. The server still draws it for such a
+   link, so the panel arrives drawn and comes alive once its chunk is here. */
+const LazyTaskPanel = lazy(() =>
+  loaded.taskPanel ? ready({ default: loaded.taskPanel }) : loadTaskPanel(),
 );
 
 export function CardPanel(props: CardPanelProps) {
@@ -68,6 +76,14 @@ export function RoadmapPanel(props: RoadmapPanelProps) {
   return (
     <Suspense fallback={null}>
       <LazyRoadmapPanel {...props} />
+    </Suspense>
+  );
+}
+
+export function TaskPanel(props: TaskPanelProps) {
+  return (
+    <Suspense fallback={null}>
+      <LazyTaskPanel {...props} />
     </Suspense>
   );
 }

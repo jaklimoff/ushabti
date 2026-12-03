@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { BoardProvider } from "@/components/board/store";
+import { loadIcons } from "@/components/board/OptionIcon";
+import { loadTaskPanel } from "@/components/board/warm";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import { defaultCardView } from "@/lib/card-view";
 import { DEFAULT_PROPERTIES, DEFAULT_VIEWS } from "@/lib/defaults";
@@ -341,6 +343,9 @@ export type Drawing = {
   around?: (board: ReactNode) => ReactNode;
   /** Holds a request until what it gives back settles, as a slow server would. */
   hold?: (sent: Sent) => Promise<void> | undefined;
+  /** Draw before the task panel and the icons are fetched, as a first load
+      does. Otherwise both are here already, as on a board that sat idle. */
+  cold?: boolean;
 };
 
 /**
@@ -353,7 +358,7 @@ export async function renderWithBoard(
   ui: ReactNode,
   data: BoardData,
   answer: Answer = () => undefined,
-  { user = ME, keepStorage = false, around = (board) => board, hold }: Drawing = {},
+  { user = ME, keepStorage = false, around = (board) => board, hold, cold = false }: Drawing = {},
 ) {
   const requests: Sent[] = [];
 
@@ -443,6 +448,8 @@ export async function renderWithBoard(
   const initialView = address.searchParams.get("view");
   address.searchParams.delete("view");
   window.history.replaceState(null, "", address.toString());
+
+  if (!cold) await Promise.all([loadTaskPanel(), loadIcons()]);
 
   const screen = await render(
     around(

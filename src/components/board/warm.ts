@@ -12,6 +12,7 @@ type RoadmapModule = typeof import("./RoadmapCanvas");
 type CardPanelModule = typeof import("./CardPanel");
 type ColumnsPanelModule = typeof import("./ColumnsPanel");
 type RoadmapPanelModule = typeof import("./RoadmapPanel");
+type TaskPanelModule = typeof import("./TaskPanel");
 
 export const loaded: {
   list?: ListModule["ListCanvas"];
@@ -20,6 +21,7 @@ export const loaded: {
   cardPanel?: CardPanelModule["CardPanel"];
   columnsPanel?: ColumnsPanelModule["ColumnsPanel"];
   roadmapPanel?: RoadmapPanelModule["RoadmapPanel"];
+  taskPanel?: TaskPanelModule["TaskPanel"];
 } = {};
 
 export const loadList = () => import("./ListCanvas").then((m) => (loaded.list = m.ListCanvas));
@@ -33,6 +35,9 @@ export const loadColumnsPanel = () =>
   import("./ColumnsPanel").then((m) => ({ default: (loaded.columnsPanel = m.ColumnsPanel) }));
 export const loadRoadmapPanel = () =>
   import("./RoadmapPanel").then((m) => ({ default: (loaded.roadmapPanel = m.RoadmapPanel) }));
+
+export const loadTaskPanel = () =>
+  import("./TaskPanel").then((m) => ({ default: (loaded.taskPanel = m.TaskPanel) }));
 
 /** Fetches the canvas a view of this kind draws, ahead of the press. */
 export function warmCanvas(kind: ViewKind) {
@@ -51,4 +56,22 @@ export function warmDrawer(kind: ViewKind) {
 /** Fetches the list a roadmap bar opens. */
 export function warmRoadmapPanel() {
   if (!loaded.roadmapPanel) void loadRoadmapPanel();
+}
+
+/** Fetches the task panel, ahead of the press that opens a card. */
+export function warmTaskPanel() {
+  if (!loaded.taskPanel) void loadTaskPanel();
+}
+
+/* The panel is what a board opens most, so an idle board fetches it before
+   anybody reaches for a card. A browser with no idle callback waits a moment
+   instead, so the fetch never competes with the first paint. */
+export function warmTaskPanelWhenIdle(): () => void {
+  if (loaded.taskPanel) return () => {};
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(warmTaskPanel, { timeout: 4000 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(warmTaskPanel, 1500);
+  return () => window.clearTimeout(id);
 }

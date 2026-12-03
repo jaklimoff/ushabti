@@ -1,269 +1,26 @@
-import type { LucideIcon } from "lucide-react";
-import {
-  Book,
-  BookOpen,
-  Bookmark,
-  Star,
-  Heart,
-  Home,
-  Settings,
-  Lock,
-  Unlock,
-  Bell,
-  Search,
-  Folder,
-  FolderOpen,
-  File,
-  FileText,
-  Clipboard,
-  Paperclip,
-  PenTool,
-  Pencil,
-  MessageSquare,
-  MessageCircle,
-  Mail,
-  Send,
-  Link,
-  Globe,
-  Map,
-  MapPin,
-  Compass,
-  Clock,
-  Calendar,
-  Sun,
-  Moon,
-  Cloud,
-  Zap,
-  Flame,
-  Droplets,
-  Mountain,
-  TreePine,
-  Flower2,
-  Bug,
-  Shield,
-  Key,
-  Eye,
-  EyeOff,
-  Camera,
-  Image,
-  Video,
-  Music,
-  Headphones,
-  Mic,
-  Monitor,
-  Smartphone,
-  Laptop,
-  Cpu,
-  Database,
-  HardDrive,
-  Wifi,
-  Code,
-  Terminal,
-  GitBranch,
-  Package,
-  Box,
-  Archive,
-  Trash2,
-  Download,
-  Upload,
-  ExternalLink,
-  Share2,
-  Users,
-  User,
-  UserPlus,
-  Crown,
-  Award,
-  Target,
-  Flag,
-  Tag,
-  Hash,
-  AtSign,
-  DollarSign,
-  BarChart3,
-  PieChart,
-  TrendingUp,
-  Activity,
-  CheckCircle,
-  AlertCircle,
-  Info,
-  HelpCircle,
-  ThumbsUp,
-  ThumbsDown,
-  Smile,
-  Frown,
-  Lightbulb,
-  Rocket,
-  Puzzle,
-  Layers,
-  Layout,
-  List,
-  CheckSquare,
-  Circle,
-  Square,
-  Triangle,
-  Hexagon,
-  SignalZero,
-  SignalLow,
-  SignalMedium,
-  SignalHigh,
-  CircleDashed,
-  CircleDot,
-  CircleDotDashed,
-  CirclePause,
-  CircleX,
-  CircleSlash,
-  Loader,
-  Hourglass,
-  ChevronsUp,
-  ArrowUp,
-  ArrowDown,
-  Minus,
-  OctagonAlert,
-  Ban,
-} from "lucide-react";
+"use client";
+
+import { lazy, Suspense } from "react";
 import type { OptionIcon as IconName } from "@/lib/option-icons";
+import { ready } from "./ready";
 
-/* Named imports only: a namespace import ships every icon lucide has. The
-   record is keyed by the catalogue, so a name with no icon fails the build. */
-export const ICON_OF: Record<IconName, LucideIcon> = {
-  Book,
-  BookOpen,
-  Bookmark,
-  Star,
-  Heart,
-  Home,
-  Settings,
-  Lock,
-  Unlock,
-  Bell,
-  Search,
-  Folder,
-  FolderOpen,
-  File,
-  FileText,
-  Clipboard,
-  Paperclip,
-  PenTool,
-  Pencil,
-  MessageSquare,
-  MessageCircle,
-  Mail,
-  Send,
-  Link,
-  Globe,
-  Map,
-  MapPin,
-  Compass,
-  Clock,
-  Calendar,
-  Sun,
-  Moon,
-  Cloud,
-  Zap,
-  Flame,
-  Droplets,
-  Mountain,
-  TreePine,
-  Flower2,
-  Bug,
-  Shield,
-  Key,
-  Eye,
-  EyeOff,
-  Camera,
-  Image,
-  Video,
-  Music,
-  Headphones,
-  Mic,
-  Monitor,
-  Smartphone,
-  Laptop,
-  Cpu,
-  Database,
-  HardDrive,
-  Wifi,
-  Code,
-  Terminal,
-  GitBranch,
-  Package,
-  Box,
-  Archive,
-  Trash2,
-  Download,
-  Upload,
-  ExternalLink,
-  Share2,
-  Users,
-  User,
-  UserPlus,
-  Crown,
-  Award,
-  Target,
-  Flag,
-  Tag,
-  Hash,
-  AtSign,
-  DollarSign,
-  BarChart3,
-  PieChart,
-  TrendingUp,
-  Activity,
-  CheckCircle,
-  AlertCircle,
-  Info,
-  HelpCircle,
-  ThumbsUp,
-  ThumbsDown,
-  Smile,
-  Frown,
-  Lightbulb,
-  Rocket,
-  Puzzle,
-  Layers,
-  Layout,
-  List,
-  CheckSquare,
-  Circle,
-  Square,
-  Triangle,
-  Hexagon,
-  SignalZero,
-  SignalLow,
-  SignalMedium,
-  SignalHigh,
-  CircleDashed,
-  CircleDot,
-  CircleDotDashed,
-  CirclePause,
-  CircleX,
-  CircleSlash,
-  Loader,
-  Hourglass,
-  ChevronsUp,
-  ArrowUp,
-  ArrowDown,
-  Minus,
-  OctagonAlert,
-  Ban,
-};
+type IconMap = typeof import("./option-icon-map").ICON_OF;
 
-/**
- * The icon a person picked for an option, in the colour of what holds it.
- * Decorative: the name beside it, or the tooltip, says which value it is.
- */
-export function OptionIcon({
-  name,
-  size = 12,
-  className,
-  color,
-}: {
+type IconProps = {
   name: IconName;
   size?: number;
   className?: string;
   color?: string;
-}) {
-  const Icon = ICON_OF[name];
+};
+
+/* The map, once it is here. A lazy component suspends once even when its
+   chunk was fetched, so a map that is already here is handed over through
+   `ready` and the icon draws in the same render, with no fallback. The server
+   resolves it as it draws, so a board's first paint carries its icons. */
+let iconMap: IconMap | undefined;
+
+function Drawn({ name, size = 12, className, color }: IconProps) {
+  const Icon = iconMap?.[name];
   if (!Icon) return null;
   return (
     <Icon
@@ -276,5 +33,39 @@ export function OptionIcon({
       style={color ? { color, flexShrink: 0 } : { flexShrink: 0 }}
       data-icon={name}
     />
+  );
+}
+
+/** Fetches the icons, so an icon mounted after this draws at once. */
+export function loadIcons() {
+  return import("./option-icon-map").then((m) => {
+    iconMap = m.ICON_OF;
+    return { default: Drawn };
+  });
+}
+
+const LazyIcon = lazy(() => (iconMap ? ready({ default: Drawn }) : loadIcons()));
+
+/**
+ * The icon a person picked for an option, in the colour of what holds it.
+ * Decorative: the name beside it, or the tooltip, says which value it is.
+ * Until the icons arrive an empty box of the same size holds the place, so
+ * nothing beside it moves when the icon lands.
+ */
+export function OptionIcon(props: IconProps) {
+  const size = props.size ?? 12;
+  return (
+    <Suspense
+      fallback={
+        <span
+          aria-hidden="true"
+          className={props.className}
+          style={{ display: "inline-block", width: size, height: size, flexShrink: 0 }}
+          data-icon-pending={props.name}
+        />
+      }
+    >
+      <LazyIcon {...props} />
+    </Suspense>
   );
 }

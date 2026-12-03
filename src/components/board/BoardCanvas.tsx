@@ -489,15 +489,13 @@ export function BoardCanvas({
     !column.gone && takesCards(column, filters, groupProperty, data.today, user.id);
 
   /* A Tasks rule seeds a task that is still here, and says it by its key. */
-  const named = [...data.tasks, ...data.archived];
-  const seed = seedValues(
-    filters,
-    data.properties,
-    groupProperty?.id ?? null,
-    user.id,
-    data.today,
-    data.former,
-    named,
+  /* Both are worked out again only when what they read changes, not on every
+     drag or resize that draws the board again. */
+  const named = useMemo(() => [...data.tasks, ...data.archived], [data.tasks, data.archived]);
+  const groupId = groupProperty?.id ?? null;
+  const seed = useMemo(
+    () => seedValues(filters, data.properties, groupId, user.id, data.today, data.former, named),
+    [filters, data.properties, groupId, user.id, data.today, data.former, named],
   );
   /* What a task added to this column carries: the filter's seeds and the
      column's value, which is also how a board grouped by Type names the type. */

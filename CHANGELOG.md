@@ -16,6 +16,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 - **An Inbox.** **Inbox** sits under Home in the sidebar and lists, across every project you are in, who mentioned you, who set you on a task, new comments on the tasks you follow and the questions agents ask you, one row a task. A question an agent still waits on is drawn in amber with how long it has waited. A line marks where new ends, as "You last looked 3 hours ago", and opening the page moves it. The sidebar counts what is new, and a person with one project now gets the sidebar once something concerns them.
 - **The server knows who a change is for.** A comment, a title or a description that names somebody with `@Name`, a person set on a task, a comment on a task they follow and a question an agent asks are now each recorded for the people they concern, ready for the coming Inbox. People follow a task once they are named on it, set on it or comment on it; the people already on a task follow it from this release. Nothing on screen changes yet, except that a run that stops to ask now says "asked a question" in the task's activity.
 
+### Changed
+
+- **A board loads less before it draws.** The task panel and the icons of options now come in chunks of their own: the panel is fetched while the board sits idle or as the pointer reaches a card, and the icons only on a board whose options carry one. A link to a task still opens on its panel, and an icon holds its place while it arrives, so nothing moves. The board's first-load script went from 893 kB to 791 kB (277 kB to 246 kB compressed).
+
 ### Fixed
 
 - **A chart preview, an agent call and a task's history cost less.** Picking a chart reads the names and selects of its projects and no longer loads up to twenty whole boards on every change. An agent or personal token used in the last minute no longer sends a second statement to the database. New indexes cover a task's history, an agent's runs and the archived tasks of a project. Self-hosters: this release carries a migration.

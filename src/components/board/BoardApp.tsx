@@ -25,6 +25,7 @@ import {
   ListCanvas,
   RoadmapCanvas,
   RoadmapPanel,
+  TaskPanel,
   TimelineCanvas,
 } from "./lazy-parts";
 import { focusBar } from "./roadmap-focus";
@@ -33,7 +34,7 @@ import { Search } from "./Search";
 import { Selection } from "./Selection";
 import { Waiting } from "./Waiting";
 import { BoardProvider, BoardToasts, useBoard } from "./store";
-import { TaskPanel } from "./TaskPanel";
+import { warmTaskPanel, warmTaskPanelWhenIdle } from "./warm";
 import { ViewStrip } from "./ViewStrip";
 import styles from "./board.module.css";
 
@@ -248,6 +249,8 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
     return () => window.removeEventListener("popstate", onPopState);
   }, [projectId]);
 
+  useEffect(() => warmTaskPanelWhenIdle(), []);
+
   /* A drawer lies over the board, and the board makes room past its end. */
   const drawer = openTask !== null || openBar !== null || cardShown;
 
@@ -379,7 +382,9 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
             here waits under this line rather than blanking the page. */}
         {/* The one main landmark, and it lays nothing out: each canvas sits in
             the column as it always has. */}
-        <main className={styles.canvasMain}>
+        {/* A card under the pointer or the focus is about to be opened, so
+            the panel's chunk is fetched then if the idle board has not. */}
+        <main className={styles.canvasMain} onPointerOver={warmTaskPanel} onFocus={warmTaskPanel}>
           <Suspense fallback={null}>
             {view?.kind === "list" ? (
               <ListCanvas

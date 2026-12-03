@@ -153,14 +153,23 @@ export function TimelineCanvas({
 
   /* A timeline has no column, so the filter answers for every property, as
      a list's does. Without it the task is written and hidden at once. */
-  const named = [...data.tasks, ...data.archived];
-  const seed = seedValues(filters, data.properties, null, user.id, data.today, data.former, named);
-  const addNote = seedNote(
-    seed,
-    data.properties,
-    data.members,
-    startsWith(data.project.typeBy, seed, data.properties),
-    named,
+  /* Worked out again only when what it reads changes, not on every hover,
+     drag or resize that draws the canvas again. */
+  const named = useMemo(() => [...data.tasks, ...data.archived], [data.tasks, data.archived]);
+  const seed = useMemo(
+    () => seedValues(filters, data.properties, null, user.id, data.today, data.former, named),
+    [filters, data.properties, user.id, data.today, data.former, named],
+  );
+  const addNote = useMemo(
+    () =>
+      seedNote(
+        seed,
+        data.properties,
+        data.members,
+        startsWith(data.project.typeBy, seed, data.properties),
+        named,
+      ),
+    [seed, data.properties, data.members, data.project.typeBy, named],
   );
 
   async function commit(title: string) {

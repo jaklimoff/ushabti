@@ -477,14 +477,23 @@ export function ListCanvas({
    * and hidden in the same breath, with nothing on screen to say why.
    */
   /* A Tasks rule seeds a task that is still here, and says it by its key. */
-  const named = [...data.tasks, ...data.archived];
-  const seed = seedValues(filters, data.properties, null, user.id, data.today, data.former, named);
-  const addNote = seedNote(
-    seed,
-    data.properties,
-    data.members,
-    startsWith(data.project.typeBy, seed, data.properties),
-    named,
+  /* Worked out again only when what it reads changes, not on every hover,
+     drag or resize that draws the canvas again. */
+  const named = useMemo(() => [...data.tasks, ...data.archived], [data.tasks, data.archived]);
+  const seed = useMemo(
+    () => seedValues(filters, data.properties, null, user.id, data.today, data.former, named),
+    [filters, data.properties, user.id, data.today, data.former, named],
+  );
+  const addNote = useMemo(
+    () =>
+      seedNote(
+        seed,
+        data.properties,
+        data.members,
+        startsWith(data.project.typeBy, seed, data.properties),
+        named,
+      ),
+    [seed, data.properties, data.members, data.project.typeBy, named],
   );
 
   const activeTask = activeTaskId ? (data.tasks.find((t) => t.id === activeTaskId) ?? null) : null;

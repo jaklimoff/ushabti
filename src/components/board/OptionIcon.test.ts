@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 /* A test may take the namespace; the app may not, because it would ship it. */
 import * as lucide from "lucide-react";
 import { OPTION_ICONS } from "@/lib/option-icons";
-import { ICON_OF } from "./OptionIcon";
+import { ICON_OF } from "./option-icon-map";
 
 describe("OptionIcon", () => {
   it("draws every name in the catalogue", () => {
