@@ -12,6 +12,7 @@
 import { shortDay } from "./board";
 import { formatterFor } from "./day";
 import type { ConcernReason } from "./concerns";
+import type { InboxChoice, InboxProject } from "./inbox-choice";
 import { namedIn } from "./named";
 
 /** How many rows one read holds. Show earlier brings as many again. */
@@ -110,6 +111,10 @@ export type InboxPage = {
   seenAt: string | null;
   /** Whether there are rows older than the last one. */
   earlier: boolean;
+  /** What the person chose to show, read afresh. */
+  choice: InboxChoice;
+  /** The projects the person is in, in their Home order, for the picker. */
+  projects: InboxProject[];
 };
 
 /**

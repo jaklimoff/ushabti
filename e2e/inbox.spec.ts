@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addMember, createProject, register, unique } from "./helpers";
+import { addMember, choose, createProject, optionsOf, register, signIn, unique } from "./helpers";
 
 /**
  * A mention reaches the person it names: the sidebar counts it, the Inbox
@@ -184,5 +184,154 @@ test.describe("The Inbox", () => {
     expect(await read()).toMatchObject([{ following: true }]);
     await say("Heard again");
     await expect.poll(async () => (await read())[0]?.more).toBe(1);
+  });
+
+  test("the chips, the project and who acted narrow the Inbox and its count, and stick", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await register(page, "Otto Owner");
+    const roadmap = unique("Roadmap");
+    const docs = unique("Docs");
+    const roadmapId = await createProject(page, roadmap);
+    const docsId = await createProject(page, docs);
+    const guest = await (await browser.newContext()).newPage();
+    const reader = unique("Rhea");
+    const account = await register(guest, reader);
+    await addMember(page, roadmapId, guest, account.email);
+    await addMember(page, docsId, guest, account.email);
+
+    const made = async (projectId: string, title: string) => {
+      const res = await page.request.post(`/api/projects/${projectId}/tasks`, { data: { title } });
+      expect(res.ok()).toBeTruthy();
+      return (await res.json()).task as { id: string; key: string };
+    };
+    const say = async (taskId: string, body: string) =>
+      expect(
+        (await page.request.post(`/api/tasks/${taskId}/comments`, { data: { body } })).ok(),
+      ).toBeTruthy();
+    const board = await (await page.request.get(`/api/projects/${roadmapId}/board`)).json();
+    const assignee = (board.properties as { id: string; type: string }[]).find(
+      (x) => x.type === "person",
+    )!;
+    const me = (board.members as { id: string; name: string }[]).find((m) => m.name === reader)!;
+
+    const mentioned = await made(roadmapId, "Mentioned here");
+    await say(mentioned.id, `@${reader} look`);
+    const set = await made(roadmapId, "Set on it");
+    const value = await page.request.put(`/api/tasks/${set.id}/values/${assignee.id}`, {
+      data: { value: me.id },
+    });
+    expect(value.ok()).toBeTruthy();
+    const followed = await made(roadmapId, "Talked about");
+    await say(followed.id, `@${reader} first`);
+    await say(followed.id, "a plain comment after");
+    const elsewhere = await made(docsId, "Over in docs");
+    await say(elsewhere.id, `@${reader} in docs`);
+
+    await guest.goto("/inbox");
+    const rows = guest.getByTestId("inbox-row");
+    const kind = (k: string) => guest.getByTestId(`inbox-kind-${k}`);
+    const picker = guest.getByRole("combobox", { name: "Project", exact: true });
+    const who = guest.getByTestId("inbox-who");
+    const said = guest.getByTestId("inbox-narrowed");
+    const count = guest.getByTestId("sidebar-inbox-count");
+
+    /* No chip pressed: every kind shows, and nothing says it narrows. */
+    for (const k of ["mention", "assigned", "comment", "ask"]) {
+      await expect(kind(k)).toHaveAttribute("aria-pressed", "false");
+    }
+    await expect(rows).toHaveCount(4);
+    await expect(said).toHaveCount(0);
+    await expect(guest.getByRole("button", { name: "Save" })).toHaveCount(0);
+    /* Home order: a project joined later leads, as on Home. */
+    expect(await optionsOf(picker)).toEqual(["All projects", docs, roadmap]);
+
+    /* Mentions: the comment after the mention is not counted in its row. */
+    await kind("mention").click();
+    await expect(kind("mention")).toHaveAttribute("aria-pressed", "true");
+    await expect(said).toHaveText("Mentions only");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.filter({ hasText: followed.key })).toContainText("mentioned you");
+    await expect(rows.filter({ hasText: followed.key }).getByTestId("inbox-more")).toHaveCount(0);
+    await kind("assigned").click();
+    await expect(said).toHaveText("Mentions and Assigned to me only");
+    await expect(rows).toHaveCount(4);
+    await expect(rows.filter({ hasText: set.key })).toContainText("to you");
+
+    /* The project and who acted narrow with the chips. */
+    await choose(picker, docs);
+    await expect(said).toHaveText(`Mentions and Assigned to me only, in ${docs}`);
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(elsewhere.key);
+    await who.getByRole("button", { name: "People" }).click();
+    await expect(said).toHaveText(`Mentions and Assigned to me only, by people, in ${docs}`);
+    await expect(rows).toHaveCount(1);
+    await who.getByRole("button", { name: "Agents" }).click();
+    await expect(who.getByRole("button", { name: "Agents" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(guest.getByText("Nothing here under this choice.")).toBeVisible();
+    await guest.screenshot({ path: testInfo.outputPath("seen-inbox-choice-empty.png") });
+    await who.getByRole("button", { name: "People" }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(who.getByRole("button", { name: "Agents" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await guest.mouse.move(0, 0);
+    await guest.screenshot({ path: testInfo.outputPath("seen-inbox-choice.png") });
+
+    /* It survives a reload, and a second browser signed in as the same person. */
+    await guest.reload();
+    await expect(said).toHaveText(`Mentions and Assigned to me only, by people, in ${docs}`);
+    await expect(kind("mention")).toHaveAttribute("aria-pressed", "true");
+    await expect(kind("comment")).toHaveAttribute("aria-pressed", "false");
+    await expect(picker).toHaveAttribute("data-value", docsId);
+    await expect(rows).toHaveCount(1);
+    const other = await (await browser.newContext()).newPage();
+    await signIn(other, account);
+    await other.goto("/inbox");
+    await expect(other.getByTestId("inbox-narrowed")).toHaveText(
+      `Mentions and Assigned to me only, by people, in ${docs}`,
+    );
+    await expect(other.getByTestId("inbox-row")).toHaveCount(1);
+    /* An open Inbox moves the cursor, so it closes before the count is read. */
+    await other.context().close();
+
+    /* The count follows the choice: a mention on the roadmap is not counted,
+       one in Docs is. */
+    await guest.goto("/projects");
+    const hidden = await made(roadmapId, "Hidden by the choice");
+    await say(hidden.id, `@${reader} you narrowed me away`);
+    const shown = await made(docsId, "Shown by the choice");
+    await say(shown.id, `@${reader} but not me`);
+    await expect(count).toHaveText("1");
+
+    /* Opening the page passes the hidden line too: after Show everything it
+       sits below the line, and only the shown one is new. */
+    await guest.getByTestId("sidebar-inbox").first().click();
+    await guest.waitForURL("**/inbox");
+    await expect(rows).toHaveCount(2);
+    await expect(guest.getByTestId("inbox-new")).toHaveText("1 new");
+    await expect(count).toHaveCount(0);
+    await guest.getByTestId("inbox-show-everything").click();
+    await expect(said).toHaveCount(0);
+    for (const k of ["mention", "assigned"]) {
+      await expect(kind(k)).toHaveAttribute("aria-pressed", "false");
+    }
+    await expect(picker).toHaveText(/All projects/);
+    await expect(who.getByRole("button", { name: "Everyone" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(rows).toHaveCount(6);
+    const order = guest.locator("[data-testid=inbox-row], [data-testid=inbox-line]");
+    await expect(order.first()).toHaveAttribute("data-testid", "inbox-line");
+    await expect(rows.filter({ hasText: hidden.key })).not.toHaveAttribute("data-new", "true");
+    await expect(guest.getByTestId("inbox-new")).toHaveCount(0);
+    await expect(count).toHaveCount(0);
+    await guest.screenshot({ path: testInfo.outputPath("seen-inbox-everything.png") });
   });
 });

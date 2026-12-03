@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { HttpError } from "./auth";
 import type { ConcernReason } from "./concerns";
 import { isId } from "./ids";
+import { EVERYTHING, readInboxChoice, type InboxChoice, type InboxProject } from "./inbox-choice";
 import {
   INBOX_PAGE,
   rowOf,
@@ -39,6 +40,64 @@ const list = (ids: readonly string[]) =>
     sql`, `,
   );
 
+/**
+ * The person's choice, read afresh against the projects they are in now, and
+ * those projects in their Home order for the picker. One statement.
+ */
+export async function inboxChoiceOf(
+  userId: string,
+): Promise<{ choice: InboxChoice; projects: InboxProject[] }> {
+  const result = await db.execute(sql`
+    select u.inbox_choice as choice,
+      coalesce((
+        select json_agg(json_build_object('id', p.id, 'name', p.name, 'color', p.color)
+                        order by m.position collate "C" nulls last, m.created_at desc)
+          from project_members m
+          join projects p on p.id = m.project_id
+         where m.user_id = u.id
+      ), '[]'::json) as projects
+    from users u where u.id = ${userId}`);
+  const [row] = result.rows as { choice: unknown; projects: unknown }[];
+  if (!row) return { choice: EVERYTHING, projects: [] };
+  const json = (v: unknown) => (typeof v === "string" ? JSON.parse(v) : v);
+  const projects = (json(row.projects) as InboxProject[]) ?? [];
+  const choice = readInboxChoice(json(row.choice), new Set(projects.map((p) => p.id)));
+  return { choice, projects };
+}
+
+/** Writes the person's choice, read afresh first. Answers what was written. */
+export async function writeInboxChoice(userId: string, input: unknown) {
+  const { projects } = await inboxChoiceOf(userId);
+  const choice = readInboxChoice(input, new Set(projects.map((p) => p.id)));
+  await db.execute(
+    sql`update users set inbox_choice = ${JSON.stringify(choice)}::jsonb where id = ${userId}`,
+  );
+  return { choice, projects };
+}
+
+/**
+ * Whether a line passes the choice, over `c` the pointer and `a` the line.
+ * The choice has been read afresh, so every id in it is one the reader holds.
+ */
+function passes(choice: InboxChoice): SQL {
+  const parts: SQL[] = [];
+  if (choice.kinds.length) {
+    parts.push(
+      sql`c.reason in (${sql.join(
+        choice.kinds.map((k) => sql`${k}`),
+        sql`, `,
+      )})`,
+    );
+  }
+  if (choice.project) parts.push(sql`a.project_id = ${choice.project}::uuid`);
+  /* A line with nobody behind it is neither a person's nor an agent's, as
+     on the task's activity. */
+  if (choice.who !== "all") {
+    parts.push(sql`(select kind from users wu where wu.id = a.actor_id) = ${choice.who}`);
+  }
+  return parts.length ? sql.join(parts, sql` and `) : sql`true`;
+}
+
 /** A uuid the line's data names, or null: the data is jsonb and a cast of junk throws. */
 const idIn = (key: string) =>
   sql`case when (a.data->>${key}) ~ '^[0-9a-fA-F-]{36}$' then (a.data->>${key})::uuid end`;
@@ -55,14 +114,17 @@ export async function inboxSeenAt(userId: string): Promise<string | null> {
 /**
  * How many rows of the Inbox are new: the tasks with a line after the
  * cursor; and whether it holds anything at all, which is what puts the
- * sidebar on a page for somebody with one project. One statement, so the
- * sidebar's read keeps its fixed count.
+ * sidebar on a page for somebody with one project, whatever the choice. Only
+ * the lines the choice shows count as new. Two statements, the choice and
+ * the count, so the sidebar's read keeps its fixed count.
  */
 export async function inboxCount(userId: string): Promise<InboxCount> {
+  const { choice } = await inboxChoiceOf(userId);
   const result = await db.execute(sql`
     select count(distinct a.task_id) filter (
              where a.created_at > coalesce(
                (select inbox_seen_at from users where id = ${userId}), '-infinity'::timestamptz)
+               and ${passes(choice)}
            )::int as n,
            count(*) > 0 as "any"
     ${mine(userId)}`);
@@ -91,20 +153,21 @@ export async function readInbox(
   const after = before
     ? sql`having (max(a.created_at), a.task_id) < (${before.at}::timestamptz, ${before.taskId}::uuid)`
     : sql``;
-  const [grouped, seenAt] = await Promise.all([
+  const [{ choice, projects }, seenAt] = await Promise.all([inboxChoiceOf(me), inboxSeenAt(me)]);
+  const pass = passes(choice);
+  const [grouped] = await Promise.all([
     db.execute(sql`
       select a.task_id as "taskId", ${iso(sql`max(a.created_at)`)} as last, count(*)::int as n
-      ${mine(me)}
+      ${mine(me)} and ${pass}
       group by a.task_id
       ${after}
       order by max(a.created_at) desc, a.task_id desc
       limit ${INBOX_PAGE + 1}`),
-    inboxSeenAt(me),
   ]);
   const found = grouped.rows as { taskId: string; last: string; n: number | string }[];
   const earlier = found.length > INBOX_PAGE;
   const page = found.slice(0, INBOX_PAGE);
-  if (page.length === 0) return { rows: [], seenAt, earlier: false };
+  if (page.length === 0) return { rows: [], seenAt, earlier: false, choice, projects };
   const ids = page.map((r) => r.taskId);
 
   const [lineRows, taskRows] = await Promise.all([
@@ -117,7 +180,7 @@ export async function readInbox(
           ) as arn
         from activity_concerns c
         join activity a on a.id = c.activity_id
-        where c.user_id = ${me} and a.task_id in (${list(ids)})
+        where c.user_id = ${me} and a.task_id in (${list(ids)}) and ${pass}
       )
       select a.id, a.task_id as "taskId", a.kind, a.data, a.reason, ${iso(sql`a.created_at`)} as at,
         u.id as "actorId", u.name as "actorName", u.color as "actorColor",
@@ -242,29 +305,39 @@ export async function readInbox(
     };
     return [rowOf(whole, reader)];
   });
-  return { rows, seenAt, earlier };
+  return { rows, seenAt, earlier, choice, projects };
 }
 
 /**
- * Moves the cursor to a line the page drew, forward only, and never past
- * the newest line that concerns the person. Two tabs that each drew a
- * different page cannot move it back.
+ * Moves the cursor to a line the page drew, forward only. Two tabs that each
+ * drew a different page cannot move it back.
  *
- * The cap is the newest line and not the database's `now()`: a line carries
+ * The cursor goes up to the newest line that concerns the person before the
+ * first line the choice shows after the one drawn. So it passes the lines the
+ * choice hides, and a line somebody turned down does not come back as new
+ * when they widen the choice; while a line the choice shows that arrived
+ * after the read stays new.
+ *
+ * It is capped by a line and never by the database's `now()`: a line carries
  * the app's clock, and a database clock a little behind it would hold the
  * cursor under the very line the page drew, which would then stay new.
  */
 export async function moveInboxCursor(userId: string, at: string): Promise<string | null> {
   if (Number.isNaN(Date.parse(at))) throw new HttpError(400, "at is a moment.");
   const moment = new Date(at).toISOString();
+  const { choice } = await inboxChoiceOf(userId);
   await db.execute(sql`
     update users
-       set inbox_seen_at = greatest(inbox_seen_at, least(${moment}::timestamptz, newest))
+       set inbox_seen_at = greatest(inbox_seen_at, mine.newest)
       from (
         select max(a.created_at) as newest
           from activity_concerns c
           join activity a on a.id = c.activity_id
          where c.user_id = ${userId}
+           and a.created_at < coalesce((
+             select min(a.created_at)
+             ${mine(userId)} and a.created_at > ${moment}::timestamptz and ${passes(choice)}
+           ), 'infinity'::timestamptz)
       ) mine
      where users.id = ${userId} and mine.newest is not null`);
   return inboxSeenAt(userId);

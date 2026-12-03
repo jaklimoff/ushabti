@@ -53,6 +53,11 @@ export const users = pgTable(
      * a row, and only the Inbox moves it, forward.
      */
     inboxSeenAt: timestamp("inbox_seen_at", { withTimezone: true }),
+    /**
+     * What the person's Inbox shows: the kinds, one project and who acted.
+     * Null shows everything. `readInboxChoice()` is its one reader.
+     */
+    inboxChoice: jsonb("inbox_choice"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("users_email_key").on(t.email)],

@@ -275,6 +275,10 @@ CHANGELOG says which.
   or in the task's menu, and follows a task nobody named them on with
   **Follow** there. A mention, a value set to them or their own comment
   follows it again.
+  Four chips, a project and **Everyone / People / Agents** narrow the Inbox
+  and its count together, saved for the person on the press, and a narrowed
+  Inbox says so beside its title. A few fixed controls on purpose, not a rule
+  builder; no saved sets and no choice per project.
 
 - **A webhook rings when something changes.** An agent listens on the stream;
   a serverless function, a CI job or a chat bot has nowhere to listen from.

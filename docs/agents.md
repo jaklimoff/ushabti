@@ -145,8 +145,28 @@ curl -s -X POST $USHABTI/api/inbox/seen -H "Authorization: Bearer $TOKEN" \
 A row is one task: the newest line that concerns the person, or the question
 while an agent still waits on them, and `more` for the rest. `seenAt` is the
 line, one moment per person. `POST /api/inbox/seen` moves it to the moment it
-is given, forward only and never past now; it writes no line and rings no
-stream.
+is given, forward only and never past the newest line; it writes no line and
+rings no stream.
+
+What the Inbox shows is the person's choice: the kinds — `mention`,
+`assigned`, `comment` and `ask`, none for every kind — one project or all of
+them, and who acted, `all`, `human` or `agent`. A line shows when it passes
+all three, and a row's `more` counts only the lines that pass. The choice is
+saved on the person, so it is the same in every browser, and it comes back
+with every read as `choice`, with `projects` in the person's Home order.
+`PUT /api/inbox/choice` writes it whole and answers the first page under it.
+A kind the server does not know and a project the person is no longer in are
+dropped, on the write and on every read. The sidebar's count follows the
+choice. Moving the line also passes the lines the choice hides, up to the
+next line it shows, so a line somebody turned down does not come back as new
+when they widen the choice:
+
+```bash
+curl -s -X PUT $USHABTI/api/inbox/choice -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"kinds":["mention","assigned"],"project":null,"who":"all"}'
+# {"rows":[…],"seenAt":"…","earlier":false,"choice":{"kinds":["mention","assigned"],"project":null,"who":"all"},"projects":[…]}
+```
 
 A comment reaches a person through a follow. A follow starts when somebody
 names them on the task, sets them in a person value, or they comment on it;

@@ -28,7 +28,14 @@ type Row = {
   at: string;
   actor: { name: string; kind: string; gone: boolean } | null;
 };
-type Page = { rows: Row[]; seenAt: string | null; earlier: boolean };
+type Choice = { kinds: string[]; project: string | null; who: string };
+type Page = {
+  rows: Row[];
+  seenAt: string | null;
+  earlier: boolean;
+  choice: Choice;
+  projects: { id: string; name: string }[];
+};
 type Prop = { id: string; name: string; type: string };
 
 const inbox = (who: Caller, query = "") => ok<Page>(api(who).get(`/api/inbox${query}`));
@@ -256,5 +263,177 @@ describe("The Inbox", () => {
       403,
     );
     expect((await api(null).get("/api/inbox")).status).toBe(401);
+  });
+});
+
+describe("The Inbox's choice", () => {
+  const choose = (who: Caller, choice: unknown) =>
+    ok<Page>(api(who).put("/api/inbox/choice", choice));
+
+  /* One project with a mention, a person value and a comment by a person, a
+     question by an agent, and a second project with a mention. */
+  async function spread() {
+    const { owner, p, rest } = await team(["Una Owner", "Val Reader"]);
+    const [val] = rest;
+    const other = await project(owner, "Docs");
+    await join(other.id, val, "member");
+    const props = ((await board(owner, p.id)) as { properties: Prop[] }).properties;
+    const assignee = props.find((x) => x.type === "person")!;
+    const mentioned = await task(owner, p.id, "Mentioned");
+    await comment(owner, mentioned.id, "@Val Reader look");
+    const set = await task(owner, p.id, "Set");
+    await ok(api(owner).put(`/api/tasks/${set.id}/values/${assignee.id}`, { value: val.id }));
+    const followed = await task(owner, p.id, "Followed");
+    await comment(owner, followed.id, "@Val Reader first");
+    await comment(owner, followed.id, "Then a plain comment");
+    const bot = await agent(owner, p.id, "Asker");
+    const asked = await task(owner, p.id, "Asked");
+    await ok(api(owner).put(`/api/tasks/${asked.id}/values/${assignee.id}`, { value: val.id }));
+    const { run } = await ok<{ run: { id: string } }>(
+      bot.api.post(`/api/tasks/${asked.id}/run`, { goal: "Work" }),
+    );
+    await ok(bot.api.patch(`/api/runs/${run.id}`, { status: "waiting", step: "Which?" }));
+    const elsewhere = await task(owner, other.id, "Elsewhere");
+    await comment(owner, elsewhere.id, "@Val Reader over here");
+    return { owner, val, p, other, ids: { mentioned, set, followed, asked, elsewhere } };
+  }
+
+  const keys = (page: Page) => page.rows.map((r) => r.taskId).sort();
+
+  it("shows every kind with none pressed, and only the pressed kinds after", async () => {
+    const { val, ids } = await spread();
+    const all = await inbox(val);
+    expect(all.choice).toEqual({ kinds: [], project: null, who: "all" });
+    expect(all.rows).toHaveLength(5);
+
+    const page = await choose(val, { kinds: ["assigned", "mention"], project: null, who: "all" });
+    // Kinds come back in the chips' order.
+    expect(page.choice.kinds).toEqual(["mention", "assigned"]);
+    // Followed has a mention and a later comment: only the mention passes,
+    // and its row counts only that line.
+    expect(keys(page)).toEqual(
+      [ids.mentioned.id, ids.set.id, ids.followed.id, ids.asked.id, ids.elsewhere.id].sort(),
+    );
+    const followed = page.rows.find((r) => r.taskId === ids.followed.id)!;
+    expect(followed).toMatchObject({ said: "mentioned you", more: 0 });
+    // Asked carries a person value and an ask: only the value passes.
+    expect(page.rows.find((r) => r.taskId === ids.asked.id)).toMatchObject({
+      said: "set Assignee to you",
+      more: 0,
+    });
+
+    const asks = await choose(val, { kinds: ["ask"], project: null, who: "all" });
+    expect(keys(asks)).toEqual([ids.asked.id]);
+    // It survives a read on its own, as a second browser would read it.
+    expect((await inbox(val)).choice.kinds).toEqual(["ask"]);
+  });
+
+  it("narrows by project and by who acted, together with the kinds", async () => {
+    const { val, p, other, ids } = await spread();
+    expect(keys(await choose(val, { kinds: [], project: other.id, who: "all" }))).toEqual([
+      ids.elsewhere.id,
+    ]);
+    const agents = await choose(val, { kinds: [], project: null, who: "agent" });
+    expect(keys(agents)).toEqual([ids.asked.id]);
+    expect(agents.rows[0]).toMatchObject({ said: "asks you", more: 0 });
+    const people = await choose(val, { kinds: ["comment"], project: p.id, who: "human" });
+    expect(keys(people)).toEqual([ids.followed.id]);
+    expect(people.rows[0]).toMatchObject({ said: "commented", more: 0 });
+    expect(
+      keys(await choose(val, { kinds: ["comment"], project: other.id, who: "human" })),
+    ).toEqual([]);
+  });
+
+  it("counts only what the choice shows in the sidebar", async () => {
+    const { val, other } = await spread();
+    expect(await count(val)).toEqual({ count: 5, any: true });
+    await choose(val, { kinds: ["mention"], project: null, who: "all" });
+    expect(await count(val)).toEqual({ count: 3, any: true });
+    await choose(val, { kinds: ["mention"], project: other.id, who: "all" });
+    expect(await count(val)).toEqual({ count: 1, any: true });
+    // A choice that shows nothing still has an Inbox.
+    await choose(val, { kinds: ["ask"], project: other.id, who: "all" });
+    expect(await count(val)).toEqual({ count: 0, any: true });
+  });
+
+  it("drops a kind it does not know and a project the person left, on the write and the read", async () => {
+    const { owner, val, p, other } = await spread();
+    const written = await choose(val, {
+      kinds: ["mention", "mention", "likes"],
+      project: other.id,
+      who: "robots",
+    });
+    expect(written.choice).toEqual({ kinds: ["mention"], project: other.id, who: "all" });
+    expect(written.projects.map((x) => x.id)).toEqual(expect.arrayContaining([p.id, other.id]));
+
+    // Stored words the code no longer knows, as an older release left them.
+    await db.execute(
+      sql`update users set inbox_choice = ${JSON.stringify({
+        kinds: ["likes", "comment"],
+        project: other.id,
+        who: "agent",
+      })}::jsonb where id = ${val.id}`,
+    );
+    expect((await inbox(val)).choice).toEqual({
+      kinds: ["comment"],
+      project: other.id,
+      who: "agent",
+    });
+
+    await db.execute(
+      sql`delete from project_members where project_id = ${other.id} and user_id = ${val.id}`,
+    );
+    const read = await inbox(val);
+    expect(read.choice).toEqual({ kinds: ["comment"], project: null, who: "agent" });
+    expect(read.projects.map((x) => x.id)).toEqual([p.id]);
+    // The count reads it the same way: the project is dropped, not matched.
+    await choose(val, { kinds: [], project: null, who: "all" });
+    await db.execute(
+      sql`update users set inbox_choice = ${JSON.stringify({ project: other.id })}::jsonb
+          where id = ${val.id}`,
+    );
+    expect(await count(val)).toEqual({ count: 4, any: true });
+    // A project the person is not in is refused on the write too.
+    expect((await choose(val, { project: other.id })).choice.project).toBeNull();
+    expect(owner.id).toBeTruthy();
+  });
+
+  it("moves the cursor past what the choice hides, so widening brings nothing back as new", async () => {
+    const { owner, val, other, ids } = await spread();
+    await choose(val, { kinds: ["ask"], project: null, who: "all" });
+    const narrowed = await inbox(val);
+    expect(keys(narrowed)).toEqual([ids.asked.id]);
+    // The newest line, in Docs, is hidden; the page drew only the ask.
+    await ok(api(val).post("/api/inbox/seen", { at: narrowed.rows[0].at }));
+    expect(await count(val)).toEqual({ count: 0, any: true });
+    const wide = await choose(val, { kinds: [], project: null, who: "all" });
+    expect(wide.rows.every((r) => r.at <= wide.seenAt!)).toBe(true);
+    expect(await count(val)).toEqual({ count: 0, any: true });
+
+    // A line the choice shows that came after the page's read stays new,
+    // and a hidden line older than it is not skipped past it.
+    await choose(val, { kinds: ["comment"], project: null, who: "all" });
+    const drawn = await inbox(val);
+    await comment(owner, ids.elsewhere.id, "@Val Reader hidden");
+    await comment(owner, ids.followed.id, "Shown and new");
+    await ok(api(val).post("/api/inbox/seen", { at: drawn.rows[0].at }));
+    expect(await count(val)).toEqual({ count: 1, any: true });
+    expect(other.id).toBeTruthy();
+  });
+
+  it("moves the cursor past hidden lines when the choice shows nothing at all", async () => {
+    const { val, other } = await spread();
+    await choose(val, { kinds: ["ask"], project: other.id, who: "all" });
+    expect((await inbox(val)).rows).toEqual([]);
+    await ok(api(val).post("/api/inbox/seen", { at: "1970-01-01T00:00:00.000Z" }));
+    await choose(val, { kinds: [], project: null, who: "all" });
+    expect(await count(val)).toEqual({ count: 0, any: true });
+  });
+
+  it("refuses an agent's token", async () => {
+    const { owner, p } = await team(["Wes Owner"]);
+    const bot = await agent(owner, p.id, "Chooser");
+    expect((await bot.api.put("/api/inbox/choice", { kinds: ["mention"] })).status).toBe(403);
+    expect((await api(null).put("/api/inbox/choice", {})).status).toBe(401);
   });
 });

@@ -229,3 +229,38 @@
   justify-content: center;
   margin-top: var(--s-3);
 }
+
+/* How the choice narrows, beside the title, in words and not in the count's
+   figures. */
+.narrowed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
+  font-variant-numeric: normal;
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+/* The chips, the project and who acted, above the list. */
+.choice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.project {
+  min-width: 180px;
+}

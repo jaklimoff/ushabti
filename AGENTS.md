@@ -501,9 +501,16 @@ and what is easy to get wrong.
   `src/lib/inbox.ts` decides the words. Read state is `users.inbox_seen_at`,
   one moment per person, moved forward to the newest line the page drew and
   never to now. It is never a mark on a row: no read flag, no "mark all
-  read". The sidebar's count rides on `/api/home/projects`, one statement
+  read". The sidebar's count rides on `/api/home/projects`, two statements
   more on the read it already makes on a ring, so there is no second stream
   and no timer. Moving the cursor writes no line and rings nothing.
+  What the Inbox shows is `users.inbox_choice`, the person's, and
+  `readInboxChoice()` in `src/lib/inbox-choice.ts` is its one reader, read
+  afresh as a filter is: a kind the code no longer knows and a project the
+  person left are dropped. The page, `Show earlier`, the count and the cursor
+  all ask it. The cursor stays one moment, so it moves past what the choice
+  hides, up to the first line after the drawn one that the choice shows:
+  a line somebody turned down never comes back as new when they widen it.
 - **The stream is a doorbell; the feed is the record.** An event says that
   something changed and where, never what. A browser answers by reading the
   board, an agent by reading `/activity` after its cursor. SSE drops whatever

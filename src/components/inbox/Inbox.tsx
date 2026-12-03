@@ -15,13 +15,29 @@ import {
   type InboxPage,
   type InboxRow,
 } from "@/lib/inbox";
+import {
+  EVERYTHING,
+  INBOX_KIND_WORDS,
+  INBOX_KINDS,
+  INBOX_WHO,
+  choiceSaid,
+  narrows,
+  sameChoice,
+  toggleKind,
+  type InboxChoice,
+} from "@/lib/inbox-choice";
 import { AppBar, AppCrumb } from "@/components/ui/AppBar";
 import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
+import { Button, Pill } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Form";
 import { Card, EmptyState, PageHead, PageShell } from "@/components/ui/Layout";
 import { useSidebar, useTabRings } from "@/components/ui/SidebarProvider";
 import type { SessionUser } from "@/components/ui/UserMenu";
+import controlStyles from "@/components/board/controls/controls.module.css";
 import styles from "./inbox.module.css";
+
+/** Where the cursor moves from when nothing was drawn and nothing was seen. */
+const DAWN = "1970-01-01T00:00:00.000Z";
 
 /**
  * The Inbox: what concerns the person in every project, newest first, with
@@ -31,6 +47,10 @@ import styles from "./inbox.module.css";
  * page is open: rows that arrive meanwhile land above it. The cursor itself
  * moves to the newest line drawn, and only while the tab is visible, so a
  * line that arrives between the read and the write stays new.
+ *
+ * The choice narrows what shows, and it is the person's: a press writes it
+ * and the answer is the first page under it. The line then stands where the
+ * cursor does, because the cursor already passed what the old choice hid.
  */
 export function Inbox({ user, first }: { user: SessionUser; first: InboxPage }) {
   const sidebar = useSidebar();
@@ -41,8 +61,18 @@ export function Inbox({ user, first }: { user: SessionUser; first: InboxPage }) 
   /* One clock for the words, read again with every read. A list is no place
      for a ticker. */
   const [now, setNow] = useState(() => Date.now());
-  /* The line, fixed for as long as the page is open. */
-  const line = first.seenAt;
+  /* The line, fixed while the page is open, until the choice changes. */
+  const [line, setLine] = useState(first.seenAt);
+  const [choice, setChoice] = useState(first.choice);
+  const [projects, setProjects] = useState(first.projects);
+  /* The choice as the server last wrote it, what the person pressed last,
+     and whether a write is out: a press while one is out waits for it. */
+  const saved = useRef(first.choice);
+  const wanted = useRef(first.choice);
+  const writing = useRef(false);
+  const narrowed = narrows(choice);
+  const narrowedRef = useRef(narrowed);
+  narrowedRef.current = narrowed;
   /* The cursor as this page last wrote it. */
   const cursor = useRef(first.seenAt);
   const asked = useRef(0);
@@ -74,7 +104,9 @@ export function Inbox({ user, first }: { user: SessionUser; first: InboxPage }) 
   const look = useCallback(() => {
     if (document.visibilityState !== "visible") return;
     const was = cursor.current;
-    const to = cursorAfter(held.current, was);
+    /* Under a narrowed choice the cursor also passes the lines it hides, so
+       the server is asked even when nothing newer was drawn. */
+    const to = cursorAfter(held.current, was) ?? (narrowedRef.current ? (was ?? DAWN) : null);
     if (!to) return;
     cursor.current = to;
     void api
@@ -110,11 +142,61 @@ export function Inbox({ user, first }: { user: SessionUser; first: InboxPage }) 
         .then((page) => {
           if (ask !== asked.current || !Array.isArray(page.rows)) return;
           setNow(Date.now());
+          /* Another browser may have changed the choice; its rows then
+             replace these rather than join them. */
+          if (page.choice && !writing.current && !sameChoice(page.choice, saved.current)) {
+            saved.current = wanted.current = page.choice;
+            setChoice(page.choice);
+            setProjects(page.projects);
+            setRows(page.rows);
+            setEarlier(page.earlier);
+            return;
+          }
           setRows((was) => joinRows(page.rows, was));
         })
         .catch(() => {});
     }, []),
   );
+
+  /* A press shows itself at once; the write follows, one at a time, and
+     only the answer to the last press lands. */
+  async function write() {
+    if (writing.current) return;
+    writing.current = true;
+    try {
+      for (;;) {
+        const sent = wanted.current;
+        const page = await api.put<InboxPage>("/api/inbox/choice", sent);
+        if (!sameChoice(sent, wanted.current)) continue;
+        /* A ring's read that crossed this write read the old choice. */
+        asked.current++;
+        saved.current = wanted.current = page.choice;
+        setChoice(page.choice);
+        setProjects(page.projects);
+        setRows(page.rows);
+        setEarlier(page.earlier);
+        setLine(page.seenAt);
+        if (page.seenAt && (!cursor.current || page.seenAt > cursor.current)) {
+          cursor.current = page.seenAt;
+        }
+        setNow(Date.now());
+        inboxSeen?.();
+        return;
+      }
+    } catch {
+      /* The controls go back to what is saved, and a second press asks again. */
+      wanted.current = saved.current;
+      setChoice(saved.current);
+    } finally {
+      writing.current = false;
+    }
+  }
+
+  function choose(next: InboxChoice) {
+    wanted.current = next;
+    setChoice(next);
+    void write();
+  }
 
   async function showEarlier() {
     const last = rows[rows.length - 1];
@@ -136,6 +218,12 @@ export function Inbox({ user, first }: { user: SessionUser; first: InboxPage }) 
   const fresh = useMemo(() => newCount(rows, line), [rows, line]);
   /* The line goes under the last new row. With nothing new it leads. */
   const lineAt = line === null ? -1 : rows.findIndex((r) => !isNew(r, line));
+  const said = choiceSaid(choice, projects.find((p) => p.id === choice.project)?.name ?? null);
+  const showEverything = (testId: string) => (
+    <Button variant="text" onClick={() => choose(EVERYTHING)} data-testid={testId}>
+      Show everything
+    </Button>
+  );
 
   return (
     <div className={styles.page}>
@@ -144,16 +232,82 @@ export function Inbox({ user, first }: { user: SessionUser; first: InboxPage }) 
         <PageHead
           title="Inbox"
           count={
-            fresh > 0 ? (
-              <span className={styles.newCount} data-testid="inbox-new">
-                {fresh} new
+            fresh > 0 || said ? (
+              <span className={styles.count}>
+                {fresh > 0 && (
+                  <span className={styles.newCount} data-testid="inbox-new">
+                    {fresh} new
+                  </span>
+                )}
+                {said && (
+                  <span className={styles.narrowed}>
+                    <span data-testid="inbox-narrowed">{said}</span>
+                    {showEverything("inbox-show-everything")}
+                  </span>
+                )}
               </span>
             ) : null
           }
           lead="What concerns you in every project you are in. Opening this page moves the line between new and earlier."
         />
 
-        {rows.length === 0 ? (
+        <div className={styles.choice} data-testid="inbox-choice">
+          <div className={styles.kinds} role="group" aria-label="Kinds">
+            {INBOX_KINDS.map((kind) => (
+              <Pill
+                key={kind}
+                on={choice.kinds.includes(kind)}
+                onClick={() => choose(toggleKind(choice, kind))}
+                data-testid={`inbox-kind-${kind}`}
+              >
+                {INBOX_KIND_WORDS[kind]}
+              </Pill>
+            ))}
+          </div>
+          <Select
+            className={styles.project}
+            aria-label="Project"
+            value={choice.project ?? ""}
+            onChange={(id) => choose({ ...choice, project: id || null })}
+            options={[
+              { value: "", label: "All projects" },
+              ...projects.map((p) => ({ value: p.id, label: p.name })),
+            ]}
+          />
+          <div
+            className={controlStyles.seg}
+            role="group"
+            aria-label="Who acted"
+            data-testid="inbox-who"
+          >
+            {INBOX_WHO.map((option) => {
+              const on = choice.who === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`${controlStyles.segItem} ${
+                    on ? `${controlStyles.segItemOn} ${controlStyles.picked}` : ""
+                  }`}
+                  style={{ "--c": "var(--accent)" } as React.CSSProperties}
+                  aria-pressed={on}
+                  onClick={() => choose({ ...choice, who: option.id })}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {rows.length === 0 && narrowed ? (
+          <Card>
+            <EmptyState
+              title="Nothing here under this choice."
+              action={showEverything("inbox-empty-everything")}
+            />
+          </Card>
+        ) : rows.length === 0 ? (
           <Card>
             <EmptyState title="Nothing here yet">
               When somebody mentions you, sets you on a task, comments on a task you follow, or an
