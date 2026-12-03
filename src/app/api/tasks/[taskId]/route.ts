@@ -18,7 +18,7 @@ import { type ActivityEntry, logActivityIn } from "@/lib/activity";
 import { deletedLine, goesAt } from "@/lib/deleted";
 import { keepVersion } from "@/lib/description-versions";
 import { lockTasks } from "@/lib/hidden";
-import { loadTaskDetail, sweepDeleted, taskProjectId } from "@/lib/queries";
+import { followsTask, loadTaskDetail, sweepDeleted, taskProjectId } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -26,8 +26,12 @@ export const GET = route<Ctx>(async (_req, ctx) => {
   const { taskId } = await ctx.params;
   const projectId = await taskProjectId(taskId);
   if (!projectId) throw new HttpError(404, "Task not found.");
-  await guard(projectId);
-  return json({ task: await loadTaskDetail(taskId) });
+  const { user } = await guard(projectId);
+  const task = await loadTaskDetail(taskId);
+  /* Whether the reader follows it is read with the task, so the menu is
+     right when it opens. An agent follows nothing. */
+  const following = user.kind === "human" && task !== null && (await followsTask(taskId, user.id));
+  return json({ task: task && { ...task, following } });
 });
 
 /**

@@ -271,6 +271,10 @@ CHANGELOG says which.
   sidebar counts the rows above it. There is no read mark on a row and no
   "mark all read": the line is the whole read state. An agent has no Inbox;
   it keeps the feed.
+  A person stops hearing a busy task with **Unfollow**, on its comment row
+  or in the task's menu, and follows a task nobody named them on with
+  **Follow** there. A mention, a value set to them or their own comment
+  follows it again.
 
 - **A webhook rings when something changes.** An agent listens on the stream;
   a serverless function, a CI job or a chat bot has nowhere to listen from.

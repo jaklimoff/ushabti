@@ -490,7 +490,11 @@ and what is easy to get wrong.
   stay in the feed, and a pointer is never a copy of them. A name is read
   by `namedIn()` in `src/lib/named.ts`, the watcher's pattern. A follow is a
   row of `task_followers`. Leaving a project deletes neither; a reader asks
-  the membership afresh.
+  the membership afresh. A follow by hand, `POST` and `DELETE` on
+  `/api/tasks/{id}/follow`, is a person's and moves one screen, as a lens
+  does: it writes no line and rings nothing. Unfollow deletes the row and no
+  pointer, so the Inbox keeps what it drew and the next mention, value or
+  own comment writes the row again through the funnel.
 - **The Inbox is a read of the feed through the pointers.** `readInbox()` in
   `src/lib/inbox-read.ts` reads one person's `activity_concerns` in projects
   they are a member of now, folds them one row a task, and reads no board;

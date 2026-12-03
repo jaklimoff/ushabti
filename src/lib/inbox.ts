@@ -92,6 +92,10 @@ export type InboxRow = {
   waitingSince: string | null;
   /** Why the reader hears of a comment, quietly. */
   why: string | null;
+  /** The row shows a comment on a followed task: it offers Unfollow. */
+  comment: boolean;
+  /** Whether the reader follows the task now. */
+  following: boolean;
 };
 
 /** What the sidebar knows of the Inbox: how many rows are new, and whether it holds any. */
@@ -133,6 +137,8 @@ export function rowOf(task: InboxTask, reader: { id: string; name: string }): In
     excerpt,
     waitingSince: waiting ? task.waitingSince : null,
     why: line.reason === "comment" ? whyOf(task) : null,
+    comment: line.reason === "comment",
+    following: task.follows !== null,
   };
 }
 
@@ -150,6 +156,7 @@ export function whyOf(task: Pick<InboxTask, "holds" | "follows">): string | null
   if (task.holds.length) return `You are ${task.holds[0]}`;
   if (task.follows === "mentioned") return "You were mentioned";
   if (task.follows === "commented") return "You commented";
+  if (task.follows === "followed") return "You follow this";
   return null;
 }
 

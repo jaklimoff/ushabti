@@ -148,6 +148,26 @@ line, one moment per person. `POST /api/inbox/seen` moves it to the moment it
 is given, forward only and never past now; it writes no line and rings no
 stream.
 
+A comment reaches a person through a follow. A follow starts when somebody
+names them on the task, sets them in a person value, or they comment on it;
+it also starts by hand, with **Follow** in the task's menu, and then only
+comments written after that moment arrive. It ends with **Unfollow**, in the
+same menu or on a comment row of the Inbox: what the Inbox already holds
+stays, and a new comment no longer arrives. A mention, a person value set to
+them and a question still reach them, and a mention, a person value or their
+own comment makes them a follower again. A personal token can do the same;
+an agent's token is refused, and neither call writes a line or rings a
+stream:
+
+```bash
+curl -s -X POST $USHABTI/api/tasks/$TASK_ID/follow -H "Authorization: Bearer $TOKEN"
+# {"following":true}
+curl -s -X DELETE $USHABTI/api/tasks/$TASK_ID/follow -H "Authorization: Bearer $TOKEN"
+# {"following":false}
+```
+
+`GET /api/tasks/{id}` says `"following"` for the caller.
+
 Two calls tell a script where it stands:
 
 ```bash

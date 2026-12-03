@@ -508,6 +508,26 @@ export function TaskPanel({
      query, so the address bar already holds the link a person wants to paste
      into a chat. This copies that same shape from wherever the board is
      served, so a link made behind a proxy still points at the proxy. */
+  /* A follow moves only the reader's Inbox, so the answer is drawn here and
+     nothing on the board reads it. The task is held with the answer, so one
+     that lands after another task opened changes nothing. */
+  const follow = useCallback(
+    async (on: boolean) => {
+      const path = `/api/tasks/${taskId}/follow`;
+      try {
+        await direct(() => (on ? api.post(path, {}) : api.del(path)));
+        setLoaded((was) =>
+          was?.taskId === taskId && was.task
+            ? { taskId, task: { ...was.task, following: on } }
+            : was,
+        );
+      } catch (err) {
+        notify(err instanceof Error ? err.message : "The follow did not save.");
+      }
+    },
+    [direct, notify, taskId],
+  );
+
   const copyLink = useCallback(async () => {
     const link = `${window.location.origin}/p/${data.project.id}?task=${shown?.key ?? taskId}`;
     if (await copyText(link)) notify("Link copied", "info");
@@ -793,6 +813,18 @@ export function TaskPanel({
               >
                 Copy link
               </button>
+              {detail && (
+                <button
+                  className={styles.menuItem}
+                  data-testid="follow-task"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void follow(!detail.following);
+                  }}
+                >
+                  {detail.following ? "Unfollow" : "Follow"}
+                </button>
+              )}
               <div className={styles.menuSep} role="separator" />
               <button
                 className={styles.menuItem}

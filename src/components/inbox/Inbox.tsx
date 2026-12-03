@@ -47,6 +47,28 @@ export function Inbox({ user, first }: { user: SessionUser; first: InboxPage }) 
   const cursor = useRef(first.seenAt);
   const asked = useRef(0);
   const held = useRef(rows);
+  /* What this page followed or unfollowed, by task. It holds until the page
+     is left, so a row unfollowed here keeps saying so through every read. */
+  const [followed, setFollowed] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [following, setFollowing] = useState<ReadonlySet<string>>(() => new Set());
+
+  /* A follow moves only this screen: no toast, and the row is the answer. */
+  const follow = useCallback(async (taskId: string, on: boolean) => {
+    setFollowing((was) => new Set(was).add(taskId));
+    try {
+      const path = `/api/tasks/${taskId}/follow`;
+      await (on ? api.post(path, {}) : api.del(path));
+      setFollowed((was) => new Map(was).set(taskId, on));
+    } catch {
+      /* The button stays as it was, and a second press asks again. */
+    } finally {
+      setFollowing((was) => {
+        const next = new Set(was);
+        next.delete(taskId);
+        return next;
+      });
+    }
+  }, []);
 
   /* Moves the cursor to the newest line drawn, while somebody can see it. */
   const look = useCallback(() => {
@@ -150,6 +172,9 @@ export function Inbox({ user, first }: { user: SessionUser; first: InboxPage }) 
                   lineBefore={i === lineAt && line !== null}
                   lineSaid={line}
                   first={i === 0}
+                  followed={followed.get(row.taskId)}
+                  busy={following.has(row.taskId)}
+                  onFollow={follow}
                 />
               ))}
               {lineAt === -1 && line !== null && (
@@ -183,6 +208,9 @@ function InboxItem({
   lineBefore,
   lineSaid,
   first,
+  followed,
+  busy,
+  onFollow,
 }: {
   row: InboxRow;
   now: number;
@@ -190,17 +218,28 @@ function InboxItem({
   lineBefore: boolean;
   lineSaid: string | null;
   first: boolean;
+  /** What this page last made of the follow, if it pressed anything. */
+  followed: boolean | undefined;
+  busy: boolean;
+  onFollow: (taskId: string, on: boolean) => void;
 }) {
+  /* Only a comment reaches somebody for following. A mention, a value and an
+     ask reach them anyway, so those rows offer nothing. */
+  const unfollowed = followed === false;
+  const offer = row.comment && (row.following || followed !== undefined);
+  /* A read after the press may land before or after it; the press wins. */
+  const why = unfollowed ? "Unfollowed" : (row.why ?? (followed ? "You follow this" : null));
   return (
     <>
       {lineBefore && lineSaid && <TheLine seenAt={lineSaid} now={now} nothingNew={first} />}
-      <li>
+      <li className={styles.item} data-unfollowed={unfollowed || undefined}>
         <Link
           href={askLink("", row.projectId, row.key)}
           className={styles.row}
           data-testid="inbox-row"
           data-new={fresh || undefined}
           data-waiting={row.waitingSince ? true : undefined}
+          data-follow={offer || undefined}
         >
           <span className={styles.face}>
             {row.actor ? (
@@ -244,9 +283,9 @@ function InboxItem({
                 {row.projectName}
               </span>
               {row.archived && <span className={styles.archived}>Archived</span>}
-              {row.why && (
+              {why && (
                 <span className={styles.why} data-testid="inbox-why">
-                  {row.why}
+                  {why}
                 </span>
               )}
             </span>
@@ -262,6 +301,21 @@ function InboxItem({
               : shortAgo(row.lineAt, now, row.timeZone)}
           </span>
         </Link>
+        {/* Beside the link and not in it: a button inside a link is two
+            presses in one place. Its room is kept on the row, so showing it
+            on a hover moves nothing. */}
+        {offer && (
+          <Button
+            variant="text"
+            className={styles.follow}
+            busy={busy}
+            data-testid="inbox-follow"
+            aria-label={`${unfollowed ? "Follow" : "Unfollow"} ${row.key}`}
+            onClick={() => onFollow(row.taskId, unfollowed)}
+          >
+            {unfollowed ? "Follow" : "Unfollow"}
+          </Button>
+        )}
       </li>
     </>
   );

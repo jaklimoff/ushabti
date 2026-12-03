@@ -60,6 +60,8 @@ describe("rows", () => {
     expect(whyOf({ holds: [], follows: "mentioned" })).toBe("You were mentioned");
     expect(whyOf({ holds: [], follows: "commented" })).toBe("You commented");
     expect(whyOf({ holds: [], follows: "set" })).toBeNull();
+    expect(whyOf({ holds: [], follows: "followed" })).toBe("You follow this");
+    expect(whyOf({ holds: ["Reviewer"], follows: "followed" })).toBe("You are Reviewer");
   });
 
   it("say how long ago in short words, then the day in the zone", () => {

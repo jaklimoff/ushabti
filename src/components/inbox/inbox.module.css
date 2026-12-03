@@ -29,10 +29,18 @@
   border-top: 1px solid var(--line-soft);
 }
 
+/* The follow button sits beside the link, over the row's corner. */
+.item {
+  --follow-w: 68px;
+  position: relative;
+}
+
+/* The body's two lines are items of the row, so the second line runs under
+   the moment too and Unfollow can sit right after the reason. */
 .row {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;
-  gap: var(--s-3);
+  gap: 4px var(--s-3);
   align-items: start;
   padding: var(--s-3) var(--s-4);
   color: var(--text-3);
@@ -40,7 +48,7 @@
   outline: none;
 }
 
-.row:hover,
+.item:hover .row,
 .row:focus-visible {
   background: var(--bg-hover-wash);
 }
@@ -56,14 +64,43 @@
 
 .face {
   display: flex;
+  grid-row: 1 / 3;
   padding-top: 1px;
 }
 
 .body {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
+  display: contents;
+}
+
+.top {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.bottom {
+  grid-column: 2 / 4;
+  grid-row: 2;
+}
+
+/* The room Follow and Unfollow take, kept whether or not it shows. */
+.row[data-follow] .bottom {
+  padding-right: calc(var(--follow-w) + var(--s-1));
+}
+
+.follow {
+  position: absolute;
+  right: var(--s-3);
+  bottom: calc(var(--s-3) - 3px);
+  width: var(--follow-w);
+  height: 22px;
+  justify-content: flex-start;
+  opacity: 0;
+}
+
+.item:hover .follow,
+.item:focus-within .follow,
+.item[data-unfollowed] .follow {
+  opacity: 1;
 }
 
 .top,
@@ -155,6 +192,8 @@
 }
 
 .when {
+  grid-column: 3;
+  grid-row: 1;
   color: var(--text-meta);
   font-family: var(--font-mono);
   font-size: var(--t-small);

@@ -684,6 +684,8 @@ export type TaskDetailDTO = TaskDTO & {
   pastRunsTotal: number;
   /** The task's ready files, newest first. Empty while files are off. */
   attachments: AttachmentDTO[];
+  /** Whether the reader follows the task. Always false for an agent. */
+  following: boolean;
 };
 
 /** A file on a task. It is read only through `url`, which checks the project. */

@@ -30,6 +30,7 @@ import {
   projects,
   properties,
   propertyOptions,
+  taskFollowers,
   taskLinks,
   taskValues,
   tasks,
@@ -2307,7 +2308,18 @@ export async function loadTaskDetail(taskId: string): Promise<TaskDetailDTO | nu
     pastRuns: runs.pastRuns,
     pastRunsTotal: runs.pastRunsTotal,
     attachments: files.map(toAttachmentDTO),
+    following: false,
   };
+}
+
+/** Whether one person follows one task. */
+export async function followsTask(taskId: string, userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ taskId: taskFollowers.taskId })
+    .from(taskFollowers)
+    .where(and(eq(taskFollowers.taskId, taskId), eq(taskFollowers.userId, userId)))
+    .limit(1);
+  return Boolean(row);
 }
 
 /* ------------------------------------------------------------------ */

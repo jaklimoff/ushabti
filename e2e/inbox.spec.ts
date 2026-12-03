@@ -93,4 +93,96 @@ test.describe("The Inbox", () => {
     await expect(guest.getByTestId("task-panel")).toBeVisible();
     await expect(guest.getByTestId("task-panel")).toContainText("Third mention");
   });
+
+  test("a person follows a task from its menu, and unfollows it from the Inbox", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await register(page, "Olga Owner");
+    const projectId = await createProject(page, unique("Follow"));
+    const guest = await (await browser.newContext()).newPage();
+    const account = await register(guest, unique("Fern"));
+    await addMember(page, projectId, guest, account.email);
+
+    const res = await page.request.post(`/api/projects/${projectId}/tasks`, {
+      data: { title: "Watch this" },
+    });
+    const made = (await res.json()).task as { id: string; key: string };
+    const say = async (body: string) =>
+      expect(
+        (await page.request.post(`/api/tasks/${made.id}/comments`, { data: { body } })).ok(),
+      ).toBeTruthy();
+    await say("Before anybody followed");
+
+    /* The menu offers Follow on a task nobody named them on, and Unfollow after. */
+    await guest.goto(`/p/${projectId}?task=${made.key}`);
+    const panel = guest.getByTestId("task-panel");
+    await expect(panel).toContainText("Watch this");
+    const item = guest.getByTestId("follow-task");
+    await panel.getByRole("button", { name: "Task menu" }).click();
+    await expect(item).toHaveText("Follow");
+    await item.click();
+    await expect(item).toHaveCount(0);
+    await panel.getByRole("button", { name: "Task menu" }).click();
+    await expect(item).toHaveText("Unfollow");
+    await guest.screenshot({ path: testInfo.outputPath("seen-panel-unfollow.png") });
+    await guest.keyboard.press("Escape");
+
+    /* Only a comment after the follow arrives, and it says why. */
+    await say("After the follow");
+    await guest.goto("/inbox");
+    const rows = guest.getByTestId("inbox-row");
+    await expect(rows).toHaveCount(1);
+    const row = rows.first();
+    await expect(row).toContainText("After the follow");
+    await expect(row.getByTestId("inbox-more")).toHaveCount(0);
+    await expect(row.getByTestId("inbox-why")).toHaveText("You follow this");
+
+    /* Unfollow shows on hover and on focus, in room the row already kept. */
+    const button = guest.getByTestId("inbox-follow");
+    await expect(button).toHaveText("Unfollow");
+    await guest.mouse.move(0, 0);
+    await expect(button).toHaveCSS("opacity", "0");
+    const resting = await row.boundingBox();
+    const why = await row.getByTestId("inbox-why").boundingBox();
+    await row.hover();
+    await expect(button).toHaveCSS("opacity", "1");
+    expect(await row.boundingBox()).toEqual(resting);
+    expect(await row.getByTestId("inbox-why").boundingBox()).toEqual(why);
+    await guest.screenshot({ path: testInfo.outputPath("seen-inbox-unfollow-hover.png") });
+    await guest.mouse.move(0, 0);
+    await row.focus();
+    await guest.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+    await expect(button).toHaveCSS("opacity", "1");
+
+    /* Unfollow: the row says so, with Follow in the same place, and no toast. */
+    await guest.keyboard.press("Enter");
+    await expect(row.getByTestId("inbox-why")).toHaveText("Unfollowed");
+    await expect(button).toHaveText("Follow");
+    await guest.mouse.move(0, 0);
+    await expect(button).toHaveCSS("opacity", "1");
+    expect(await row.boundingBox()).toEqual(resting);
+    await expect(guest.getByRole("status").filter({ hasText: /follow/i })).toHaveCount(0);
+    await guest.screenshot({ path: testInfo.outputPath("seen-inbox-unfollowed.png") });
+
+    /* A new comment no longer reaches them; the row already there stays. */
+    await say("Nobody hears this");
+    const read = async () =>
+      (
+        (await (await guest.request.get("/api/inbox")).json()) as {
+          rows: { more: number; following: boolean }[];
+        }
+      ).rows;
+    expect(await read()).toMatchObject([{ more: 0, following: false }]);
+    await expect(row).toContainText("Unfollowed");
+
+    /* Follow puts it back. */
+    await button.click();
+    await expect(button).toHaveText("Unfollow");
+    await expect(row.getByTestId("inbox-why")).toHaveText("You follow this");
+    expect(await read()).toMatchObject([{ following: true }]);
+    await say("Heard again");
+    await expect.poll(async () => (await read())[0]?.more).toBe(1);
+  });
 });

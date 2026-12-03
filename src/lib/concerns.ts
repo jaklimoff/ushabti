@@ -15,8 +15,8 @@ import { newlyNamed } from "./named";
 export const CONCERN_REASONS = ["ask", "mention", "assigned", "comment"] as const;
 export type ConcernReason = (typeof CONCERN_REASONS)[number];
 
-/** Why somebody follows a task. The first one stays. */
-export type FollowReason = "mentioned" | "set" | "commented";
+/** Why somebody follows a task. The first one stays. `followed` is by hand, from the task menu or the Inbox. */
+export type FollowReason = "mentioned" | "set" | "commented" | "followed";
 
 /** A member of the project now: a person or an agent. */
 export type ConcernMember = { id: string; name: string; kind: string };
