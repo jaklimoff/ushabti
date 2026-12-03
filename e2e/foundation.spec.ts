@@ -58,7 +58,8 @@ test.describe("The design foundation", () => {
     await releasesOn(page, projectId);
     const project = await projectOf(projectId);
 
-    for (const { path, here } of pagesOff(projectId)) {
+    const pages = pagesOff(projectId);
+    for (const { path } of pages) {
       await page.goto(path);
       const header = bar(page);
       await expect(header, path).toHaveCount(1);
@@ -66,22 +67,25 @@ test.describe("The design foundation", () => {
         "href",
         "/projects",
       );
-      /* The trail says where you are; a sibling link to the same page may be
-         marked current too, so read the trail's own. */
-      if (here)
-        await expect(
-          header
-            .getByRole("navigation", { name: "Where you are" })
-            .locator('[aria-current="page"]'),
-        ).toHaveText(here);
-      if (path.startsWith("/p/")) {
-        const mark = header.getByText(project.key, { exact: true });
-        await expect(mark).toBeVisible();
-        await expect(mark).toHaveCSS(
-          "background-color",
-          await painted(page, `color-mix(in srgb, ${project.color} 18%, transparent)`),
-        );
-      }
+    }
+    /* The trail says where you are; a sibling link to the same page may be
+       marked current too, so read the trail's own. */
+    for (const { path, here } of pages.filter((p) => p.here !== null)) {
+      await page.goto(path);
+      await expect(
+        bar(page)
+          .getByRole("navigation", { name: "Where you are" })
+          .locator('[aria-current="page"]'),
+        path,
+      ).toHaveText(here!);
+    }
+    /* A page of one project carries its mark. */
+    const wash = await painted(page, `color-mix(in srgb, ${project.color} 18%, transparent)`);
+    for (const { path } of pages.filter((p) => p.path.startsWith("/p/"))) {
+      await page.goto(path);
+      const mark = bar(page).getByText(project.key, { exact: true });
+      await expect(mark, path).toBeVisible();
+      await expect(mark, path).toHaveCSS("background-color", wash);
     }
     await page.goto(`/p/${projectId}/settings/properties`);
     await expect(bar(page)).toBeVisible();
@@ -145,14 +149,14 @@ test.describe("The design foundation", () => {
         (focus.tag === "INPUT" &&
           !["checkbox", "radio", "range", "color"].includes(focus.type ?? "")) ||
         focus.tag === "TEXTAREA";
-      if (box) {
-        // A text box takes the accent border and a soft glow instead.
-        expect(focus.border, `${focus.tag} border`).toBe(accent);
-        expect(focus.shadow, `${focus.tag} glow`).not.toBe("none");
-      } else {
-        expect(focus.outline, `${focus.tag} ring`).toBe("solid 2px");
-        expect(focus.outlineColor, `${focus.tag} ring colour`).toBe(accent);
-      }
+      // A text box takes the accent border and a soft glow instead of a ring.
+      const ring = box
+        ? { colour: focus.border, drawn: focus.shadow !== "none" }
+        : { colour: focus.outlineColor, drawn: focus.outline === "solid 2px" };
+      expect(ring, `${focus.tag} ${box ? "border and glow" : "ring"}`).toEqual({
+        colour: accent,
+        drawn: true,
+      });
       seen.add(focus.tag);
     }
     expect(seen.has("A") || seen.has("BUTTON")).toBe(true);

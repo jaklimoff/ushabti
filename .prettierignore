@@ -9,6 +9,7 @@ playwright-report
 docs
 # Local only, in .git/info/exclude, which Prettier does not read.
 infra
+.claude/design-pass
 
 # The documentation site: build output, and the pages built from the files above.
 website/dist

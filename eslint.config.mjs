@@ -55,6 +55,13 @@ export default tseslint.config(
     },
   },
 
+  // The promo recorder draws a page for a screen capture, not a Next page, so
+  // next/image has nothing to optimise there.
+  {
+    files: ["scripts/promo/**"],
+    rules: { "@next/next/no-img-element": "off" },
+  },
+
   {
     files: [
       "src/db/seed.ts",

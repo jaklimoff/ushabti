@@ -20,10 +20,13 @@ on:
   pull_request:
     paths:
       - Dockerfile
+      - .dockerignore
       - package.json
       - package-lock.json
       - next.config.mjs
       - scripts/**
+      - drizzle/**
+      - examples/skill/ushabti/**
       - .github/workflows/docker.yml
   schedule:
     # 03:41 UTC. An odd minute keeps the job off the top of the hour, where

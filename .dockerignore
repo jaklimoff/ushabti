@@ -12,3 +12,13 @@ test-results
 playwright-report
 *.tsbuildinfo
 website
+# Nothing the build reads: docs and markdown for people, CI, agent settings
+# and the promo recorder. The skill under examples/ still goes in, because
+# /skill/[file] serves it from disk.
+docs
+.github
+.claude
+.setmaat
+.devcontainer
+scripts/promo
+/*.md

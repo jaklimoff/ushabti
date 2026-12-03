@@ -16,6 +16,7 @@ import { createProject, inDatabase, register, unique } from "./helpers";
  * a process held two pools of five.
  */
 
+// eslint-disable-next-line playwright/no-skipped-test -- next dev has no production build to start
 test.skip(!process.env.CI, "it starts the production build, which only CI has");
 test.describe.configure({ mode: "serial" });
 

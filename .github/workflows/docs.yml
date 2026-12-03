@@ -16,6 +16,10 @@ on:
   pull_request:
     paths:
       - "website/**"
+      - "CHANGELOG.md"
+      - "ROADMAP.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 

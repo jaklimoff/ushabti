@@ -40,26 +40,45 @@ const pages = [
   },
 ];
 
-// Links in the repo point at repo files. On the site they must point at pages.
-const rewrites = [
-  [/\]\(CHANGELOG\.md\)/g, "](/releases/changelog/)"],
-  [/\]\(ROADMAP\.md\)/g, "](/releases/roadmap/)"],
-  [/\]\(CONTRIBUTING\.md\)/g, "](/internals/contributing/)"],
-  [/\]\(SECURITY\.md\)/g, "](/internals/security/)"],
-  [/\]\(docs\/agents\.md\)/g, "](/agents/)"],
-  [/\]\(LICENSE\)/g, "](https://github.com/jaklimoff/ushabti/blob/main/LICENSE)"],
-  [
-    /\]\(CODE_OF_CONDUCT\.md\)/g,
-    "](https://github.com/jaklimoff/ushabti/blob/main/CODE_OF_CONDUCT.md)",
-  ],
-  [/\]\(README\.md\)/g, "](/)"],
-];
+// Links in the repo point at repo files. On the site they must point at pages:
+// a page of the site where one exists, otherwise the file on GitHub. A link
+// may carry an anchor, which goes along with it.
+const github = "https://github.com/jaklimoff/ushabti/blob/main/";
+const onSite = {
+  "CHANGELOG.md": "/releases/changelog/",
+  "ROADMAP.md": "/releases/roadmap/",
+  "CONTRIBUTING.md": "/internals/contributing/",
+  "SECURITY.md": "/internals/security/",
+  "README.md": "/",
+  "docs/agents.md": "/agents/",
+  "docs/import.md": "/guides/import/",
+  "docs/webhooks.md": "/api/webhooks/",
+};
+// A section of a repo file that has a page of its own on the site.
+const sections = {
+  "README.md#files-on-a-task": "/start/configuration/#files-on-a-task-s3_-and-attachment_",
+};
+
+function rewriteLink(target) {
+  if (/^[a-z]+:|^\/|^#/i.test(target)) return target;
+  const path = target.replace(/^\.\//, "");
+  if (sections[path]) return sections[path];
+  const [file, anchor] = path.split("#", 2);
+  const hash = anchor === undefined ? "" : `#${anchor}`;
+  // The home page is not the README, so a section of it lives on GitHub.
+  if (file === "README.md" && hash) return github + file + hash;
+  if (onSite[file]) return onSite[file] + hash;
+  return github + file + hash;
+}
+
+const rewriteLinks = (body) =>
+  body.replace(/\]\(([^()\s]+)\)/g, (_, target) => `](${rewriteLink(target)})`);
 
 for (const page of pages) {
   const raw = await readFile(join(repo, page.from), "utf8");
   // The repo file opens with its own H1. The page title replaces it.
   let body = raw.replace(/^#\s+.*\n+/, "");
-  for (const [pattern, replacement] of rewrites) body = body.replace(pattern, replacement);
+  body = rewriteLinks(body);
 
   const front = [
     "---",

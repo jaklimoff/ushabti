@@ -4,6 +4,8 @@
 // by itself, but NOT onto the hero actions in a page's front matter, and not
 // onto a plain markdown link. Those have to carry the base themselves, and a
 // checker that only looks at links which already have it will never notice.
+// The other trap is a relative link, such as `docs/testing.md` in a page the
+// site copies from the repo: it is checked against the page it sits on.
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,18 +37,31 @@ const note = (target, page, why) => {
   broken.get(key).add(relative(dist, page));
 };
 
+// A link that names no scheme is on this site. A relative one resolves against
+// the page's own address, as a browser resolves it, so a markdown link copied
+// from the repo as it stands is caught too.
+const local = /^(?![a-z][a-z0-9+.-]*:|\/\/|#)/i;
+// The address a page is served at: the base, then its folder for an index.
+const servedAt = (file) => base + asUrl(file).replace(/index\.html$/, "");
+
 for (const page of files.filter((f) => f.endsWith(".html"))) {
   const html = await readFile(page, "utf8");
-  for (const [, href] of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
-    const target = href.split(/[#?]/)[0];
+  for (const [, href] of html.matchAll(/(?:href|src)="([^"]*)"/g)) {
+    if (!href || !local.test(href)) continue;
+    const relative = !href.startsWith("/");
+    const resolved = relative
+      ? new URL(href.replaceAll("&amp;", "&"), `http://site${servedAt(page)}`).pathname
+      : href;
+    const target = resolved.split(/[#?]/)[0];
     if (!target) continue;
+    const shown = relative ? `${href} → ${target}` : target;
     if (base && !target.startsWith(base + "/") && target !== base) {
-      note(target, page, "missing the base path");
+      note(shown, page, "missing the base path");
       continue;
     }
     let path = base ? target.slice(base.length) || "/" : target;
     if (!path.endsWith("/") && !extname(path)) path += "/";
-    if (!present.has(path)) note(target, page, "no such page");
+    if (!present.has(decodeURI(path)) && !present.has(path)) note(shown, page, "no such page");
   }
 }
 
