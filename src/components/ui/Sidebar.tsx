@@ -9,7 +9,7 @@ import type { ProjectNow } from "@/lib/queries";
 import { isWorking, lineOf, type Line } from "@/lib/sidebar";
 import { BrandMark } from "./Marks";
 import { useSidebar } from "./SidebarProvider";
-import { useDismiss } from "./useDismiss";
+import { useMenu } from "./useMenu";
 import { useNow } from "./useElapsed";
 import styles from "./Sidebar.module.css";
 
@@ -510,31 +510,7 @@ export function SidebarMark({
 function Sheet({ children, className }: { children: React.ReactNode; className?: string }) {
   const menuId = useId();
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => {
-    const inside = trigger.current?.parentElement?.contains(document.activeElement) ?? false;
-    setOpen(false);
-    if (inside) trigger.current?.focus();
-  }, []);
-  const wrap = useDismiss<HTMLDivElement>(close, open);
-
-  useEffect(() => {
-    if (open) menu.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
-  }, [open]);
-
-  function walk(e: React.KeyboardEvent) {
-    const items = [...(menu.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    let next = -1;
-    if (e.key === "ArrowDown") next = Math.min(items.length - 1, index + 1);
-    else if (e.key === "ArrowUp") next = Math.max(0, index - 1);
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = items.length - 1;
-    if (next < 0) return;
-    e.preventDefault();
-    items[next]?.focus();
-  }
+  const { trigger, menu, wrap, walk } = useMenu(open, setOpen);
 
   return (
     <div

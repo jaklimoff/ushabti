@@ -875,15 +875,14 @@ function OptionChip({
       <OptionName option={option} />
       {dated && <OptionPlan option={option} canEdit={canEdit} />}
       {canEdit && (
-        <button
-          type="button"
+        <IconButton
           className={styles.optionRemove}
-          aria-label={`Delete the option ${option.name}`}
+          label={`Delete the option ${option.name}`}
           title="Delete option"
           onClick={onDelete}
         >
           ✕
-        </button>
+        </IconButton>
       )}
     </span>
   );

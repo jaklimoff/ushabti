@@ -58,6 +58,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { PencilIcon } from "@/components/ui/Marks";
 import { useNow } from "@/components/ui/useElapsed";
 import { useDismiss } from "@/components/ui/useDismiss";
+import { useMenu } from "@/components/ui/useMenu";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import { useDraft } from "@/components/ui/useDraft";
 import { useModKey } from "@/components/ui/useModKey";
@@ -216,7 +217,7 @@ export function TaskPanel({
      open on the task before this one would be asking about nothing. */
   const [linking, setLinking] = useState<{ taskId: string; way: LinkWay } | null>(null);
   const addingLink = linking?.taskId === taskId ? linking.way : null;
-  const menuRef = useDismiss<HTMLDivElement>(() => setMenuOpen(false), menuOpen);
+  const taskMenu = useMenu(menuOpen, setMenuOpen);
   /*
    * An archived task has no card, and its panel still opens: a link and a
    * search hit both end here. The board carries every task either way — a card
@@ -751,7 +752,7 @@ export function TaskPanel({
 
       {/* The head takes no tint of the card's colour: an Urgent task's head
           read as red, and red is for loss. The band above says the colour. */}
-      <div className={styles.head} ref={menuRef}>
+      <div className={styles.head} ref={taskMenu.wrap}>
         <div className={styles.headRow}>
           <button
             type="button"
@@ -801,7 +802,8 @@ export function TaskPanel({
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             title="More"
-            onClick={() => setMenuOpen((v) => !v)}
+            ref={taskMenu.trigger}
+            onClick={() => (menuOpen ? taskMenu.close() : setMenuOpen(true))}
           >
             ⋯
           </IconButton>
@@ -815,8 +817,16 @@ export function TaskPanel({
             ✕
           </IconButton>
           {menuOpen && (
-            <div className={styles.menu}>
+            <div
+              ref={taskMenu.menu}
+              className={styles.menu}
+              role="menu"
+              aria-label="Task menu"
+              onKeyDown={taskMenu.walk}
+            >
               <button
+                role="menuitem"
+                tabIndex={-1}
                 className={styles.menuItem}
                 onClick={() => {
                   setMenuOpen(false);
@@ -827,6 +837,8 @@ export function TaskPanel({
               </button>
               {detail && (
                 <button
+                  role="menuitem"
+                  tabIndex={-1}
                   className={styles.menuItem}
                   data-testid="follow-task"
                   onClick={() => {
@@ -839,6 +851,8 @@ export function TaskPanel({
               )}
               <div className={styles.menuSep} role="separator" />
               <button
+                role="menuitem"
+                tabIndex={-1}
                 className={styles.menuItem}
                 data-testid="add-blocker"
                 onClick={() => {
@@ -849,6 +863,8 @@ export function TaskPanel({
                 Blocked by…
               </button>
               <button
+                role="menuitem"
+                tabIndex={-1}
                 className={styles.menuItem}
                 data-testid="add-parent"
                 onClick={() => {
@@ -859,6 +875,8 @@ export function TaskPanel({
                 Part of…
               </button>
               <button
+                role="menuitem"
+                tabIndex={-1}
                 className={styles.menuItem}
                 data-testid="add-child"
                 onClick={() => {
@@ -874,6 +892,8 @@ export function TaskPanel({
                   a mistake, and it is still the one that ends things. */}
               {!shown.archivedAt && (
                 <button
+                  role="menuitem"
+                  tabIndex={-1}
                   className={styles.menuItem}
                   data-testid="archive-task"
                   onClick={async () => {
@@ -886,6 +906,8 @@ export function TaskPanel({
                 </button>
               )}
               <button
+                role="menuitem"
+                tabIndex={-1}
                 className={`${styles.menuItem} ${styles.menuItemDanger}`}
                 onClick={() => {
                   setMenuOpen(false);

@@ -1052,8 +1052,10 @@ button.whenOut:hover {
   font-size: 12px;
 }
 
-.optionRemove:hover {
+/* An IconButton's own hover would grey it; the ✕ of an option turns red. */
+.optionRemove:hover:not(:disabled) {
   color: var(--danger-soft);
+  background: none;
 }
 
 /*
@@ -1209,6 +1211,9 @@ button.whenOut:hover {
     border: 1px solid var(--line-menu);
     background: var(--bg-menu);
     line-height: 1;
+  }
+  .optionTight .optionRemove:hover:not(:disabled) {
+    background: var(--bg-menu);
   }
 }
 /* The add form under the properties. The hint says what the picked type is,

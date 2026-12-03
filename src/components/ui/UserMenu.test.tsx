@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { ME, newProject, renderWithBoard } from "@/test/board";
 import { pushed, replaced } from "@/test/next-navigation";
 import { UserMenu } from "./UserMenu";
@@ -38,5 +38,28 @@ describe("the user menu", () => {
     await page.getByTestId("user-name").click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect.poll(() => replaced).toEqual(["/login"]);
+  });
+
+  test("is a menu the keys walk, and Escape gives the focus back", async () => {
+    await renderWithBoard(<UserMenu user={ME} />, newProject());
+    const trigger = page.getByRole("button", { name: ME.name });
+    await trigger.click();
+    await expect.element(page.getByRole("menu", { name: "Account" })).toBeVisible();
+    const account = page.getByRole("menuitem", { name: "Account" });
+    const signOut = page.getByRole("menuitem", { name: "Sign out" });
+    await expect.element(account).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(signOut).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(signOut).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    await expect.element(account).toHaveFocus();
+    await userEvent.keyboard("{End}");
+    await expect.element(signOut).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.element(account).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
   });
 });

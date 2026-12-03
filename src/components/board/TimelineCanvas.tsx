@@ -475,7 +475,7 @@ export function TimelineCanvas({
             data-movable=""
             data-held={held ? "" : undefined}
             style={{ left, width, "--c": color } as CSSProperties}
-            aria-label={`${spoken}: ${formatDate(r.start)} to ${said}${state ? `, ${state}` : ""}`}
+            aria-label={`${spoken}: ${formatDate(shown.start)} to ${formatDate(shown.end)}${state && !held ? `, ${state}` : ""}`}
             title={`${formatDate(r.start)} – ${said}`}
             onClick={() => open(task)}
             {...hold("body")}
@@ -530,7 +530,7 @@ export function TimelineCanvas({
             data-movable=""
             data-held={held ? "" : undefined}
             style={{ left: x, "--c": color } as CSSProperties}
-            aria-label={`${spoken}: ${said}${state ? `, ${state}` : ""}`}
+            aria-label={`${spoken}: ${formatDate(shown.end)}${state && !held ? `, ${state}` : ""}`}
             title={said}
             onClick={() => open(task)}
             {...hold("body")}
@@ -617,6 +617,10 @@ export function TimelineCanvas({
       </div>
     );
   }
+
+  const heldTask = moving?.keys ? data.tasks.find((t) => t.id === moving.id) : undefined;
+  const heldSaid =
+    moving && heldTask ? `${heldTask.key}: ${spanWords(moving.days, formatDate)}` : "";
 
   return (
     <div className={`${styles.roadmap} ${styles.timeline}`} data-testid="timeline-view">
@@ -711,6 +715,11 @@ export function TimelineCanvas({
           </div>
         </div>
       </div>
+      {/* A bar moved with the keys says where it stands now; the bar's own
+          label is read only when the focus comes to it. */}
+      <span className={styles.srOnly} role="status" data-testid="timeline-said">
+        {heldSaid}
+      </span>
     </div>
   );
 }

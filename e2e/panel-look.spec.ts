@@ -136,7 +136,7 @@ test.describe("The task panel reads as one set of controls", () => {
   test("delete is the only red row in the task menu", async ({ page }, testInfo) => {
     const panel = await openTask(page);
     await panel.getByRole("button", { name: "Task menu" }).click();
-    const delRow = panel.getByRole("button", { name: "Delete task" });
+    const delRow = panel.getByRole("menuitem", { name: "Delete task" });
     await expect(delRow).toBeVisible();
     const rows = delRow.locator("..").locator("button");
     const colours = await rows.evaluateAll((els) =>
@@ -179,7 +179,7 @@ test.describe("The task panel under a finger", () => {
     await expect(panel.getByPlaceholder("What has to be true?")).toHaveCSS("font-size", "16px");
 
     await panel.getByRole("button", { name: "Task menu" }).click();
-    const row = panel.getByRole("button", { name: "Delete task" });
+    const row = panel.getByRole("menuitem", { name: "Delete task" });
     expect(await height(row)).toBeGreaterThanOrEqual(30);
     await page.screenshot({ path: testInfo.outputPath("seen-panel-touch.png") });
   });

@@ -578,6 +578,24 @@ describe("A list view", () => {
     expect(sent("PUT", LENS)).toEqual([]);
   });
 
+  test("an edge says the share of the list its column takes", async () => {
+    const data = newProject();
+    threeTasks(data);
+    withList(data, "Shares");
+    const priority = propertyOf(data, "Priority").id;
+    data.views.find((v) => v.id === LIST_ID)!.lensWidths = { [priority]: 0.3 };
+    await draw(data);
+
+    const edge = edgeOf("Priority");
+    await expect.element(edge).toHaveAttribute("aria-valuenow", "30");
+    await expect.element(edge).toHaveAttribute("aria-valuemin", "0");
+    await expect.element(edge).toHaveAttribute("aria-valuemax", "100");
+    // A column nobody sized is measured.
+    await expect
+      .poll(() => Number(html(edgeOf("Status")).getAttribute("aria-valuenow")))
+      .toBeGreaterThan(0);
+  });
+
   test("twice on an edge, or Delete, gives the column its own width back", async () => {
     const data = newProject();
     threeTasks(data);

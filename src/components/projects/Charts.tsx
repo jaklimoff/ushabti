@@ -15,7 +15,7 @@ import {
   type ChartDTO,
   type StoredSource,
 } from "@/lib/charts";
-import { Button, Pill } from "@/components/ui/Button";
+import { Button, IconButton, Pill } from "@/components/ui/Button";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { Field, Label, Select } from "@/components/ui/Form";
 import { HomeSection, WidePanel } from "./Empty";
@@ -111,14 +111,14 @@ function Chart({ chart }: { chart: ChartDTO }) {
   return (
     <div className={styles.chart} data-testid="chart">
       <ChartFace chart={chart}>
-        <button
+        <IconButton
           className={styles.chartDelete}
-          aria-label={`Delete the chart Entered ${options}`}
+          label={`Delete the chart Entered ${options}`}
           title="Delete chart"
           onClick={confirm.ask}
         >
           ✕
-        </button>
+        </IconButton>
       </ChartFace>
       <span className={styles.hint}>{chartHint(chart)}</span>
       {confirm.asking && (
@@ -499,16 +499,15 @@ function ChartSourcePick({
         </div>
       </div>
       {onRemove && (
-        <button
-          type="button"
+        <IconButton
           className={styles.chartDelete}
-          aria-label={`Remove ${project?.name ?? "this project"} from the chart`}
+          label={`Remove ${project?.name ?? "this project"} from the chart`}
           title="Remove project"
           data-testid="chart-remove-source"
           onClick={onRemove}
         >
           ✕
-        </button>
+        </IconButton>
       )}
     </div>
   );

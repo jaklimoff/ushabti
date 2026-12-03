@@ -349,7 +349,7 @@ describe("What a task is part of", () => {
     /* A deleted part is not counted at all. */
     await open(parts[1]);
     await page.getByRole("button", { name: "Task menu" }).click();
-    await page.getByRole("button", { name: "Delete task" }).click();
+    await page.getByRole("menuitem", { name: "Delete task" }).click();
     await gone(card("Part B"));
     await expect.element(count("The epic")).toHaveTextContent("3/3");
 

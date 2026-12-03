@@ -2746,7 +2746,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 /* The parent's key is the one being read; a part's steps back. */
 .listKeyPart {
-  color: var(--faint);
+  color: var(--text-meta);
 }
 
 /* The description, when the card view puts it on the card. It starts from
@@ -4896,4 +4896,14 @@ button.listHeadCell:focus-visible .listHeadHint {
   .timelineSectionSaid {
     display: none;
   }
+}
+
+/* Read by a screen reader and drawn nowhere. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

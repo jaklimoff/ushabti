@@ -933,6 +933,7 @@ export function ListCanvas({
                       onGrab: (x: number) => startResize(column.id, x),
                       onStep: (by: number) => stepWidth(column.id, by),
                       onReset: () => resetWidth(column.id),
+                      share: lensWidths[column.id] ?? null,
                     };
 
                     if (!canSort(column.item)) {
@@ -1225,6 +1226,8 @@ type HeadSlotProps = {
   onGrab: (x: number) => void;
   /** An arrow key moved the edge by `by` pixels. */
   onStep: (by: number) => void;
+  /** The share of the list the person keeps for this column, if any. */
+  share: number | null;
   /** Gives the column back the width its content gives it. */
   onReset: () => void;
   /** The heading itself, handed what picks it up when it can be moved. */
@@ -1247,6 +1250,7 @@ function HeadSlot({
   onGrab,
   onStep,
   onReset,
+  share,
   children,
   marker,
   sortable,
@@ -1276,6 +1280,7 @@ function HeadSlot({
           onGrab={onGrab}
           onStep={onStep}
           onReset={onReset}
+          share={share}
         />
       )}
     </div>
@@ -1307,13 +1312,32 @@ function ColumnEdge({
   onGrab,
   onStep,
   onReset,
+  share,
 }: {
   column: ListColumn;
   resizing: boolean;
   onGrab: (x: number) => void;
   onStep: (by: number) => void;
   onReset: () => void;
+  share: number | null;
 }) {
+  /* A screen reader hears the width as the share of the list the column
+     takes. A column nobody sized has no kept share, so it is measured. */
+  const ref = useRef<HTMLSpanElement>(null);
+  const [seen, setSeen] = useState<number | null>(null);
+  useEffect(() => {
+    const slot = ref.current?.parentElement;
+    if (!slot || share !== null) return;
+    const measure = () => {
+      const panel = parseFloat(getComputedStyle(slot).getPropertyValue("--list-panel"));
+      setSeen(panel > 0 ? slot.getBoundingClientRect().width / panel : null);
+    };
+    const watch = new ResizeObserver(measure);
+    watch.observe(slot);
+    return () => watch.disconnect();
+  }, [share]);
+  const percent = Math.min(100, Math.max(0, Math.round((share ?? seen ?? 0) * 100)));
+
   function onPointerDown(event: React.PointerEvent<HTMLSpanElement>) {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -1338,7 +1362,12 @@ function ColumnEdge({
       role="separator"
       aria-orientation="vertical"
       aria-label={`Width of ${column.name}`}
+      aria-valuenow={percent}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuetext={`${percent}% of the list`}
       tabIndex={0}
+      ref={ref}
       title="Drag to resize. Double-click to fit."
       data-testid="list-head-edge"
       data-active={resizing ? "true" : undefined}

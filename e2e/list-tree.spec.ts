@@ -60,6 +60,8 @@ test("a list shows each parent's parts under it, folded until opened", async ({
   await page.getByRole("switch", { name: "Parts under their parent" }).click();
   await page.getByRole("button", { name: "Close the columns" }).click();
   await expect(page.getByTestId("columns-panel")).toHaveCount(0);
+  // The drawer hands the focus back to the button that opened it.
+  await expect(page.getByTestId("card-button")).toBeFocused();
 
   // Everything starts folded; the count still counts every task that passes.
   await expect
@@ -84,6 +86,18 @@ test("a list shows each parent's parts under it, folded until opened", async ({
       "Dark scrollbars on Windows",
     ]);
   await expect(listRow(page, "Read sub-issues into parents")).toHaveAttribute("aria-level", "2");
+  /* A part's key is text people read, so it is drawn in the meta grey. */
+  const keyColour = await listRow(page, "Read sub-issues into parents")
+    .getByText(/^[A-Z0-9]+-\d+$/)
+    .evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--text-meta)";
+      document.body.append(probe);
+      const meta = getComputedStyle(probe).color;
+      probe.remove();
+      return { key: getComputedStyle(el).color, meta };
+    });
+  expect(keyColour.key).toBe(keyColour.meta);
   await expect(
     page.getByRole("button", { name: `Show the parts of ${phone.key}`, exact: true }),
   ).toHaveAttribute("aria-expanded", "false");

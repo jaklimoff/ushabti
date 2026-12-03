@@ -360,6 +360,15 @@ test.describe("A timeline", () => {
     await expect(row("A bar with a list").getByTestId("timeline-end")).toHaveText(
       `${formatDate(plus(today, 0))} – ${formatDate(plus(today, 11))} · 12 days · Enter to save, Esc to undo`,
     );
+    // The label reads the days the bar stands on, and a polite region says them.
+    await expect(bar).toHaveAttribute(
+      "aria-label",
+      new RegExp(`: ${formatDate(plus(today, 0))} to ${formatDate(plus(today, 11))}$`),
+    );
+    await expect(page.getByTestId("timeline-said")).toHaveAttribute("role", "status");
+    await expect(page.getByTestId("timeline-said")).toHaveText(
+      new RegExp(`: ${formatDate(plus(today, 0))} – ${formatDate(plus(today, 11))} · 12 days$`),
+    );
     await page.keyboard.press("Enter");
     await expect
       .poll(() => valuesOf("A bar with a list"))

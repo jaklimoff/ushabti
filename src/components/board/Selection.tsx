@@ -235,8 +235,13 @@ function PickBar({ taskOpen }: { taskOpen: boolean }) {
   }
 
   return (
-    <div className={styles.pickBar} data-testid="pick-bar" role="status">
-      <span className={styles.pickCount} data-testid="pick-count">
+    <div
+      className={styles.pickBar}
+      data-testid="pick-bar"
+      role="toolbar"
+      aria-label="Selected tasks"
+    >
+      <span className={styles.pickCount} data-testid="pick-count" role="status">
         {picked.length} selected
       </span>
 

@@ -316,6 +316,12 @@ export function RoadmapCanvas({
     }
   }
 
+  const heldRow = moving?.keys ? drawn.find((r) => r.id === moving.id) : undefined;
+  const heldSaid =
+    moving && heldRow
+      ? `${heldRow.name}: target ${formatDate(movedTarget(heldRow, moving.by))}`
+      : "";
+
   return (
     <div className={styles.roadmap} data-testid="roadmap-view">
       <div
@@ -616,6 +622,11 @@ export function RoadmapCanvas({
           </div>
         </div>
       </div>
+      {/* An end moved with the keys says where it stands now; the bar's own
+          label is read only when the focus comes to it. */}
+      <span className={styles.srOnly} role="status" data-testid="roadmap-said">
+        {heldSaid}
+      </span>
     </div>
   );
 }

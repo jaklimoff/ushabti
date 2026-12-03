@@ -7,7 +7,7 @@ import { api } from "@/lib/client";
 import { Avatar } from "./Avatar";
 import { Chevron } from "./Marks";
 import { Toasts, useToasts } from "./Toasts";
-import { useDismiss } from "./useDismiss";
+import { useMenu } from "./useMenu";
 import styles from "./UserMenu.module.css";
 
 export type SessionUser = {
@@ -22,7 +22,7 @@ export function UserMenu({ user, extra }: { user: SessionUser; extra?: React.Rea
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const ref = useDismiss<HTMLDivElement>(() => setOpen(false), open);
+  const { trigger, menu, wrap, close, walk } = useMenu(open, setOpen);
   /* The menu says its own failure: it sits on pages that keep no toasts. */
   const { toasts, notify } = useToasts();
   const [leaving, setLeaving] = useState(false);
@@ -42,12 +42,13 @@ export function UserMenu({ user, extra }: { user: SessionUser; extra?: React.Rea
   }
 
   return (
-    <div className={styles.wrap} ref={ref}>
+    <div className={styles.wrap} ref={wrap}>
       <button
+        ref={trigger}
         className={styles.button}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? close() : setOpen(true))}
       >
         <Avatar name={user.name} color={user.color} emoji={user.emoji} size={20} />
         <span className={styles.name} data-testid="user-name">
@@ -56,13 +57,14 @@ export function UserMenu({ user, extra }: { user: SessionUser; extra?: React.Rea
         <Chevron className={styles.caret} />
       </button>
       {open && (
-        <div className={styles.menu} role="menu">
+        <div ref={menu} className={styles.menu} role="menu" aria-label="Account" onKeyDown={walk}>
           <div className={styles.email}>{user.email}</div>
           {extra}
           <Link
             className={styles.item}
             role="menuitem"
             href="/account"
+            tabIndex={-1}
             aria-current={pathname === "/account" ? "page" : undefined}
             onClick={() => setOpen(false)}
           >
@@ -73,6 +75,7 @@ export function UserMenu({ user, extra }: { user: SessionUser; extra?: React.Rea
             className={styles.item}
             role="menuitem"
             data-testid="sign-out"
+            tabIndex={-1}
             disabled={leaving}
             onClick={() => void signOut()}
           >

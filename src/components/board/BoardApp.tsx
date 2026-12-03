@@ -172,9 +172,21 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
     setAnswering(null);
     writeAddress(null, true);
   }, []);
-  const closeCard = useCallback(() => setCardOpen(false), []);
+  /* A drawer that shuts by its own ✕ or Escape hands the focus back to the
+     button that opened it, so the keyboard does not land on the page. */
+  const cardOpener = useRef<HTMLElement | null>(null);
+  const closeCard = useCallback(() => {
+    setCardOpen(false);
+    const opener = cardOpener.current;
+    const back = opener?.isConnected
+      ? opener
+      : document.querySelector<HTMLElement>('[data-testid="card-button"]');
+    back?.focus();
+  }, []);
   const pressCard = useCallback(() => {
     if (cardOpen) return setCardOpen(false);
+    const active = document.activeElement;
+    cardOpener.current = active instanceof HTMLElement && active !== document.body ? active : null;
     open(null);
     setBar(null);
     setCardOpen(true);

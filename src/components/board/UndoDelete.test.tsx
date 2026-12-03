@@ -56,7 +56,7 @@ async function draw(data: BoardData, open: string | null) {
 /** Deletes the task whose panel is open, from the panel menu. */
 async function deleteOpenTask(sent: (m: string, p: RegExp) => unknown[]) {
   await page.getByRole("button", { name: "Task menu" }).click();
-  await page.getByRole("button", { name: "Delete task" }).click();
+  await page.getByRole("menuitem", { name: "Delete task" }).click();
   await expect.poll(() => sent("DELETE", TASK).length).toBe(1);
 }
 

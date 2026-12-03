@@ -1060,14 +1060,18 @@
   font-weight: 600;
 }
 
+/* An IconButton that keeps the small mark it always was. */
 .chartDelete {
+  display: inline-block;
+  width: auto;
+  height: auto;
   color: var(--icon);
   font-size: var(--t-micro);
   padding: 2px 4px;
   border-radius: var(--r-xs);
 }
 
-.chartDelete:hover,
+.chartDelete:hover:not(:disabled),
 .chartDelete:focus-visible {
   color: var(--text);
   background: var(--bg-hover);

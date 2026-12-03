@@ -667,7 +667,19 @@ describe("A roadmap", () => {
       await userEvent.keyboard("{ArrowRight}{ArrowRight}");
       await says(beta().getByTestId("roadmap-end"), formatDate(plus(target, 2)));
       await says(beta().getByTestId("roadmap-end"), "+2 days · Enter to save, Esc to undo");
+      // The label reads the moved date, and a polite region says it.
+      await expect
+        .element(bar)
+        .toHaveAttribute(
+          "aria-label",
+          expect.stringContaining(`to ${formatDate(plus(target, 2))}`) as unknown as string,
+        );
+      await expect.element(byTestId("roadmap-said")).toHaveAttribute("role", "status");
+      await expect
+        .element(byTestId("roadmap-said"))
+        .toHaveTextContent(`Beta: target ${formatDate(plus(target, 2))}`);
       await userEvent.keyboard("{Escape}");
+      await expect.element(byTestId("roadmap-said")).toHaveTextContent("");
       await says(beta().getByTestId("roadmap-end"), formatDate(target));
       expect(patches(sent)).toEqual([]);
 

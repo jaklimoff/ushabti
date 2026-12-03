@@ -7,7 +7,7 @@ type Page = import("@playwright/test").Page;
 async function deleteOpenTask(page: Page) {
   await page.getByRole("button", { name: "Task menu" }).click();
   await settles(page, /\/api\/tasks\/[0-9a-f-]+$/, () =>
-    page.getByRole("button", { name: "Delete task" }).click(),
+    page.getByRole("menuitem", { name: "Delete task" }).click(),
   );
 }
 
