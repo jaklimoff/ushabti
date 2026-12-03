@@ -133,11 +133,13 @@ describe("matching on the parent", () => {
 
 describe("reading a Parent rule", () => {
   it("keeps it, including a task that is gone", () => {
+    const one = "00000000-0000-4000-8000-000000000001";
+    const gone = "00000000-0000-4000-8000-00000000dead";
     const raw = {
-      rules: [{ propertyId: PARENT_KEY, op: "is", values: ["1", "gone", 7, "1"] }],
+      rules: [{ propertyId: PARENT_KEY, op: "is", values: [one, gone, 7, one, "not an id"] }],
     };
     expect(readFilters(raw, [PRIORITY]).rules).toEqual([
-      { propertyId: PARENT_KEY, op: "is", values: ["1", "gone"] },
+      { propertyId: PARENT_KEY, op: "is", values: [one, gone] },
     ]);
   });
 

@@ -57,6 +57,7 @@ export async function coerceValue(
     }
     case "multi_select": {
       if (!Array.isArray(raw)) throw new HttpError(400, `${prop.name} needs a list of options.`);
+      tooMany(prop, raw);
       const ids = raw.filter((v): v is string => typeof v === "string");
       if (ids.length) await assertOptions(prop.id, ids);
       return Array.from(new Set(ids));
@@ -117,6 +118,7 @@ async function assertTasks(
   self: readonly string[],
 ): Promise<string[]> {
   if (!Array.isArray(raw)) throw new HttpError(400, `${prop.name} needs a list of tasks.`);
+  tooMany(prop, raw);
   const ids = Array.from(new Set(raw));
   if (ids.some((id) => self.includes(id as string))) {
     throw new HttpError(400, "A task cannot point at itself.");
@@ -136,6 +138,16 @@ async function assertTasks(
     if (row.deletedAt) throw new HttpError(400, "That task was deleted.");
   }
   return ids;
+}
+
+/** The most entries a multi-select or a relation value holds. */
+export const VALUE_LIST_MAX = 200;
+
+/* Asked before the list reaches the database: a value is bounded by real rows
+   anyway, but a long list costs a query of its own length to refuse. */
+export function tooMany(prop: { name: string }, raw: unknown[]): void {
+  if (raw.length > VALUE_LIST_MAX)
+    throw new HttpError(400, `${prop.name} holds at most ${VALUE_LIST_MAX} entries.`);
 }
 
 /** A day written 2026-08-21 that the calendar has. 2026-02-31 has the shape

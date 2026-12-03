@@ -24,6 +24,7 @@ import {
   type TaskValue,
   type ViewFilters,
 } from "./types";
+import { isId } from "./ids";
 import { personName, personOf } from "./people";
 import { taskOf } from "./related";
 import { linksOf } from "./web-links";
@@ -594,6 +595,8 @@ export function readFilters(raw: unknown, properties: PropertyDTO[]): ViewFilter
   const rules: FilterRule[] = [];
 
   for (const entry of list) {
+    // Past the cap a rule is dropped as a dead one is: the write refused it.
+    if (rules.length >= RULES_MAX) break;
     if (!entry || typeof entry !== "object") continue;
     const raw = entry as Partial<FilterRule>;
     const property = typeof raw.propertyId === "string" ? byId.get(raw.propertyId) : undefined;
@@ -615,8 +618,12 @@ export function readFilters(raw: unknown, properties: PropertyDTO[]): ViewFilter
       const live = liveKeys(property);
       const values = (Array.isArray(raw.values) ? raw.values : [])
         .filter((v): v is string => typeof v === "string")
-        .filter((v) => live === null || live.has(v));
-      built = { propertyId: property.id, op: raw.op, values: Array.from(new Set(values)) };
+        .filter((v) => (live === null ? openKey(property, v) : live.has(v)));
+      built = {
+        propertyId: property.id,
+        op: raw.op,
+        values: Array.from(new Set(values)).slice(0, VALUES_MAX),
+      };
     } else {
       built = {
         propertyId: property.id,
@@ -631,6 +638,35 @@ export function readFilters(raw: unknown, properties: PropertyDTO[]): ViewFilter
   }
 
   return { rules };
+}
+
+/** The most rules one set keeps. A view rides in every board read. */
+export const RULES_MAX = 50;
+/** The most values one rule keeps. */
+export const VALUES_MAX = 200;
+
+/**
+ * The sentence that refuses a filter over the caps, or null. The write routes
+ * ask it before `readFilters`, which would drop the excess without a word.
+ */
+export function filtersTooBig(raw: unknown): string | null {
+  const list = (raw as { rules?: unknown } | null | undefined)?.rules;
+  if (!Array.isArray(list)) return null;
+  if (list.length > RULES_MAX) return `A filter holds at most ${RULES_MAX} rules.`;
+  for (const entry of list) {
+    const values = (entry as { values?: unknown } | null)?.values;
+    if (Array.isArray(values) && values.length > VALUES_MAX)
+      return `A filter rule holds at most ${VALUES_MAX} values.`;
+  }
+  return null;
+}
+
+/* Where there is no list to check against, a key is still an id or a word
+   the type allows, so a rule cannot carry any string somebody sent. */
+function openKey(property: PropertyDTO, key: string): boolean {
+  if (key === NO_VALUE_KEY) return true;
+  if (key === ME_KEY) return property.type === "person";
+  return isId(key);
 }
 
 /**

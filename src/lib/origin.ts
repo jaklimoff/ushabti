@@ -6,8 +6,16 @@
  * the one on the screen are one link.
  */
 export function originOf(req: Request): string {
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  const host = first(req.headers.get("x-forwarded-host")) ?? req.headers.get("host");
   if (!host) return new URL(req.url).origin;
-  const proto = req.headers.get("x-forwarded-proto") ?? new URL(req.url).protocol.slice(0, -1);
+  const proto =
+    first(req.headers.get("x-forwarded-proto")) ?? new URL(req.url).protocol.slice(0, -1);
   return `${proto}://${host}`;
+}
+
+/* A chain of proxies joins its values with commas; the first is the one the
+   browser reached. */
+function first(value: string | null): string | null {
+  if (value === null) return null;
+  return value.split(",")[0].trim() || null;
 }

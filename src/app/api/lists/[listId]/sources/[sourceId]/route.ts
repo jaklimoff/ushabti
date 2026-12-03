@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { listSources, lists } from "@/db/schema";
 import { body, json, readId, route } from "@/lib/api";
 import { HttpError, requireMembership } from "@/lib/auth";
-import { readFilters } from "@/lib/filters";
+import { filtersTooBig, readFilters } from "@/lib/filters";
 import { LAST_SOURCE } from "@/lib/lists";
 import { ownList } from "@/lib/lists-load";
 import { loadProperties } from "@/lib/queries";
@@ -33,6 +33,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   const { user, source } = await ownSource(ctx);
   await requireMembership(user.id, source.projectId);
   const input = await body<{ filters?: unknown }>(req);
+  const tooBig = filtersTooBig(input.filters);
+  if (tooBig) throw new HttpError(400, tooBig);
   const filters = readFilters(input.filters, await loadProperties(source.projectId));
   await db.update(listSources).set({ filters }).where(eq(listSources.id, source.id));
   return json({ source: { id: source.id, projectId: source.projectId, filters } });

@@ -513,7 +513,11 @@ describe("reading what was saved", () => {
 
   it("keeps a person rule whose member has left, because the tasks are still there", () => {
     const read = readFilters(
-      { rules: [{ propertyId: assignee.id, op: "is", values: ["u-departed"] }] },
+      {
+        rules: [
+          { propertyId: assignee.id, op: "is", values: ["00000000-0000-4000-8000-00000000dead"] },
+        ],
+      },
       properties,
     );
     expect(read.rules).toHaveLength(1);
@@ -1413,8 +1417,10 @@ describe("a Tasks rule", () => {
   });
 
   it("keeps a task id it cannot check, as it keeps a member who left", () => {
-    const raw = { rules: [{ propertyId: dup.id, op: "is", values: ["gone", "a"] }] };
-    expect(readFilters(raw, [dup]).rules).toEqual([is("gone", "a")]);
+    const gone = "00000000-0000-4000-8000-00000000dead";
+    const a = "00000000-0000-4000-8000-00000000000a";
+    const raw = { rules: [{ propertyId: dup.id, op: "is", values: [gone, a] }] };
+    expect(readFilters(raw, [dup]).rules).toEqual([is(gone, a)]);
   });
 
   it("names the tasks by key, and a deleted one as a deleted task", () => {

@@ -13,7 +13,7 @@ import {
   route,
   str,
 } from "@/lib/api";
-import { groupsAnew, readFilters, startsOnCurrent } from "@/lib/filters";
+import { filtersTooBig, groupsAnew, readFilters, startsOnCurrent } from "@/lib/filters";
 import { readNested, readStartFolded } from "@/lib/fold";
 import { byPos } from "@/lib/order";
 import {
@@ -137,6 +137,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
         humanOnly(user);
         // The same reading the board does. A rule this cannot make sense of is
         // dropped here rather than saved and ignored for ever afterwards.
+        const tooBig = filtersTooBig(input.filters);
+        if (tooBig) throw new HttpError(400, tooBig);
         config = { ...config, filters: readFilters(input.filters, properties) };
       }
 

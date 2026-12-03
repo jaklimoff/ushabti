@@ -13,7 +13,12 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
   adminOnly(user, membership, "withdraw an invite");
   signedInOnly(user);
 
-  const email = decodeURIComponent(raw).toLowerCase();
+  let email: string;
+  try {
+    email = decodeURIComponent(raw).toLowerCase();
+  } catch {
+    throw new HttpError(400, "That is not an email address.");
+  }
   const gone = await db
     .delete(projectInvites)
     .where(and(eq(projectInvites.projectId, projectId), eq(projectInvites.email, email)))

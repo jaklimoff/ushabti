@@ -138,10 +138,9 @@ export function readUploadAsk(
   input: { name?: unknown; mime?: unknown; size?: unknown },
   config: { maxBytes: number; mimes: string[] },
 ): UploadAsk | { error: string } {
-  if (typeof input.name !== "string" || !input.name.trim()) {
-    return { error: "A file needs a name." };
-  }
-  const name = cleanName(input.name);
+  // Asked after the clean, so a name of control characters alone is no name.
+  const name = typeof input.name === "string" ? cleanName(input.name) : "";
+  if (!name) return { error: "A file needs a name." };
   if (name.length > NAME_MAX) return { error: `A file name is at most ${NAME_MAX} characters.` };
   if (typeof input.mime !== "string" || !input.mime.trim()) {
     return { error: "A file needs a mime type." };

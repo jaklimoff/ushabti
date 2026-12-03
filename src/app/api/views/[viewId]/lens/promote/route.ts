@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { viewLenses, views } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { broadcast, clientIdOf, guard, humanOnly, json, route } from "@/lib/api";
-import { clashOf, clashSaid, mergeFilters, readFilters } from "@/lib/filters";
+import { clashOf, clashSaid, mergeFilters, readFilters, RULES_MAX } from "@/lib/filters";
 import { readLensWidths } from "@/lib/list-view";
 import { loadProperties, viewProjectId, withProjectLock } from "@/lib/queries";
 import { readLensSort } from "@/lib/sort";
@@ -63,6 +63,9 @@ export const POST = route<Ctx>(async (req, ctx) => {
     if (clash) throw new HttpError(409, clashSaid(clash));
 
     const filters = mergeFilters(ofView, mine);
+    // Refused here, or the next read would drop the rules past the cap.
+    if (filters.rules.length > RULES_MAX)
+      throw new HttpError(400, `A filter holds at most ${RULES_MAX} rules.`);
     const sort = readLensSort(lens?.filters, properties);
 
     await tx

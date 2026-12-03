@@ -26,7 +26,10 @@ export const POST = route<Ctx>(async (req, ctx) => {
 
   const names =
     hasOptions(type) && Array.isArray(input.options)
-      ? input.options.map((o) => (typeof o === "string" ? o.trim() : "")).filter(Boolean)
+      ? input.options
+          .map((o) => (typeof o === "string" ? o.trim() : ""))
+          .filter(Boolean)
+          .map((o) => str(o, "Option name", { max: 40 }))
       : [];
   // Refused whole: a list cut short loses the rest without a word.
   if (names.length > OPTIONS_MAX) throw new HttpError(400, tooManySaid(names.length));

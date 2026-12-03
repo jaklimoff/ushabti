@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { listSources, lists } from "@/db/schema";
 import { HttpError, requireActor, requireMembership } from "@/lib/auth";
 import { body, humanOnly, json, readId, route, str } from "@/lib/api";
-import { readFilters } from "@/lib/filters";
+import { filtersTooBig, readFilters } from "@/lib/filters";
 import { NAME_MAX, namedAfter } from "@/lib/lists";
 import { listsOf } from "@/lib/lists-load";
 import { loadProperties } from "@/lib/queries";
@@ -46,6 +46,10 @@ export const POST = route(async (req) => {
   humanOnly(user);
   const input = await body<{ name?: unknown; projectId?: unknown; sources?: unknown }>(req);
   const asked = readSources(input);
+  for (const { filters } of asked) {
+    const tooBig = filtersTooBig(filters);
+    if (tooBig) throw new HttpError(400, tooBig);
+  }
   const typed = input.name === undefined ? "" : str(input.name, "Name", { min: 0, max: NAME_MAX });
   const sources = await Promise.all(
     asked.map(async ({ projectId, filters }) => {

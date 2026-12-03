@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { viewLenses, views } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { body, guard, humanOnly, json, readId, route } from "@/lib/api";
-import { clashOf, clashSaid, readFilters } from "@/lib/filters";
+import { clashOf, clashSaid, filtersTooBig, readFilters } from "@/lib/filters";
 import { readLensWidths } from "@/lib/list-view";
 import { loadProperties } from "@/lib/queries";
 import { readSort } from "@/lib/sort";
@@ -53,6 +53,8 @@ export const PUT = route<Ctx>(async (req, ctx) => {
   const properties = await loadProperties(view.projectId);
   // The same reading the board does, so a rule this cannot make sense of is
   // dropped here rather than saved and ignored for ever afterwards.
+  const tooBig = filtersTooBig(input.filters);
+  if (tooBig) throw new HttpError(400, tooBig);
   const filters = readFilters(input.filters, properties);
   const sort = readSort(input.sort, properties);
   const widths = readLensWidths({ widths: input.widths }, properties);

@@ -110,15 +110,28 @@ export function crossSite(req: Request): boolean {
   } catch {
     return true;
   }
-  return from.toLowerCase() !== new URL(originOf(req)).host.toLowerCase();
+  let to: string;
+  try {
+    to = new URL(originOf(req)).host;
+  } catch {
+    // A forwarded header nobody can read: no proof the write is ours.
+    return true;
+  }
+  return from.toLowerCase() !== to.toLowerCase();
 }
 
+/* Every route reads its fields off an object; a body of `null`, a number or
+   an array would throw on the first read and answer 500. */
 export async function body<T = Record<string, unknown>>(req: Request): Promise<T> {
+  let parsed: unknown;
   try {
-    return (await req.json()) as T;
+    parsed = await req.json();
   } catch {
     throw new HttpError(400, "The request body must be JSON.");
   }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new HttpError(400, "The body must be a JSON object.");
+  return parsed as T;
 }
 
 export function str(
