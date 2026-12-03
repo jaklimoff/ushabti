@@ -43,7 +43,16 @@ export const POST = route<Ctx>(async (req, ctx) => {
      with it: while it was deleted its rows refused nothing, so its parent may
      have become a part, or one of its parts may have got parts. */
   const ring = await withProjectLock(projectId, async (tx) => {
+    /* The row is held before it is read, and read again here, so a sweep
+       that took it while this call waited answers as a task past its window
+       does. The sweep skips a row this holds, so it cannot take it after. */
     await lockTasks(tx, [taskId]);
+    const [held] = await tx
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(eq(tasks.id, taskId))
+      .limit(1);
+    if (!held) throw new HttpError(404, "Task not found.");
     const [row] = await tx
       .update(tasks)
       .set({ deletedAt: null, updatedAt: new Date() })

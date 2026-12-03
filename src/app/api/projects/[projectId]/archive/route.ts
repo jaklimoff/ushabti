@@ -2,11 +2,13 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { tasks, taskValues } from "@/db/schema";
 import { logActivityIn } from "@/lib/activity";
+import { lockTasks } from "@/lib/hidden";
 import { body, broadcast, clientIdOf, guard, humanOnly, json, route } from "@/lib/api";
 import { columnIdForValue } from "@/lib/board";
 import { onBoardSaid, readArchiveAsk } from "@/lib/bulk";
 import type { TaskValue } from "@/lib/types";
 import { coerceValue, loadProperty } from "@/lib/values";
+import type { Tx } from "@/lib/queries";
 import { HttpError } from "@/lib/auth";
 
 type Ctx = { params: Promise<{ projectId: string }> };
@@ -38,10 +40,14 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const read = readArchiveAsk(input);
   if (!read.ok) throw new HttpError(400, read.said);
 
-  const ids =
+  /* The column is read once to know which rows to hold, and again once they
+     are held: a card dragged out of the column, or a task deleted, in the
+     moment between the two stays where it is and gets no line. */
+  const asked =
     read.ask.kind === "tasks"
       ? await namedTasks(projectId, read.ask.ids)
-      : await columnTasks(projectId, read.ask.propertyId, read.ask.value);
+      : await columnTasks(db, projectId, read.ask.propertyId, read.ask.value);
+  const ask = read.ask;
 
   /* One statement, and it names the state it changes from, exactly as
      archiving one task does. Only a row that really moved comes back, so a
@@ -54,13 +60,22 @@ export const POST = route<Ctx>(async (req, ctx) => {
      webhook, and cards leaving the board is a change worth hearing about.
      The lines commit with the archive, as its last statement, and ring
      after the commit. */
-  const { archived, ring } = ids.length
+  const { archived, ring } = asked.length
     ? await db.transaction(async (tx) => {
-        const moved = await tx
-          .update(tasks)
-          .set({ archivedAt: new Date(), updatedAt: new Date() })
-          .where(and(inArray(tasks.id, ids), isNull(tasks.archivedAt)))
-          .returning({ id: tasks.id });
+        await lockTasks(tx, asked);
+        const ids =
+          ask.kind === "tasks"
+            ? asked
+            : (await columnTasks(tx, projectId, ask.propertyId, ask.value)).filter((id) =>
+                asked.includes(id),
+              );
+        const moved = ids.length
+          ? await tx
+              .update(tasks)
+              .set({ archivedAt: new Date(), updatedAt: new Date() })
+              .where(and(inArray(tasks.id, ids), isNull(tasks.archivedAt), isNull(tasks.deletedAt)))
+              .returning({ id: tasks.id })
+          : [];
         const rung = await logActivityIn(
           tx,
           moved.map(({ id }) => ({
@@ -104,6 +119,7 @@ async function namedTasks(projectId: string, ids: string[]): Promise<string[]> {
 
 /** Every live task whose value puts it in the column the body names. */
 async function columnTasks(
+  q: Tx | typeof db,
   projectId: string,
   propertyId: string,
   value: unknown,
@@ -116,7 +132,7 @@ async function columnTasks(
 
   /* A task with no row for this property is in the "no value" column, so the
      join is a left one and the filtering happens here rather than in SQL. */
-  const rows = await db
+  const rows = await q
     .select({ id: tasks.id, value: taskValues.value })
     .from(tasks)
     .leftJoin(

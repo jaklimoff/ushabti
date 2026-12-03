@@ -284,36 +284,44 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   return json({ ok: true });
 });
 
-/** Takes one property off the card, or puts it back where its kind belongs. */
+/**
+ * Takes one property off the card, or puts it back where its kind belongs.
+ *
+ * It reads the whole card view and writes it back, so it runs under the
+ * project lock, as the card view route and a Look copy do: two writes that
+ * each read the old card view would keep only the last one.
+ */
 async function setShownOnCard(projectId: string, propertyId: string, shown: boolean) {
-  const [[project], propertyList, groupById] = await Promise.all([
-    db.select({ cardView: projects.cardView }).from(projects).where(eq(projects.id, projectId)),
-    loadProperties(projectId),
-    defaultGroupById(projectId),
-  ]);
+  await withProjectLock(projectId, async (tx) => {
+    const [[project], propertyList, groupById] = await Promise.all([
+      tx.select({ cardView: projects.cardView }).from(projects).where(eq(projects.id, projectId)),
+      loadProperties(projectId, tx),
+      defaultGroupById(projectId, tx),
+    ]);
 
-  const property = propertyList.find((p) => p.id === propertyId);
-  if (!property) return;
+    const property = propertyList.find((p) => p.id === propertyId);
+    if (!property) return;
 
-  const current = readCardView(project?.cardView, propertyList, groupById);
-  if (!shown) {
-    await db
-      .update(projects)
-      .set({ cardView: setCardPlace(current, propertyId, "off") })
-      .where(eq(projects.id, projectId));
-    return;
-  }
+    const current = readCardView(project?.cardView, propertyList, groupById);
+    if (!shown) {
+      await tx
+        .update(projects)
+        .set({ cardView: setCardPlace(current, propertyId, "off") })
+        .where(eq(projects.id, projectId));
+      return;
+    }
 
-  if (current.rows[propertyId]?.place !== "off") return;
-  const fallback = fallbackRow(KIND_OF_TYPE[property.type]);
-  /* A kind that starts off the card still has to land somewhere when asked
-     to show: the quiet end, where every newcomer goes. */
-  const home = fallback.place === "off" ? { ...fallback, place: "footerL" as const } : fallback;
-  const next = {
-    ...current,
-    rows: { ...current.rows, [propertyId]: home },
-  };
-  await db.update(projects).set({ cardView: next }).where(eq(projects.id, projectId));
+    if (current.rows[propertyId]?.place !== "off") return;
+    const fallback = fallbackRow(KIND_OF_TYPE[property.type]);
+    /* A kind that starts off the card still has to land somewhere when asked
+       to show: the quiet end, where every newcomer goes. */
+    const home = fallback.place === "off" ? { ...fallback, place: "footerL" as const } : fallback;
+    const next = {
+      ...current,
+      rows: { ...current.rows, [propertyId]: home },
+    };
+    await tx.update(projects).set({ cardView: next }).where(eq(projects.id, projectId));
+  });
 }
 
 export const DELETE = route<Ctx>(async (req, ctx) => {

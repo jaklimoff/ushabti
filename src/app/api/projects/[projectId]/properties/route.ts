@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
 import { byPos } from "@/lib/order";
-import { db } from "@/db";
 import { properties, propertyOptions } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { body, broadcast, clientIdOf, guard, json, mayOnly, route, str } from "@/lib/api";
@@ -40,7 +39,9 @@ export const POST = route<Ctx>(async (req, ctx) => {
     if (taken) throw new HttpError(400, takenSaid(name, taken.name));
   });
 
-  const prop = await withProjectLock(projectId, async (tx) => {
+  /* The first options go in the property's own transaction: a failed insert
+     after it committed left a select with nothing to pick. */
+  const { prop, options } = await withProjectLock(projectId, async (tx) => {
     const last = await tx
       .select({ position: properties.position })
       .from(properties)
@@ -57,25 +58,25 @@ export const POST = route<Ctx>(async (req, ctx) => {
         config: {},
       })
       .returning();
-    return row;
-  });
 
-  let options: PropertyOptionDTO[] = [];
-  if (names.length) {
-    const ranks = rankSequence(names.length);
-    options = await db
-      .insert(propertyOptions)
-      .values(
-        names.map((n, i) => ({
-          propertyId: prop.id,
-          name: n,
-          color: PALETTE[i % PALETTE.length],
-          position: ranks[i],
-        })),
-      )
-      .returning(optionColumns)
-      .then((rows) => rows.map(toOptionDTO));
-  }
+    let made: PropertyOptionDTO[] = [];
+    if (names.length) {
+      const ranks = rankSequence(names.length);
+      made = await tx
+        .insert(propertyOptions)
+        .values(
+          names.map((n, i) => ({
+            propertyId: row.id,
+            name: n,
+            color: PALETTE[i % PALETTE.length],
+            position: ranks[i],
+          })),
+        )
+        .returning(optionColumns)
+        .then((rows) => rows.map(toOptionDTO));
+    }
+    return { prop: row, options: made };
+  });
 
   await broadcast({ projectId, scope: "board", clientId: clientIdOf(req) });
   return json({ property: { ...prop, options } }, 201);

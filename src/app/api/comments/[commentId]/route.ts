@@ -96,6 +96,10 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
       .delete(comments)
       .where(eq(comments.id, commentId))
       .returning({ taskId: comments.taskId });
+    /* Two deletes of one comment both pass the read above. Only the one whose
+       statement removed the row says so; the other answers as a delete of a
+       missing comment does. */
+    if (!gone.length) return null;
     await touchTasks(
       gone.map((g) => g.taskId),
       tx,
@@ -113,6 +117,7 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
       },
     ]);
   });
+  if (!ring) throw new HttpError(404, "Comment not found.");
   await ring();
   await broadcast({ projectId, scope: "task", taskId: row.taskId, clientId: clientIdOf(req) });
   return json({ ok: true });

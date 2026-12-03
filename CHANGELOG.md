@@ -18,6 +18,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **Writes that land at the same moment keep what they said.** Putting back a deleted task as its thirty days run out either brings it back with its files or says it is gone, and never keeps the task without them. Archiving a column takes only the cards still in it, deleting a comment twice writes one line, two card toggles both stay, and a new property with options is made whole or not at all.
+
 - **A hand-over stays a hand-over when the agent's heartbeat dies a moment later.** A late `lost` report that arrived while the hand-over was being written could turn the card's "handed over to …" into lost. It now answers 409 and leaves the run handed over, or waiting on its question.
 - **The API reference lists every route a script or an agent can call.** Personal tokens, `GET /api/auth/me`, the rules for agents, a view's tasks, older activity and log lines, and one edit of a description each have their method, body and answer on the page of their area, and the overview says what each kind of token and each gate lets through, with an agent's switches. The Files page is in the sidebar, and the import guide names GitHub and its GraphQL export. The example agent now reports `stopped` when it is stopped while paused.
 - **The docs say where each control is today.** A new project is described with its six properties and the views Board and List. Releases, sprints and Done when point at Settings → Properties, and Export at Settings → Import and export. Warnings about limits that are gone — a view missing from the address, an option deleted with no question, a list without its board's grouping property, an agent free to delete — now say what the app does instead.

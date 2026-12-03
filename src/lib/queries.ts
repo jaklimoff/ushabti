@@ -2346,18 +2346,33 @@ export async function followsTask(taskId: string, userId: string): Promise<boole
 export async function sweepDeleted(projectId: string, now = new Date()): Promise<number> {
   /* The cascade would take the file rows and leave their objects in the
      bucket with nothing pointing at them, so the rows are taken first, in the
-     same transaction, and their keys handed to the bucket after it. */
+     same transaction, and their keys handed to the bucket after it.
+
+     The expired rows are locked first, in id order, and both deletes name
+     that list. A put back holds its row while it checks it, so the sweep
+     either skips a task being put back, or holds it until the task is gone.
+     Without the lock a put back between the two deletes kept the task and
+     lost its files. */
   const { gone, keys } = await db.transaction(async (tx) => {
-    const expired = and(
-      eq(tasks.projectId, projectId),
-      isNotNull(tasks.deletedAt),
-      lt(tasks.deletedAt, sweepCutoff(now.getTime())),
-    );
+    const expired = await tx
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.projectId, projectId),
+          isNotNull(tasks.deletedAt),
+          lt(tasks.deletedAt, sweepCutoff(now.getTime())),
+        ),
+      )
+      .orderBy(asc(tasks.id))
+      .for("no key update", { skipLocked: true });
+    const ids = expired.map((t) => t.id);
+    if (!ids.length) return { gone: [], keys: [] };
     const files = await tx
       .delete(attachments)
-      .where(inArray(attachments.taskId, tx.select({ id: tasks.id }).from(tasks).where(expired)))
+      .where(inArray(attachments.taskId, ids))
       .returning({ key: attachments.key });
-    const gone = await tx.delete(tasks).where(expired).returning({ id: tasks.id });
+    const gone = await tx.delete(tasks).where(inArray(tasks.id, ids)).returning({ id: tasks.id });
     return { gone, keys: files.map((f) => f.key) };
   });
   removeObjects(keys);

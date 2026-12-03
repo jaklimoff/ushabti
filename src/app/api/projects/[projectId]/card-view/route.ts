@@ -1,9 +1,8 @@
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
 import { projects } from "@/db/schema";
 import { body, broadcast, clientIdOf, guard, humanOnly, json, route } from "@/lib/api";
 import { readCardView } from "@/lib/card-view";
-import { defaultGroupById, loadProperties } from "@/lib/queries";
+import { defaultGroupById, loadProperties, withProjectLock } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ projectId: string }> };
 
@@ -27,19 +26,25 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
 
   const input = await body<{ cardView?: unknown }>(req);
 
+  /* Under the project lock, as a card toggle and a Look copy write the same
+     column: a write past it could land between their read and their write. */
   if (input.cardView === null) {
-    await db.update(projects).set({ cardView: null }).where(eq(projects.id, projectId));
+    await withProjectLock(projectId, (tx) =>
+      tx.update(projects).set({ cardView: null }).where(eq(projects.id, projectId)),
+    );
     await broadcast({ projectId, scope: "board", clientId: clientIdOf(req) });
     return json({ ok: true });
   }
 
-  const [properties, groupById] = await Promise.all([
-    loadProperties(projectId),
-    defaultGroupById(projectId),
-  ]);
-  const cardView = readCardView(input.cardView, properties, groupById);
-
-  await db.update(projects).set({ cardView }).where(eq(projects.id, projectId));
+  const cardView = await withProjectLock(projectId, async (tx) => {
+    const [properties, groupById] = await Promise.all([
+      loadProperties(projectId, tx),
+      defaultGroupById(projectId, tx),
+    ]);
+    const read = readCardView(input.cardView, properties, groupById);
+    await tx.update(projects).set({ cardView: read }).where(eq(projects.id, projectId));
+    return read;
+  });
   await broadcast({ projectId, scope: "board", clientId: clientIdOf(req) });
   return json({ cardView });
 });

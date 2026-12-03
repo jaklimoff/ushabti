@@ -67,21 +67,31 @@ afterEach(() => vi.unstubAllEnvs());
 describe("a purge takes the objects with the rows", () => {
   it("removes the files of every task the thirty days are over for", async () => {
     fake.answer = (text) =>
-      text.startsWith('delete from "attachments"')
-        ? [["projects/p/a1"], ["projects/p/a2"]]
-        : text.startsWith('delete from "tasks"')
-          ? [["t1"]]
-          : [];
+      text.startsWith('select "id" from "tasks"')
+        ? [[ID]]
+        : text.startsWith('delete from "attachments"')
+          ? [["projects/p/a1"], ["projects/p/a2"]]
+          : text.startsWith('delete from "tasks"')
+            ? [[ID]]
+            : [];
     expect(await sweepDeleted(PROJECT)).toBe(1);
     await settle();
 
+    const held = fake.sql.findIndex((s) => s.startsWith('select "id" from "tasks"'));
     const files = fake.sql.findIndex((s) => s.startsWith('delete from "attachments"'));
     const tasks = fake.sql.findIndex((s) => s.startsWith('delete from "tasks"'));
-    // The rows first, inside the transaction the tasks go in.
+    // The expired rows are held first, in one order, and skipped while a put
+    // back holds one; both deletes then name that list and nothing wider.
     expect(fake.sql[0]).toBe("begin");
-    expect(files).toBeGreaterThan(0);
+    expect(held).toBeGreaterThan(0);
+    expect(fake.sql[held]).toContain('"deleted_at" is not null');
+    expect(fake.sql[held]).toMatch(/order by "tasks"\."id" asc for no key update skip locked$/);
+    expect(files).toBeGreaterThan(held);
     expect(tasks).toBeGreaterThan(files);
-    expect(fake.sql[files]).toContain('"deleted_at" is not null');
+    expect(fake.sql[files]).toContain('"task_id" in ($1)');
+    expect(fake.sql[files]).not.toContain("deleted_at");
+    expect(fake.sql[tasks]).toContain('"id" in ($1)');
+    expect(fake.sql[tasks]).not.toContain("deleted_at");
     expect(fake.sql.at(-1)).toBe("commit");
     expect(fake.removed.sort()).toEqual(["projects/p/a1", "projects/p/a2"]);
   });
