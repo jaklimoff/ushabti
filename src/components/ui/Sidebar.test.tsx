@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { BoardShell } from "@/components/board/BoardApp";
+import type { InboxCount } from "@/lib/inbox";
 import type { ProjectNow } from "@/lib/queries";
 import { FOLD_COOKIE, type SidebarList } from "@/lib/sidebar";
 import type { BoardData } from "@/lib/types";
@@ -78,20 +79,32 @@ function twoProjects(more: Partial<ProjectNow> = {}) {
     ],
     ...more,
   });
-  const server = { projects: [harbour, lantern], lists: [] as SidebarList[] };
+  const server = {
+    projects: [harbour, lantern],
+    lists: [] as SidebarList[],
+    inbox: { count: 0, any: false },
+  };
   const answer: Answer = ({ method, path }) =>
     method === "GET" && path === "/api/home/projects"
-      ? { body: { projects: server.projects } }
+      ? { body: { projects: server.projects, inbox: server.inbox } }
       : method === "GET" && path === "/api/lists"
         ? { body: { lists: server.lists } }
         : undefined;
   return { data, harbour, lantern, server, answer };
 }
 
-function drawn(server: { projects: ProjectNow[]; lists: SidebarList[] }, folded = true) {
+function drawn(
+  server: { projects: ProjectNow[]; lists: SidebarList[]; inbox?: InboxCount },
+  folded = true,
+) {
   return function Around(board: ReactNode) {
     return (
-      <SidebarProvider projects={server.projects} lists={server.lists} folded={folded}>
+      <SidebarProvider
+        projects={server.projects}
+        lists={server.lists}
+        inbox={server.inbox}
+        folded={folded}
+      >
         <div className={styles.frame}>
           <Sidebar />
           <div className={styles.page}>{board}</div>
@@ -205,6 +218,8 @@ describe("The folded sidebar", () => {
     await expect.element(byTestId("sidebar-fold")).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     await expect.element(sidebar().getByRole("link", { name: "Home", exact: true })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(sidebar().getByRole("link", { name: "Inbox", exact: true })).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     await expect.element(square("Harbour")).toHaveFocus();
     /* The stop follows the focus, so Tab leaves the rail from here. */
@@ -400,6 +415,45 @@ describe("The open sidebar", () => {
   });
 });
 
+describe("The Inbox row", () => {
+  test("stands under Home, says the new count from the first paint, and follows a ring", async () => {
+    const made = twoProjects();
+    made.server.inbox = { count: 3, any: true };
+    const board = await draw(made, false);
+    const row = byTestId("sidebar-inbox");
+    await expect.element(row).toHaveAttribute("href", "/inbox");
+    await expect.element(row).toHaveAccessibleName("Inbox, 3 new");
+    await expect.element(row.getByTestId("sidebar-inbox-count")).toHaveTextContent("3");
+    const links = [...sidebar().element().querySelectorAll("a")].map((a) => a.textContent);
+    expect(links.indexOf("Inbox3")).toBe(links.indexOf("Home") + 1);
+
+    made.server.inbox = { count: 0, any: true };
+    board.elsewhere(made.harbour.id);
+    await gone(row.getByTestId("sidebar-inbox-count"));
+    await expect.element(row).toHaveAccessibleName("Inbox");
+  });
+
+  test("comes live on the board of the one project when a first line concerns me", async () => {
+    const made = twoProjects();
+    made.server.projects = [made.lantern];
+    const board = await draw(made);
+    await new Promise((done) => setTimeout(done, 300));
+    await expect.element(sidebar()).not.toBeInTheDocument();
+    made.server.inbox = { count: 1, any: true };
+    board.ring();
+    await expect.element(byTestId("sidebar-inbox-count")).toHaveTextContent("1");
+  });
+
+  test("puts the sidebar on a page for one project once the Inbox holds a line", async () => {
+    const made = twoProjects();
+    made.server.projects = [made.lantern];
+    made.server.inbox = { count: 1, any: true };
+    await draw(made);
+    await expect.element(byTestId("sidebar-inbox")).toBeVisible();
+    await expect.element(byTestId("sidebar-inbox-count")).toHaveTextContent("1");
+  });
+});
+
 describe("Following the projects", () => {
   test("a ring from another project reads them again, and the dot comes and goes", async () => {
     const made = twoProjects({ agents: [] });
@@ -421,27 +475,32 @@ describe("Following the projects", () => {
     await gone(square("Harbour").getByTestId("sidebar-dot"));
   });
 
-  /* The open project's count comes from the board's own read, so a ring of
-     the board, which an agent at work makes every step, reads no projects. */
-  test("a ring of the open board reads no projects, and one from elsewhere does", async () => {
+  /* A line on the open project can concern this person, so a ring of the
+     board reads the projects and the Inbox's count too: once a burst, as an
+     agent at work rings every step. */
+  test("a burst of the open board's rings is one read, and moves the Inbox count", async () => {
     const made = twoProjects();
     const board = await draw(made);
     const projectReads = () => board.sent("GET", /^\/api\/home\/projects$/).length;
     const boardReads = () => board.sent("GET", /\/board$/).length;
     await new Promise((done) => setTimeout(done, 600));
     const before = { projects: projectReads(), board: boardReads() };
+    await gone(byTestId("sidebar-inbox-count"));
 
+    made.server.inbox = { count: 1, any: true };
     for (let i = 0; i < 3; i++) board.ring();
     await expect.poll(boardReads).toBe(before.board + 1);
+    await expect.poll(projectReads).toBe(before.projects + 1);
+    await expect.element(byTestId("sidebar-inbox-count")).toHaveTextContent("1");
     await new Promise((done) => setTimeout(done, 800));
-    expect(projectReads()).toBe(before.projects);
+    expect(projectReads()).toBe(before.projects + 1);
 
     board.elsewhere(made.harbour.id);
-    await expect.poll(projectReads).toBe(before.projects + 1);
+    await expect.poll(projectReads).toBe(before.projects + 2);
   });
 
-  /* The board reads no projects on its own ring, so the open project's dot
-     comes from the board's own runs. */
+  /* The open project's dot comes from the board's own runs, whatever the
+     projects read says of it. */
   test("a ring after an agent starts on the open project lights its dot", async () => {
     const made = twoProjects();
     const task = withTask(made.data, "Being built", { Status: "Todo" });
@@ -527,6 +586,11 @@ describe("On a phone", () => {
       .element(page.getByRole("menuitem", { name: "New project" }))
       .toHaveAttribute("href", "/projects/new");
 
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(page.getByRole("menuitem", { name: "Inbox" })).toHaveFocus();
+    await expect
+      .element(page.getByRole("menuitem", { name: "Inbox" }))
+      .toHaveAttribute("href", "/inbox");
     await userEvent.keyboard("{ArrowDown}");
     await expect.element(page.getByRole("menuitem", { name: /^Harbour:/ })).toHaveFocus();
     await page.getByRole("menuitem", { name: /^Harbour:/ }).click();

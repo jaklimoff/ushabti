@@ -491,6 +491,15 @@ and what is easy to get wrong.
   by `namedIn()` in `src/lib/named.ts`, the watcher's pattern. A follow is a
   row of `task_followers`. Leaving a project deletes neither; a reader asks
   the membership afresh.
+- **The Inbox is a read of the feed through the pointers.** `readInbox()` in
+  `src/lib/inbox-read.ts` reads one person's `activity_concerns` in projects
+  they are a member of now, folds them one row a task, and reads no board;
+  `src/lib/inbox.ts` decides the words. Read state is `users.inbox_seen_at`,
+  one moment per person, moved forward to the newest line the page drew and
+  never to now. It is never a mark on a row: no read flag, no "mark all
+  read". The sidebar's count rides on `/api/home/projects`, one statement
+  more on the read it already makes on a ring, so there is no second stream
+  and no timer. Moving the cursor writes no line and rings nothing.
 - **The stream is a doorbell; the feed is the record.** An event says that
   something changed and where, never what. A browser answers by reading the
   board, an agent by reading `/activity` after its cursor. SSE drops whatever

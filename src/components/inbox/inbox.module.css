@@ -1,0 +1,192 @@
+/*
+ * The Inbox. It is off the board, so the bar, the shell, the card and the
+ * button come from `components/ui/`; what is here is the row and the line,
+ * which no shared class says.
+ */
+
+.page {
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+/* The accent is for the count and the line only. */
+.newCount {
+  color: var(--accent);
+}
+
+.list {
+  padding: 0;
+  overflow: hidden;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--line-soft);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: var(--s-3);
+  align-items: start;
+  padding: var(--s-3) var(--s-4);
+  color: var(--text-3);
+  text-decoration: none;
+  outline: none;
+}
+
+.row:hover,
+.row:focus-visible {
+  background: var(--bg-hover-wash);
+}
+
+.row:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+}
+
+/* An ask that still waits wears the board's waiting colour, never the accent. */
+.row[data-waiting] {
+  background: var(--waiting-soft);
+}
+
+.face {
+  display: flex;
+  padding-top: 1px;
+}
+
+.body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.top,
+.bottom {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--s-2);
+  white-space: nowrap;
+}
+
+.who {
+  flex: none;
+  color: var(--text);
+  font-size: var(--t-ui);
+  font-weight: 600;
+}
+
+.said {
+  flex: none;
+  color: var(--text-meta);
+  font-size: var(--t-ui);
+}
+
+.excerpt {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-4);
+  font-size: var(--t-ui);
+  text-overflow: ellipsis;
+}
+
+.row[data-waiting] .excerpt {
+  color: var(--agent-waiting-text);
+}
+
+.more {
+  flex: none;
+  color: var(--text-meta);
+  font-size: var(--t-small);
+}
+
+.key {
+  flex: none;
+  color: var(--text-meta);
+  font-family: var(--font-mono);
+  font-size: var(--t-small);
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--t-body);
+  text-overflow: ellipsis;
+}
+
+.project {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-meta);
+  font-size: var(--t-small);
+}
+
+.project::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--project);
+  content: "";
+}
+
+.archived {
+  flex: none;
+  color: var(--text-meta);
+  font-family: var(--font-mono);
+  font-size: var(--t-label);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.why {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-meta);
+  font-size: var(--t-small);
+}
+
+.when {
+  color: var(--text-meta);
+  font-family: var(--font-mono);
+  font-size: var(--t-small);
+  white-space: nowrap;
+}
+
+.row[data-waiting] .when {
+  color: var(--waiting);
+}
+
+/* Where new ends. */
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-4);
+}
+
+.lineWords {
+  flex: none;
+  color: var(--text-meta);
+  font-size: var(--t-small);
+}
+
+.lineRule {
+  height: 1px;
+  flex: 1;
+  background: var(--accent-line);
+}
+
+.earlier {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--s-3);
+}

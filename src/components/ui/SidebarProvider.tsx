@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { api } from "@/lib/client";
+import { NO_INBOX, type InboxCount } from "@/lib/inbox";
 import { keepOpen } from "@/lib/reopen";
 import { homeReader, SILENCE_CHECK_MS, type HomeReader } from "@/lib/home-live";
 import { agentsNamed } from "@/lib/pulse";
@@ -36,6 +37,10 @@ export const PROJECTS_MOVED = "ushabti:projects-moved";
 
 type Sidebar = {
   projects: ProjectNow[];
+  /** How many rows of the Inbox are new, and whether it holds any. */
+  inbox: InboxCount;
+  /** The Inbox moved its cursor: read the count again. */
+  inboxSeen: () => void;
   lists: SidebarList[];
   /** The project of the page, or null off a project page. */
   current: string | null;
@@ -75,11 +80,13 @@ export function useSidebar(): Sidebar | null {
  */
 export function SidebarProvider({
   projects: given,
+  inbox: givenInbox = NO_INBOX,
   lists: givenLists,
   folded: givenFolded,
   children,
 }: {
   projects: ProjectNow[];
+  inbox?: InboxCount;
   lists: SidebarList[];
   folded: boolean;
   children: React.ReactNode;
@@ -87,6 +94,7 @@ export function SidebarProvider({
   const path = usePathname();
   const current = projectOfPath(path);
   const [projects, setProjects] = useState(given);
+  const [inbox, setInbox] = useState(givenInbox);
   const [lists, setLists] = useState(givenLists);
   const [folded, setFolded] = useState(givenFolded);
   const [owned, setOwned] = useState<{
@@ -97,8 +105,6 @@ export function SidebarProvider({
     /* When the runs were last weighed: an agent falls silent as time passes. */
     now: number;
   } | null>(null);
-  /* Which project a board counts right now, for the stream's rings. */
-  const counted = useRef<string | null>(null);
   const [lent, setLent] = useState<EventSource | null>(null);
   /* A board lends its stream in its own effect, which runs before this
      one: the ref says so at once, so the first paint opens no second
@@ -117,20 +123,23 @@ export function SidebarProvider({
 
   /* A refresh of the layout hands down a fresh answer, which is newer than
      any read still out. */
-  const [was, setWas] = useState({ given, givenLists });
-  if (was.given !== given || was.givenLists !== givenLists) {
-    setWas({ given, givenLists });
+  const [was, setWas] = useState({ given, givenLists, givenInbox });
+  if (was.given !== given || was.givenLists !== givenLists || was.givenInbox !== givenInbox) {
+    setWas({ given, givenLists, givenInbox });
     asked.current += 1;
     setProjects(given);
     setLists(givenLists);
+    setInbox(givenInbox);
   }
 
   const read = useCallback((withLists: boolean) => {
     const ask = ++asked.current;
     void api
-      .get<{ projects: ProjectNow[] }>("/api/home/projects")
-      .then(({ projects: rows }) => {
-        if (ask === asked.current && Array.isArray(rows)) setProjects(rows);
+      .get<{ projects: ProjectNow[]; inbox?: InboxCount }>("/api/home/projects")
+      .then(({ projects: rows, inbox: count }) => {
+        if (ask !== asked.current || !Array.isArray(rows)) return;
+        setProjects(rows);
+        if (count && typeof count.count === "number") setInbox(count);
       })
       .catch(() => {
         /* The next ring reads again. */
@@ -178,15 +187,17 @@ export function SidebarProvider({
      Home's is opened again here. */
   useEffect(() => {
     const borrowed = lentNow.current ?? lent;
-    /* A board's own rings are its own: its count comes from the board, so
-       the sidebar reads the projects only when another one rings. A page
-       that lends a stream and counts nothing, settings, still rings it. */
-    const hold = (held: EventSource, board: boolean) => {
+    /* Every ring reads the projects and the Inbox's count again, a board's
+       own too; the open project's dot and count still come from the board. */
+    const hold = (held: EventSource) => {
       ready.current = false;
       const heard = RINGS.map((ring) => {
         const on = () => {
           if (ring === "ready") ready.current = true;
-          if (!board || ring !== "change" || !counted.current) reader.current?.ring();
+          /* A board's own ring reads too: a line on the open project can
+             concern this person, and the Inbox's count rides on this read.
+             `homeReader` gathers a burst into one read. */
+          reader.current?.ring();
           for (const listener of listeners.current) listener(ring);
         };
         held.addEventListener(ring, on);
@@ -200,7 +211,7 @@ export function SidebarProvider({
       keepOpen(
         () => new EventSource("/api/home/stream"),
         (held) => {
-          const unhear = hold(held, false);
+          const unhear = hold(held);
           return () => {
             unhear();
             held.close();
@@ -209,7 +220,7 @@ export function SidebarProvider({
       );
     if (borrowed) {
       gaveBack.current = false;
-      const unhear = hold(borrowed, true);
+      const unhear = hold(borrowed);
       return () => {
         unhear();
         gaveBack.current = true;
@@ -234,10 +245,8 @@ export function SidebarProvider({
 
   const own = useCallback(
     (projectId: string, waiting: number, handedOver: number, runs: OwnRun[]) => {
-      counted.current = projectId;
       setOwned({ projectId, waiting, handedOver, runs, now: Date.now() });
       return () => {
-        if (counted.current === projectId) counted.current = null;
         setOwned((was) => (was?.projectId === projectId ? null : was));
       };
     },
@@ -252,6 +261,10 @@ export function SidebarProvider({
       setLent((was) => (was === source ? null : was));
     };
   }, []);
+
+  /* A read already out may have left before the cursor moved, so this one
+     is newer and only it lands. */
+  const inboxSeen = useCallback(() => read(false), [read]);
 
   const hear = useCallback((listener: Hear) => {
     listeners.current.add(listener);
@@ -295,16 +308,18 @@ export function SidebarProvider({
   const value = useMemo<Sidebar>(
     () => ({
       projects: drawn,
+      inbox,
+      inboxSeen,
       lists,
       current,
-      shown: sidebarShown(drawn, lists),
+      shown: sidebarShown(drawn, lists, inbox.any),
       folded,
       toggle,
       own,
       lend,
       hear,
     }),
-    [drawn, lists, current, folded, toggle, own, lend, hear],
+    [drawn, inbox, inboxSeen, lists, current, folded, toggle, own, lend, hear],
   );
 
   return <SidebarContext.Provider value={value}>{children}</SidebarContext.Provider>;

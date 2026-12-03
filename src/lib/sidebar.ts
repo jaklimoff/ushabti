@@ -26,10 +26,15 @@ export type SidebarList = { id: string; name: string };
 
 /**
  * One project and no list has nowhere else to go, so nothing is drawn. A
- * second project or a first list brings the sidebar.
+ * second project, a first list or a first line in the Inbox brings the
+ * sidebar, and the Inbox row is then the way to that line.
  */
-export function sidebarShown(projects: readonly unknown[], lists: readonly unknown[]): boolean {
-  return projects.length > 1 || lists.length > 0;
+export function sidebarShown(
+  projects: readonly unknown[],
+  lists: readonly unknown[],
+  inbox = false,
+): boolean {
+  return projects.length > 1 || lists.length > 0 || inbox;
 }
 
 /** The project of an address, or null off a project page. */

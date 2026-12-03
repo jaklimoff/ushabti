@@ -229,6 +229,39 @@
   text-align: center;
 }
 
+/* The Inbox's count is new lines, not a question, so it wears the accent. */
+.inboxCount {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: var(--t-chip);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.inboxBadge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-top);
+  color: var(--accent-ink);
+  font-size: var(--t-chip);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 16px;
+  text-align: center;
+}
+
 /* Shows at once, on hover and on a keyboard's focus, as the Listening tips
    do. It is hidden and not removed, so it is placed before it shows. */
 .tip {

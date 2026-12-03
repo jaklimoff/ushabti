@@ -181,6 +181,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
         updatedAt: agentRuns.updatedAt,
         reportDueAt: agentRuns.reportDueAt,
         endedAt: agentRuns.endedAt,
+        step: agentRuns.step,
       });
     if (!written) throw new HttpError(409, OVER);
     if (texts) await replaceSteps(runId, texts, tx);
@@ -221,7 +222,9 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
             taskId: context.taskId,
             actorId: user.id,
             kind: "run",
-            data: { action: "waiting" },
+            /* The question rides on the line, so the Inbox can still quote it
+               once the run has moved on to another step. */
+            data: { action: "waiting", question: written.step },
           },
         ]),
       );

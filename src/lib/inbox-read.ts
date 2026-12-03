@@ -1,0 +1,271 @@
+import "server-only";
+import { sql, type SQL } from "drizzle-orm";
+import { db } from "@/db";
+import { HttpError } from "./auth";
+import type { ConcernReason } from "./concerns";
+import { isId } from "./ids";
+import {
+  INBOX_PAGE,
+  rowOf,
+  type InboxActor,
+  type InboxCount,
+  type InboxLine,
+  type InboxPage,
+  type InboxTask,
+} from "./inbox";
+
+/*
+ * The Inbox reads one person's pointers, over `activity_concerns_user_idx`,
+ * and never a board. A pointer counts only while its project still has the
+ * reader as a member: leaving deletes the membership and nothing else, so a
+ * project somebody rejoins shows its lines again.
+ */
+
+/** A moment as the ISO words the browser and the cursor compare. */
+const iso = (col: SQL) =>
+  sql<string>`to_char(${col} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+
+/** The reader's pointers on tasks that are still here, in projects they are in now. */
+const mine = (userId: string) => sql`
+  from activity_concerns c
+  join activity a on a.id = c.activity_id
+  join project_members m on m.project_id = a.project_id and m.user_id = ${userId}
+  join tasks t on t.id = a.task_id and t.deleted_at is null
+  where c.user_id = ${userId}`;
+
+const list = (ids: readonly string[]) =>
+  sql.join(
+    ids.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+
+/** A uuid the line's data names, or null: the data is jsonb and a cast of junk throws. */
+const idIn = (key: string) =>
+  sql`case when (a.data->>${key}) ~ '^[0-9a-fA-F-]{36}$' then (a.data->>${key})::uuid end`;
+
+/** The cursor of one person: the moment of the newest line their Inbox drew. */
+export async function inboxSeenAt(userId: string): Promise<string | null> {
+  const result = await db.execute(
+    sql`select ${iso(sql`inbox_seen_at`)} as "seenAt" from users where id = ${userId}`,
+  );
+  const [row] = result.rows as { seenAt: string | null }[];
+  return row?.seenAt ?? null;
+}
+
+/**
+ * How many rows of the Inbox are new: the tasks with a line after the
+ * cursor; and whether it holds anything at all, which is what puts the
+ * sidebar on a page for somebody with one project. One statement, so the
+ * sidebar's read keeps its fixed count.
+ */
+export async function inboxCount(userId: string): Promise<InboxCount> {
+  const result = await db.execute(sql`
+    select count(distinct a.task_id) filter (
+             where a.created_at > coalesce(
+               (select inbox_seen_at from users where id = ${userId}), '-infinity'::timestamptz)
+           )::int as n,
+           count(*) > 0 as "any"
+    ${mine(userId)}`);
+  const [row] = result.rows as { n: number | string; any: boolean }[];
+  return { count: Number(row?.n ?? 0), any: Boolean(row?.any) };
+}
+
+/** Where Show earlier goes on from: the last row's moment and task. */
+export type InboxBefore = { at: string; taskId: string };
+
+/** Reads the `before` of a request; a bad one is a 400. */
+export function readBefore(at: string | null, taskId: string | null): InboxBefore | null {
+  if (at === null && taskId === null) return null;
+  if (!at || !taskId || !isId(taskId) || Number.isNaN(Date.parse(at))) {
+    throw new HttpError(400, "before and beforeTask go together: a moment and a task id.");
+  }
+  return { at: new Date(at).toISOString(), taskId };
+}
+
+/** One page of the Inbox, newest first. */
+export async function readInbox(
+  reader: { id: string; name: string },
+  before: InboxBefore | null = null,
+): Promise<InboxPage> {
+  const me = reader.id;
+  const after = before
+    ? sql`having (max(a.created_at), a.task_id) < (${before.at}::timestamptz, ${before.taskId}::uuid)`
+    : sql``;
+  const [grouped, seenAt] = await Promise.all([
+    db.execute(sql`
+      select a.task_id as "taskId", ${iso(sql`max(a.created_at)`)} as last, count(*)::int as n
+      ${mine(me)}
+      group by a.task_id
+      ${after}
+      order by max(a.created_at) desc, a.task_id desc
+      limit ${INBOX_PAGE + 1}`),
+    inboxSeenAt(me),
+  ]);
+  const found = grouped.rows as { taskId: string; last: string; n: number | string }[];
+  const earlier = found.length > INBOX_PAGE;
+  const page = found.slice(0, INBOX_PAGE);
+  if (page.length === 0) return { rows: [], seenAt, earlier: false };
+  const ids = page.map((r) => r.taskId);
+
+  const [lineRows, taskRows] = await Promise.all([
+    db.execute(sql`
+      with lines as (
+        select a.id, a.task_id, a.project_id, a.actor_id, a.kind, a.data, a.created_at, c.reason,
+          row_number() over (partition by a.task_id order by a.created_at desc, a.id desc) as rn,
+          row_number() over (
+            partition by a.task_id, c.reason = 'ask' order by a.created_at desc, a.id desc
+          ) as arn
+        from activity_concerns c
+        join activity a on a.id = c.activity_id
+        where c.user_id = ${me} and a.task_id in (${list(ids)})
+      )
+      select a.id, a.task_id as "taskId", a.kind, a.data, a.reason, ${iso(sql`a.created_at`)} as at,
+        u.id as "actorId", u.name as "actorName", u.color as "actorColor",
+        u.avatar_emoji as "actorEmoji", u.kind as "actorKind",
+        exists (
+          select 1 from project_members pm
+           where pm.project_id = a.project_id and pm.user_id = a.actor_id
+        ) as "actorIn",
+        case a.kind
+          when 'comment' then (select body from comments where id = ${idIn("commentId")})
+          when 'description' then
+            (select after from description_versions where id = ${idIn("versionId")})
+        end as text,
+        (select name from properties where id = ${idIn("propertyId")}) as property
+      from lines a
+      left join users u on u.id = a.actor_id
+      where a.rn = 1 or (a.reason = 'ask' and a.arn = 1)`),
+    db.execute(sql`
+      select t.id, t.number, t.title, t.description, t.archived_at is not null as archived,
+        p.id as "projectId", p.key, p.name, p.color, p.time_zone as "timeZone",
+        ${iso(sql`r.asked_at`)} as "waitingSince", r.step,
+        (select coalesce(json_agg(pr.name order by pr.position collate "C"), '[]'::json)
+           from task_values v
+           join properties pr on pr.id = v.property_id and pr.type = 'person'
+          where v.task_id = t.id and v.value = to_jsonb(${me}::text)) as holds,
+        (select f.reason from task_followers f where f.task_id = t.id and f.user_id = ${me})
+          as follows
+      from tasks t
+      join projects p on p.id = t.project_id
+      left join agent_runs r
+        on r.task_id = t.id and r.ended_at is null and r.status = 'waiting'
+      where t.id in (${list(ids)})`),
+  ]);
+
+  type LineRow = {
+    id: string;
+    taskId: string;
+    kind: string;
+    data: unknown;
+    reason: string;
+    at: string;
+    actorId: string | null;
+    actorName: string | null;
+    actorColor: string | null;
+    actorEmoji: string | null;
+    actorKind: string | null;
+    actorIn: boolean;
+    text: string | null;
+    property: string | null;
+  };
+  type TaskRow = {
+    id: string;
+    number: number | string;
+    title: string;
+    description: string;
+    archived: boolean;
+    projectId: string;
+    key: string;
+    name: string;
+    color: string;
+    timeZone: string;
+    waitingSince: string | null;
+    step: string | null;
+    holds: unknown;
+    follows: string | null;
+  };
+
+  /* A driver may hand json back as its text. */
+  const json = (v: unknown) => (typeof v === "string" ? JSON.parse(v) : v);
+  const tasks = new Map((taskRows.rows as TaskRow[]).map((t) => [t.id, t]));
+  const newest = new Map<string, InboxLine>();
+  const asks = new Map<string, InboxLine>();
+  for (const row of lineRows.rows as LineRow[]) {
+    const data = (json(row.data) ?? {}) as Record<string, unknown>;
+    const actor: InboxActor | null = row.actorId
+      ? {
+          id: row.actorId,
+          name: row.actorName ?? "",
+          color: row.actorColor ?? "#6d5bd0",
+          emoji: row.actorEmoji,
+          kind: row.actorKind === "agent" ? "agent" : "human",
+          gone: !row.actorIn,
+        }
+      : null;
+    const task = tasks.get(row.taskId);
+    const question =
+      typeof data.question === "string" && data.question ? data.question : (task?.step ?? null);
+    const line: InboxLine = {
+      id: row.id,
+      at: row.at,
+      kind: row.kind,
+      reason: row.reason as ConcernReason,
+      data,
+      actor,
+      text: row.reason === "ask" ? question : row.text,
+      property: row.property,
+    };
+    const held = newest.get(row.taskId);
+    if (!held || line.at > held.at) newest.set(row.taskId, line);
+    if (line.reason === "ask") asks.set(row.taskId, line);
+  }
+
+  const rows = page.flatMap((g) => {
+    const task = tasks.get(g.taskId);
+    const line = newest.get(g.taskId);
+    if (!task || !line) return [];
+    const holds = json(task.holds);
+    const whole: InboxTask = {
+      taskId: task.id,
+      key: `${task.key}-${task.number}`,
+      title: task.title,
+      description: task.description,
+      archived: Boolean(task.archived),
+      project: { id: task.projectId, name: task.name, color: task.color, timeZone: task.timeZone },
+      last: g.last,
+      lines: Number(g.n),
+      newest: line,
+      ask: asks.get(g.taskId) ?? null,
+      waitingSince: task.waitingSince,
+      holds: Array.isArray(holds) ? holds.filter((h): h is string => typeof h === "string") : [],
+      follows: task.follows,
+    };
+    return [rowOf(whole, reader)];
+  });
+  return { rows, seenAt, earlier };
+}
+
+/**
+ * Moves the cursor to a line the page drew, forward only, and never past
+ * the newest line that concerns the person. Two tabs that each drew a
+ * different page cannot move it back.
+ *
+ * The cap is the newest line and not the database's `now()`: a line carries
+ * the app's clock, and a database clock a little behind it would hold the
+ * cursor under the very line the page drew, which would then stay new.
+ */
+export async function moveInboxCursor(userId: string, at: string): Promise<string | null> {
+  if (Number.isNaN(Date.parse(at))) throw new HttpError(400, "at is a moment.");
+  const moment = new Date(at).toISOString();
+  await db.execute(sql`
+    update users
+       set inbox_seen_at = greatest(inbox_seen_at, least(${moment}::timestamptz, newest))
+      from (
+        select max(a.created_at) as newest
+          from activity_concerns c
+          join activity a on a.id = c.activity_id
+         where c.user_id = ${userId}
+      ) mine
+     where users.id = ${userId} and mine.newest is not null`);
+  return inboxSeenAt(userId);
+}

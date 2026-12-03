@@ -88,6 +88,60 @@ function HomeGlyph({ size = 14 }: { size?: number }) {
   );
 }
 
+/** A tray, for the row that is the Inbox. */
+function InboxGlyph({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={size > 14 ? 1.2 : 1.3}
+      strokeLinejoin="round"
+    >
+      <path d="M1.8 8 3.6 2.6h6.8L12.2 8v3.4H1.8z" />
+      <path d="M1.8 8h3l.8 1.5h2.8l.8-1.5h3" />
+    </svg>
+  );
+}
+
+/** What the Inbox row says of itself, for a tip and a screen reader. */
+function inboxSaid(count: number): string {
+  return count > 0 ? `Inbox, ${count} new` : "Inbox";
+}
+
+/** The Inbox row of the open sidebar and the phone's sheet. */
+function InboxRow({ onPick, menu }: { onPick?: () => void; menu?: boolean }) {
+  const { inbox } = useSidebar()!;
+  const here = usePathname() === "/inbox";
+  return (
+    <Link
+      href="/inbox"
+      className={`${styles.row} ${styles.listRow}`}
+      role={menu ? "menuitem" : undefined}
+      tabIndex={menu ? -1 : undefined}
+      aria-current={here ? "page" : undefined}
+      aria-label={inboxSaid(inbox.count)}
+      data-testid="sidebar-inbox"
+      onClick={onPick}
+    >
+      <span className={styles.glyph} aria-hidden>
+        <InboxGlyph />
+      </span>
+      <span className={styles.rowName}>Inbox</span>
+      {inbox.count > 0 && (
+        <span className={styles.rowEnd} aria-hidden>
+          <span className={styles.inboxCount} data-testid="sidebar-inbox-count">
+            {inbox.count}
+          </span>
+        </span>
+      )}
+    </Link>
+  );
+}
+
 /** Whether this page is Home, which the sidebar marks as it marks the open project. */
 function useOnHome(): boolean {
   return usePathname() === "/projects";
@@ -166,13 +220,14 @@ export function Sidebar() {
 }
 
 function Rail() {
-  const { projects, current, toggle } = useSidebar()!;
+  const { projects, current, toggle, inbox } = useSidebar()!;
+  const inInbox = usePathname() === "/inbox";
   const home = useOnHome();
   const adding = useOnNew();
   const working = projects.some(isWorking);
   const now = useNow(working);
   /* One Tab stop: the arrows walk the rail, and Tab leaves it. */
-  const items = ["_fold", "_home", ...projects.map((p) => p.id), "_new"];
+  const items = ["_fold", "_home", "_inbox", ...projects.map((p) => p.id), "_new"];
   const [at, setAt] = useState<string | null>(null);
   const stop =
     at && items.includes(at) ? at : current && items.includes(current) ? current : "_home";
@@ -235,6 +290,23 @@ function Rail() {
           title="Home"
         >
           <HomeGlyph size={16} />
+        </Link>
+        <Link
+          href="/inbox"
+          className={`${styles.railItem} ${styles.railHome}`}
+          data-item="_inbox"
+          data-testid="sidebar-inbox"
+          tabIndex={tab("_inbox")}
+          aria-label={inboxSaid(inbox.count)}
+          aria-current={inInbox ? "page" : undefined}
+          title="Inbox"
+        >
+          <InboxGlyph size={16} />
+          {inbox.count > 0 && (
+            <span className={styles.inboxBadge} data-testid="sidebar-inbox-count" aria-hidden>
+              {inbox.count}
+            </span>
+          )}
         </Link>
         {projects.map((project) => {
           const line = lineOf(project, now);
@@ -388,6 +460,7 @@ function Open() {
           </span>
           <span className={styles.rowName}>Home</span>
         </Link>
+        <InboxRow />
         <Rows />
       </div>
       <Link
@@ -506,6 +579,7 @@ function Sheet({ children, className }: { children: React.ReactNode; className?:
             </span>
             <span className={styles.rowName}>Home</span>
           </Link>
+          <InboxRow menu onPick={() => setOpen(false)} />
           <Rows menu onPick={() => setOpen(false)} />
           <Link
             href="/projects/new"

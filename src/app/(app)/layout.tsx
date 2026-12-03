@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
+import { inboxCount } from "@/lib/inbox-read";
 import { listsOf } from "@/lib/lists-load";
 import { listProjectsNow } from "@/lib/queries";
 import { FOLD_COOKIE, readFolded } from "@/lib/sidebar";
@@ -19,14 +20,16 @@ export default async function SignedInLayout({ children }: { children: React.Rea
   const user = await getCurrentUser();
   /* The page sends a stranger to sign in. */
   if (!user) return children;
-  const [projects, lists, jar] = await Promise.all([
+  const [projects, inbox, lists, jar] = await Promise.all([
     listProjectsNow(user.id),
+    inboxCount(user.id),
     listsOf(user.id),
     cookies(),
   ]);
   return (
     <SidebarProvider
       projects={projects}
+      inbox={inbox}
       lists={lists.map((l) => ({ id: l.id, name: l.name }))}
       folded={readFolded(jar.get(FOLD_COOKIE)?.value)}
     >

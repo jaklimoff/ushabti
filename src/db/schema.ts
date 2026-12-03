@@ -47,6 +47,12 @@ export const users = pgTable(
      * person by email. On until they turn it off on the account page.
      */
     askMail: boolean("ask_mail").notNull().default(true),
+    /**
+     * The Inbox's one cursor: the moment of the newest line the person's
+     * Inbox drew. A line after it is new. It is a moment and never a mark on
+     * a row, and only the Inbox moves it, forward.
+     */
+    inboxSeenAt: timestamp("inbox_seen_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("users_email_key").on(t.email)],

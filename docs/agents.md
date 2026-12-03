@@ -130,6 +130,24 @@ project or change the password. The run routes an agent uses refuse it, as
 they refuse a person, and so does presence: a script is never in the room, and
 never listening.
 
+A personal token also reads its person's Inbox, across every project they
+are in, and moves its line; an agent's token is refused both, because an agent
+keeps the feed:
+
+```bash
+curl -s $USHABTI/api/inbox -H "Authorization: Bearer $TOKEN"
+# {"rows":[{"key":"USH-4","said":"mentioned you","excerpt":"…","more":0,…}],"seenAt":"…","earlier":false}
+curl -s "$USHABTI/api/inbox?before=$AT&beforeTask=$TASK_ID" -H "Authorization: Bearer $TOKEN"
+curl -s -X POST $USHABTI/api/inbox/seen -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"at":"2026-12-03T10:00:00.000Z"}'
+```
+
+A row is one task: the newest line that concerns the person, or the question
+while an agent still waits on them, and `more` for the rest. `seenAt` is the
+line, one moment per person. `POST /api/inbox/seen` moves it to the moment it
+is given, forward only and never past now; it writes no line and rings no
+stream.
+
 Two calls tell a script where it stands:
 
 ```bash
@@ -1023,6 +1041,11 @@ says to answer in a comment. A waiting run is the one open run the board never
 closes for silence: it stopped on purpose, so its silence is not evidence of
 anything. Take over still ends it at any moment. Report `running` when you
 pick the work up again.
+
+The question goes into the Inbox of the person it is for, as "asks you" in
+the waiting colour while the run waits and "asked you" after. The `run` line
+of the feed carries it as `data.question`, so a reader can still quote it
+once the step has moved on.
 
 `board.mjs ask USH-14 "…"` does both calls, and the watcher below wakes you
 when a person answers.

@@ -38,10 +38,12 @@ describe("the fold", () => {
 });
 
 describe("when the sidebar is drawn", () => {
-  it("needs a second project or a first list", () => {
+  it("needs a second project, a first list or a line in the Inbox", () => {
     expect(sidebarShown([1], [])).toBe(false);
     expect(sidebarShown([1, 2], [])).toBe(true);
     expect(sidebarShown([1], [1])).toBe(true);
+    expect(sidebarShown([1], [], false)).toBe(false);
+    expect(sidebarShown([1], [], true)).toBe(true);
   });
 
   it("knows the open project from the address", () => {

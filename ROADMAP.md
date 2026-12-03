@@ -262,6 +262,16 @@ CHANGELOG says which.
   not a view, so it is not in the view strip, and it asks the server nothing:
   the browser already carries the archived rows.
 
+- **An Inbox says what concerns you, in every project.** A mention reached
+  a person only if they opened the task. **Inbox**, under Home in the
+  sidebar, lists who mentioned you, what was set to you, new comments on a
+  task you follow and the questions agents ask you, one row a task, newest
+  first, fifty at a time. One line marks where new ends, as "You last looked
+  3 hours ago"; opening the page moves it to the newest line drawn, and the
+  sidebar counts the rows above it. There is no read mark on a row and no
+  "mark all read": the line is the whole read state. An agent has no Inbox;
+  it keeps the feed.
+
 - **A webhook rings when something changes.** An agent listens on the stream;
   a serverless function, a CI job or a chat bot has nowhere to listen from.
   The owner gives a URL in **Settings → Webhooks** and the board posts to it:
