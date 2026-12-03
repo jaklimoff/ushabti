@@ -211,6 +211,22 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
       );
     }
 
+    /* A run that begins to wait has asked somebody a question. The line is
+       what the Inbox points at for whoever the ask is for. */
+    if (status === "waiting" && context.status !== "waiting") {
+      rings.push(
+        await logActivityIn(tx, [
+          {
+            projectId: context.projectId,
+            taskId: context.taskId,
+            actorId: user.id,
+            kind: "run",
+            data: { action: "waiting" },
+          },
+        ]),
+      );
+    }
+
     /* A hand-over is not a close, but it is the end of this agent's session
        and the feed is the record. The name goes in the line, so a reader
        learns who has the task without asking for the run. */

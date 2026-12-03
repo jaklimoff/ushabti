@@ -1,21 +1,11 @@
 import "server-only";
 import { and, desc, eq, isNull, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
-import {
-  activity,
-  agentRuns,
-  comments,
-  projectMembers,
-  projects,
-  properties,
-  taskValues,
-  tasks,
-  users,
-} from "@/db/schema";
+import { agentRuns, comments, projects, tasks, users } from "@/db/schema";
+import { readAskInputs } from "./ask-inputs";
 import { addresseesOf, askLink, askMail, ASK_MAIL_AFTER_MS, questionOf } from "./ask-mail";
 import { forgotConfig } from "./forgot";
 import { sendMail } from "./mail";
-import { byPos } from "./order";
 import { log } from "./log";
 
 type Env = Record<string, string | undefined>;
@@ -122,74 +112,36 @@ type Claimed = {
 };
 
 async function sendOne(ask: Claimed, origin: string, env: Env): Promise<number> {
-  const [project, task, agent, props, valueRows, members, touchRows, agentComments] =
-    await Promise.all([
-      db
-        .select({ name: projects.name, key: projects.key })
-        .from(projects)
-        .where(eq(projects.id, ask.projectId))
-        .limit(1),
-      db
-        .select({ number: tasks.number, title: tasks.title })
-        .from(tasks)
-        .where(eq(tasks.id, ask.taskId))
-        .limit(1),
-      db.select({ name: users.name }).from(users).where(eq(users.id, ask.agentId)).limit(1),
-      db
-        .select({ id: properties.id, type: properties.type })
-        .from(properties)
-        .where(eq(properties.projectId, ask.projectId))
-        .orderBy(byPos(properties.position)),
-      db
-        .select({ propertyId: taskValues.propertyId, value: taskValues.value })
-        .from(taskValues)
-        .where(eq(taskValues.taskId, ask.taskId)),
-      db
-        .select({
-          id: users.id,
-          kind: users.kind,
-          role: projectMembers.role,
-          email: users.email,
-          askMail: users.askMail,
-        })
-        .from(projectMembers)
-        .innerJoin(users, eq(users.id, projectMembers.userId))
-        .where(eq(projectMembers.projectId, ask.projectId)),
-      /* Who changed the task or commented on it. A comment writes a line in
-         the feed too, so the feed answers both. Newest first; the rule in
-         `addresseesOf` skips an agent and anybody who has left. */
-      db
-        .select({ actorId: activity.actorId })
-        .from(activity)
-        .innerJoin(users, eq(users.id, activity.actorId))
-        .where(and(eq(activity.taskId, ask.taskId), eq(users.kind, "human")))
-        .orderBy(desc(activity.createdAt))
-        .limit(50),
-      db
-        .select({ body: comments.body })
-        .from(comments)
-        .where(
-          and(
-            eq(comments.taskId, ask.taskId),
-            eq(comments.authorId, ask.agentId),
-            ask.askedAt ? lte(comments.createdAt, ask.askedAt) : undefined,
-          ),
-        )
-        .orderBy(desc(comments.createdAt))
-        .limit(5),
-    ]);
+  const [project, task, agent, inputs, agentComments] = await Promise.all([
+    db
+      .select({ name: projects.name, key: projects.key })
+      .from(projects)
+      .where(eq(projects.id, ask.projectId))
+      .limit(1),
+    db
+      .select({ number: tasks.number, title: tasks.title })
+      .from(tasks)
+      .where(eq(tasks.id, ask.taskId))
+      .limit(1),
+    db.select({ name: users.name }).from(users).where(eq(users.id, ask.agentId)).limit(1),
+    readAskInputs(ask.projectId, ask.taskId),
+    db
+      .select({ body: comments.body })
+      .from(comments)
+      .where(
+        and(
+          eq(comments.taskId, ask.taskId),
+          eq(comments.authorId, ask.agentId),
+          ask.askedAt ? lte(comments.createdAt, ask.askedAt) : undefined,
+        ),
+      )
+      .orderBy(desc(comments.createdAt))
+      .limit(5),
+  ]);
 
   if (!project[0] || !task[0]) return 0;
   const key = `${project[0].key}-${task[0].number}`;
-  const values: Record<string, unknown> = {};
-  for (const row of valueRows) values[row.propertyId] = row.value;
-
-  const to = addresseesOf({
-    properties: props,
-    values,
-    members,
-    touchers: touchRows.map((r) => r.actorId).filter((id): id is string => !!id),
-  });
+  const to = addresseesOf(inputs);
 
   let sent = 0;
   for (const person of to) {

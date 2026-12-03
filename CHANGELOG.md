@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Added
+
+- **The server knows who a change is for.** A comment, a title or a description that names somebody with `@Name`, a person set on a task, a comment on a task they follow and a question an agent asks are now each recorded for the people they concern, ready for the coming Inbox. People follow a task once they are named on it, set on it or comment on it; the people already on a task follow it from this release. Nothing on screen changes yet, except that a run that stops to ask now says "asked a question" in the task's activity.
+
 ## 0.64.0 — 2026-12-02
 
 ### Added

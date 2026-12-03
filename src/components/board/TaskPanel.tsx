@@ -1817,6 +1817,7 @@ function describeLine(
 
 const RUN_WORDS: Record<string, string> = {
   started: "started a run",
+  waiting: "asked a question",
   done: "finished the run",
   failed: "stopped with a failure",
   stopped: "stopped the run",

@@ -55,7 +55,12 @@ export type AskMember = {
  * who has left. A person who turned these emails off is still the one it was
  * for, so the email goes to nobody rather than to somebody else.
  */
-export function addresseesOf(input: {
+export function addresseesOf(input: AskInputs): AskMember[] {
+  return askedOf(input).filter((m) => m.askMail && m.email);
+}
+
+/** What `askedOf` reads of a task. */
+export type AskInputs = {
   /** The project's properties, in their Settings order. */
   properties: readonly { id: string; type: string }[];
   /** The task's values, by property id. */
@@ -63,27 +68,31 @@ export function addresseesOf(input: {
   members: readonly AskMember[];
   /** The people who changed the task or commented on it, newest first. */
   touchers: readonly string[];
-}): AskMember[] {
+};
+
+/**
+ * Who an ask is for, whether or not they take its email. The Inbox and ask
+ * mail both read this, so they cannot disagree about who an ask is for.
+ */
+export function askedOf(input: AskInputs): AskMember[] {
   const person = (id: unknown) =>
     typeof id === "string"
       ? input.members.find((m) => m.id === id && m.kind === "human")
       : undefined;
-  const reachable = (people: AskMember[]) => people.filter((m) => m.askMail && m.email);
-
   const byId = new Map(input.properties.map((p) => [p.id, p]));
   for (const id of cardOrder(input.properties)) {
     if (byId.get(id)?.type !== "person") continue;
     const assignee = person(input.values[id]);
-    if (assignee) return reachable([assignee]);
+    if (assignee) return [assignee];
   }
 
   for (const id of input.touchers) {
     const toucher = person(id);
-    if (toucher) return reachable([toucher]);
+    if (toucher) return [toucher];
   }
 
-  return reachable(
-    input.members.filter((m) => m.kind === "human" && (m.role === "owner" || m.role === "admin")),
+  return input.members.filter(
+    (m) => m.kind === "human" && (m.role === "owner" || m.role === "admin"),
   );
 }
 

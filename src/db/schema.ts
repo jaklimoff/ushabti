@@ -554,6 +554,53 @@ export const activity = pgTable(
   ],
 );
 
+/**
+ * One line of the feed that concerns one person, and why: `ask`, `mention`,
+ * `assigned` or `comment`. It is an index into the feed and never a copy:
+ * the words stay on the line, and nothing here is read or unread.
+ * `src/lib/concerns.ts` is the one writer. A pointer goes with its line.
+ */
+export const activityConcerns = pgTable(
+  "activity_concerns",
+  {
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activity.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.activityId, t.userId] }),
+    // The Inbox reads one person's pointers across every project.
+    index("activity_concerns_user_idx").on(t.userId, t.activityId),
+  ],
+);
+
+/**
+ * A person who follows a task, with the first reason they did: `mentioned`,
+ * `set` or `commented`. A later reason never rewrites it. Leaving a project
+ * deletes nothing here; a reader asks the membership afresh.
+ */
+export const taskFollowers = pgTable(
+  "task_followers",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.userId] }),
+    index("task_followers_user_idx").on(t.userId),
+  ],
+);
+
 /* ------------------------------------------------------------------ */
 /* Views                                                               */
 /* ------------------------------------------------------------------ */

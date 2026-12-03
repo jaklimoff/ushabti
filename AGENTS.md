@@ -481,6 +481,16 @@ and what is easy to get wrong.
   say why. `seedValues()` answers only a rule it can answer without guessing —
   one value, positive, and not the grouping property, which the column decides.
   The composer says what it will write before it writes it.
+- **Who a line concerns is decided in the funnel, and a pointer is an index.**
+  `logActivityIn` calls `writeConcerns()` in `src/lib/concerns-write.ts`
+  inside the change's own transaction, which reads what the line is about
+  and asks `concernOf()` in `src/lib/concerns.ts`. No route works it out, so
+  a new writer of a line cannot forget it. A row of `activity_concerns`
+  holds the line, the person and one reason, and nothing else: the words
+  stay in the feed, and a pointer is never a copy of them. A name is read
+  by `namedIn()` in `src/lib/named.ts`, the watcher's pattern. A follow is a
+  row of `task_followers`. Leaving a project deletes neither; a reader asks
+  the membership afresh.
 - **The stream is a doorbell; the feed is the record.** An event says that
   something changed and where, never what. A browser answers by reading the
   board, an agent by reading `/activity` after its cursor. SSE drops whatever

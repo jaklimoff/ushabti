@@ -54,6 +54,9 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
         actorId: user.id,
         kind: "comment",
         data: { commentId, action: "edited" },
+        /* The words the edit was asked against, so the feed can tell whom
+           it names for the first time. */
+        was: baseBody ?? row.body,
       },
     ]);
     return { comment, ring };

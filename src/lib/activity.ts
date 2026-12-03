@@ -1,5 +1,6 @@
 import "server-only";
 import { activity } from "@/db/schema";
+import { writeConcerns } from "./concerns-write";
 import type { Tx } from "./queries";
 import { viaFor } from "./via";
 import { kickSender, queueWebhooks, type Rung } from "./webhooks";
@@ -20,6 +21,12 @@ export type ActivityEntry = {
   actorId: string | null;
   kind: string;
   data?: Record<string, unknown>;
+  /**
+   * The words a comment held before an edit, so `writeConcerns` can tell
+   * whom the edit newly names. Never written: the line says that the words
+   * changed, never what they said.
+   */
+  was?: string;
 };
 
 /** The doorbell for lines already written. Ringing it twice rings nothing. */
@@ -46,8 +53,10 @@ export async function logActivityIn(tx: Tx, entries: ActivityEntry[]): Promise<R
      the feed `after` that moment must land exactly on this line: a stamp a
      millisecond later would step over the very line it rang about. */
   const at = new Date();
+  const lines = entries.map((entry) => ({ id: crypto.randomUUID(), entry }));
   await tx.insert(activity).values(
-    entries.map((entry) => ({
+    lines.map(({ id, entry }) => ({
+      id,
       projectId: entry.projectId,
       taskId: entry.taskId ?? null,
       actorId: entry.actorId,
@@ -57,6 +66,9 @@ export async function logActivityIn(tx: Tx, entries: ActivityEntry[]): Promise<R
       createdAt: at,
     })),
   );
+  /* Who each line concerns, decided here so no writer of a line can forget
+     it, and in the change's own transaction so it lives and dies with it. */
+  await writeConcerns(tx, lines, at);
 
   /* The doorbell, never the change. It writes rows and touches no network, so
      the caller's write is already over by the time anything is sent. A ring

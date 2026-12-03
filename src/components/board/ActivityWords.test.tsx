@@ -160,3 +160,10 @@ describe("The put-back question", () => {
     );
   });
 });
+
+/* USH-516: a run that starts to wait writes a line, which the Inbox points at. */
+describe("A run line that waits", () => {
+  it("says the agent asked a question", () => {
+    expect(said("run", { action: "waiting" })).toBe("Jack asked a question");
+  });
+});
