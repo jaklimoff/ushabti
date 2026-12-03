@@ -44,6 +44,7 @@ export default async function ProjectsPage({
         color: r.color,
         role: r.role,
         waiting: r.waiting,
+        handedOver: r.handedOver,
         pulse: r.pulse,
       }))}
     />

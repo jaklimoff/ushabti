@@ -29,7 +29,7 @@ const other = (n: number) => `00000000-0000-4000-a000-${String(n).padStart(12, "
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 function now(project: Partial<ProjectNow> & { id: string; key: string; name: string }): ProjectNow {
-  return { color: "#7c8cff", waiting: 0, agents: [], lastAt: null, ...project };
+  return { color: "#7c8cff", waiting: 0, handedOver: 0, agents: [], lastAt: null, ...project };
 }
 
 /* A link the sidebar draws is a plain anchor in a test, and following it
@@ -142,6 +142,29 @@ describe("The folded sidebar", () => {
        and the top bar beside it says none, so the sidebar says none. */
     await gone(square("Lantern").getByTestId("sidebar-count"));
     await gone(square("Lantern").getByTestId("sidebar-dot"));
+  });
+
+  test("a hand-over is no count on the square; a question is, as the board's top bar says", async () => {
+    const made = twoProjects({ handedOver: 2 });
+    const asked = withTask(made.data, "Asked", { Status: "Todo" });
+    const handed = withTask(made.data, "Handed", { Status: "Todo" });
+    const agent = { id: other(8), name: "Scout", color: "#5a8ac9", emoji: null };
+    withRun(made.data, handed, agent, { status: "handed_over", step: "Yuriy: review" });
+    const board = await draw(made);
+
+    /* Harbour holds two hand-overs and no question: nothing on its square. */
+    await gone(square("Harbour").getByTestId("sidebar-count"));
+    await expect.element(square("Harbour")).toHaveAccessibleName("Harbour: 2 handed over");
+    /* The open board holds one hand-over and no question: nothing either. */
+    await gone(square("Lantern").getByTestId("sidebar-count"));
+    await expect.element(square("Lantern")).toHaveAccessibleName("Lantern: 1 handed over");
+    await gone(page.getByTestId("waiting-count"));
+
+    withRun(made.data, asked, agent, { status: "waiting", step: "Which one?" });
+    board.ring(asked.id);
+    await expect.element(square("Lantern").getByTestId("sidebar-count")).toHaveTextContent("1");
+    await expect.element(square("Lantern")).toHaveAccessibleName("Lantern: 1 waiting for you");
+    await expect.element(page.getByTestId("waiting-count")).toHaveTextContent("1 for you");
   });
 
   test("names the project and what is going on there in a tip, on hover and on focus", async () => {
@@ -273,6 +296,17 @@ describe("The open sidebar", () => {
         ],
       }),
     );
+    made.server.projects.push(
+      now({
+        id: other(6),
+        key: "HAN",
+        name: "Handed",
+        handedOver: 2,
+        agents: [
+          { id: other(7), name: "Builder", taskKey: "HAN-1", reportedAt: ago(1), working: true },
+        ],
+      }),
+    );
     await draw(made, false);
 
     const line = (name: string) =>
@@ -284,6 +318,17 @@ describe("The open sidebar", () => {
     await expect
       .element(byTestId("sidebar-row").filter({ hasText: "Busy" }).getByTestId("sidebar-dot"))
       .toBeInTheDocument();
+    /* A hand-over outranks working, in the plain colour and with no count. */
+    await expect.element(line("Handed")).toHaveTextContent("2 handed over");
+    await expect.element(line("Handed")).toHaveAttribute("data-kind", "handed");
+    const colour = (name: string) => getComputedStyle(line(name).element()).color;
+    const probe = document.createElement("span");
+    probe.style.color = "var(--text)";
+    sidebar().element().append(probe);
+    expect(colour("Handed")).toBe(getComputedStyle(probe).color);
+    expect(colour("Handed")).not.toBe(colour("Busy"));
+    probe.remove();
+    await gone(byTestId("sidebar-row").filter({ hasText: "Handed" }).getByTestId("sidebar-count"));
     await expect.element(line("Two at work")).toHaveTextContent("Scout on TWO-2 · 3m +1");
     await expect.element(line("Silent one")).toHaveTextContent("Scout silent");
     await gone(

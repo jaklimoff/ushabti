@@ -101,7 +101,8 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
       .filter((run) => !run.endedAt && keys.has(run.taskId))
       .map((run) => ({ ...run, taskKey: keys.get(run.taskId) ?? null }));
   }, [data.tasks, data.runs]);
-  useOwnProject(data.project.id, waitingCount(data.tasks, data.runs), ownRuns);
+  const counts = waitingCount(data.tasks, data.runs);
+  useOwnProject(data.project.id, counts.waiting, counts.handedOver, ownRuns);
   const homeInBar = useHomeInBar();
 
   /* A task opened from the waiting list opens to be answered, so the focus

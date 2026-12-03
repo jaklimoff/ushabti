@@ -220,7 +220,21 @@
   margin-left: auto;
 }
 
-.waiting + .gearPlace {
+/* A hand-over waits for whoever its words name, not for you: no amber. */
+.handed {
+  flex: none;
+  margin-left: auto;
+  color: var(--text);
+  font-size: var(--t-small);
+  white-space: nowrap;
+}
+
+.waiting + .handed {
+  margin-left: 8px;
+}
+
+.waiting + .gearPlace,
+.handed + .gearPlace {
   margin-left: 0;
 }
 

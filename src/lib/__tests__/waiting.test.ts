@@ -101,7 +101,7 @@ describe("waitingRows", () => {
 });
 
 describe("waitingCount", () => {
-  it("counts the questions and the hand-overs on live tasks", () => {
+  it("counts the questions for you and the hand-overs apart, on live tasks", () => {
     const tasks = [1, 2, 3, 4].map((number) => task({ number }));
     const archived = { ...tasks[1], archivedAt: "2026-01-03T00:00:00.000Z" };
     const runs = [
@@ -110,11 +110,24 @@ describe("waitingCount", () => {
       run("t-3", "handed_over", "2026-01-02T08:00:00.000Z"),
       run("t-4", "running", "2026-01-02T08:00:00.000Z"),
     ];
-    expect(waitingCount(tasks, runs)).toBe(3);
-    expect(waitingCount([tasks[0], archived, tasks[2], tasks[3]], runs)).toBe(2);
+    expect(waitingCount(tasks, runs)).toEqual({ waiting: 2, handedOver: 1 });
+    expect(waitingCount([tasks[0], archived, tasks[2], tasks[3]], runs)).toEqual({
+      waiting: 1,
+      handedOver: 1,
+    });
     /* A deleted task is not handed in at all. */
-    expect(waitingCount([tasks[0], tasks[3]], runs)).toBe(1);
-    expect(waitingCount(tasks, [])).toBe(0);
+    expect(waitingCount([tasks[0], tasks[3]], runs)).toEqual({ waiting: 1, handedOver: 0 });
+    expect(waitingCount(tasks, [])).toEqual({ waiting: 0, handedOver: 0 });
+  });
+
+  it("is the top bar's number: two hand-overs are nothing for you", () => {
+    const tasks = [1, 2].map((number) => task({ number }));
+    const runs = [
+      run("t-1", "handed_over", "2026-01-02T12:00:00.000Z"),
+      run("t-2", "handed_over", "2026-01-02T09:00:00.000Z"),
+    ];
+    expect(waitingCount(tasks, runs)).toEqual({ waiting: 0, handedOver: 2 });
+    expect(waitingRows(tasks, runs, new Set())).toHaveLength(0);
   });
 });
 

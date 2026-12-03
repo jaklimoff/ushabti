@@ -47,7 +47,7 @@ import { mainBoardGroupById, ownCardView, PREVIEW_COUNT, readCardView } from "./
 import { readRowRanks } from "./row-order";
 import { goesAt, sweepCutoff } from "./deleted";
 import { DEFAULT_PROPERTIES, DEFAULT_VIEWS, defaultViewConfig } from "./defaults";
-import { readFilters } from "./filters";
+import { HANDED, readFilters, WAITS } from "./filters";
 import { readNested, readStartFolded } from "./fold";
 import { readTimelineDates } from "./timeline";
 import { readTimeZone, todayIn } from "./day";
@@ -99,7 +99,6 @@ import {
   type PulseBoard,
 } from "./pulse";
 import type { ChartDay } from "./charts";
-import { WAITING_STATUSES } from "./run-state";
 import { kickAskMail } from "./ask-sender";
 import { joinProject } from "./membership";
 import { writeSetupFrom } from "./setup-write";
@@ -334,22 +333,22 @@ export async function rankOnTheEnd(
 /* ------------------------------------------------------------------ */
 
 /**
- * The tasks waiting for a person: an open run in `WAITING_STATUSES`, a
- * question or a hand-over, on a task neither archived nor deleted. A hand-over
- * counts because it waits as surely as a question does, and a list that left it
- * out let it wait unseen. `waitingCount()` is the same number for the open
+ * The live tasks whose open run has this status, on a task neither archived
+ * nor deleted. With `WAITS` it is the "for you" number, the questions, as the
+ * top bar counts them; with `HANDED` it is the hand-overs, which Home and the
+ * sidebar name apart because nothing can tell whom one waits for.
+ * `waitingCount()` gives the same two numbers for the open
  * project. One task holds one open run, so a plain count is a count of tasks.
  * It is a subquery on the project row, so a list of projects is still one query.
  */
-function waitingIn() {
-  const statuses = sql.join(
-    WAITING_STATUSES.map((s) => sql`${s}`),
-    sql`, `,
-  );
-  return sql<number>`(select count(*)::int from ${agentRuns} r join ${tasks} t on t.id = r.task_id where r.project_id = ${projects}.id and r.ended_at is null and r.status in (${statuses}) and t.archived_at is null and t.deleted_at is null)`;
+function openRunsIn(status: typeof WAITS | typeof HANDED) {
+  return sql<number>`(select count(*)::int from ${agentRuns} r join ${tasks} t on t.id = r.task_id where r.project_id = ${projects}.id and r.ended_at is null and r.status = ${status} and t.archived_at is null and t.deleted_at is null)`;
 }
 
-/** The one project an agent token opens, with the same waiting number. */
+const waitingIn = () => openRunsIn(WAITS);
+const handedIn = () => openRunsIn(HANDED);
+
+/** The one project an agent token opens, with its questions counted. */
 export async function agentProject(projectId: string) {
   const [project] = await db
     .select({ id: projects.id, name: projects.name, key: projects.key, waiting: waitingIn() })
@@ -371,6 +370,7 @@ export async function listProjects(userId: string) {
         role: projectMembers.role,
         createdAt: projects.createdAt,
         waiting: waitingIn(),
+        handedOver: handedIn(),
       })
       .from(projectMembers)
       .innerJoin(projects, eq(projects.id, projectMembers.projectId))
@@ -713,7 +713,10 @@ export type ProjectNow = {
   key: string;
   name: string;
   color: string;
+  /** The questions: the "for you" number. */
   waiting: number;
+  /** The hand-overs, said apart because nobody can tell whom one is for. */
+  handedOver: number;
   agents: AgentAtWork[];
   /** The newest line of the feed, or null on a project that wrote none. */
   lastAt: string | null;
@@ -726,7 +729,7 @@ export type ProjectNow = {
  * read on every ring and costs the same three statements and one sweep
  * however many projects there are: no board is read. Working and silent go
  * through `agentsNamed`, over the rule Home reads; a run that waits is in
- * `waiting` and never at work.
+ * `waiting` or `handedOver` and never at work.
  */
 export async function listProjectsNow(userId: string): Promise<ProjectNow[]> {
   const lastAt = sql<
@@ -739,6 +742,7 @@ export async function listProjectsNow(userId: string): Promise<ProjectNow[]> {
       name: projects.name,
       color: projects.color,
       waiting: waitingIn(),
+      handedOver: handedIn(),
       lastAt,
     })
     .from(projectMembers)

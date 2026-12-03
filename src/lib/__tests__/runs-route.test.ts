@@ -204,14 +204,19 @@ describe("How many tasks wait in each project", () => {
     await ok(api(owner).del(`/api/tasks/${deleted}`));
 
     /* One ask and one hand-over are left: the archived and the deleted task
-       are on no board, and a hand-over waits for a person as a question does.
-       The switcher and the project list draw this number as it comes. */
+       are on no board. Only the ask is for you, as the top bar counts it; the
+       hand-over is counted apart, because nothing says whom it is for. */
     const { projects } = await ok(api(owner).get("/api/projects"));
     const byId = (id: string) => projects.find((x: { id: string }) => x.id === id);
-    expect(byId(asked.id).waiting).toBe(2);
-    expect(byId(quiet.id).waiting).toBe(0);
+    expect(byId(asked.id)).toMatchObject({ waiting: 1, handedOver: 1 });
+    expect(byId(quiet.id)).toMatchObject({ waiting: 0, handedOver: 0 });
+    const home = (await ok(api(owner).get("/api/home/projects"))).projects;
+    expect(home.find((x: { id: string }) => x.id === asked.id)).toMatchObject({
+      waiting: 1,
+      handedOver: 1,
+    });
 
     // An agent cannot list projects, so it reads the number on its own one.
-    expect((await ok(bot.api.get("/api/agent/me"))).project.waiting).toBe(2);
+    expect((await ok(bot.api.get("/api/agent/me"))).project.waiting).toBe(1);
   });
 });

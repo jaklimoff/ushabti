@@ -1,5 +1,5 @@
-import { waitingTasks } from "./filters";
-import { isWaiting, runLine } from "./run-state";
+import { HANDED, waitingTasks } from "./filters";
+import { runLine } from "./run-state";
 import { hitNote, type Searchable } from "./search";
 import type { AgentRunDTO } from "./types";
 
@@ -57,15 +57,23 @@ export function waitingRows(
 }
 
 /**
- * The sidebar's number for the open project: the live tasks whose open run
- * waits for a person, a question or a hand-over. It is the number the project
- * list reads in SQL, worked out from the board the bar already holds, because
- * the list the menu fetched is as old as the menu. A hand-over is not a
- * question, so the top bar's own list leaves it out.
+ * The sidebar's numbers for the open project, worked out from the board the
+ * bar already holds, because the list the menu fetched is as old as the menu.
+ * They are the numbers the project list reads in SQL. `waiting` is the
+ * questions, by `WAITS`, so it is the top bar's own "for you"; `handedOver`
+ * is the hand-overs, which wait for whoever their words name and never for
+ * you by rule.
  */
-export function waitingCount(tasks: Searchable[], runs: AgentRunDTO[]): number {
+export function waitingCount(
+  tasks: Searchable[],
+  runs: AgentRunDTO[],
+): { waiting: number; handedOver: number } {
   const live = new Set(tasks.filter((t) => !t.archivedAt).map((t) => t.id));
-  return runs.filter((run) => isWaiting(run.status) && live.has(run.taskId)).length;
+  const open = runs.filter((run) => !run.endedAt && live.has(run.taskId));
+  return {
+    waiting: waitingTasks(open).size,
+    handedOver: open.filter((run) => run.status === HANDED).length,
+  };
 }
 
 /** The browser tab's title, with the count in front while there is one. */

@@ -24,6 +24,7 @@ const rows: ProjectRow[] = ["Harbour", "Lighthouse", "Quay"].map((name, i) => ({
   color: "#7aa8f0",
   role: "member",
   waiting: 0,
+  handedOver: 0,
 }));
 
 const names = () =>

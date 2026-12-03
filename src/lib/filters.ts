@@ -98,11 +98,15 @@ export const UPDATED_KEY = "_updated";
 
 /**
  * The one status that means an agent asked a person something. The "Agent
- * waiting" filter and the top bar's list of questions read it. The number on
- * the project list and the sidebar counts hand-overs beside it, by
- * `WAITING_STATUSES`.
+ * waiting" filter, the top bar's list of questions, and the "for you" number
+ * of Home, the sidebar and `/api/agent/me` all read it. A hand-over is not in
+ * it: its words name whoever has the task in free text, so nothing can say it
+ * waits for you. Home and the sidebar count it apart, by `HANDED`.
  */
 export const WAITS = "waiting";
+
+/** The status of a run that handed its task to somebody else. */
+export const HANDED = "handed_over";
 
 /**
  * The tasks whose open run waits for a person, by id.

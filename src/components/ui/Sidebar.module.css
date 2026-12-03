@@ -284,6 +284,11 @@
   color: var(--agent-waiting-text);
 }
 
+/* A hand-over is not for you, so it is not the amber. */
+.line[data-kind="handed"] {
+  color: var(--text);
+}
+
 .openList {
   display: flex;
   flex: 1;

@@ -10,6 +10,7 @@ const project = (more: Partial<ProjectNow> = {}): ProjectNow => ({
   name: "Ushabti",
   color: "#000",
   waiting: 0,
+  handedOver: 0,
   agents: [],
   lastAt: null,
   ...more,
@@ -80,6 +81,18 @@ describe("the line under a project", () => {
     expect(lineOf(project({ waiting: 2, agents: [agent("Builder", 2)] }), NOW)).toEqual({
       kind: "waiting",
       text: "2 waiting for you",
+    });
+  });
+
+  it("puts a question before a hand-over, and a hand-over before who works", () => {
+    const busy = { agents: [agent("Builder", 2)] };
+    expect(lineOf(project({ ...busy, waiting: 1, handedOver: 2 }), NOW)).toEqual({
+      kind: "waiting",
+      text: "1 waiting for you",
+    });
+    expect(lineOf(project({ ...busy, handedOver: 2 }), NOW)).toEqual({
+      kind: "handed",
+      text: "2 handed over",
     });
   });
 });

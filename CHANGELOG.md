@@ -12,6 +12,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 - **The server knows who a change is for.** A comment, a title or a description that names somebody with `@Name`, a person set on a task, a comment on a task they follow and a question an agent asks are now each recorded for the people they concern, ready for the coming Inbox. People follow a task once they are named on it, set on it or comment on it; the people already on a task follow it from this release. Nothing on screen changes yet, except that a run that stops to ask now says "asked a question" in the task's activity.
 
+### Fixed
+
+- **Home and the sidebar say "for you" only for a question.** A task an agent handed over to somebody no longer counts as waiting for you: a project's card and its line in the sidebar say "2 handed over" in plain text instead, and only a question brings the amber count. Home's number for a project is now the same as the "for you" on its board's top bar, and `project.waiting` of `/api/agent/me` counts questions only.
+
 ## 0.64.0 — 2026-12-02
 
 ### Added

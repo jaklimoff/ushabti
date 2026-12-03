@@ -61,23 +61,77 @@ test.describe("How many tasks wait in each project", () => {
     const projectId = await createProject(page, name);
     const { api, asks } = await askInProject(page, request, projectId);
 
+    /* Home counts the question for you, and says the hand-over apart. */
+    await page.goto("/projects");
+    await expect(page.getByTestId("home-waiting")).toContainText("1 waiting for you");
+    const card = page.locator(`[data-testid="project-card"] > a[href="/p/${projectId}"]`);
+    await expect(card.getByTestId("project-waiting")).toHaveText("1 for you");
+    await expect(card.getByTestId("project-handed")).toHaveText("1 handed over");
+
     await page.goto(`/p/${projectId}`);
-    /* The top bar lists questions. The sidebar counts what waits for a
-       person, so the hand-over is in its number too. */
+    /* The top bar lists questions, and the sidebar counts the same ones. */
     await expect(page.getByTestId("waiting-count")).toHaveText("1 for you");
     const square = page
       .getByTestId("sidebar-project")
       .and(page.locator(`[href="/p/${projectId}"]`));
     const mine = square.getByTestId("sidebar-count");
-    await expect(mine).toHaveText("2");
-    await expect(square).toHaveAttribute("aria-label", `${name}: 2 waiting for you`);
+    await expect(mine).toHaveText("1");
+    await expect(square).toHaveAttribute("aria-label", `${name}: 1 waiting for you`);
 
     /* The answer comes from the agent. The board's own runs take the number
-       down, so the sidebar and the top bar move together. */
+       down, so the sidebar and the top bar move together, and the hand-over
+       is what the line says next. */
     const board = await (await api.get(`/api/projects/${projectId}/board`)).json();
     const open = board.runs.find((r: { taskId: string }) => r.taskId === asks);
     await api.patch(`/api/runs/${open.id}`, { status: "running", step: "Answered" });
     await expect(page.getByTestId("waiting-count")).toHaveCount(0);
-    await expect(mine).toHaveText("1");
+    await expect(mine).toHaveCount(0);
+    await expect(square).toHaveAttribute("aria-label", `${name}: 1 handed over`);
+  });
+
+  test("two hand-overs and no question are nothing for you", async ({
+    page,
+    request,
+  }, testInfo) => {
+    await register(page, "Handed Over");
+    await createProject(page, unique("Other"));
+    const name = unique("Handed");
+    const projectId = await createProject(page, name);
+    const api = agentApi(request, await connectAgent(page, projectId, "Hander"));
+    for (const title of ["Review it", "Merge it"]) {
+      const { task } = await (await api.post(`/api/projects/${projectId}/tasks`, { title })).json();
+      const { run } = await (await api.post(`/api/tasks/${task.id}/run`, { goal: title })).json();
+      await api.patch(`/api/runs/${run.id}`, { status: "handed_over", step: "Yuriy: review" });
+    }
+
+    await page.goto("/projects");
+    const card = page.locator(`[data-testid="project-card"] > a[href="/p/${projectId}"]`);
+    await expect(card.getByTestId("project-handed")).toHaveText("2 handed over");
+    await expect(card.getByTestId("project-waiting")).toHaveCount(0);
+    await expect(page.getByTestId("home-waiting")).toHaveCount(0);
+    /* The plain text colour, not the amber of what is for you. */
+    const colour = await card.getByTestId("project-handed").evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--text)";
+      el.append(probe);
+      const plain = getComputedStyle(probe).color;
+      probe.remove();
+      return [getComputedStyle(el).color, plain];
+    });
+    expect(colour[0]).toBe(colour[1]);
+
+    const square = page
+      .getByTestId("sidebar-project")
+      .and(page.locator(`[href="/p/${projectId}"]`));
+    await expect(square).toHaveAttribute("aria-label", `${name}: 2 handed over`);
+    await expect(square.getByTestId("sidebar-count")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath("seen-handed-home.png") });
+
+    /* The board agrees: its top bar has nothing for you either. */
+    await page.goto(`/p/${projectId}`);
+    await expect(page.getByTestId("card").first()).toBeVisible();
+    await expect(page.getByTestId("waiting-count")).toHaveCount(0);
+    await expect(square).toHaveAttribute("aria-label", `${name}: 2 handed over`);
+    await expect(square.getByTestId("sidebar-count")).toHaveCount(0);
   });
 });

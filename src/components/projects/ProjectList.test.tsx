@@ -22,6 +22,7 @@ const rows: ProjectRow[] = ["Harbour", "Lighthouse", "Quay"].map((name, i) => ({
   color: "#7aa8f0",
   role: "member",
   waiting: 0,
+  handedOver: 0,
 }));
 
 const chart: ChartDTO = {
@@ -388,6 +389,23 @@ const squareOf = (key: string) =>
     .find((el) => !el.closest("button") && el.closest('[data-testid="project-card"]'))!;
 
 describe("A project card", () => {
+  test("says a hand-over as handed over, in the plain colour, and nothing for you", async () => {
+    await page.viewport(1280, 800);
+    const harbour = { ...rows[0], handedOver: 2, pulse: pulseOf() };
+    await renderWithBoard(<ProjectList user={ME} projects={[harbour]} />, newProject());
+    const card = page.getByTestId("project-card");
+    const handed = card.getByTestId("project-handed");
+    await expect.element(handed).toHaveTextContent("2 handed over");
+    const probe = document.createElement("span");
+    probe.style.color = "var(--text)";
+    card.element().append(probe);
+    expect(getComputedStyle(handed.element()).color).toBe(getComputedStyle(probe).color);
+    probe.remove();
+    expect(card.getByTestId("project-waiting").elements()).toHaveLength(0);
+    expect(page.getByTestId("home-waiting").elements()).toHaveLength(0);
+    expect(card.element().hasAttribute("data-waiting")).toBe(false);
+  });
+
   test("reads the colour square, the name, the role, the badge and a gear that holds its place", async () => {
     await page.viewport(1280, 800);
     const harbour = { ...rows[0], role: "admin", waiting: 2, pulse: pulseOf() };

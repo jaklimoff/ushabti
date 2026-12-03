@@ -123,10 +123,12 @@ test.describe("The project list shows how every project is going", () => {
 
     await page.goto("/projects");
     const card = page.locator(`[data-testid="project-card"] > a[href="/p/${projectId}"]`);
-    await expect(card.getByTestId("project-waiting")).toHaveText("2 for you");
+    /* The question is for you; the hand-over is said apart, by its own words. */
+    await expect(card.getByTestId("project-waiting")).toHaveText("1 for you");
+    await expect(card.getByTestId("project-handed")).toHaveText("1 handed over");
     /* The strip over the projects says it once, and leads to the board. */
     const strip = page.getByRole("navigation", { name: "Waiting for you" });
-    await expect(strip).toContainText("2 waiting for you");
+    await expect(strip).toContainText("1 waiting for you");
     await expect(strip.getByRole("link")).toHaveAttribute("href", `/p/${projectId}`);
     await page.screenshot({ path: testInfo.outputPath("seen-waiting.png") });
     /* The grip lies on the colour square and frames it exactly. */

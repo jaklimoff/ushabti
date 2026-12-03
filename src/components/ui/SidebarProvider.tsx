@@ -46,7 +46,7 @@ type Sidebar = {
    * What the board knows of the open project, which the sidebar reads for it:
    * the count, and the open runs its dot and agents are worked out from.
    */
-  own: (projectId: string, waiting: number, runs: OwnRun[]) => () => void;
+  own: (projectId: string, waiting: number, handedOver: number, runs: OwnRun[]) => () => void;
   /** A page that already holds a stream lends it, so a tab holds one. */
   lend: (source: EventSource) => () => void;
   hear: (listener: Hear) => () => void;
@@ -92,6 +92,7 @@ export function SidebarProvider({
   const [owned, setOwned] = useState<{
     projectId: string;
     waiting: number;
+    handedOver: number;
     runs: OwnRun[];
     /* When the runs were last weighed: an agent falls silent as time passes. */
     now: number;
@@ -231,14 +232,17 @@ export function SidebarProvider({
     });
   }, []);
 
-  const own = useCallback((projectId: string, waiting: number, runs: OwnRun[]) => {
-    counted.current = projectId;
-    setOwned({ projectId, waiting, runs, now: Date.now() });
-    return () => {
-      if (counted.current === projectId) counted.current = null;
-      setOwned((was) => (was?.projectId === projectId ? null : was));
-    };
-  }, []);
+  const own = useCallback(
+    (projectId: string, waiting: number, handedOver: number, runs: OwnRun[]) => {
+      counted.current = projectId;
+      setOwned({ projectId, waiting, handedOver, runs, now: Date.now() });
+      return () => {
+        if (counted.current === projectId) counted.current = null;
+        setOwned((was) => (was?.projectId === projectId ? null : was));
+      };
+    },
+    [],
+  );
 
   const lend = useCallback((source: EventSource) => {
     lentNow.current = source;
@@ -265,7 +269,12 @@ export function SidebarProvider({
       owned
         ? projects.map((p) =>
             p.id === owned.projectId
-              ? { ...p, waiting: owned.waiting, agents: agentsNamed(owned.runs, owned.now) }
+              ? {
+                  ...p,
+                  waiting: owned.waiting,
+                  handedOver: owned.handedOver,
+                  agents: agentsNamed(owned.runs, owned.now),
+                }
               : p,
           )
         : projects,
@@ -335,8 +344,16 @@ export function useTabRings(listener: Hear) {
 /** An open run as the sidebar names its agent: with the key of its task. */
 export type OwnRun = Parameters<typeof agentsNamed>[0][number];
 
-/** The board's own count and runs of the open project, handed to the sidebar. */
-export function useOwnProject(projectId: string, waiting: number, runs: OwnRun[]) {
+/** The board's own counts and runs of the open project, handed to the sidebar. */
+export function useOwnProject(
+  projectId: string,
+  waiting: number,
+  handedOver: number,
+  runs: OwnRun[],
+) {
   const own = useSidebar()?.own;
-  useEffect(() => own?.(projectId, waiting, runs), [own, projectId, waiting, runs]);
+  useEffect(
+    () => own?.(projectId, waiting, handedOver, runs),
+    [own, projectId, waiting, handedOver, runs],
+  );
 }

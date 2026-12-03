@@ -38,20 +38,27 @@ export function projectOfPath(path: string | null): string | null {
 }
 
 export type Line = {
-  /** Waiting outranks working, and working outranks a silent agent. */
-  kind: "waiting" | "working" | "silent" | "quiet";
+  /**
+   * A question outranks a hand-over, a hand-over outranks working, and
+   * working outranks a silent agent.
+   */
+  kind: "waiting" | "handed" | "working" | "silent" | "quiet";
   text: string;
 };
 
 /**
- * The line under a project's name. Something waiting for the person is what
- * they came for, so it outranks an agent at work. A silent agent reads as
+ * The line under a project's name. A question waiting for the person is what
+ * they came for, so it outranks everything. A hand-over waits for whoever its
+ * words name, which nothing can say is you, so it reads as handed over and
+ * never as for you; it still outranks an agent at work, so it does not wait
+ * unseen. A silent agent reads as
  * Home reads it: named, and silent. At rest it says when the project last
  * changed; "Quiet" is Home's word for three weeks of nothing, and one word
  * must not mean two things.
  */
 export function lineOf(project: ProjectNow, now: number = Date.now()): Line {
   if (project.waiting > 0) return { kind: "waiting", text: `${project.waiting} waiting for you` };
+  if (project.handedOver > 0) return { kind: "handed", text: `${project.handedOver} handed over` };
   const working = project.agents
     .filter((a) => a.working)
     .sort((a, b) => Date.parse(b.reportedAt) - Date.parse(a.reportedAt));

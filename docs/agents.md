@@ -96,7 +96,9 @@ curl -s $USHABTI/api/agent/me -H "Authorization: Bearer $TOKEN"
 
 `/api/agent/me` is the only call that needs no project id: everything an agent
 needs to start is in the token. `project.waiting` is how many live tasks have
-an open run that waits for a person, as the top bar counts them.
+an open run that asked a person a question, as the top bar counts them. A
+hand-over is not in it: its words name whoever has the task, and nothing can
+tell which person that is.
 `project.off` is the acts an admin switched off for this agent on this board —
 see [What an agent may do on this board](#what-an-agent-may-do-on-this-board).
 

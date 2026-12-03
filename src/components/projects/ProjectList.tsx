@@ -56,8 +56,10 @@ export type ProjectRow = {
   key: string;
   color: string;
   role: string;
-  /** Questions and hand-overs, the sidebar's number. */
+  /** The questions, the top bar's "for you". */
   waiting: number;
+  /** The hand-overs, said apart because nobody can tell whom one is for. */
+  handedOver: number;
   pulse?: ProjectPulse;
 };
 
@@ -313,6 +315,7 @@ function useLive(projects: ProjectRow[]): Live {
 function cardSummary(project: ProjectRow): string {
   const said: string[] = [];
   if (project.waiting > 0) said.push(`${project.waiting} waiting for you.`);
+  if (project.handedOver > 0) said.push(`${project.handedOver} handed over.`);
   const agents = project.pulse ? agentsLine(project.pulse.agents) : "";
   if (agents) said.push(`${agents}.`);
   const heading = project.pulse?.heading;
@@ -381,6 +384,11 @@ function ProjectCard({ project }: { project: ProjectRow }) {
           {project.waiting > 0 && (
             <span className={styles.waiting} data-testid="project-waiting">
               {project.waiting} for you
+            </span>
+          )}
+          {project.handedOver > 0 && (
+            <span className={styles.handed} data-testid="project-handed">
+              {project.handedOver} handed over
             </span>
           )}
           {/* The gear's place, held so nothing moves when it fades in. */}
