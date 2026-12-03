@@ -86,7 +86,9 @@ export async function holderOfToken(token: string): Promise<TokenHolder | null> 
     .limit(1);
 
   if (!row || row.kind !== "agent") return null;
-  await touch(row.tokenId);
+  /* The read already says when it was last used, so a fresh one costs no
+     second round trip. */
+  if (isStale(row.lastUsedAt)) await touch(row.tokenId);
   return {
     id: row.id,
     name: row.name,
@@ -102,6 +104,10 @@ export async function holderOfToken(token: string): Promise<TokenHolder | null> 
  * would put one extra write in front of every agent request.
  */
 const TOUCH_AFTER_MS = 60_000;
+
+function isStale(lastUsedAt: Date | null): boolean {
+  return !lastUsedAt || Date.now() - lastUsedAt.getTime() >= TOUCH_AFTER_MS;
+}
 
 async function touch(tokenId: string): Promise<void> {
   const stale = new Date(Date.now() - TOUCH_AFTER_MS);

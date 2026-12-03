@@ -1,8 +1,15 @@
 import "server-only";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activity, charts, chartSources, properties, propertyOptions } from "@/db/schema";
-import { guard, humanOnly, readId } from "./api";
+import {
+  activity,
+  charts,
+  chartSources,
+  projectMembers,
+  properties,
+  propertyOptions,
+} from "@/db/schema";
+import { humanOnly, readId } from "./api";
 import { HttpError, requireActor } from "./auth";
 import {
   chartChoice,
@@ -100,33 +107,59 @@ export function readSources(
 }
 
 /**
- * Each source's project is one the caller is in, through `guard`, and each
- * names an option of a select there. Answers the caller's role in each
- * project, in the sources' order.
+ * Each source's project is one the caller is in, as `guard` asks it, and
+ * each names an option of a select there. Answers the caller's role in each
+ * project, in the sources' order. Three statements for every source
+ * together.
  */
 export async function checkSources(sources: StoredSource[]) {
-  const roles: string[] = [];
-  for (const source of sources) {
-    roles.push((await guard(source.projectId)).membership.role);
-    const [property] = await db
-      .select({ type: properties.type })
+  const user = await requireActor();
+  const projectIds = sources.map((s) => s.projectId);
+  if (user.tokenProjectId && projectIds.some((id) => id !== user.tokenProjectId)) {
+    throw new HttpError(403, "That token belongs to another project.");
+  }
+  const [memberRows, propRows, optRows] = await Promise.all([
+    db
+      .select({ projectId: projectMembers.projectId, role: projectMembers.role })
+      .from(projectMembers)
+      .where(
+        and(eq(projectMembers.userId, user.id), inArray(projectMembers.projectId, projectIds)),
+      ),
+    db
+      .select({ id: properties.id, projectId: properties.projectId, type: properties.type })
       .from(properties)
-      .where(and(eq(properties.id, source.propertyId), eq(properties.projectId, source.projectId)))
-      .limit(1);
+      .where(
+        inArray(
+          properties.id,
+          sources.map((s) => s.propertyId),
+        ),
+      ),
+    db
+      .select({ id: propertyOptions.id, propertyId: propertyOptions.propertyId })
+      .from(propertyOptions)
+      .where(
+        inArray(
+          propertyOptions.id,
+          sources.map((s) => s.optionId),
+        ),
+      ),
+  ]);
+  const roleIn = new Map(memberRows.map((m) => [m.projectId, m.role]));
+  const roles = sources.map((s) => {
+    const role = roleIn.get(s.projectId);
+    if (!role) throw new HttpError(404, "Project not found.");
+    return role;
+  });
+  for (const source of sources) {
+    const property = propRows.find(
+      (p) => p.id === source.propertyId && p.projectId === source.projectId,
+    );
     if (!property || !isSelect(property.type)) {
       throw new HttpError(400, "A chart counts the options of a select.");
     }
-    const [option] = await db
-      .select({ id: propertyOptions.id })
-      .from(propertyOptions)
-      .where(
-        and(
-          eq(propertyOptions.id, source.optionId),
-          eq(propertyOptions.propertyId, source.propertyId),
-        ),
-      )
-      .limit(1);
-    if (!option) throw new HttpError(400, "That option does not exist any more.");
+    if (!optRows.some((o) => o.id === source.optionId && o.propertyId === source.propertyId)) {
+      throw new HttpError(400, "That option does not exist any more.");
+    }
   }
   return { roles };
 }

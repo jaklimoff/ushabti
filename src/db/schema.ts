@@ -393,6 +393,13 @@ export const tasks = pgTable(
     index("tasks_project_deleted_idx")
       .on(t.projectId, desc(t.deletedAt))
       .where(sql`${t.deletedAt} is not null`),
+    // The archived counts, the archive search and the board's archived list
+    // read one project's archived rows, the list in rank order. The live
+    // index above leaves every one of them out, and the position index walks
+    // the live ones too.
+    index("tasks_project_archived_idx")
+      .on(t.projectId, sql`${t.position} collate "C"`, t.number)
+      .where(sql`${t.archivedAt} is not null and ${t.deletedAt} is null`),
   ],
 );
 
@@ -559,7 +566,9 @@ export const activity = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    index("activity_task_idx").on(t.taskId),
+    // The panel pages one task's history newest first, and the id breaks a
+    // tie. A lookup by task alone walks the same index.
+    index("activity_task_time_idx").on(t.taskId, desc(t.createdAt), desc(t.id)),
     // The feed an agent reads to catch up walks a project in time order.
     index("activity_project_time_idx").on(t.projectId, t.createdAt),
   ],
@@ -797,6 +806,8 @@ export const agentRuns = pgTable(
   },
   (t) => [
     index("agent_runs_task_idx").on(t.taskId),
+    // Removing an agent asks whether it has an open run.
+    index("agent_runs_agent_idx").on(t.agentId),
     // The read path asks for the asks that may be due on every board read.
     index("agent_runs_ask_due_idx")
       .on(t.askedAt)

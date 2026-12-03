@@ -62,11 +62,11 @@ async function seeded() {
 }
 
 describe("The rank order comes from an index", { timeout: 60_000 }, () => {
-  it("reads a board's archived tasks in rank order off the position index, with no sort", async () => {
+  it("reads a board's archived tasks in rank order off the archived index, with no sort", async () => {
     const { p } = await seeded();
     const query = new PgDialect().sqlToQuery(archivedSql(p.id, null, false));
     const plan = await planOf({ toSQL: () => query });
-    expect(plan).toMatch(/Index Scan using tasks_project_position_idx on tasks/);
+    expect(plan).toMatch(/Index Scan using tasks_project_archived_idx on tasks/);
     expect(plan).not.toMatch(/Sort/);
   });
 
@@ -78,7 +78,7 @@ describe("The rank order comes from an index", { timeout: 60_000 }, () => {
     const plan = await planOf({ toSQL: () => query }, true);
     /* The stamp walks the index once; the scan for the list is never run. */
     expect(plan).toMatch(
-      /Index Scan using tasks_project_position_idx on tasks t_1 \(never executed\)/,
+      /Index Scan using tasks_project_archived_idx on tasks t_1 \(never executed\)/,
     );
     expect(plan).not.toMatch(/Sort/);
   });

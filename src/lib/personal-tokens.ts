@@ -25,6 +25,7 @@ export async function personOfToken(token: string): Promise<PersonHolder | null>
     .select({
       tokenId: personalTokens.id,
       tokenName: personalTokens.name,
+      lastUsedAt: personalTokens.lastUsedAt,
       id: users.id,
       name: users.name,
       color: users.color,
@@ -43,7 +44,9 @@ export async function personOfToken(token: string): Promise<PersonHolder | null>
     .limit(1);
 
   if (!row || row.kind !== "human") return null;
-  await touch(row.tokenId);
+  /* The read already says when it was last used, so a fresh one costs no
+     second round trip. */
+  if (isStale(row.lastUsedAt)) await touch(row.tokenId);
   return {
     id: row.id,
     name: row.name,
@@ -56,6 +59,10 @@ export async function personOfToken(token: string): Promise<PersonHolder | null>
 
 /* "Last used" only has to be right to the minute, as for an agent token. */
 const TOUCH_AFTER_MS = 60_000;
+
+function isStale(lastUsedAt: Date | null): boolean {
+  return !lastUsedAt || Date.now() - lastUsedAt.getTime() >= TOUCH_AFTER_MS;
+}
 
 async function touch(tokenId: string): Promise<void> {
   const stale = new Date(Date.now() - TOUCH_AFTER_MS);

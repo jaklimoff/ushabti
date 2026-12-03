@@ -99,7 +99,7 @@ import {
   type ProjectPulse,
   type PulseBoard,
 } from "./pulse";
-import type { ChartDay } from "./charts";
+import type { ChartBoard, ChartDay } from "./charts";
 import { kickAskMail } from "./ask-sender";
 import { joinProject } from "./membership";
 import { writeSetupFrom } from "./setup-write";
@@ -675,6 +675,59 @@ export async function pulseBoards(
         beatAt: r.beatAt.toISOString(),
         agent: { id: r.agentId, name: r.agentName, color: r.agentColor, emoji: r.agentEmoji },
       })),
+    });
+  }
+  return out;
+}
+
+/**
+ * What a chart reads of each of these projects, by project: its names, its
+ * zone, its day and its properties with their options, read as the board
+ * reads them. Three statements for every project together, and no board.
+ * The caller has already checked that the person is in each one.
+ */
+export async function chartBoards(
+  projectIds: string[],
+): Promise<Map<string, ChartBoard & { today: string }>> {
+  const out = new Map<string, ChartBoard & { today: string }>();
+  if (projectIds.length === 0) return out;
+  const [projectRows, propRows, optRows] = await Promise.all([
+    db
+      .select({
+        id: projects.id,
+        key: projects.key,
+        name: projects.name,
+        timeZone: projects.timeZone,
+        typeBy: projects.typeBy,
+      })
+      .from(projects)
+      .where(inArray(projects.id, projectIds)),
+    db
+      .select()
+      .from(properties)
+      .where(inArray(properties.projectId, projectIds))
+      .orderBy(byPos(properties.position)),
+    db
+      .select(optionColumns)
+      .from(propertyOptions)
+      .innerJoin(properties, eq(properties.id, propertyOptions.propertyId))
+      .where(inArray(properties.projectId, projectIds))
+      .orderBy(byPos(propertyOptions.position)),
+  ]);
+  for (const row of projectRows) {
+    const own = propRows.filter((p) => p.projectId === row.id);
+    const ids = new Set(own.map((p) => p.id));
+    const timeZone = readTimeZone(row.timeZone);
+    out.set(row.id, {
+      project: { id: row.id, key: row.key, name: row.name, timeZone },
+      today: todayIn(timeZone),
+      properties: readDefaults(
+        withOptions(
+          own,
+          optRows.filter((o) => ids.has(o.propertyId)),
+        ),
+        row.typeBy,
+      ),
     });
   }
   return out;
