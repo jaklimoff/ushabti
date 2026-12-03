@@ -18,7 +18,7 @@ as you go, because it is the board's own card drawing your project's own tasks.
 
 ## What a row is
 
-Every row is one thing a card could carry. Most are your properties. Five are parts a task has of its
+Every row is one thing a card could carry. Most are your properties. The rest are parts a task has of its
 own, and they behave the same way:
 
 | Row             | What it draws                                     |
@@ -26,12 +26,15 @@ own, and they behave the same way:
 | **Task ID**     | `USH-14`                                          |
 | **Title**       | The task title. It cannot move and cannot come off |
 | **Description** | One or two lines of it, in the body                |
+| **Parent**      | The task this one is a part of, by key and title   |
 | **Checklist**   | A bar and `2/5`, or just `2/5`                    |
 | **Children**    | A bar and `3/5`, or just `3/5`: the parts done    |
 | **Comments**    | A speech bubble and a count                       |
+| **Created**     | The day the task was made. Starts off the card     |
+| **Updated**     | The day somebody last changed it. Starts off the card |
 
 <Aside title="Nothing here is a field on a task">
-The five are the task row the board already has. Everything else on a card is a property somebody
+These are the task row the board already has. Everything else on a card is a property somebody
 defined, which is why deleting a property takes it off every card and adding one puts it back.
 </Aside>
 
@@ -75,13 +78,15 @@ The edge is also what the **task panel** takes its band colour from.
 
 | Kind                       | Modes                                   |
 | -------------------------- | --------------------------------------- |
-| Select, multi-select       | **Both** (dot and name) · **Colour** (a square) · **Text** |
+| Select, multi-select, sprint | **Both** (dot and name) · **Filled** (the name on its colour) · **Colour** (a square) · **Text** |
 | Person                     | **Avatar** · **Name** · **Both**        |
-| Task ID, date, text, number, checkbox | **Plain** · **Boxed**        |
+| Task ID, date, text, number, Parent, Created, Updated | **Plain** · **Boxed** |
+| Checkbox                   | **Plain** · **Boxed** · **Icon**        |
 | Link, Tasks                | **Plain** · **Boxed**                   |
 | Description                | **2 lines** · **1 line**                |
 | Checklist                  | **Bar** · **Count**                     |
 | Children                   | **Bar** · **Count**                     |
+| Comments                   | **Count**                               |
 
 A multi-select draws one part per value, so three labels are three squares. A Link draws one part
 for all its links: the first one, and `+N` for the rest — `acme/shop#12 +2`. It is words, not a
@@ -115,5 +120,5 @@ When the card is already the default there is nothing to reset, and the button i
 <LinkCard
   title="Settings"
   href="/guides/settings/"
-  description="The five settings pages, and how a destructive action asks."
+  description="The settings pages, and how a destructive action asks."
 />

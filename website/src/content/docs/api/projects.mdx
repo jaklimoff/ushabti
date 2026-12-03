@@ -182,36 +182,65 @@ confirmation — the interface does, by making you type the key.
 ### `POST /api/projects/{projectId}/members` <Badge text="owner and admins" variant="caution" size="small" />
 
 ```json title="request"
-{ "email": "ada@example.com" }
+{ "email": "ada@example.com", "role": "member" }
 ```
 
-If an account uses that email, it becomes a member at once and the answer carries `member`. If none
-does, the email is remembered as an invite and the answer carries `invite` instead:
+`role` is `member` or `admin`, and `member` when it is left out. An email that is not a member of
+the project gets an invite, whether or not an account uses it, and the answer is the same either way:
+nobody is put in a project without saying yes, and the answer never tells whether an email is
+registered.
 
-```json title="201, an account uses it"
-{ "member": { "id": "…", "name": "Ada", "email": "ada@example.com", "color": "#6d5bd0", "emoji": null, "role": "member" }, "emailed": false }
+```json title="201"
+{ "invite": { "email": "ada@example.com", "createdAt": "…", "live": true, "role": "member" },
+  "link": "https://ushabti.example.com/invite/<token>", "emailed": true }
 ```
 
-```json title="201, no account yet"
-{ "invite": { "email": "ada@example.com", "createdAt": "…" }, "emailed": true }
-```
+`link` is the invite: `<origin>/invite/<token>`. It works once, for seven days. Whoever opens it
+joins with the invite's role by signing in as that email and pressing **Join** on the invite page — that is
+[`POST /api/invites/accept`](#post-apiinvitesaccept) — or by signing up with it, which works through
+a closed board too. The email alone opens nothing.
 
-`emailed` says whether the server emailed the invite: who invited them, to which project, and the
-sign-up link. It is `true` only when the mail server took it. It is `false` when mail is off (no
-[`SMTP_URL` and `MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from)), when the send failed, when the caller has spent
-its ten sends in ten minutes, and always for an account that joined at once. The invite is written before the send, so `false` never means it is missing: send the
-sign-up link (`<origin>/register`) yourself. The server waits for the send at most 10 seconds.
+`emailed` says whether the server emailed the link: who invited them, to which project, and the
+link. It is `true` only when the mail server took it. It is `false` when mail is off (no
+[`SMTP_URL` and `MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from)), when the send failed, and when the caller has spent
+its ten sends in ten minutes. The invite is written before the send, so `false` never means it is
+missing: send the link yourself. The server waits for the send at most 10 seconds.
 
-Whoever registers with that email joins the project as they sign up — through a closed board too.
-The role is always `member` and cannot be chosen. Invites are listed on the board as `invites`.
+Invites are listed on the board as `invites`.
 An agent token reads `invites: []` there, and `email: null` on every member, on the board and on
 `GET /api/projects/{projectId}/settings` alike. It still reads every member's id, name and role, so a
 person value still names somebody.
 
 | Status | Message |
 | --- | --- |
-| `409` | `That email is already invited.` |
+| `400` | `A role is owner, admin or member.` · `An invite is for a member or an admin.` · `That email address does not look correct.` |
+| `403` | `Only the owner can hand the project over.` — an admin who sends `role: "owner"` |
+| `409` | `That email is already invited.` — while an earlier link still works |
 | `409` | `That person is already a member.` |
+
+### `POST /api/invites/accept`
+
+The **Join** button on an invite page, for somebody already signed in. Only a session presses it: a
+token, an agent's or a personal one, cannot.
+
+```json title="request"
+{ "token": "<the token from the /invite/ link>" }
+```
+
+The invite is spent and the membership written together, so a link opened in two tabs joins once.
+Somebody who is already a member spends the invite and joins nothing twice.
+
+```json title="200"
+{ "joined": "<projectId>" }
+```
+
+| Status | Message |
+| --- | --- |
+| `400` | `This invite does not work any more. An invite works once, for 7 days. Ask the person who invited you for a new invite.` |
+| `401` | `Sign in first.` |
+| `403` | `This invite is for ada@example.com. Sign in with that email to join.` |
+| `403` | `A personal token cannot do this. Sign in to do it.` |
+| `429` | `Too many tries. Wait N minutes and try again.` — a refused token counts against the same limit as sign-up |
 
 There is no `GET` here — the member list comes back with [the board](/api/board/).
 

@@ -10,7 +10,7 @@ import { Aside, Badge, LinkCard } from '@astrojs/starlight/components'
 A view is a name, a **kind**, one grouping property, a set of filter rules and an order. That is all
 it holds. It owns no tasks, so making one, changing one or deleting one never touches your work.
 
-## The two kinds
+## The kinds
 
 <div class="cols-table">
 
@@ -18,14 +18,33 @@ it holds. It owns no tasks, so making one, changing one or deleting one never to
 | --------- | ------------------------------------------------------------------------------ |
 | **Board** | Cards in columns, one column for each value of the grouping property — in the order every view shares, or in the order the **Sort** button asks for. |
 | **List**  | One row for each task, in the one order every view shares — or in the order you press a heading for. No columns, no grouping. |
+| **Roadmap** | One row for each dated release or sprint, as a bar from its start to its target, filled with the share that is done. See [The roadmap](#the-roadmap). |
 | **Timeline** | One bar for each task, between two of your date properties, on a line of weeks. See [The timeline](#the-timeline). |
 
 </div>
 
-The same tasks either way. A filter, the card view, the card order and the sort are shared by both,
-so switching a view between them changes the drawing and nothing else — a board sorted by Due is
+The same tasks whichever kind. A filter, the card view, the card order and the sort are shared by
+all of them, so switching a view between kinds changes the drawing and nothing else — a board sorted by Due is
 still sorted by Due when it becomes a list. See
 [The list](/guides/list/).
+
+## The roadmap
+
+A **Roadmap** reads one property: a select whose options carry dates, or a sprint. Each option with a
+target is a row, drawn as a bar from its start to its target on a line of days. The bar fills with
+the share of its tasks that are done, the same number its column header shows on a board. Shipped
+rows sit below the open ones, under **Shipped**, and end on the day they shipped.
+
+- A filter on the roadmap's property takes rows away, as it takes columns from a board.
+- Archived tasks still count: a release that shipped keeps the tasks it archived in its numbers.
+- Drag the right end of a bar that has not shipped to move its target by whole days. From a focused
+  bar the arrow keys do the same, <kbd>Enter</kbd> writes it and <kbd>Escape</kbd> puts it back.
+  Only somebody who may change the project's structure can do it.
+- A bar's start, a whole bar and the order of the rows do not drag. Change those in **Settings →
+  Properties**; the panel a bar opens links there.
+
+**Use releases** in **Settings → Properties** makes a roadmap for you. See
+[Properties](/guides/properties/).
 
 ## The timeline
 

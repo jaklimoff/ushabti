@@ -68,7 +68,8 @@ USHABTI_SIGNUP=closed
 
 `/register` then says the board is closed and takes a new account only for an invited email, and
 `POST /api/auth/register` refuses any other with 403. Existing accounts are unaffected. An owner
-invites somebody by adding their email in **Settings → People**; that email may then sign up.
+or an admin invites somebody by adding their email in **Settings → People**; the invite link lets
+that email sign up.
 
 ### `USHABTI_WEBHOOK_PRIVATE`
 
@@ -209,7 +210,7 @@ Worth stating plainly, so you do not go looking:
 - **The colour palette** is twelve fixed colours for options and eleven for avatars: the same twelve without the grey. A board where
   anybody can pick any colour stops meaning anything.
 - **The run lease** is 30 minutes without a report, or longer when a report said so with `reportFor`, up to 60 minutes; a run reads *quiet* after 6 minutes.
-- **Mail carries four things and nothing else**: an invite to an email with no account, a reset
+- **Mail carries four things and nothing else**: an invite to an email that is not a member, a reset
   link to the member it was made for, a reset link a person asked for with **Forgot password?**,
   and one email about a question an agent asked that nobody answered for 15 minutes — and only
   with [`SMTP_URL`](#smtp_url-and-mail_from) set, and for the last two

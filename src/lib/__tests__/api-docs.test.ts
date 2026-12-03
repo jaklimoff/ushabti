@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { VIEW_KINDS } from "../types";
+import { PROPERTY_TYPES, VIEW_KINDS, VIEW_KIND_LABEL } from "../types";
 
 const read = (file: string) => readFileSync(path.resolve(process.cwd(), file), "utf8");
 
@@ -38,5 +38,70 @@ describe("the agent docs follow the code", () => {
         page,
       ).toEqual([]);
     }
+  });
+});
+
+const NUMBERS = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+].concat(["ten", "eleven", "twelve"]);
+
+/* The bullet of the README's feature list that starts with these words, up
+   to the next bullet. A count is optional: one that is not written cannot go
+   stale, but one that is written must be the code's. */
+function bullet(doc: string, words: string): { count: number | null; text: string } {
+  const at = doc.search(new RegExp(`^- \\*\\*(\\w+ )?${words}\\.\\*\\*`, "im"));
+  if (at < 0) throw new Error(`No bullet "${words}" in README.md`);
+  const rest = doc.slice(at + 2);
+  const text = rest.slice(0, rest.search(/^- /m) < 0 ? undefined : rest.search(/^- /m));
+  const word = text.match(/^\*\*(\w+) /)?.[1]?.toLowerCase();
+  const count = word && NUMBERS.includes(word) ? NUMBERS.indexOf(word) : null;
+  return { count, text: text.replace(/\s+/g, " ") };
+}
+
+const says = (text: string, word: string) =>
+  new RegExp(`\\b${word.replace(/_/g, "[-_ ]")}\\b`, "i").test(text);
+
+describe("the README and the guides follow the code", () => {
+  const readme = read("README.md");
+
+  it("count and name every property type", () => {
+    const { count, text } = bullet(readme, "property types");
+    if (count !== null) expect(count).toBe(PROPERTY_TYPES.length);
+    expect(PROPERTY_TYPES.filter((t) => !says(text, t))).toEqual([]);
+  });
+
+  it("count and name every kind of view", () => {
+    const { count, text } = bullet(readme, "kinds of view");
+    if (count !== null) expect(count).toBe(VIEW_KINDS.length);
+    expect(VIEW_KINDS.filter((k) => !says(text, k))).toEqual([]);
+  });
+
+  it("state no other count of the types or the kinds", () => {
+    const counts = [...readme.matchAll(/\b(\w+) (property types|kinds of views?)\b/gi)]
+      .map((m) => ({ word: m[1].toLowerCase(), what: m[2].toLowerCase() }))
+      .filter((c) => NUMBERS.includes(c.word));
+    for (const c of counts) {
+      const want = c.what === "property types" ? PROPERTY_TYPES.length : VIEW_KINDS.length;
+      expect(NUMBERS.indexOf(c.word), `${c.word} ${c.what}`).toBe(want);
+    }
+  });
+
+  it("describe every kind of view in the views guide", () => {
+    const doc = read("website/src/content/docs/guides/views.mdx");
+    const row = (k: (typeof VIEW_KINDS)[number]) =>
+      new RegExp(`^\\| \\*\\*${VIEW_KIND_LABEL[k]}\\*\\* +\\|`, "m").test(doc);
+    expect(VIEW_KINDS.filter((k) => !row(k))).toEqual([]);
+    const heading = doc.match(/^## .*kinds.*$/im)?.[0] ?? "";
+    expect(heading).not.toBe("");
+    expect(NUMBERS.filter((n) => says(heading, n))).toEqual([]);
   });
 });

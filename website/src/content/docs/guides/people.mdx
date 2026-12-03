@@ -59,15 +59,18 @@ left, is not drawn, and nothing deletes it. **✕** asks before it deletes the c
 
 ## Adding somebody
 
-**Settings → People**, for the owner and admins. Add them by email.
+**Settings → People**, for the owner and admins. Add them by email, as a **member** or an
+**admin**.
 
-A person who already has an account is a member at once. One who does not is **invited**: the email
-waits in the list with an *invited* tag, the page hands you a copyable sign-up link to send them,
-and they are in the moment they sign up with that email.
+Everybody who is not a member yet is **invited**, whether they already have an account or not:
+nobody is put in a project without saying yes. The email waits in the list with an *invited* tag, and
+the page hands you a copyable link, `/invite/<token>`, to send them. It works once, for seven days.
+Opening it, somebody with an account signs in as that email and presses the **Join** button; somebody without
+one signs up with that email. Either way they join with the role you picked.
 
 When the server has mail set up ([`SMTP_URL` and
 `MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from)), it also emails them: who
-invited them, to which project, and the sign-up link, with a word to sign up with this same email.
+invited them, to which project, and the link, with a word to use this same email.
 The page then says *"Emailed to ada@example.com."* — or *"Could not email ada@example.com. Send them
 this link."* when the send failed. The link stays on the page in both cases, because an email can
 still be lost. Without mail set up, nothing is emailed and sending the link is yours to do.

@@ -97,7 +97,7 @@ Read them before you `set` a property, and never guess an option such as
 `Status Ready`: a board may not have one. The rules come once, with the claim,
 so keep them for the whole run. Where the rules and this file disagree about
 the board, the rules win. The owner or an admin writes them in **Settings →
-Project**; you cannot change them.
+People**; you cannot change them.
 
 With no run — when you file a task with `new`, or refine one with `set`,
 `describe` or `check` — read them first with `node board.mjs rules`. It prints

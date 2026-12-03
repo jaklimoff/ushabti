@@ -49,6 +49,7 @@ Creates an account and signs it straight in.
 | `email` | required, ≤ 200 characters, must look like an address |
 | `name` | required, ≤ 80 characters |
 | `password` | required, **at least 8 characters** — not trimmed, no maximum |
+| `invite` | optional, the token of an [invite link](/api/projects/#members). The email must be the one invited; the account joins that project, even when sign-up is closed |
 
 Your avatar colour is not yours to choose here: it is derived from the email, so two people are
 unlikely to collide. Change it later at `/account`.
@@ -59,8 +60,8 @@ unlikely to collide. Change it later at `/account`.
 
 | Status | Message |
 | --- | --- |
-| `403` | `This board is not taking new accounts. Ask the owner to add you.` — checked before the body is even read |
-| `400` | `That email address does not look correct.` · `The password must have at least 8 characters.` |
+| `403` | `This board is not taking new accounts. Ask an admin of your project to invite this email, and open the link they send.` — without an `invite` |
+| `400` | `That email address does not look correct.` · `The password must have at least 8 characters.` · a dead invite, or `This invite is for ada@example.com. Sign up with that email.` |
 | `409` | `An account with that email already exists.` |
 | `429` | `Too many tries. Wait N minutes and try again.` — after ten refusals from this address |
 

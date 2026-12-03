@@ -119,14 +119,17 @@ version does not know is thrown away rather than left hiding cards.
 
 ## "Blocked" is a rule and not a property
 
-Two words in the property list are not properties: **Blocked** and
-[**Agent waiting**](#agent-waiting-finds-who-waits-for-you). **Blocked** asks whether the task is waiting on
+Some words in the property list are not properties: **Blocked**,
+[**Agent waiting**](#agent-waiting-finds-who-waits-for-you), **Parent**, **Created** and **Updated**.
+**Parent** reads as a Tasks property and names the task this one is a part of; **Created** and
+**Updated** read as dates, the days the server stamps on every task. **Blocked** asks whether the task is waiting on
 another one, and it reads as a checkbox — *Blocked* or *Not blocked*, one rule, one answer.
 
 There is no property behind it and nobody has to add one. A blocked-by link is not a field on a
 task, so the board has one fixed word for it, the way a card has one fixed row for its key. Nothing
 writes it: a task added to a board filtered to *Blocked* is written with no link and no value for it
-— one of the two rules the composer cannot fill in.
+— one of the rules the composer cannot fill in. Neither can it fill in Agent waiting, Created or
+Updated. It can fill in **Parent is** one task: the new task becomes a part of it.
 
 Because the word cannot be deleted, a rule about it is never thrown away. See
 [Blocked by](/guides/board/#blocked-by) for what makes a task blocked, and for what makes it
