@@ -33,29 +33,49 @@ export type Limiter = {
   size(): number;
 };
 
+/** How many keys one process remembers. A flood of new addresses evicts the oldest. */
+export const MAX_KEYS = 10_000;
+
+/** How often the expired keys are swept out, at most. */
+export const SWEEP_MS = 60 * 1000;
+
 export function createLimiter(): Limiter {
-  /** A key, and the moments it failed: oldest first, at most `TRIES` of them. */
+  /** A key, and the moments it failed: oldest first, at most `TRIES` of them.
+      The map's own order is the order the keys were last hit, oldest first. */
   const failures = new Map<string, number[]>();
+  let sweptAt = -Infinity;
 
   const live = (times: number[], now: number) => times.filter((at) => at > now - WINDOW_MS);
 
   const within = (key: string, now: number) => live(failures.get(key) ?? [], now);
 
+  /* Sweep on write, so an address nobody tried again is forgotten without a
+     timer to run, but at most once a minute: a flood of keys must not make
+     every hit walk all of them. A stale key read in between is harmless,
+     because every read filters by the window. */
+  const sweep = (now: number) => {
+    if (now - sweptAt < SWEEP_MS) return;
+    sweptAt = now;
+    for (const [other, times] of failures) {
+      const kept = live(times, now);
+      if (kept.length) failures.set(other, kept);
+      else failures.delete(other);
+    }
+  };
+
   return {
     hit(key, now = Date.now()) {
-      /* Sweep on write, so an address nobody tried again is forgotten without
-         a timer to run. A handful of keys are ever in here, so walking all of
-         them costs less than the bookkeeping that would avoid it. */
-      for (const [other, times] of failures) {
-        const kept = live(times, now);
-        if (kept.length) failures.set(other, kept);
-        else failures.delete(other);
-      }
-
+      sweep(now);
       const times = within(key, now);
       times.push(now);
+      // Moved to the end, so the first key is always the one hit longest ago.
+      failures.delete(key);
       // The count never has to climb above the limit, and this bounds the row.
       failures.set(key, times.slice(-TRIES));
+      while (failures.size > MAX_KEYS) {
+        const oldest = failures.keys().next().value as string;
+        failures.delete(oldest);
+      }
     },
 
     limited(key, now = Date.now()) {
@@ -95,6 +115,10 @@ export const tokenByAddress = (address: string) => `token:ip:${address}`;
    address space. There is no key for the account: the address is all a dead
    link tells us, and a key per account would say that the account is real. */
 export const resetByAddress = (address: string) => `reset:ip:${address}`;
+/* A change of password checks the current one, so a stolen session could
+   guess it. Counted per person and per address, as a reset is. */
+export const passwordByUser = (userId: string) => `password:user:${userId}`;
+export const passwordByAddress = (address: string) => `password:ip:${address}`;
 /* A send is a try in itself, not a failure: every email the server sends for
    somebody is one they chose the address and the words of. Counted per
    person and per address, so neither a new account nor a new network buys a

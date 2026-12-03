@@ -32,6 +32,25 @@ export async function hashPassword(password: string): Promise<string> {
   return `scrypt$${salt.toString("hex")}$${key.toString("hex")}`;
 }
 
+/** The longest password any route takes. scrypt reads every character, so a
+    megabyte of password is a megabyte of work before the answer. */
+export const MAX_PASSWORD = 256;
+
+/** Refuses a password too long to hash, before it is hashed. */
+export function refuseLongPassword(password: string): void {
+  if (password.length > MAX_PASSWORD) {
+    throw new HttpError(400, `A password can have at most ${MAX_PASSWORD} characters.`);
+  }
+}
+
+/**
+ * A hash of a password nobody has. Sign-in checks against it when no account
+ * uses the email, so an unknown email takes as long as a wrong password and
+ * the time of the answer does not say whether an account exists.
+ */
+export const DUMMY_HASH =
+  "scrypt$d88fd818f9a0dc077c9eeb8ef5d3cb6f$dbdb4a15a455dd3a99db0d57b5a620fc4110fdb0697afc728b650420e19e92894df7dbf7c480a71b21ce1946ed61db88ae562041deeb2414e85706589ade2d89";
+
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [scheme, saltHex, keyHex] = stored.split("$");
   if (scheme !== "scrypt" || !saltHex || !keyHex) return false;

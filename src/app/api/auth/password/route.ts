@@ -1,18 +1,41 @@
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";
-import { currentSessionId, hashPassword, HttpError, requireUser, verifyPassword } from "@/lib/auth";
+import {
+  currentSessionId,
+  hashPassword,
+  HttpError,
+  refuseIfLimited,
+  refuseLongPassword,
+  requireUser,
+  verifyPassword,
+} from "@/lib/auth";
 import { body, json, route } from "@/lib/api";
 import { revokeAllPersonalTokens } from "@/lib/personal-tokens";
+import { addressOf, limiter, passwordByAddress, passwordByUser } from "@/lib/rate-limit";
 
 /**
  * The way back from a password you think has leaked, and still know. Every
  * other session and every personal token ends with the change: whoever knew
  * the old one is signed out.
  * A password nobody knows is the reset link's job, not this route's.
+ *
+ * A wrong current password is counted per person and per address, as a dead
+ * reset link is: a stolen session is otherwise a way to guess the password.
  */
 export const POST = route(async (req: Request) => {
   const user = await requireUser();
+  const keys = [passwordByUser(user.id), passwordByAddress(addressOf(req.headers))];
+  for (const key of keys) refuseIfLimited(key);
+  try {
+    return await change(req, user.id);
+  } catch (err) {
+    if (err instanceof HttpError) for (const key of keys) limiter.hit(key);
+    throw err;
+  }
+});
+
+async function change(req: Request, userId: string): Promise<Response> {
   const input = await body<{ current?: string; next?: string }>(req);
 
   if (typeof input.current !== "string" || typeof input.next !== "string") {
@@ -21,11 +44,13 @@ export const POST = route(async (req: Request) => {
   if (input.next.length < 8) {
     throw new HttpError(400, "The new password must have at least 8 characters.");
   }
+  refuseLongPassword(input.current);
+  refuseLongPassword(input.next);
 
   const [row] = await db
     .select({ passwordHash: users.passwordHash })
     .from(users)
-    .where(eq(users.id, user.id))
+    .where(eq(users.id, userId))
     .limit(1);
   if (!row?.passwordHash) throw new HttpError(400, "This account has no password.");
   if (!(await verifyPassword(input.current, row.passwordHash))) {
@@ -35,17 +60,17 @@ export const POST = route(async (req: Request) => {
   const passwordHash = await hashPassword(input.next);
   const keep = await currentSessionId();
   await db.transaction(async (tx) => {
-    await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+    await tx.update(users).set({ passwordHash }).where(eq(users.id, userId));
     await tx
       .delete(sessions)
       .where(
         keep
-          ? and(eq(sessions.userId, user.id), ne(sessions.id, keep))
-          : eq(sessions.userId, user.id),
+          ? and(eq(sessions.userId, userId), ne(sessions.id, keep))
+          : eq(sessions.userId, userId),
       );
     // A token made by whoever knew the old password would outlive it.
-    await revokeAllPersonalTokens(user.id, tx);
+    await revokeAllPersonalTokens(userId, tx);
   });
 
   return json({ ok: true });
-});
+}

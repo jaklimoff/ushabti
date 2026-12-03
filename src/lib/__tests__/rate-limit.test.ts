@@ -4,9 +4,13 @@ import {
   createLimiter,
   loginByAddress,
   loginByEmail,
+  MAX_KEYS,
+  passwordByAddress,
+  passwordByUser,
   resetByAddress,
   retryAfterSeconds,
   signupByAddress,
+  SWEEP_MS,
   tokenByAddress,
   TRIES,
   tooManyMessage,
@@ -74,6 +78,35 @@ describe("the limiter", () => {
     expect(limiter.limited("login:ip:10.0.0.1", T0 + WINDOW_MS + 1)).toBe(false);
   });
 
+  it("sweeps at most once a minute, not on every hit", () => {
+    const limiter = createLimiter();
+    limiter.hit("a", T0);
+    // A sweep runs here; "a" is still live.
+    limiter.hit("z", T0 + WINDOW_MS - 30_000);
+    // "a" has expired, but the last sweep was 31 seconds ago, so none runs.
+    limiter.hit("b", T0 + WINDOW_MS + 1);
+    expect(limiter.size()).toBe(3);
+    expect(limiter.limited("a", T0 + WINDOW_MS + 1)).toBe(false);
+    // A minute after the last sweep the next hit sweeps "a" away.
+    limiter.hit("c", T0 + WINDOW_MS - 30_000 + SWEEP_MS);
+    expect(limiter.size()).toBe(3);
+  });
+
+  it("holds at most MAX_KEYS keys and lets go of the one hit longest ago", () => {
+    const limiter = createLimiter();
+    fail(limiter, "k0", TRIES, T0);
+    fail(limiter, "k1", TRIES, T0);
+    for (let i = 2; i < MAX_KEYS; i += 1) limiter.hit(`k${i}`, T0);
+    expect(limiter.size()).toBe(MAX_KEYS);
+
+    // Hit again, k0 is the newest; k1 is now the oldest.
+    limiter.hit("k0", T0);
+    limiter.hit("one more", T0);
+    expect(limiter.size()).toBe(MAX_KEYS);
+    expect(limiter.limited("k0", T0)).toBe(true);
+    expect(limiter.limited("k1", T0)).toBe(false);
+  });
+
   it("keeps at most one row of tries for a key that is being hammered", () => {
     const limiter = createLimiter();
     fail(limiter, "login:ip:10.0.0.1", TRIES * 5, T0);
@@ -106,7 +139,7 @@ describe("what the caller is told", () => {
 });
 
 describe("the keys", () => {
-  it("keeps the five apart, so one attack never spends another's budget", () => {
+  it("keeps the seven apart, so one attack never spends another's budget", () => {
     const address = "203.0.113.7";
     const keys = [
       loginByAddress(address),
@@ -114,6 +147,8 @@ describe("the keys", () => {
       signupByAddress(address),
       tokenByAddress(address),
       resetByAddress(address),
+      passwordByAddress(address),
+      passwordByUser(address),
     ];
     expect(new Set(keys).size).toBe(keys.length);
   });

@@ -1,8 +1,15 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { createSession, HttpError, refuseIfLimited, verifyPassword } from "@/lib/auth";
-import { body, broadcast, json, route } from "@/lib/api";
+import {
+  createSession,
+  DUMMY_HASH,
+  HttpError,
+  refuseIfLimited,
+  refuseLongPassword,
+  verifyPassword,
+} from "@/lib/auth";
+import { body, broadcast, json, route, str } from "@/lib/api";
 import { acceptInvite } from "@/lib/invites";
 import {
   addressOf,
@@ -14,7 +21,11 @@ import {
 
 export const POST = route(async (req: Request) => {
   const input = await body<{ email?: string; password?: string; invite?: string }>(req);
-  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  // Capped as sign-up caps it, before it becomes a key the limiter keeps for ten minutes.
+  const email = str(typeof input.email === "string" ? input.email : "", "Email", {
+    max: 200,
+    min: 0,
+  }).toLowerCase();
   const password = typeof input.password === "string" ? input.password : "";
 
   /* Two keys, because an attack comes either way: one address trying many
@@ -25,9 +36,13 @@ export const POST = route(async (req: Request) => {
   refuseIfLimited(byAddress);
   refuseIfLimited(byEmail);
 
+  refuseLongPassword(password);
+
   const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  const ok = user?.passwordHash ? await verifyPassword(password, user.passwordHash) : false;
-  if (!user || !ok) {
+  /* An unknown email is checked against a hash nobody has, so it answers no
+     sooner than a wrong password and the time says nothing about the account. */
+  const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user?.passwordHash || !ok) {
     limiter.hit(byAddress);
     limiter.hit(byEmail);
     throw new HttpError(401, "Wrong email or password.");

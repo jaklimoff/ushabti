@@ -64,7 +64,7 @@ export async function GET(req: Request, ctx: Ctx) {
     // means on the board, so the stream is what says it.
     if (user.kind === "agent") tokenId = user.tokenId;
   } catch (err) {
-    if (err instanceof HttpError) return fail(err.status, err.message);
+    if (err instanceof HttpError) return fail(err.status, err.message, err.headers);
     throw err;
   }
 
@@ -155,14 +155,16 @@ export async function GET(req: Request, ctx: Ctx) {
 
       heartbeat = setInterval(() => {
         send(`: ping\n\n`);
+        /* The lease is touched only once the token is known to still open
+           this board, so a revoked token is not counted as listening again. */
         void stillAllowed(holder, projectId)
           .then((ok) => {
             if (!ok) end();
+            else if (tokenId && !closed) void markListening(tokenId, true);
           })
           .catch(() => {
             /* a database that does not answer is not a no; the next ping asks */
           });
-        if (tokenId) void markListening(tokenId, true);
         void elsewhere
           ?.follow()
           .then((moved) => {

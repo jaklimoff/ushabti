@@ -187,3 +187,28 @@ describe("a stream cancelled while it starts", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe("a stream that is refused", () => {
+  it("keeps Retry-After on a 429, on the board's stream and on Home's", async () => {
+    const owner = await person("Owner");
+    const p = await project(owner);
+    const { limiter, tokenByAddress, TRIES } = await import("@/lib/rate-limit");
+    const from = "203.0.113.77";
+    for (let i = 0; i < TRIES; i += 1) limiter.hit(tokenByAddress(from));
+    const headers = {
+      authorization: "Bearer ush_nothing-was-made-with-this",
+      "x-forwarded-for": from,
+    };
+    for (const path of [`/api/projects/${p.id}/stream`, "/api/home/stream"]) {
+      const req = new Request(new URL(path, "http://localhost"), { headers });
+      const res = await requests.run(req, () =>
+        path.startsWith("/api/projects")
+          ? projectStream.GET(req, { params: Promise.resolve({ projectId: p.id }) })
+          : homeStream.GET(req),
+      );
+      expect(res.status).toBe(429);
+      expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
+    }
+    limiter.clear(tokenByAddress(from));
+  });
+});

@@ -5,7 +5,14 @@ import { uniqueViolation } from "@/db/timeouts";
 import { INVITE_IS_DEAD } from "@/lib/invite-link";
 import { inviteOfToken, spendInvite } from "@/lib/invites";
 import { joinProject } from "@/lib/membership";
-import { createSession, hashPassword, HttpError, refuseIfLimited, signupIsOpen } from "@/lib/auth";
+import {
+  createSession,
+  hashPassword,
+  HttpError,
+  refuseIfLimited,
+  refuseLongPassword,
+  signupIsOpen,
+} from "@/lib/auth";
 import { body, broadcast, json, route, str } from "@/lib/api";
 import { pickAvatarColor } from "@/lib/colors";
 import { addressOf, limiter, signupByAddress } from "@/lib/rate-limit";
@@ -55,6 +62,7 @@ async function signUp(req: Request): Promise<Response> {
   if (typeof input.password !== "string" || input.password.length < 8) {
     throw new HttpError(400, "The password must have at least 8 characters.");
   }
+  refuseLongPassword(input.password);
 
   const existing = await db
     .select({ id: users.id })

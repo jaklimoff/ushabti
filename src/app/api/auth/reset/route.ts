@@ -1,4 +1,4 @@
-import { createSession, HttpError, refuseIfLimited } from "@/lib/auth";
+import { createSession, HttpError, refuseIfLimited, refuseLongPassword } from "@/lib/auth";
 import { body, json, route } from "@/lib/api";
 import { addressOf, limiter, resetByAddress } from "@/lib/rate-limit";
 import { forgotIsOn } from "@/lib/forgot";
@@ -24,6 +24,7 @@ export const POST = route(async (req: Request) => {
   if (password.length < 8) {
     throw new HttpError(400, "The password must have at least 8 characters.");
   }
+  refuseLongPassword(password);
 
   const userId = await useResetToken(token, password);
   if (!userId) {

@@ -35,7 +35,7 @@ export async function GET(req: Request) {
     userId = user.id;
     holder = await holderOf(user);
   } catch (err) {
-    if (err instanceof HttpError) return fail(err.status, err.message);
+    if (err instanceof HttpError) return fail(err.status, err.message, err.headers);
     throw err;
   }
 

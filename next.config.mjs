@@ -15,6 +15,17 @@ const allowedDevOrigins = (process.env.ALLOWED_DEV_ORIGINS ?? "")
   .filter(Boolean);
 
 /** @type {import("next").NextConfig} */
+const SECURITY_HEADERS = [
+  {
+    key: "Content-Security-Policy",
+    value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+  },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+];
+
 const nextConfig = {
   // Unset or empty leaves the key off, so the default stands.
   ...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),
@@ -45,16 +56,12 @@ const nextConfig = {
   },
   // Nobody may draw the app inside a frame: a framed board under a page of
   // somebody else's is how a click is stolen. Every page and route says so.
+  // The rest are the headers a reviewer looks for first: no plugin, no base
+  // and no form that posts off the site, no guessing a file's type, no full
+  // address sent to another site, and no camera, microphone or location.
+  // There is no script-src: Next's inline scripts would need a nonce.
   async headers() {
-    return [
-      {
-        source: "/:path*",
-        headers: [
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
-          { key: "X-Frame-Options", value: "DENY" },
-        ],
-      },
-    ];
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
   experimental: {
     optimizePackageImports: ["@dnd-kit/core", "@dnd-kit/sortable"],

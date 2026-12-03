@@ -26,10 +26,16 @@ Ushabti is honest about its limits. These are known and are not weaknesses to
 report:
 
 - **The rate limit is one process deep.** Ten failed sign-ins, sign-ups, agent
-  tokens or reset links in ten minutes are answered `429`, counted per address
-  and, for sign-in, per email. The count is held in memory, so a restart forgets it and
-  a second process counts separately. It slows a guess; it does not stop a
-  botnet. Put Ushabti behind a proxy that limits requests as well.
+  tokens, reset links or password changes in ten minutes are answered `429`,
+  counted per address and, for sign-in, per email, and for a password change,
+  per account. The count is held in memory, at most 10,000 keys, so a restart
+  forgets it and a second process counts separately. It slows a guess; it does
+  not stop a botnet. Put Ushabti behind a proxy that limits requests as well.
+- **Nothing in the app caps the size of a request body.** Next reads a route's
+  body whole. Cap it at the proxy: 10 MB fits the largest thing anybody sends,
+  a 5 MB import, with room to spare — `client_max_body_size 10m;` in nginx,
+  `request_body { max_size 10MB }` in Caddy. Attachments go straight to the
+  bucket and never cross it.
 - **One address is often many people.** Behind one NAT — an office, a VPN, a
   school — everybody shares the address, so ten failures from one desk block
   sign-in, sign-up, agent tokens and reset links for all of them for ten
