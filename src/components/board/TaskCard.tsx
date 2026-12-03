@@ -154,8 +154,13 @@ function TaskCardDrawn(
       onMouseDown={(event: React.MouseEvent) => {
         if (event.shiftKey) event.preventDefault();
       }}
-      role="button"
       {...dragProps}
+      /* The card holds the check and the parent's chip, and the children of a
+         button are only pictures to a screen reader, so the card is a group
+         named for its task. It keeps the drag, the focus and the click; the
+         title is the button a reader presses to open it. */
+      role="group"
+      aria-label={`${task.key} ${task.title}`}
       /* dnd-kit hands every card a tab stop. The board keeps one, so Tab
          reaches the cursor in one press and the arrow keys move it. */
       tabIndex={cursor && !overlay ? 0 : -1}
@@ -231,7 +236,14 @@ function TaskCardDrawn(
         </Strip>
       )}
 
-      <div className={styles.cardTitle} data-testid="card-title" title={task.title}>
+      {/* No handler and no tab stop of its own: a press here bubbles to the
+          card, which opens the task, and a click still focuses the card. */}
+      <div
+        className={styles.cardTitle}
+        data-testid="card-title"
+        title={task.title}
+        role={onOpen && !overlay ? "button" : undefined}
+      >
         {task.title}
       </div>
 

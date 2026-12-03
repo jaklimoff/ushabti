@@ -1121,6 +1121,8 @@ function treeWord(row: TreeRow | undefined): React.ComponentProps<typeof TaskRow
 
 const underParent = (row: TreeRow | undefined) => row?.depth === 1;
 
+/* A row holds buttons of its own, so it is a group and not one button. */
+const HOLDER = { role: "group" };
 const ROW_MOVE = { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" };
 
 /* Every prop holds still while its task does, for the reason `SortableTask`
@@ -1166,6 +1168,7 @@ const SortableRow = memo(function SortableRow({
     data: rowData,
     disabled: frozen,
     transition: ROW_MOVE,
+    attributes: HOLDER,
   });
   const moved = CSS.Translate.toString(transform);
   const style = useMemo(

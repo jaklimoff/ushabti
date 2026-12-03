@@ -117,9 +117,6 @@ function TaskRowDrawn(
     ((event: React.KeyboardEvent<HTMLDivElement>) => void) | undefined;
 
   return (
-    /* The row stays a button, which is how every reader finds it, and still
-       says how deep it sits in a tree of parts. */
-    // eslint-disable-next-line jsx-a11y/role-supports-aria-props
     <div
       ref={ref}
       className={className}
@@ -140,11 +137,16 @@ function TaskRowDrawn(
       onMouseDown={(event: React.MouseEvent) => {
         if (event.shiftKey) event.preventDefault();
       }}
-      role="button"
-      aria-level={tree ? (part ? 2 : 1) : undefined}
       data-tree={tree}
       title={grip}
       {...dragProps}
+      /* The row holds the check, the fold and the parent's chip, and the
+         children of a button are only pictures to a screen reader, so the row
+         is a group named for its task. It keeps the drag, the focus and the
+         click; the title is the button a reader presses to open it. A part
+         under its parent says so in the name, as the indent says it. */
+      role="group"
+      aria-label={`${task.key} ${task.title}${part ? `, a part of the task above` : ""}`}
       /* dnd-kit hands every row a tab stop. The list keeps one, so Tab reaches
          the cursor in one press and the arrow keys do the walking. */
       tabIndex={cursor && !overlay ? 0 : -1}
@@ -231,10 +233,13 @@ function TaskRowDrawn(
               {edge}
               {check}
               {tree && <TreeLead tree={tree} taskKey={task.key} onToggle={onToggle} />}
+              {/* No handler and no tab stop of its own: a press here bubbles
+                  to the row, which opens the task. */}
               <span
                 className={`${styles.listTitleText} ${part ? styles.listTitlePart : ""}`}
                 data-testid="list-row-title"
                 title={task.title}
+                role={onOpen && !overlay ? "button" : undefined}
               >
                 {task.title}
               </span>

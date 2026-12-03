@@ -85,7 +85,9 @@ test("a list shows each parent's parts under it, folded until opened", async ({
       "The board on a phone",
       "Dark scrollbars on Windows",
     ]);
-  await expect(listRow(page, "Read sub-issues into parents")).toHaveAttribute("aria-level", "2");
+  await expect(listRow(page, "Read sub-issues into parents")).toHaveAccessibleName(
+    /a part of the task above$/,
+  );
   /* A part's key is text people read, so it is drawn in the meta grey. */
   const keyColour = await listRow(page, "Read sub-issues into parents")
     .getByText(/^[A-Z0-9]+-\d+$/)
@@ -143,9 +145,8 @@ test("two parts of one parent swap places, and the board reads the same order", 
   await page.reload();
   await expect(page.getByTestId("list-view")).toBeVisible();
   await expect.poll(() => listOrder(page)).toEqual(after);
-  await expect(listRow(page, "Bring Priority across as a select")).toHaveAttribute(
-    "aria-level",
-    "2",
+  await expect(listRow(page, "Bring Priority across as a select")).toHaveAccessibleName(
+    /a part of the task above$/,
   );
   await page.screenshot({ path: testInfo.outputPath("seen-list-tree-moved.png") });
 

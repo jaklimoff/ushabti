@@ -14,6 +14,7 @@ import {
   type Answer,
   type Sent,
 } from "@/test/board";
+import { controlsInsideButtons } from "@/test/a11y";
 import { ViewsPanel } from "@/components/settings/ViewsPanel";
 import { BoardShell } from "./BoardApp";
 
@@ -754,6 +755,48 @@ describe("A list of parts under their parents", () => {
     window.localStorage.clear();
   });
 
+  test("a row holds no button inside a button, and a reader reaches what it holds", async () => {
+    const data = newProject();
+    const { epic } = epics(data);
+    await draw(data);
+    await expect.element(listRow("Import from GitHub")).toBeVisible();
+
+    for (const row of byTestId("list-row").elements()) {
+      expect(row.getAttribute("role")).toBe("group");
+      expect(controlsInsideButtons(row)).toEqual([]);
+    }
+    const parent = listRow("Import from GitHub");
+    await expect.element(parent).toHaveAccessibleName(`${epic.key} Import from GitHub`);
+    await expect.element(parent.getByRole("button", { name: "Import from GitHub" })).toBeVisible();
+    await expect
+      .element(parent.getByRole("button", { name: `Select ${epic.key}` }))
+      .toBeInTheDocument();
+
+    // The chevron is reached and pressed by its role, and opens the parts.
+    await parent.getByRole("button", { name: `Show the parts of ${epic.key}` }).click();
+    await expect.element(listRow("Read sub-issues")).toBeVisible();
+    await gone(byTestId("task-panel"));
+
+    // The title is the button that opens the task.
+    await listRow("Dark scrollbars").getByRole("button", { name: "Dark scrollbars" }).click();
+    await expect.element(byTestId("task-panel")).toBeVisible();
+  });
+
+  test("a flat list's row names its parent by a button a reader can press", async () => {
+    const data = newProject();
+    const { epic } = epics(data);
+    data.views.find((v) => v.id === LIST_ID)!.nested = false;
+    await draw(data);
+
+    const part = listRow("Read sub-issues");
+    await expect.element(part).toBeVisible();
+    expect(controlsInsideButtons(part.element())).toEqual([]);
+    await part
+      .getByRole("button", { name: `Open the parent, ${epic.key} Import from GitHub` })
+      .click();
+    await expect.element(byTestId("task-title")).toHaveValue("Import from GitHub");
+  });
+
   test("starts folded, and the chevron opens a parent and folds it again", async () => {
     const data = newProject();
     const { epic } = epics(data);
@@ -767,7 +810,9 @@ describe("A list of parts under their parents", () => {
     await expect.element(chevron).toHaveAccessibleName(`Show the parts of ${epic.key}`);
     // A loose task has no chevron, and the rows say how deep they sit.
     expect(listRow("Dark scrollbars").getByTestId("list-tree-toggle").elements()).toHaveLength(0);
-    await expect.element(listRow("Dark scrollbars")).toHaveAttribute("aria-level", "1");
+    await expect
+      .element(listRow("Dark scrollbars"))
+      .not.toHaveAccessibleName(/a part of the task above$/);
 
     await chevron.click();
     await expect
@@ -781,7 +826,9 @@ describe("A list of parts under their parents", () => {
       ]);
     await expect.element(chevron).toHaveAttribute("aria-expanded", "true");
     await expect.element(chevron).toHaveAccessibleName(`Fold the parts of ${epic.key}`);
-    await expect.element(listRow("Read sub-issues")).toHaveAttribute("aria-level", "2");
+    await expect
+      .element(listRow("Read sub-issues"))
+      .toHaveAccessibleName(/a part of the task above$/);
     // The chevron opens the parts and not the task.
     await gone(byTestId("task-panel"));
     // What is open is this browser's, for this view.
@@ -837,7 +884,9 @@ describe("A list of parts under their parents", () => {
 
     // Only a part passes, and its parent does not: it is a top row of its own.
     await expect.poll(listOrder).toEqual(["Read sub-issues"]);
-    await expect.element(listRow("Read sub-issues")).toHaveAttribute("aria-level", "1");
+    await expect
+      .element(listRow("Read sub-issues"))
+      .not.toHaveAccessibleName(/a part of the task above$/);
   });
 
   test("a sorted tree holds still: no drag, and Space lifts nothing", async () => {
@@ -951,7 +1000,9 @@ describe("A list of parts under their parents", () => {
     );
     await wrote(() => sent("POST", MOVE), 2);
     expect(sent("POST", MOVE)[1].body).toMatchObject({ afterId: a.id });
-    await expect.element(listRow("Bring Priority across")).toHaveAttribute("aria-level", "2");
+    await expect
+      .element(listRow("Bring Priority across"))
+      .toHaveAccessibleName(/a part of the task above$/);
     // No drag changes a parent.
     expect(sent("PUT", /\/parent$/)).toEqual([]);
   });
@@ -969,6 +1020,8 @@ describe("A list of parts under their parents", () => {
     expect(sent("PATCH", VIEW)[0].body).toEqual({ nested: false });
     await expect.poll(listOrder).toHaveLength(6);
     expect(byTestId("list-tree-toggle").elements()).toHaveLength(0);
-    expect(listRow("Dark scrollbars").element().hasAttribute("aria-level")).toBe(false);
+    await expect
+      .element(listRow("Dark scrollbars"))
+      .not.toHaveAccessibleName(/a part of the task above$/);
   });
 });

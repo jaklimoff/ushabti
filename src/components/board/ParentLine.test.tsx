@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import type { BoardData } from "@/lib/types";
 import { detailOf, newProject, renderWithBoard, withTask, type Answer } from "@/test/board";
+import { controlsInsideButtons } from "@/test/a11y";
 import { BoardShell } from "./BoardApp";
 
 /* An opened task is read on its own, so the panel has something to show. */
@@ -86,4 +87,28 @@ test("a parent the board does not carry draws no line", async () => {
   await renderWithBoard(<BoardShell initialTask={null} />, data, serving(data));
   await expect.element(card(part.title)).toBeVisible();
   expect(card(part.title).getByTestId("card-parent").elements()).toHaveLength(0);
+});
+
+test("a card holds no button inside a button, and a reader reaches its check and its parent", async () => {
+  const { data, epic, part } = epicAndParts();
+  await renderWithBoard(<BoardShell initialTask={null} />, data, serving(data));
+
+  const drawn = card(part.title);
+  await expect.element(drawn).toBeVisible();
+  for (const each of page.getByTestId("card").elements()) {
+    expect(each.getAttribute("role")).toBe("group");
+    expect(controlsInsideButtons(each)).toEqual([]);
+  }
+  await expect.element(drawn).toHaveAccessibleName(`${part.key} ${part.title}`);
+  await expect.element(drawn.getByRole("button", { name: part.title })).toBeVisible();
+
+  // The check is pressed by its role and name, and picks the card.
+  await drawn.getByRole("button", { name: `Select ${part.key}` }).click();
+  await expect.element(drawn).toHaveAttribute("data-picked", "true");
+  await drawn.getByRole("button", { name: `Deselect ${part.key}` }).click();
+  await expect.element(drawn).not.toHaveAttribute("data-picked");
+
+  // So is the parent's chip, which opens the parent.
+  await drawn.getByRole("button", { name: `Open the parent, ${epic.key} ${epic.title}` }).click();
+  await expect.element(page.getByTestId("task-title")).toHaveValue(epic.title);
 });

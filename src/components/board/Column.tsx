@@ -37,6 +37,10 @@ import styles from "./board.module.css";
 export const COLUMN_PREFIX = "column:";
 export const CONTAINER_PREFIX = "container:";
 
+/* A card holds buttons of its own, so it is a group and not one button: the
+   children of a button are only pictures to a screen reader. */
+const HOLDER = { role: "group" };
+
 const MOVE = { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" };
 
 /*
@@ -76,6 +80,7 @@ const SortableTask = memo(function SortableTask({
     id: task.id,
     data: useMemo(() => ({ type: "card", columnId }), [columnId]),
     transition: MOVE,
+    attributes: HOLDER,
   });
   const moved = CSS.Translate.toString(transform);
   const style = useMemo(
