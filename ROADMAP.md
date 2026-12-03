@@ -47,14 +47,14 @@ Everything below works, is tested, and runs in the dev container.
 
 - Seven types: select, multi-select, person, text, number, date, checkbox.
 - Create, rename, recolour, reorder, delete. Nothing is hardcoded, not even Status.
-- A new project starts with Status, Priority, Assignee, Phase, Estimate, Labels and Due. All of them are ordinary rows you can change or remove.
+- A new project starts with Status, Priority, Assignee, Estimate, Labels and Due. All of them are ordinary rows you can change or remove.
 - Show or hide each property on the card.
 - Copy another project's card layout, icons and colours into this one, or apply this one's to any of your other projects in one step, from Settings → Card. Properties and options match by name; it is a copy, never a link, and it makes nothing a project does not have.
 
 **Views**
 
 - A view is a board grouped by one select, person or checkbox property.
-- Add and delete views. A new project starts with Board (by Status) and Phases (by Phase).
+- Add and delete views. A new project starts with Board (by Status) and List.
 
 **Board**
 
@@ -205,7 +205,7 @@ CHANGELOG says which.
   under the project lock. `POST /api/tasks/{id}/blockers` and its `DELETE` both
   take a token, and `board.mjs link USH-71 --blocked-by USH-12` is the short
   way. A blocker stops blocking when it is over, and the owner says what over
-  means in **Settings → Project**: archived, and one option of one property if
+  means under **Done when** in **Settings → Properties**: archived, and one option of one property if
   they name one. Nothing is hardcoded, so there is still no Done status.
   **The chain strip is not in.** The roadmap promised "the chain strip from the
   design" and `design-reference/Roadmap Board.dc.html` holds none — its one
@@ -294,14 +294,14 @@ CHANGELOG says which.
 
 These are consequences of the design, not defects. Read them before you build on top.
 
-- **One card order for all views.** A task has a single `position`. Moving a card in the Board view also moves it in the Phases view, and moving a row in a list moves it on every board. This keeps a drag to one row write. A per-view order needs a second table. A list is the one screen that shows this order whole; on a board you only ever see part of it.
+- **One card order for all views.** A task has a single `position`. Moving a card in the Board view also moves it in the List view, and moving a row in a list moves it on every board. This keeps a drag to one row write. A per-view order needs a second table. A list is the one screen that shows this order whole; on a board you only ever see part of it.
 - **A sorted view cannot be dragged inside itself.** A drag writes a rank, and
   a sorted list or a sorted column is not showing ranks, so the rows and the
   cards hold still until the order is given back. A card can still be carried
   to another column, because that writes a value and not a rank. There is one
   order in a project and this is the price of it.
 - **A list draws every row it shows.** Like the board, and for the same reason: above a few thousand tasks it needs paging. A row is cheaper than a card, so the ceiling is higher, not different.
-- **A list shows what a card shows.** Its columns are its card view, which is the project's until somebody changes it, so the property a board groups by is missing from a new list — the default leaves it off because a board's columns already say it. **Card view…** in Settings → Views gives one view a copy of its own, and puts it back there. The alternative was worse: a rule that restored it would make the column vanish the day somebody edited an unrelated row.
+- **A list shows what a card shows.** Its columns are its card view, which is the project's until somebody changes it. The project's card leaves off the property the main board groups by, because the board's columns already say it, so a list that follows it puts that property back as a column, and a timeline does too. Nothing is written for it. The first change to the list's columns writes a copy of what it drew, so the property stays.
 - **A hidden property holds no value.** A property shown only for some tasks is left out of what those tasks draw, and a value it would hold goes: a write to it is accepted and dropped, and a task whose type changes drops the values its new type does not show. The panel says how many first, and the activity says what went. A value nobody can see would still pass a filter and close a blocker.
 - **A board loads all its tasks at once.** Fine for a few thousand. It needs paging above that.
 - **A deleted row waits for somebody to look.** The sweep that takes a task

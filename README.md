@@ -155,10 +155,10 @@ Board  ·  List  ·  By assignee              ← views you create
 - **Webhooks.** The board posts to a URL when something changes: the kind, the
   task and the moment, signed with HMAC-SHA256, and never the change itself.
   See [docs/webhooks.md](docs/webhooks.md).
-- **Import and export.** **Settings → Import** takes a Trello JSON export or
-  a GitHub project, with its sub-issues under their parents. See
-  [docs/import.md](docs/import.md).
-  **Settings → Project → Export** saves one project as a JSON file.
+- **Import and export.** **Settings → Import and export** takes a Trello JSON
+  export or a GitHub project, with its sub-issues under their parents. See
+  [docs/import.md](docs/import.md). Its **Export** row saves one project as a
+  JSON file.
 
 ![The task panel](docs/task.png)
 
@@ -328,8 +328,8 @@ npm test           # unit tests for the rank and grouping logic
 npm run test:e2e   # Playwright, against the dev server
 ```
 
-Every one of them runs on each pull request, together with the production build
-and a CodeQL scan.
+Every one of them runs on each pull request, together with the production build.
+A CodeQL scan runs on every push to main, once a week, and by hand.
 
 The end-to-end suite covers sign-up, task editing, both kinds of drag, custom
 properties, views, members, the live updates between two browsers, and an agent

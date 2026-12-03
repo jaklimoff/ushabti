@@ -12,19 +12,19 @@ address, so a document can link to one. The owner and admins see two more than a
 
 | Page                                         | What lives there                                                           |
 | -------------------------------------------- | -------------------------------------------------------------------------- |
-| [Properties](/guides/properties/) `…/settings/properties` | Every field on a task. Create, rename, recolour, reorder, delete. |
+| [Properties](/guides/properties/) `…/settings/properties` | Every field on a task. Create, rename, recolour, reorder, delete. The roles a property plays for the board: Types, Done when, Releases and Sprints. |
 | [Card view](/guides/card-view/) `…/settings/card`         | What a card on the board carries, where each row sits and how it reads. |
 | [Views](/guides/views/) `…/settings/views`                | Rename, regroup, reorder and delete views, and name the main one.   |
 | [People](/guides/people/) `…/settings/people`             | Members and their roles, agents, and the tokens that connect them. |
 | [Webhooks](/api/webhooks/) `…/settings/webhooks`          | A call out of the board when something changes. Owner and admins. |
-| [Import](/guides/import/) `…/settings/import`             | Bring a board in from Trello or a GitHub project. Owner and admins. |
-| Project `…/settings/project`                 | The project name, the task-key prefix, the time zone, what done means, the export (owner and admins), and deleting the project. |
+| [Import and export](/guides/import/) `…/settings/import`  | Bring a board in from Trello or a GitHub project, and take this one out as a file. Owner and admins. |
+| Project `…/settings/project`                 | The project name, the task-key prefix, the time zone, and deleting the project. |
 
 The rail counts what is on each page, and its foot names the version you are running.
 
 ## Taking the project out
 
-An owner or an admin sees an **Export** row on the Project page. **Download** saves the whole
+An owner or an admin sees an **Export** row on the **Import and export** page, beside the import. **Download** saves the whole
 project as one JSON file, `ushabti-{KEY}-{YYYY-MM-DD}.json`, the day being the project's own. It
 holds the properties with their options, the views with the team's filters and sort, the members,
 the invites, and every live and archived task with its values, checklist, comments and blockers.
@@ -46,7 +46,7 @@ Those numbers are counted, not estimated. The full set:
 | Delete a property | *Delete Labels? 5 options and 14 values go with it.*                                |
 | Delete an option  | *Delete Doing? 14 tasks lose it.*                                                   |
 | Reset the card view | *Reset the card view for everyone? 3 rows go back to the default.*                |
-| Delete a view     | *Delete the view Phases? The tasks stay; only this way of looking at them goes.*     |
+| Delete a view     | *Delete the view List? The tasks stay; only this way of looking at them goes.*       |
 | Remove a member   | *Remove Ada? They lose the board; their tasks and comments stay.*                    |
 | Leave a project   | *Leave this project? Only the owner or an admin can put you back.*                  |
 | Make owner        | *Make Ada the owner? You become an admin.*                                          |
@@ -55,10 +55,9 @@ Those numbers are counted, not estimated. The full set:
 | Delete a webhook  | *Delete this webhook? example.com/ushabti stops being called, and its deliveries go with it.* |
 | Roll a secret     | *Roll the secret? Every delivery is signed with the new one from now on, and a receiver that has not been told it will refuse them.* |
 
-<Aside type="caution" title="Two controls have not caught up">
-**Deleting an option** and **deleting a task** still happen on the first click, with no question. The
-changelog claims otherwise; the code does not.
-</Aside>
+**Delete task** in a task's menu is the one delete that asks nothing, because it is the one with a
+way back. The toast that follows carries **Undo**, and the task waits under **Archived** for 30 days
+before it goes for good.
 
 ## The Project page
 
@@ -72,17 +71,18 @@ prefix. So changing it renames every task at once, and the page warns the moment
 > ⚠ 40 tasks are called `USH-…` today. Leaving this box renames all of them. Links and agent
 > instructions that use the old key stop working.
 
-**Done when**, owner and admins, is what this project calls over: a select property, then one of its
-options. It has one job — a task that blocks another stops blocking when it reaches this.
+**Done when** is on **Settings → Properties** now, as one of the roles in the strip at the top. It
+is what this project calls over: a select property, then the options of it that count as done. Owner
+and admins set it. It has one job — a task that blocks another stops blocking when it reaches this.
 
 A new project starts with **Status, Done**, the last option of the Status it is made with, so
 Ship, blockers and parts work from the first day. Archived always counts whatever else is set, and
-**Archived only** turns the rest off. Status is still a property the owner may rename or delete
+**Turn off** leaves archived as the only done. Status is still a property the owner may rename or delete
 tomorrow, so the project names the option it means rather than the board guessing. Delete that property or that
 option and the setting falls back to archived by itself; nothing has to be tidied up.
 
-Both boxes save the moment they change. Picking a property asks the question and the option answers
-it, so nothing is saved in between.
+**Pick** on the Done when tile asks for the property. Its row then carries the options as pills
+under **Counts as done**, and each press saves at once. The last pill off turns Done when off.
 
 **Time zone**, owner and admins, saving on blur, is the zone this project's day is worked out in — an
 IANA name such as `Europe/Berlin`, `America/New_York` or `UTC`, which is where every project starts.

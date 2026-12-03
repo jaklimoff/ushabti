@@ -33,7 +33,7 @@ An agent token cannot enumerate projects — it knows its one board from
 
 ## `POST /api/projects` <Badge text="session only" variant="note" size="small" />
 
-Creates a project with the seven default properties and the two default views, with you as owner.
+Creates a project with the six default properties (Status, Priority, Assignee, Estimate, Labels, Due) and the two default views (Board and List), with you as owner.
 
 ```json title="request"
 { "name": "Ushabti roadmap", "key": "USH" }

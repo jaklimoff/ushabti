@@ -1,6 +1,6 @@
 # Importing a board
 
-**Settings → Import** takes one file and says what it will do before it writes
+**Settings → Import and export** takes one file and says what it will do before it writes
 anything. The file says what it is, so there is no box to pick its kind. An
 import never takes a card twice: run it again and only what is new comes.
 

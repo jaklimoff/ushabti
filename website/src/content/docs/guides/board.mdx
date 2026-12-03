@@ -208,8 +208,8 @@ tooltip. Never a list and never a count — a board where half the cards are wai
 readable, and the panel is where the chain lives. It is drawn rather than typed, so it is the same
 shade and the same shape whatever fonts a machine has.
 
-**A blocker stops blocking when it is over.** Over means archived, and it also means the one option
-the owner named under **Done when** in [Settings → Project](/guides/settings/#the-project-page).
+**A blocker stops blocking when it is over.** Over means archived, and it also means any option
+the owner ticked under **Done when** in [Settings → Properties](/guides/properties/).
 Archive the blocker and the chain glyph goes by itself; the link is still there, struck through in
 the panel, because it happened.
 
@@ -430,9 +430,10 @@ refetches because of you.
 The board also re-syncs whenever the stream connects — first open, and after every reconnect. Events
 have no replay, so anything broadcast while you were reconnecting would otherwise be lost for good.
 
-<Aside type="tip" title="Every open board holds one database connection">
-For live updates, outside the pool. It matters when you point Ushabti at a small managed cluster —
-see [Configuration](/start/configuration/).
+<Aside type="tip" title="One database connection for live updates">
+Each Ushabti process holds one `LISTEN` connection outside the pool, shared by every open board. It
+does not grow with the number of boards, but count it when you point Ushabti at a small managed
+cluster — see [Configuration](/start/configuration/).
 </Aside>
 
 <LinkCard

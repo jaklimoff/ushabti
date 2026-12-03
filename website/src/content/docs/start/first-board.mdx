@@ -7,7 +7,7 @@ sidebar:
 
 import { Aside, Steps, Badge, LinkCard, CardGrid } from '@astrojs/starlight/components'
 
-A new project is not empty. It arrives with seven properties and two views, and **every one of them
+A new project is not empty. It arrives with six properties and two views, and **every one of them
 is an ordinary row you can change or delete**. That is the point of the starting set: not to be
 right, but to be a worked example of what a property is.
 
@@ -15,23 +15,22 @@ right, but to be a worked example of what a property is.
 
 | Property     | Type         | Options it starts with                           |
 | ------------ | ------------ | ------------------------------------------------ |
-| **Status**   | select       | Backlog, Todo, In Progress, Ready, Done          |
+| **Status**   | select       | Later, Backlog, Todo, In Progress, Ready, Done   |
 | **Priority** | select       | Urgent, High, Medium, Low                        |
 | **Assignee** | person       | — every member of the project                    |
-| **Phase**    | select       | PoC, MVP, MMP, Pilot, GA                         |
 | **Estimate** | select       | XS, S, M, L, XL                                  |
 | **Labels**   | multi-select | bug, feature, infra, ux, docs                    |
 | **Due**      | date         | —                                                |
 
-Done is what the project calls over: **Done when** in Settings → Project names it, so Ship, a
+Done is what the project calls over: **Done when** in Settings → Properties names it, so Ship, a
 blocker and a parent's parts count it from the first day.
 
-And two views: **Board** grouped by Status <Badge text="main" variant="tip" size="small" />, and
-**Phases** grouped by Phase.
+And two views: **Board** grouped by Status <Badge text="main" variant="tip" size="small" />, with
+Later folded, and **List**, the same tasks as rows.
 
 <Aside type="note">
-If your team does not think in phases, delete Phase. The Phases view will ask you to point it at
-another property, and nothing else happens. Nothing in Ushabti was written against those names.
+If your team does not estimate, delete Estimate. Its values go, and nothing else happens. Nothing
+in Ushabti was written against those names.
 </Aside>
 
 ## Make it yours

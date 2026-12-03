@@ -18,6 +18,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **The docs say where each control is today.** A new project is described with its six properties and the views Board and List. Releases, sprints and Done when point at Settings → Properties, and Export at Settings → Import and export. Warnings about limits that are gone — a view missing from the address, an option deleted with no question, a list without its board's grouping property, an agent free to delete — now say what the app does instead.
 - **Every link on ushabti.dev opens a page.** Five links on the Changelog, Roadmap and Contributing pages led nowhere. They now open the page of the site, or the file on GitHub, and the site's build fails on a link that has no page.
 - **Home and the sidebar say "for you" only for a question.** A task an agent handed over to somebody no longer counts as waiting for you: a project's card and its line in the sidebar say "2 handed over" in plain text instead, and only a question brings the amber count. Home's number for a project is now the same as the "for you" on its board's top bar, and `project.waiting` of `/api/agent/me` counts questions only.
 
