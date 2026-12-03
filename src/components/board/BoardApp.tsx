@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { taskByAddress } from "@/lib/board";
 import { waitingCount } from "@/lib/waiting";
 import { drawsCards, type BoardData } from "@/lib/types";
@@ -37,12 +37,19 @@ import { TaskPanel } from "./TaskPanel";
 import { ViewStrip } from "./ViewStrip";
 import styles from "./board.module.css";
 
-/** The open task’s key, in the address bar, so the link is ready to paste. */
-function writeAddress(key: string | null) {
+/** The open task’s key, in the address bar, so the link is ready to paste.
+    An open and a close are each a step the browser's Back can take; nothing
+    else on the board is. A `quiet` write corrects the address in place: Back
+    must not walk into a task that has gone. An older link names the task by
+    its uuid, so a task the address already names by either takes no step. */
+function writeAddress(task: Openable | null, quiet = false) {
   const url = new URL(window.location.href);
-  if (key) url.searchParams.set("task", key);
+  const was = url.searchParams.get("task");
+  if (task ? was === task.key || was === task.id : was === null) return;
+  if (task) url.searchParams.set("task", task.key);
   else url.searchParams.delete("task");
-  window.history.replaceState(null, "", url.toString());
+  if (quiet) window.history.replaceState(null, "", url.toString());
+  else window.history.pushState(null, "", url.toString());
 }
 
 export function BoardApp({
@@ -117,14 +124,14 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
     if (task) setCardOpen(false);
     setSelected(task?.id ?? null);
     setAnswering(null);
-    writeAddress(task?.key ?? null);
+    writeAddress(task);
   }, []);
 
   const answer = useCallback((task: Openable) => {
     setCardOpen(false);
     setSelected(task.id);
     setAnswering((was) => ({ taskId: task.id, n: (was?.n ?? 0) + 1 }));
-    writeAddress(task.key);
+    writeAddress(task);
   }, []);
 
   /* The bar whose tasks are open, on the view it was pressed on, and the task
@@ -159,6 +166,12 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
   // TaskPanel builds its loader from this, so a new function on every render
   // would make the panel reload — and reset — every time the board re-renders.
   const closePanel = useCallback(() => open(null), [open]);
+  /* A task that is gone shuts the panel in place, so Back does not walk into it. */
+  const gonePanel = useCallback(() => {
+    setSelected(null);
+    setAnswering(null);
+    writeAddress(null, true);
+  }, []);
   const closeCard = useCallback(() => setCardOpen(false), []);
   const pressCard = useCallback(() => {
     if (cardOpen) return setCardOpen(false);
@@ -182,8 +195,46 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
   /* The address still names the task that went. Only the address bar is
      written here; what the panel shows was decided above. */
   useEffect(() => {
-    if (removed) writeAddress(null);
+    if (removed) writeAddress(null, true);
   }, [removed]);
+
+  /* Back and Forward land on an address an open or a close wrote, and the
+     board answers it as a plain open, without a step of its own. The view is
+     the board's and not the entry's: an entry written before a view switch
+     still names the old one, so the address takes the open view back. */
+  const tasksRef = useRef([data.tasks, data.archived] as const);
+  tasksRef.current = [data.tasks, data.archived];
+  const viewRef = useRef(view?.id ?? null);
+  viewRef.current = view?.id ?? null;
+  const projectId = data.project.id;
+  useEffect(() => {
+    /* `stepped` is a popstate; without it this is the mount. A board that
+       Back brings in from another page is drawn from Next's cache, with the
+       task its first load named, so the address is read again here too. */
+    function answerAddress(stepped: boolean) {
+      const url = new URL(window.location.href);
+      /* A step back to another page, another board too, is still a popstate
+         this board hears before it goes. That entry is not this board's to
+         read or to write. */
+      if (url.pathname !== `/p/${projectId}`) return;
+      const address = url.searchParams.get("task");
+      const [tasks, archived] = tasksRef.current;
+      const task = address ? taskByAddress([...tasks, ...archived], address) : null;
+      if (stepped || task) {
+        if (task) setCardOpen(false);
+        setSelected(task?.id ?? null);
+        setAnswering(null);
+      }
+      if (address && !task) url.searchParams.delete("task");
+      const viewId = viewRef.current;
+      if (stepped && viewId) url.searchParams.set("view", viewId);
+      if (url.href !== window.location.href) window.history.replaceState(null, "", url.toString());
+    }
+    answerAddress(false);
+    const onPopState = () => answerAddress(true);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [projectId]);
 
   /* A drawer lies over the board, and the board makes room past its end. */
   const drawer = openTask !== null || openBar !== null || cardShown;
@@ -375,6 +426,7 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
         <TaskPanel
           taskId={openTask}
           onClose={closePanel}
+          onGone={gonePanel}
           onOpenTask={open}
           answer={answering?.taskId === openTask ? answering.n : 0}
         />

@@ -376,6 +376,12 @@ and what is easy to get wrong.
   every task has both. They are not fields on a task and must never become
   any: nothing writes them, and the words are fixed. All but `_title` and
   `_desc` move in the one order, by a rank on the project, never on a task.
+- **An open and a close of the panel are each a history step, and nothing
+  else on the board is.** `writeAddress()` in `BoardApp.tsx` pushes an entry
+  when the task in the address changes and writes nothing when it does not;
+  `popstate` in `BoardShell` answers a step as a plain open and writes none.
+  A task that is gone leaves the address with `replaceState`, so Back never
+  walks into it. A view switch stays `replaceState`.
 - **A read that crossed this tab's own write is thrown away, and asked
   again.** The stream asks for the board the moment it connects, and that
   answer is stale the instant somebody clicks. A write sent just before a read

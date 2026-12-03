@@ -113,11 +113,14 @@ function openingTab(run: AgentRunDTO | null): PanelTab {
 export function TaskPanel({
   taskId,
   onClose,
+  onGone = onClose,
   onOpenTask,
   answer = 0,
 }: {
   taskId: string;
   onClose: () => void;
+  /** The panel shuts because its task is gone: no step Back could take again. */
+  onGone?: () => void;
   /** The board's own way to open a task, which search uses too. */
   onOpenTask: (task: { id: string; key: string }) => void;
   /**
@@ -322,7 +325,7 @@ export function TaskPanel({
         if (asked.current !== taskId || !writes.keep(reading)) return;
         setLoaded({ taskId, task: res.task });
         if (!res.task) {
-          onClose();
+          onGone();
           return;
         }
         syncTaskCounts(taskId, {
@@ -339,9 +342,9 @@ export function TaskPanel({
            and back to this task, so closing the panel would lose the task
            from the way back. */
         if (err instanceof ApiError && err.status === 401) return void refresh();
-        onClose();
+        onGone();
       });
-  }, [onClose, refresh, syncTaskCounts, taskId, writes]);
+  }, [onGone, refresh, syncTaskCounts, taskId, writes]);
   useEffect(() => {
     loadRef.current = load;
   }, [load]);
@@ -877,7 +880,7 @@ export function TaskPanel({
                 className={`${styles.menuItem} ${styles.menuItemDanger}`}
                 onClick={() => {
                   setMenuOpen(false);
-                  onClose();
+                  onGone();
                   void counted(() => deleteTask(taskId));
                 }}
               >
