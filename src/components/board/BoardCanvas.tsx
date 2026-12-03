@@ -598,7 +598,11 @@ export function BoardCanvas({
         }
       }
       setPreview(ordered);
-      void patchOption(fromId, { afterId }).finally(() => setPreview(null));
+      /* Only this drag's preview: another drag may have begun before the
+         answer came, and its preview is not this one's to clear. */
+      void patchOption(fromId, { afterId }).finally(() =>
+        setPreview((now) => (now === ordered ? null : now)),
+      );
       return;
     }
 

@@ -63,6 +63,10 @@ export function ListEditor({
 
   useSaveOnLeave(() => (typed ? nameSend() : null));
 
+  /* Each rename is numbered, so only the newest answer moves the name. The
+     name shown in the crumb stays what the server holds until it answers. */
+  const renames = useRef(0);
+
   async function saveName() {
     const send = nameSend();
     setTyped(false);
@@ -71,11 +75,16 @@ export function ListEditor({
       return;
     }
     const text = (send.body as { name: string }).name;
-    setSaved(text);
+    const before = saved;
+    const n = ++renames.current;
     setName(text);
+    setError(null);
     try {
       await api.patch(send.url, send.body);
+      if (renames.current === n) setSaved(text);
     } catch (err) {
+      if (renames.current !== n) return;
+      setName(before);
       setError(err instanceof Error ? err.message : "Could not save the name.");
     }
   }
@@ -88,6 +97,10 @@ export function ListEditor({
     };
   }
 
+  /* What the server holds for each source's rules, so a failed write puts
+     back the saved rules and not a guess. */
+  const savedRules = useRef(new Map<string, FilterRule[]>(initial.map((s) => [s.id, s.rules])));
+
   async function setRules(sourceId: string, rules: FilterRule[]) {
     setSources((all) => all.map((s) => (s.id === sourceId ? { ...s, rules } : s)));
     const n = (writes.current.get(sourceId) ?? 0) + 1;
@@ -95,21 +108,32 @@ export function ListEditor({
     const send = rulesSend(sourceId, rules);
     try {
       await api.patch(send.url, send.body);
+      savedRules.current.set(sourceId, rules);
     } catch (err) {
       if (writes.current.get(sourceId) === n) {
+        const back = savedRules.current.get(sourceId) ?? [];
+        setSources((all) => all.map((s) => (s.id === sourceId ? { ...s, rules: back } : s)));
         setError(err instanceof Error ? err.message : "Could not save the rules.");
       }
     }
   }
 
   async function removeSource(sourceId: string) {
-    const before = sources;
+    const index = sources.findIndex((s) => s.id === sourceId);
+    const gone = sources[index];
+    if (!gone) return;
     setSources((all) => all.filter((s) => s.id !== sourceId));
     try {
       await api.del(`/api/lists/${list.id}/sources/${sourceId}`);
     } catch (err) {
-      /* The server keeps the last project; put back what it kept. */
-      setSources(before);
+      /* The server keeps the source; put it back where it stood, with the
+         rules it holds, into whatever the list is now. */
+      const back = { ...gone, rules: savedRules.current.get(sourceId) ?? gone.rules };
+      setSources((all) =>
+        all.some((s) => s.id === sourceId)
+          ? all
+          : [...all.slice(0, index), back, ...all.slice(index)],
+      );
       setError(err instanceof Error ? err.message : "Could not remove the project.");
     }
   }
@@ -122,6 +146,7 @@ export function ListEditor({
       const { source } = await api.post<{ source: SourceShape }>(`/api/lists/${list.id}/sources`, {
         projectId,
       });
+      savedRules.current.set(source.id, source.rules);
       setSources((all) => [...all, source]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add the project.");

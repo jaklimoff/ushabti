@@ -141,6 +141,34 @@ describe("The task panel", () => {
     await expect.poll(() => liveValue("comment-box")).toBe("");
   });
 
+  test("a panel closed in the middle of a width drag gives text selection back", async () => {
+    const data = newProject();
+    const task = withTask(data, "Closed mid-drag", { Status: "Todo" });
+    const { screen } = await draw(data, task);
+    await expect.element(byTestId("task-panel")).toBeVisible();
+
+    const grip = byTestId("panel-grip").element() as HTMLElement;
+    /* A pointer the test made up has nothing to capture. */
+    grip.setPointerCapture = () => {};
+    const edge = grip.getBoundingClientRect();
+    grip.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        pointerId: 7,
+        clientX: edge.x + edge.width / 2,
+        clientY: edge.y + 240,
+      }),
+    );
+    expect(document.body.style.userSelect).toBe("none");
+    const stored = { ...window.localStorage };
+
+    await screen.unmount();
+    expect(document.body.style.userSelect).toBe("");
+    // A panel that is gone has no width to keep.
+    expect({ ...window.localStorage }).toEqual(stored);
+  });
+
   test("the panel is as wide as somebody dragged it, and stays that wide", async () => {
     const data = newProject();
     const task = withTask(data, "Room to read", { Status: "Todo" });

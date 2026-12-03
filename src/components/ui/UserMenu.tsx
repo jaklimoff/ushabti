@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api } from "@/lib/client";
 import { Avatar } from "./Avatar";
 import { Chevron } from "./Marks";
+import { Toasts, useToasts } from "./Toasts";
 import { useDismiss } from "./useDismiss";
 import styles from "./UserMenu.module.css";
 
@@ -22,9 +23,20 @@ export function UserMenu({ user, extra }: { user: SessionUser; extra?: React.Rea
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const ref = useDismiss<HTMLDivElement>(() => setOpen(false), open);
+  /* The menu says its own failure: it sits on pages that keep no toasts. */
+  const { toasts, notify } = useToasts();
+  const [leaving, setLeaving] = useState(false);
 
   async function signOut() {
-    await api.post("/api/auth/logout");
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      await api.post("/api/auth/logout");
+    } catch {
+      setLeaving(false);
+      notify("Could not sign out. You are still signed in.");
+      return;
+    }
     router.replace("/login");
     router.refresh();
   }
@@ -57,11 +69,18 @@ export function UserMenu({ user, extra }: { user: SessionUser; extra?: React.Rea
             Account
           </Link>
           <div className={styles.rule} />
-          <button className={styles.item} role="menuitem" onClick={signOut}>
+          <button
+            className={styles.item}
+            role="menuitem"
+            data-testid="sign-out"
+            disabled={leaving}
+            onClick={() => void signOut()}
+          >
             Sign out
           </button>
         </div>
       )}
+      <Toasts toasts={toasts} />
     </div>
   );
 }

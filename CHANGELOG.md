@@ -18,6 +18,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **A small save that fails goes back or says so.** A list's rename, rule or project change that the server refuses puts the list back as it is saved, and the same name can be sent again. A failed sign-out says so and keeps you signed in. On Account a failed face or colour puts back only that field, so a name being typed stays, and picking the old colour back right away is saved. An option's note grows with its lines in Firefox too. Closing a board or a task panel mid-request or mid-drag no longer sends you to the project list later or leaves the page unselectable, and a column drag's answer no longer drops a card being dragged.
 - **Escape takes back a question and nothing more.** Escape on a "Yes, delete" row, or on a column's archive or ship question, now cancels the question, keeps the panel around it open and puts the focus back on the button that asked. On a timeline, **New task** and `n` put the caret straight in the box. A screen reader finds the board's main area, its top bar and the project name as the page heading.
 - **Writes that land at the same moment keep what they said.** Putting back a deleted task as its thirty days run out either brings it back with its files or says it is gone, and never keeps the task without them. Archiving a column takes only the cards still in it, deleting a comment twice writes one line, two card toggles both stay, and a new property with options is made whole or not at all.
 

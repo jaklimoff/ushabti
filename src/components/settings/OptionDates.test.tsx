@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { BoardData } from "@/lib/types";
 import {
@@ -184,6 +184,32 @@ describe("An option carries a plan", () => {
     el<HTMLTextAreaElement>(note).blur();
     await sentCount(patches, 1);
     expect(patches()[0].body).toEqual({ note: `${words}\n- Docs` });
+  });
+
+  test("a note grows with its lines where the browser cannot size a box", async () => {
+    /* Firefox has no `field-sizing`; this browser is told it has none, and the
+       box is held to the size its rows give, as it would be there. */
+    const supports = vi
+      .spyOn(window.CSS, "supports")
+      .mockImplementation((...args: string[]) => args[0] !== "field-sizing");
+    try {
+      const data = newProject();
+      dated(data);
+      option(data, "Todo").note = "Scope:\n- API\n- UI";
+      await draw(data);
+      const note = el<HTMLTextAreaElement>(box("Status").getByLabelText("Note of Todo"));
+      note.style.setProperty("field-sizing", "fixed");
+      note.focus();
+      const tall = (lines: number) =>
+        expect.poll(() => note.clientHeight).toBeGreaterThanOrEqual(lines * 22);
+      await tall(3);
+
+      note.setSelectionRange(note.value.length, note.value.length);
+      await userEvent.keyboard("{Shift>}{Enter}{/Shift}- Docs");
+      await tall(4);
+    } finally {
+      supports.mockRestore();
+    }
   });
 
   for (const [label, field, words] of [

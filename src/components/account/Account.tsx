@@ -58,6 +58,10 @@ export function Account({
   /* Only the newest pick may put the face back when its save fails, so a
      slow refusal never undoes a face picked after it. */
   const facePick = useRef(0);
+  /* The colour is sent the same way as the face, for the same reasons. */
+  const sentColor = useRef(user.color);
+  const colorSaves = useRef<Promise<unknown>>(Promise.resolve());
+  const colorPick = useRef(0);
   /* The box mirrors a saved name. Only what this tab typed may be written
      back, so another window of yours cannot be undone by closing this one. */
   const [typed, setTyped] = useState(false);
@@ -103,9 +107,9 @@ export function Account({
       router.refresh();
       return true;
     } catch (err) {
+      /* The caller puts back the one field it sent: a failed face must not
+         wipe a name being typed. */
       notify(err instanceof Error ? err.message : "Could not save.");
-      setName(user.name);
-      setColor(user.color);
       return false;
     }
   }
@@ -151,7 +155,13 @@ export function Account({
                   onBlur={() => {
                     setTyped(false);
                     if (!name.trim()) return setName(user.name);
-                    if (nameEdit) void saveProfile({ name: nameEdit });
+                    if (!nameEdit) return;
+                    const sent = nameEdit;
+                    void saveProfile({ name: sent }).then((saved) => {
+                      /* Put back the saved name only over the words that were
+                         sent, never over a newer edit. */
+                      if (!saved) setName((now) => (now.trim() === sent ? user.name : now));
+                    });
                   }}
                 />
               </Field>
@@ -168,8 +178,17 @@ export function Account({
                   emoji={emoji}
                   value={color}
                   onPick={(next) => {
+                    const pick = (colorPick.current += 1);
+                    const before = sentColor.current;
                     setColor(next);
-                    if (next !== user.color) void saveProfile({ color: next });
+                    if (next === before) return;
+                    sentColor.current = next;
+                    colorSaves.current = colorSaves.current.then(async () => {
+                      const saved = await saveProfile({ color: next });
+                      if (saved || pick !== colorPick.current) return;
+                      sentColor.current = before;
+                      setColor(before);
+                    });
                   }}
                 />
               </Field>

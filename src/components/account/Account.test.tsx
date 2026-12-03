@@ -136,6 +136,36 @@ describe("Your own account", () => {
     await picked(faces().getByRole("radio", { name: "Initials" }));
   });
 
+  test("a refused face puts back the face and leaves the name alone", async () => {
+    const { patches } = await draw(null, (sent) =>
+      sent.path === ME_PATH && (sent.body as { emoji?: unknown })?.emoji !== undefined
+        ? { status: 500, body: { error: "The face did not save." } }
+        : undefined,
+    );
+    const name = page.getByLabelText("Your name");
+    await name.fill("Ada Lovelace");
+    // The click on a face is the name box's blur, so both go out.
+    await faces().getByRole("radio", { name: "Face 🦊" }).click();
+    await expect.poll(patches).toEqual([{ name: "Ada Lovelace" }, { emoji: "🦊" }]);
+    await expect.element(page.getByTestId("toast")).toHaveTextContent("The face did not save.");
+    await picked(faces().getByRole("radio", { name: "Initials" }));
+    await expect.element(name).toHaveValue("Ada Lovelace");
+  });
+
+  test("a quick pick back to the first colour is still saved", async () => {
+    const { patches } = await draw();
+    const swatches = page.getByRole("radiogroup", { name: "Your colour" }).getByRole("radio");
+    await expect.poll(() => swatches.all().length).toBe(11);
+    const first = swatches.elements().find((s) => s.getAttribute("aria-checked") === "true")!;
+    const other = swatches.elements().find((s) => s.getAttribute("aria-checked") === "false")!;
+    const back = first.getAttribute("aria-label")!;
+    await page.getByRole("radio", { name: other.getAttribute("aria-label")! }).click();
+    await page.getByRole("radio", { name: back }).click();
+    await expect.poll(() => patches().length).toBe(2);
+    expect(patches()[1]).toEqual({ color: AVATAR_COLORS.find((c) => colorName(c) === back) });
+    await picked(page.getByRole("radio", { name: back }));
+  });
+
   // The screen half of e2e "a face set through the API and not on the grid still shows as picked".
   test("a face set through the API and not on the grid still shows as picked", async () => {
     const pair = "🧑🏿‍🤝‍🧑🏻";

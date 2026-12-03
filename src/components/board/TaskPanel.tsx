@@ -595,6 +595,11 @@ export function TaskPanel({
     return () => window.removeEventListener("resize", onResize);
   }, [widen]);
 
+  /* A drag that is under way, so a panel closed mid-drag still gives the
+     page its text selection back. */
+  const gripDrag = useRef<((keep: boolean) => void) | null>(null);
+  useEffect(() => () => gripDrag.current?.(false), []);
+
   function onGripDown(event: React.PointerEvent<HTMLDivElement>) {
     const panel = panelRef.current;
     if (!panel || event.button !== 0) return;
@@ -610,17 +615,21 @@ export function TaskPanel({
 
     /* The panel grows to the left, so the pointer moving left widens it. */
     const move = (e: PointerEvent) => widen(startWidth + (startX - e.clientX));
-    const done = () => {
+    /* A panel already gone has no width worth keeping. */
+    const done = (keep = true) => {
+      gripDrag.current = null;
       grip.removeEventListener("pointermove", move);
-      grip.removeEventListener("pointerup", done);
-      grip.removeEventListener("pointercancel", done);
+      grip.removeEventListener("pointerup", end);
+      grip.removeEventListener("pointercancel", end);
       delete grip.dataset.dragging;
       document.body.style.userSelect = "";
-      remember(panel.getBoundingClientRect().width);
+      if (keep) remember(panel.getBoundingClientRect().width);
     };
     grip.addEventListener("pointermove", move);
-    grip.addEventListener("pointerup", done);
-    grip.addEventListener("pointercancel", done);
+    const end = () => done();
+    grip.addEventListener("pointerup", end);
+    grip.addEventListener("pointercancel", end);
+    gripDrag.current = done;
   }
 
   /* The edge answers the arrow keys too, so the width is not a mouse-only

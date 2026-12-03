@@ -61,3 +61,41 @@ describe("A read that meets a 401", () => {
     expect(replaced).toEqual([]);
   });
 });
+
+describe("A read answered after the board went away", () => {
+  /* The read is held until the board is gone, then answered as `status`. */
+  async function lateRead(status: number) {
+    replaced.length = 0;
+    pushed.length = 0;
+    const timers = vi.spyOn(window, "setTimeout");
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const { screen, sent, ring } = await renderWithBoard(
+      <div />,
+      newProject(),
+      (asked) =>
+        asked.method === "GET" && BOARD.test(asked.path) ? { status, body: {} } : undefined,
+      { hold: (asked) => (asked.method === "GET" && BOARD.test(asked.path) ? held : undefined) },
+    );
+    ring();
+    await expect.poll(() => sent("GET", BOARD).length).toBeGreaterThan(0);
+    const reads = sent("GET", BOARD).length;
+    await screen.unmount();
+    release();
+    await new Promise((done) => setTimeout(done, 50));
+    const retries = timers.mock.calls.filter(([, ms]) => typeof ms === "number" && ms >= 1_000);
+    return { reads, now: sent("GET", BOARD).length, retries };
+  }
+
+  test("a 404 sends nobody to the list", async () => {
+    await lateRead(404);
+    expect(pushed).toEqual([]);
+    expect(replaced).toEqual([]);
+  });
+
+  test("a failure asks nothing again", async () => {
+    const { reads, now, retries } = await lateRead(500);
+    expect(retries).toEqual([]);
+    expect(now).toBe(reads);
+  });
+});

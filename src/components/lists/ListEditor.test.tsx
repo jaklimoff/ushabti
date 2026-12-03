@@ -1,0 +1,94 @@
+import { describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { ME, newProject, optionOf, propertyOf, renderWithBoard, type Answer } from "@/test/board";
+import type { SourceShape } from "@/lib/lists-load";
+import { ListEditor } from "./ListEditor";
+
+/*
+ * A save on the list's page that fails puts back what the server holds and
+ * says so. It used to keep the new name beside the error, so the same name
+ * could not be sent again, and a refused rule stayed on screen.
+ */
+
+const data = newProject();
+const LIST = { id: "00000000-0000-4000-a000-000000000099", name: "Mine" };
+const source = (n: number, key: string, rules: SourceShape["rules"] = []): SourceShape => ({
+  id: `00000000-0000-4000-a000-00000000001${n}`,
+  projectId: `00000000-0000-4000-a000-00000000000${n}`,
+  key,
+  name: `Project ${key}`,
+  properties: data.properties,
+  members: data.members,
+  former: data.former,
+  rules,
+});
+
+async function draw(sources: SourceShape[], answer: Answer) {
+  const drawn = await renderWithBoard(
+    <ListEditor user={ME} list={LIST} sources={sources} projects={[]} />,
+    data,
+    answer,
+  );
+  const writes = (method: string) => drawn.sent().filter((s) => s.method === method);
+  return { ...drawn, writes };
+}
+
+const refuse = { status: 500, body: { error: "The server said no." } };
+const nameBox = () => page.getByTestId("list-name");
+
+describe("the list editor", () => {
+  test("a refused rename shows the saved name, says so, and sends the same name again", async () => {
+    const { writes } = await draw([source(1, "ONE")], ({ method }) =>
+      method === "PATCH" ? refuse : undefined,
+    );
+
+    await userEvent.fill(nameBox(), "Ours");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => writes("PATCH").length).toBe(1);
+    await expect.element(page.getByRole("alert")).toHaveTextContent("The server said no.");
+    await expect.element(nameBox()).toHaveValue("Mine");
+
+    await userEvent.fill(nameBox(), "Ours");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => writes("PATCH").length).toBe(2);
+    expect(writes("PATCH")[1].body).toEqual({ name: "Ours" });
+    await expect.element(nameBox()).toHaveValue("Mine");
+  });
+
+  test("a refused rule change puts back the saved rules", async () => {
+    const priority = propertyOf(data, "Priority");
+    const rule = {
+      propertyId: priority.id,
+      op: "is" as const,
+      values: [optionOf(data, "Priority", "Urgent")],
+    };
+    const { writes } = await draw([source(1, "ONE", [rule])], ({ method }) =>
+      method === "PATCH" ? refuse : undefined,
+    );
+    const remove = page.getByRole("button", { name: "Remove the filter Priority is Urgent" });
+
+    await remove.click();
+    await expect.poll(() => writes("PATCH").length).toBe(1);
+    await expect.element(page.getByRole("alert")).toHaveTextContent("The server said no.");
+    await expect.element(remove).toBeVisible();
+  });
+
+  test("a refused removal puts the project back where it stood", async () => {
+    const { writes } = await draw(
+      [source(1, "ONE"), source(2, "TWO"), source(3, "THR")],
+      ({ method }) => (method === "DELETE" ? refuse : undefined),
+    );
+
+    await page.getByRole("button", { name: "Remove Project TWO from the list" }).click();
+    await expect.poll(() => writes("DELETE").length).toBe(1);
+    await expect.element(page.getByRole("alert")).toHaveTextContent("The server said no.");
+    const names = page.getByTestId("list-source-edit");
+    await expect
+      .poll(() => names.elements().map((e) => e.textContent?.slice(0, 20)))
+      .toEqual([
+        expect.stringContaining("ONE"),
+        expect.stringContaining("TWO"),
+        expect.stringContaining("THR"),
+      ]);
+  });
+});

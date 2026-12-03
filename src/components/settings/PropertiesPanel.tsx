@@ -5,6 +5,7 @@ import {
   type FocusEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -74,6 +75,12 @@ import { RolePanel, RoleRow } from "./RolePanel";
 import { TypesGrid } from "./TypesGrid";
 import { FlagLook, OptionLook } from "./OptionLook";
 import styles from "./settings.module.css";
+
+/* Whether this browser sizes a box to its text in CSS. Asked each time
+   rather than once at load, because the module also loads on the server. */
+function fieldSizes(): boolean {
+  return typeof window !== "undefined" && window.CSS?.supports("field-sizing", "content") === true;
+}
 
 /* The grip is the only thing that lifts a row or a chip, so the name boxes
    and the buttons beside them still take a caret and a click. Space lifts, the
@@ -1019,12 +1026,23 @@ function OptionField({
       : { method: "PATCH", url: `/api/options/${option.id}`, body: { [field]: edit } };
   });
 
-  useEffect(() => {
+  /* The note grows with its lines. `field-sizing: content` does it in CSS,
+     but not in every browser, so the rest measure it, as the column's
+     composer does. Before paint, so no frame shows a scrollbar. */
+  const grow = useCallback(() => {
+    const el = box.current;
+    if (type !== "text" || !el || fieldSizes()) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [type]);
+
+  useLayoutEffect(() => {
     if (box.current && document.activeElement !== box.current) {
       box.current.value = saved ?? "";
       setEmpty(!saved);
     }
-  }, [saved]);
+    grow();
+  }, [saved, grow]);
 
   const shared = {
     ref: box,
@@ -1034,6 +1052,7 @@ function OptionField({
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       typed.current = true;
       setEmpty(e.target.value === "");
+      grow();
     },
     onBlur: (e: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       /* A box nobody typed in writes nothing, so what it shows can never

@@ -63,7 +63,6 @@ import type {
   CardView,
   ColumnWidths,
   FilterRule,
-  PropertyConfig,
   PropertyDTO,
   PropertyType,
   RunControl,
@@ -73,9 +72,9 @@ import type {
   ViewFilters,
   ViewKind,
   ViewSort,
-  When,
 } from "@/lib/types";
-import { readWhens, withoutHidden, withWhen } from "@/lib/when";
+import { readWhens, withoutHidden } from "@/lib/when";
+import { patchedProperty, type PropertyPatch } from "@/lib/property-patch";
 import type { OptionDates } from "@/lib/option-dates";
 import type { OptionIcon } from "@/lib/option-icons";
 import type { ShipDone, ShipRest } from "@/lib/ship";
@@ -359,22 +358,7 @@ type Store = {
   moveOption: (optionId: string, overId: string) => Promise<void>;
   deleteOption: (optionId: string) => Promise<void>;
   addProperty: (name: string, type: PropertyType, options?: string[]) => Promise<void>;
-  patchProperty: (
-    propertyId: string,
-    patch: {
-      name?: string;
-      dated?: boolean;
-      cadence?: { length?: number };
-      /** A checkbox's icon. Null clears it. */
-      icon?: OptionIcon | null;
-      /** A checkbox's colour. Null takes it off. */
-      color?: string | null;
-      /** Null clears the rule, so the property always shows. */
-      when?: When | null;
-      /** A Tasks property's name on the other side. Null takes it off. */
-      reverseName?: string | null;
-    },
-  ) => Promise<void>;
+  patchProperty: (propertyId: string, patch: PropertyPatch) => Promise<void>;
   /**
    * Puts one row of the order — a property, or a part a task has of its own —
    * where another one sits. A drag names the row it landed on, not a rank,
@@ -818,10 +802,16 @@ export function BoardProvider({
     timer: null,
     attempt: 0,
   });
+  /* A read answered after the board went away speaks to nobody: it retries
+     nothing and sends nobody anywhere from the page they moved on to. */
+  const mounted = useRef(true);
   useEffect(() => {
     const owed = retry.current;
+    mounted.current = true;
     return () => {
+      mounted.current = false;
       if (owed.timer) clearTimeout(owed.timer);
+      owed.timer = null;
     };
   }, []);
 
@@ -840,7 +830,7 @@ export function BoardProvider({
   const signingIn = useRef(false);
 
   const readNow = useCallback(async () => {
-    if (signingIn.current) return;
+    if (signingIn.current || !mounted.current) return;
     const reading = writes.reading();
     if (retry.current.timer) clearTimeout(retry.current.timer);
     retry.current.timer = null;
@@ -853,7 +843,7 @@ export function BoardProvider({
     const query = search.size ? `?${search}` : "";
     try {
       const answer = await api.get<BoardAnswer>(`/api/projects/${projectId}/${reads}${query}`);
-      if (!writes.keep(reading)) return;
+      if (!mounted.current || !writes.keep(reading)) return;
       retry.current.attempt = 0;
       const fresh: BoardData = { ...answer, archived: answer.archived ?? held.list };
       served.current = { stamp: answer.archivedStamp ?? null, list: fresh.archived };
@@ -868,6 +858,7 @@ export function BoardProvider({
         ]);
       }
     } catch (err) {
+      if (!mounted.current) return;
       // The project is gone, or this person was removed from it.
       if (err instanceof ApiError && err.status === 404) return router.push("/projects");
       /* The session ran out. Asking again cannot help, and the board would sit
@@ -1862,9 +1853,11 @@ export function BoardProvider({
 
   const deleteView = useCallback<Store["deleteView"]>(
     async (id) => {
-      const remaining = data.views.filter((v) => v.id !== id);
-      setData((current) => ({ ...current, views: remaining }));
-      if (viewId === id) setViewId(remaining[0]?.id ?? "");
+      /* The views are taken from the state as it is when the change lands,
+         not as this render drew them, so a view added or moved a moment ago
+         is not put back. */
+      setData((current) => ({ ...current, views: current.views.filter((v) => v.id !== id) }));
+      if (viewId === id) setViewId(data.views.find((v) => v.id !== id)?.id ?? "");
       await guarded(async () => {
         await tracked.del(`/api/views/${id}`);
       });
@@ -1895,7 +1888,12 @@ export function BoardProvider({
       const landed = landedAfter(data.views, id, overId);
       if (!landed) return;
 
-      setData((current) => ({ ...current, views: landed.ordered }));
+      /* The order is laid on the views as they are when it lands, so a view
+         added or renamed since this render is kept. */
+      setData((current) => ({
+        ...current,
+        views: landedAfter(current.views, id, overId)?.ordered ?? current.views,
+      }));
       await guarded(async () => {
         await tracked.patch(`/api/views/${id}`, { afterId: landed.afterId });
       });
@@ -1990,26 +1988,7 @@ export function BoardProvider({
     async (propertyId, patch) => {
       setData((current) => {
         const properties = current.properties.map((p) =>
-          p.id === propertyId
-            ? {
-                ...p,
-                ...(patch.name ? { name: patch.name } : {}),
-                ...(patch.dated !== undefined
-                  ? { config: { ...p.config, dated: patch.dated } }
-                  : {}),
-                ...(patch.cadence
-                  ? { config: { ...p.config, cadence: { ...p.config.cadence, ...patch.cadence } } }
-                  : {}),
-                ...(patch.icon !== undefined ? { config: { ...p.config, icon: patch.icon } } : {}),
-                ...(patch.color !== undefined
-                  ? { config: { ...p.config, color: patch.color } }
-                  : {}),
-                ...(patch.when !== undefined ? { config: withWhen(p, patch.when) } : {}),
-                ...(patch.reverseName !== undefined
-                  ? { config: withReverseName(p.config, patch.reverseName) }
-                  : {}),
-              }
-            : p,
+          p.id === propertyId ? patchedProperty(p, patch) : p,
         );
         if (patch.when === undefined) return { ...current, properties };
         /* A rule takes away the values it hides, as the server does. */
@@ -2217,11 +2196,6 @@ export function BoardProvider({
 }
 
 /** The config with a reverse name put on, or taken off, as the route does. */
-function withReverseName(config: PropertyConfig, said: string | null): PropertyConfig {
-  const { reverseName: _, ...rest } = config;
-  return said?.trim() ? { ...rest, reverseName: said.trim() } : rest;
-}
-
 /** The properties with one of them at its new rank, in their order again. */
 function placed(list: PropertyDTO[], moved: Ranked | null): PropertyDTO[] {
   if (!moved) return list;
