@@ -82,7 +82,7 @@ test.describe("A board's first load", () => {
     await page.goto("about:blank");
     await page.goto(link);
     await expect(page.getByTestId("task-panel")).toBeVisible();
-    await expect(page.getByTestId("task-title")).toHaveValue("Open me from a link");
+    await expect(page.getByTestId("task-title")).toHaveText("Open me from a link");
     await expect(page.locator("[data-icon-pending]")).toHaveCount(0);
     await expect(page.locator("svg[data-icon]").first()).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("seen-first-load.png") });

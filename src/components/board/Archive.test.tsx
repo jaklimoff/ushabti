@@ -237,14 +237,14 @@ describe("Archiving a task", () => {
     await says(hit, "archived");
 
     await hit.click();
-    await expect.element(byTestId("task-title")).toHaveValue("Rate limit the sign-in route");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Rate limit the sign-in route");
     await expect.element(byTestId("archived-row")).toBeVisible();
 
     // The link a person pastes into a chat opens the panel, with no card behind it.
     await cleanup();
     await draw(data, task.key, shelf);
     await expect.element(byTestId("task-panel")).toBeVisible();
-    await expect.element(byTestId("task-title")).toHaveValue("Rate limit the sign-in route");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Rate limit the sign-in route");
     await expect.element(byTestId("archived-row")).toBeVisible();
     await gone(byTestId("card"));
   });
@@ -268,7 +268,7 @@ describe("Archiving a task", () => {
     // The read is still out: the panel says so, and the head is already there.
     await expect.element(byTestId("panel-loading")).toBeVisible();
     await expect.element(byTestId("task-key")).toHaveTextContent(task.key);
-    await expect.element(byTestId("task-title")).toHaveValue("Rotate the signing key");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Rotate the signing key");
     await expect.element(byTestId("archived-row")).toBeVisible();
 
     // Then the rest of the task arrives, and no card is drawn behind it.

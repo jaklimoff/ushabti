@@ -353,7 +353,7 @@ test.describe("Ushabti board", () => {
     // The cursor opens what it sits on.
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("task-panel")).toBeVisible();
-    await expect(page.getByTestId("task-title")).toHaveValue("Under it");
+    await expect(page.getByTestId("task-title")).toHaveText("Under it");
   });
 
   test("copy the link to a task and open it again", async ({ page, context }) => {
@@ -375,7 +375,7 @@ test.describe("Ushabti board", () => {
     await page.goto("about:blank");
     await page.goto(link);
     await expect(page.getByTestId("task-panel")).toBeVisible();
-    await expect(page.getByTestId("task-title")).toHaveValue("Share me");
+    await expect(page.getByTestId("task-title")).toHaveText("Share me");
   });
 
   test("create a view grouped by another property", { tag: "@smoke" }, async ({ page }) => {

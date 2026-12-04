@@ -123,7 +123,7 @@ function mailOn() {
 
         await page.goto(link!);
         await expect(page.getByTestId("task-panel")).toBeVisible();
-        await expect(page.getByTestId("task-title")).toHaveValue("Pick a queue");
+        await expect(page.getByTestId("task-title")).toHaveText("Pick a queue");
 
         /* Never a second email. A later look is proved by a new ask it takes;
            that same look leaves the first ask, still waiting, alone. */

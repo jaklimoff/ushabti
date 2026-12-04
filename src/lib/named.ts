@@ -22,10 +22,17 @@ export function mentionPattern(name: string): RegExp {
   return new RegExp(`(?<![\\w-])@${escapeRegExp(name)}(?![\\w-])`, "gi");
 }
 
-/** The ids of everybody the text names. */
-export function namedIn(text: string, people: readonly Nameable[]): Set<string> {
-  const named = new Set<string>();
-  if (!text.includes("@")) return named;
+/** One `@Name` the text holds: where it is, how it is written, and whom it names. */
+export type Named = { index: number; written: string; ids: string[] };
+
+/**
+ * Every `@Name` the text holds, in the order they stand. The one rule for
+ * who is named, so a chip drawn on the page and a name the server counts
+ * cannot disagree.
+ */
+export function mentionsIn(text: string, people: readonly Nameable[]): Named[] {
+  const found: Named[] = [];
+  if (!text.includes("@")) return found;
 
   const byName = new Map<string, string[]>();
   for (const p of people) {
@@ -40,13 +47,18 @@ export function namedIn(text: string, people: readonly Nameable[]): Set<string> 
   const names = [...byName.keys()].sort((a, b) => b.length - a.length);
   const taken = new Set<number>();
   for (const name of names) {
-    for (const found of text.matchAll(mentionPattern(name))) {
-      if (taken.has(found.index)) continue;
-      taken.add(found.index);
-      for (const id of byName.get(name) ?? []) named.add(id);
+    for (const hit of text.matchAll(mentionPattern(name))) {
+      if (taken.has(hit.index)) continue;
+      taken.add(hit.index);
+      found.push({ index: hit.index, written: hit[0], ids: byName.get(name) ?? [] });
     }
   }
-  return named;
+  return found.sort((a, b) => a.index - b.index);
+}
+
+/** The ids of everybody the text names. */
+export function namedIn(text: string, people: readonly Nameable[]): Set<string> {
+  return new Set(mentionsIn(text, people).flatMap((m) => m.ids));
 }
 
 /** Whom `after` names that `before` did not. */

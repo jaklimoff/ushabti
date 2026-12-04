@@ -106,7 +106,7 @@ describe("The task panel", () => {
     // A write would already be in flight; give it the chance to go out.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(taskWrites(sent)).toEqual([]);
-    await expect.element(byTestId("task-title")).toHaveValue("Keep the old title");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Keep the old title");
     expect(boxValue()).toBe("The words that were saved.");
   });
 
@@ -272,7 +272,7 @@ describe("An edit the tab was closed on", () => {
     /* The tab that typed nothing draws the new name, cursor and all. This is
        the assertion with the teeth: a box that still drew the old name would
        be holding exactly the words a leave would send. */
-    await expect.element(byTestId("task-title")).toHaveValue(renamed);
+    await expect.element(byTestId("task-title")).toHaveTextContent(renamed);
 
     // Nobody typed in this tab, so closing it writes nothing.
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
@@ -303,13 +303,13 @@ describe("The panel writes only what was typed, to the task on screen", () => {
 
     await byTestId("task-title").fill("First task, renamed");
     await byTestId("card").filter({ hasText: "Second task" }).click();
-    await expect.element(byTestId("task-title")).toHaveValue("Second task");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Second task");
     await expect.poll(() => sent("PATCH", TASK).length).toBe(1);
 
     release();
     await expect.poll(() => server.taskOf(first.id)!.title).toBe("First task, renamed");
     await new Promise((resolve) => setTimeout(resolve, 500));
-    await expect.element(byTestId("task-title")).toHaveValue("Second task");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Second task");
     await expect.element(page.getByText("A step of the second")).toBeVisible();
     // The task left is not read into the panel again.
     expect(sent("GET", TASK).filter((r) => r.path.endsWith(first.id)).length).toBe(1);

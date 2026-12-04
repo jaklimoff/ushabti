@@ -22,5 +22,5 @@ test("a link that names a task opens its panel before the panel was fetched", as
   await expect.element(page.getByTestId("task-panel")).toBeVisible();
   await expect
     .element(page.getByTestId("task-panel").getByTestId("task-title"))
-    .toHaveValue("Write the copy");
+    .toHaveTextContent("Write the copy");
 });

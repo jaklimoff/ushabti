@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import { renderMarkdown } from "@/lib/markdown-render";
+import { renderMarkdown, type MentionsIn } from "@/lib/markdown-render";
 import type { TaskLinks } from "@/lib/task-keys";
 import { allowedVideoSrc, type FileFacts } from "@/lib/uploads";
 
@@ -57,6 +57,7 @@ export function markdownHtml(
   text: string,
   links: TaskLinks | null,
   files: Iterable<FileFacts> | null,
+  mentions: MentionsIn | null = null,
 ): string {
-  return sanitise(renderMarkdown(text, links, files));
+  return sanitise(renderMarkdown(text, links, files, mentions));
 }

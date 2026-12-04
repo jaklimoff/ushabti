@@ -86,7 +86,7 @@ describe("A text save does not overwrite a change it did not see", () => {
 
     await question.getByRole("button", { name: "Take theirs" }).click();
     await expect.element(question).not.toBeInTheDocument();
-    await expect.element(byTestId("task-title")).toHaveValue("Anna's title");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Anna's title");
     expect(taskOf(task.id)!.title).toBe("Anna's title");
     expect(sent("PATCH", TASK)).toHaveLength(1);
   });
@@ -181,7 +181,7 @@ describe("A text save does not overwrite a change it did not see", () => {
     await expect.element(byTestId("changed-while-typing")).toBeVisible();
 
     await byTestId("card").filter({ hasText: "Second words" }).click();
-    await expect.element(byTestId("task-title")).toHaveValue("Second words");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Second words");
     expect(byTestId("changed-while-typing").elements()).toHaveLength(0);
     // Nothing of the first task's words went to the second.
     await new Promise((resolve) => setTimeout(resolve, 300));

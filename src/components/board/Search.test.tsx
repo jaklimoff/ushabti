@@ -57,7 +57,7 @@ describe("Finding a task", () => {
     await hitCount(2);
     await userEvent.keyboard("{ArrowDown}");
     await userEvent.keyboard("{Enter}");
-    await expect.element(byTestId("task-title")).toHaveValue("Write the login guide");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Write the login guide");
   });
 
   /* The spec typed the description in the panel; typing it is the panel's
@@ -95,7 +95,7 @@ describe("Finding a task", () => {
     expect(hit("Urgent thing").element().textContent).not.toContain("not in this view");
 
     await hit("Ordinary thing").click();
-    await expect.element(byTestId("task-title")).toHaveValue("Ordinary thing");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Ordinary thing");
   });
 
   test("`/` opens the box, Escape puts the list away, and nothing is found in an empty box", async () => {
@@ -307,6 +307,6 @@ describe("Finding an archived task", () => {
     expect(hits().nth(1).element().getAttribute("aria-selected")).toBe("true");
 
     await userEvent.keyboard("{Enter}");
-    await expect.element(byTestId("task-title")).toHaveValue("Queue two");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Queue two");
   });
 });

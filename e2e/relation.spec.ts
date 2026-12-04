@@ -40,7 +40,7 @@ test("a Tasks property is picked by search and opens the task it names", async (
 
   await page.goto(`/p/${projectId}`);
   await card(page, "Login breaks on Safari").click();
-  await expect(page.getByTestId("task-title")).toHaveValue("Login breaks on Safari");
+  await expect(page.getByTestId("task-title")).toHaveText("Login breaks on Safari");
 
   const add = page.getByRole("button", { name: "+ duplicate of" });
   const search = page.getByTestId("relation-search");
@@ -80,7 +80,7 @@ test("a Tasks property is picked by search and opens the task it names", async (
     .first()
     .getByRole("button", { name: `Open ${twin.key} Safari login fails` })
     .click();
-  await expect(page.getByTestId("task-title")).toHaveValue("Safari login fails");
+  await expect(page.getByTestId("task-title")).toHaveText("Safari login fails");
 
   // A deleted task drops out of the field, and comes back when restored.
   expect((await page.request.delete(`/api/tasks/${twin.id}`)).ok()).toBeTruthy();

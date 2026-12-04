@@ -9,13 +9,16 @@ import { GFM, parser, type MarkdownConfig } from "@lezer/markdown";
 import {
   EditorState,
   Facet,
+  Prec,
+  RangeSet,
   RangeSetBuilder,
   StateEffect,
   StateField,
   type Extension,
 } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from "@codemirror/view";
 // Types only: the rules they name are handed in, so this chunk imports none of them.
+import type { MentionChip } from "./mention-chips";
 import type { KeyLink } from "./task-keys";
 import type { FileLook } from "./uploads";
 
@@ -43,6 +46,7 @@ export type Piece =
   | { kind: "video"; from: number; to: number; src: string; name: string }
   | { kind: "download"; from: number; to: number; src: string; words: string }
   | { kind: "key"; from: number; to: number; key: string; href: string }
+  | { kind: "mention"; from: number; to: number; chip: MentionChip }
   | { kind: "task"; from: number; to: number; done: boolean }
   | { kind: "open"; from: number; to: number; target: Target };
 
@@ -75,6 +79,10 @@ export type PreviewContext = {
   keysIn: (text: string) => KeyLink[];
   /** Opens the task a key names, as a click on the key does on the page. */
   openKey: (key: string) => void;
+  /** The members the text names, by the server's rule. Optional: none is no chip. */
+  mentionsIn?: (text: string) => MentionChip[];
+  /** A chip as the page draws it. */
+  drawMention?: (chip: MentionChip) => HTMLElement;
 };
 
 /* With nothing said, no file is drawn and no key is a link: the box fetches
@@ -311,6 +319,14 @@ export function pieces(state: EditorState): Piece[] {
     out.push({ kind: "key", from, to, key, href });
     if (quiet(from, to)) out.push({ kind: "open", from, to, target: { key } });
   }
+  /* A name is a chip on every line, the caret's too, because a chip is how
+     the box says the name is whole. In code it stays code, as on the page. */
+  for (const chip of context.mentionsIn?.(doc.toString()) ?? []) {
+    const from = chip.index;
+    const to = from + chip.written.length;
+    if (noKeys.some(([a, b]) => from < b && to > a)) continue;
+    out.push({ kind: "mention", from, to, chip });
+  }
   return out;
 }
 
@@ -397,6 +413,32 @@ class DownloadWidget extends WidgetType {
   }
 }
 
+class MentionWidget extends WidgetType {
+  constructor(
+    readonly chip: MentionChip,
+    readonly draw: ((chip: MentionChip) => HTMLElement) | undefined,
+  ) {
+    super();
+  }
+  eq(other: MentionWidget) {
+    const a = this.chip;
+    const b = other.chip;
+    return (
+      a.id === b.id &&
+      a.tone === b.tone &&
+      a.written === b.written &&
+      a.color === b.color &&
+      a.emoji === b.emoji
+    );
+  }
+  toDOM() {
+    if (this.draw) return this.draw(this.chip);
+    const span = document.createElement("span");
+    span.textContent = this.chip.written;
+    return span;
+  }
+}
+
 class TaskWidget extends WidgetType {
   constructor(
     readonly at: number,
@@ -460,11 +502,17 @@ function decoration(p: Piece): { from: number; to: number; deco: Decoration } {
       return { ...p, deco: Decoration.replace({ widget: new DownloadWidget(p.src, p.words) }) };
     case "task":
       return { ...p, deco: Decoration.replace({ widget: new TaskWidget(p.from, p.done) }) };
+    case "mention":
+      return { ...p, deco: Decoration.replace({ widget: new MentionWidget(p.chip, drawing) }) };
   }
 }
 
+/* The page's drawing of a chip, read while one pass decorates. */
+let drawing: ((chip: MentionChip) => HTMLElement) | undefined;
+
 function decorate(state: EditorState): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
+  drawing = state.facet(previewContext).drawMention;
   const all = pieces(state).map(decoration);
   /* The builder wants them in order, and a line before a mark at one place. */
   all.sort((a, b) => a.from - b.from || a.deco.startSide - b.deco.startSide || a.to - b.to);
@@ -481,8 +529,58 @@ const preview = StateField.define<DecorationSet>({
     tr.startState.facet(previewContext) !== tr.state.facet(previewContext)
       ? decorate(tr.state)
       : deco,
-  provide: (field) => EditorView.decorations.from(field),
+  provide: (field) => [
+    EditorView.decorations.from(field),
+    /* A chip is one character to the caret: the arrows step over it whole. */
+    EditorView.atomicRanges.of((view) => chipsOf(view.state.field(field))),
+  ],
 });
+
+/* Only the chips of the decorations: a hidden mark stays reachable on the
+   caret's line, where it is shown. */
+const chipCache = new WeakMap<DecorationSet, RangeSet<Decoration>>();
+function chipsOf(deco: DecorationSet): RangeSet<Decoration> {
+  let chips = chipCache.get(deco);
+  if (!chips) {
+    const builder = new RangeSetBuilder<Decoration>();
+    deco.between(0, Number.MAX_SAFE_INTEGER, (from, to, d) => {
+      if (d.spec.widget instanceof MentionWidget) builder.add(from, to, d);
+    });
+    chips = builder.finish();
+    chipCache.set(deco, chips);
+  }
+  return chips;
+}
+
+/** The chip the caret stands beside, on the side a key would delete. */
+function chipBeside(view: EditorView, forward: boolean): { from: number; to: number } | null {
+  const range = view.state.selection.main;
+  if (!range.empty) return null;
+  let found: { from: number; to: number } | null = null;
+  chipsOf(view.state.field(preview)).between(range.head, range.head, (from, to) => {
+    if (forward ? from === range.head : to === range.head) found = { from, to };
+  });
+  return found;
+}
+
+/* The first Backspace or Delete beside a chip marks it, so nobody takes a
+   name apart a letter at a time; the next one, on the marked chip, takes the
+   whole `@Name` away as any selection goes. */
+function markChip(forward: boolean) {
+  return (view: EditorView) => {
+    const chip = chipBeside(view, forward);
+    if (!chip) return false;
+    view.dispatch({ selection: { anchor: chip.from, head: chip.to } });
+    return true;
+  };
+}
+/* Ahead of the box's own keymap, whose Backspace would take the chip at once. */
+const chipKeys = Prec.high(
+  keymap.of([
+    { key: "Backspace", run: markChip(false) },
+    { key: "Delete", run: markChip(true) },
+  ]),
+);
 
 const markdown = new Language(defineLanguageFacet(), markdownParser, [], "markdown");
 
@@ -580,6 +678,30 @@ export function livePreview(): Extension {
     inBox,
     EditorView.focusChangeEffect.of((_, focusing) => focusIs.of(focusing)),
     preview,
+    chipKeys,
     follow,
+  ];
+}
+
+/**
+ * One line of plain words, as the panel title is: no Markdown, the chips
+ * only, and a line break typed or pasted becomes a space, because the title
+ * is stored as one line.
+ */
+export function liveLine(): Extension {
+  return [
+    inBox,
+    EditorView.focusChangeEffect.of((_, focusing) => focusIs.of(focusing)),
+    preview,
+    chipKeys,
+    EditorState.transactionFilter.of((tr) => {
+      if (!tr.docChanged || tr.newDoc.lines === 1) return tr;
+      const changes: Array<{ from: number; to: number; insert: string }> = [];
+      tr.changes.iterChanges((from, to, _f, _t, inserted) =>
+        changes.push({ from, to, insert: inserted.toString().replace(/\n/g, " ") }),
+      );
+      // A space for each break keeps every length, so the caret lands where it would.
+      return { changes, selection: tr.selection, scrollIntoView: tr.scrollIntoView };
+    }),
   ];
 }

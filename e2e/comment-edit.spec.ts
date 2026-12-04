@@ -183,7 +183,9 @@ test.describe("The author of a comment can edit it", () => {
 
     expect(await statusOf(anna, () => anna.keyboard.press("ControlOrMeta+Enter"))).toBe(200);
     await expect(editor).toHaveCount(0);
-    await expect(posted).toContainText("Second line and @Anna Owner");
+    // The name is drawn as a chip, which keeps the words it stands for.
+    await expect(posted).toContainText("Second line and");
+    await expect(posted.locator('[data-written="@Anna Owner"]')).toHaveCount(1);
     await close();
   });
 

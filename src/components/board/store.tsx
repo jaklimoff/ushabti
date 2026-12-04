@@ -1,5 +1,6 @@
 "use client";
 
+import type { MentionPeople } from "@/lib/mention-chips";
 import {
   createContext,
   useCallback,
@@ -460,6 +461,8 @@ export type CardLook = {
   keys: TaskKeys;
   /** Anything at all is picked, so every check stands. */
   picking: boolean;
+  /** Whom a `@Name` in a title can be, and who is looking. */
+  people: MentionPeople;
 };
 const CardLookContext = createContext<CardLook | null>(null);
 
@@ -2171,6 +2174,10 @@ export function BoardProvider({
   );
 
   const picking = pickedHere.length > 0;
+  const people = useMemo<MentionPeople>(
+    () => ({ members: data.members, former: data.former, me: user.id }),
+    [data.members, data.former, user.id],
+  );
   const look = useMemo<CardLook>(
     () => ({
       items,
@@ -2180,8 +2187,9 @@ export function BoardProvider({
       today: data.today,
       keys,
       picking,
+      people,
     }),
-    [items, data.members, data.former, data.project.timeZone, data.today, keys, picking],
+    [items, data.members, data.former, data.project.timeZone, data.today, keys, picking, people],
   );
 
   return (

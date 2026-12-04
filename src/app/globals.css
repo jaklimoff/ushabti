@@ -347,3 +347,56 @@ body.ushabti-resizing * {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* A member a text names with `@Name`: their face and their name, on the
+   text's own baseline. The padding is inline, so the line keeps its height.
+   One sheet for a card, a list row, the panel title, the Markdown and the
+   live box, because `mention-chips.ts` draws all of them the same way. */
+[data-mention] {
+  --mention-c: var(--text-meta);
+  display: inline;
+  padding: 0.06em 0.42em 0.06em 0.16em;
+  margin: 0 0.06em;
+  border-radius: 1em;
+  white-space: nowrap;
+  color: var(--text);
+  background: color-mix(in srgb, var(--mention-c) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mention-c) 40%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+[data-mention][data-tone="me"] {
+  color: var(--accent-soft);
+  background: var(--accent-bg);
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+}
+[data-mention][data-tone="former"] {
+  color: var(--text-meta);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+/* Sized in its own small letters: 2.2em of half the text is the 1.1em of
+   the text a face is, with room for two initials inside it. */
+[data-mention-face] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.2em;
+  height: 2.2em;
+  margin-right: 0.56em;
+  border-radius: 50%;
+  /* The bottom of the face on the bottom of the letters, so it stands inside
+     the pill, centred on the name. The baseline an inline-flex box is set
+     by is its own small initials, which hung it under the line. */
+  vertical-align: text-bottom;
+  font-family: var(--font-sans);
+  font-size: 0.5em;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  user-select: none;
+}
+[data-tone="former"] [data-mention-face] {
+  opacity: 0.5;
+  filter: grayscale(1);
+}

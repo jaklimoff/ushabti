@@ -1,5 +1,6 @@
 "use client";
 
+import { MentionText } from "./MentionText";
 import { forwardRef, memo, useMemo } from "react";
 import { buildRow, partsChip, type TaskName } from "@/lib/card-view";
 import { cellCap, type ListColumn } from "@/lib/list-view";
@@ -75,7 +76,7 @@ function TaskRowDrawn(
   }: Props,
   ref: React.ForwardedRef<HTMLDivElement>,
 ) {
-  const { items: cardItems, members, former, timeZone, keys, picking } = useCardLook();
+  const { items: cardItems, members, former, timeZone, keys, picking, people } = useCardLook();
 
   /* The row wears the same border a card wears, and the check stays on the
      whole list while anything is picked, so the way out of a pick is where
@@ -241,7 +242,7 @@ function TaskRowDrawn(
                 title={task.title}
                 role={onOpen && !overlay ? "button" : undefined}
               >
-                {task.title}
+                <MentionText text={task.title} people={people} />
               </span>
               {bar && <Chip chip={bar} />}
               {/* A tree has no Parent column, so a part drawn as a top row

@@ -261,6 +261,23 @@
 .title:focus-visible {
   outline: 0;
 }
+/* The title is a live line: CodeMirror's own padding and outline go, so its
+   words lie where the words of the box it replaced lay. */
+.title :global(.cm-editor .cm-content),
+.title :global(.cm-content .cm-line) {
+  padding: 0;
+}
+.title :global(.cm-editor.cm-focused) {
+  outline: none;
+}
+.title :global(.cm-scroller) {
+  font-family: inherit;
+  line-height: inherit;
+  overflow: visible;
+}
+.title :global(.cm-content) {
+  caret-color: var(--text);
+}
 
 .body {
   flex: 1;

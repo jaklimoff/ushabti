@@ -47,11 +47,11 @@ test("with the chunk loaded, a task opens on its editor with no stand-in", async
   await addTask(page, "Todo", "Opened first");
   await chunk;
   await addTask(page, "Todo", "Opened second");
-  await expect(page.getByTestId("task-title")).toHaveValue("Opened second");
+  await expect(page.getByTestId("task-title")).toHaveText("Opened second");
 
   const waited = await watchOpen(page);
   await page.getByTestId("card").filter({ hasText: "Opened first" }).click();
-  await expect(page.getByTestId("task-title")).toHaveValue("Opened first");
+  await expect(page.getByTestId("task-title")).toHaveText("Opened first");
   await expect(page.getByTestId("live-editor")).toBeVisible();
   // There is no Click to edit: the box is the editor from the start.
   await expect(page.getByText("Click to edit")).toHaveCount(0);

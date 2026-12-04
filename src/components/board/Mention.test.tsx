@@ -53,9 +53,18 @@ describe("Who an @ can name", () => {
 
     await userEvent.keyboard("today");
     await page.getByRole("button", { name: "Comment", exact: true }).click();
+    // The posted comment draws the name as a chip; the words stay @Name.
     await expect
       .element(byTestId("comment-markdown"))
-      .toMatchTextContent(`Please look, @${AGENT} today`);
+      .toMatchTextContent(`Please look, ◆${AGENT} today`);
+    await expect
+      .poll(() =>
+        byTestId("comment-markdown")
+          .element()
+          .querySelector("[data-mention]")
+          ?.getAttribute("data-written"),
+      )
+      .toBe(`@${AGENT}`);
   });
 
   test("Escape closes the list and leaves the @, and no match closes it too", async () => {
@@ -84,11 +93,23 @@ describe("Who an @ can name", () => {
     await userEvent.keyboard("{End} @nig");
     await expect.element(list()).toBeVisible();
     await userEvent.keyboard("{Enter}");
-    await expect.element(title).toHaveValue(`Ask the agent @${AGENT} `);
+    await expect.poll(() => liveValue("task-title")).toBe(`Ask the agent @${AGENT} `);
+    // It reads as a chip at once, on the caret's own line.
+    await expect
+      .poll(() => title.element().querySelector("[data-mention]")?.getAttribute("data-written"))
+      .toBe(`@${AGENT}`);
 
     // The name is saved like anything else typed in the box.
     (title.element() as HTMLElement).blur();
-    await expect.element(byTestId("card").first()).toMatchTextContent(`@${AGENT}`);
+    await expect
+      .poll(() =>
+        byTestId("card")
+          .first()
+          .element()
+          .querySelector("[data-mention]")
+          ?.getAttribute("data-written"),
+      )
+      .toBe(`@${AGENT}`);
     expect(sent("PATCH", /^\/api\/tasks\/[0-9a-f-]+$/)[0].body).toMatchObject({
       title: `Ask the agent @${AGENT}`,
     });

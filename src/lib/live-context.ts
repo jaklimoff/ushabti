@@ -1,10 +1,11 @@
 import type { PreviewContext } from "./live-markdown";
+import { mentionChips, mentionElement, type MentionPeople } from "./mention-chips";
 import { keyLinksIn, type TaskLinks } from "./task-keys";
 import { attachmentIdOf, lookOf, type FileFacts } from "./uploads";
 
 /**
  * What the live box asks the page: how a file is drawn, which keys are
- * links, and how a key opens its task. The answers are the page's own rules,
+ * links, how a key opens its task, and whom a `@Name` names. The answers are the page's own rules,
  * so the box cannot read a file or a key another way.
  *
  * It is built on the board's side and handed to the editor, because the
@@ -15,6 +16,7 @@ export function previewContextFor(
   files: readonly FileFacts[],
   links: TaskLinks | null,
   openKey: (key: string) => void = () => {},
+  people: MentionPeople | null = null,
 ): PreviewContext {
   return {
     fileAt: (src) => {
@@ -27,5 +29,7 @@ export function previewContextFor(
     },
     keysIn: (text) => (links ? keyLinksIn(text, links) : []),
     openKey,
+    mentionsIn: (text) => mentionChips(text, people),
+    drawMention: mentionElement,
   };
 }

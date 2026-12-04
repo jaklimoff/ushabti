@@ -70,7 +70,7 @@ test.describe("A field shows who is editing it", () => {
     await expect(benTitle).toBeEnabled();
     await benTitle.fill("Written by Ben");
     await benTitle.press("Enter");
-    await expect(anna.page.getByTestId("task-title")).toHaveValue("Written by Ben");
+    await expect(anna.page.getByTestId("task-title")).toHaveText("Written by Ben");
     await expect(sign(ben.page)).toHaveText("Anna Person is editing the title");
 
     // Escape leaves the title, and the sign goes with it.

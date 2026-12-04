@@ -81,7 +81,7 @@ test.describe("Undoing a delete", () => {
     // And it is the task it was: the same key, and everything on it.
     await page.goto(`/p/${projectId}?task=${key}`);
     await expect(page.getByTestId("task-key")).toHaveText(key);
-    await expect(page.getByTestId("task-title")).toHaveValue("Rotate the signing key");
+    await expect(page.getByTestId("task-title")).toHaveText("Rotate the signing key");
     await expect(page.getByRole("tab", { name: /^Comments 1/ })).toBeVisible();
     await expect(card(page, "Rotate the signing key").first()).toBeVisible();
   });

@@ -1,5 +1,6 @@
 "use client";
 
+import { MentionText } from "./MentionText";
 import { forwardRef, memo, useMemo } from "react";
 import type { AgentRunDTO, StoppedRunDTO, TaskDTO } from "@/lib/types";
 import { buildCard, type CardChip, type CardItem, type TaskName } from "@/lib/card-view";
@@ -244,7 +245,7 @@ function TaskCardDrawn(
         title={task.title}
         role={onOpen && !overlay ? "button" : undefined}
       >
-        {task.title}
+        <MentionText text={task.title} people={look.people} />
       </div>
 
       {hasBody && (

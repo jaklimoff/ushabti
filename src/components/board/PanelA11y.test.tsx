@@ -44,11 +44,11 @@ describe("The panel and the view strip work without a mouse", () => {
   test("the focus goes to the title on open and back to the card on close", async () => {
     await board(newProject());
     await addTask("Todo", "First to read");
-    await expect.element(title()).toHaveValue("First to read");
+    await expect.element(title()).toHaveTextContent("First to read");
     await addTask("Todo", "Second to read");
 
     // A new task opens on its title, so the words can be read at once.
-    await expect.element(title()).toHaveValue("Second to read");
+    await expect.element(title()).toHaveTextContent("Second to read");
     await expect.element(title()).toHaveFocus();
 
     // One Escape closes a panel nobody has typed in, and the card has the focus.
@@ -59,7 +59,7 @@ describe("The panel and the view strip work without a mouse", () => {
     // Enter on the card opens it again, on the title.
     await userEvent.keyboard("{Enter}");
     await expect.element(title()).toHaveFocus();
-    await expect.element(title()).toHaveValue("Second to read");
+    await expect.element(title()).toHaveTextContent("Second to read");
 
     // The close button gives the focus back the same way.
     await page.getByRole("button", { name: "Close task" }).click();
@@ -68,7 +68,7 @@ describe("The panel and the view strip work without a mouse", () => {
 
     // A card opened by a click is the card the focus comes back to.
     await card("First to read").click();
-    await expect.element(title()).toHaveValue("First to read");
+    await expect.element(title()).toHaveTextContent("First to read");
     await expect.element(title()).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await expect.element(card("First to read")).toHaveFocus();
@@ -164,7 +164,7 @@ describe("The panel and the view strip work without a mouse", () => {
     (first.element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
     await expect.element(title()).toHaveFocus();
-    await expect.element(title()).toHaveValue("Row one");
+    await expect.element(title()).toHaveTextContent("Row one");
     await userEvent.keyboard("{Escape}");
     await expect.element(panel()).not.toBeInTheDocument();
     await expect.element(first).toHaveFocus();

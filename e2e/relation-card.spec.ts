@@ -65,7 +65,7 @@ test("a card shows the first key and +N, and a list shows every key", async ({
 
   // A click on the chip opens the card's own task, not the one it names.
   await chip.click();
-  await expect(page.getByTestId("task-title")).toHaveValue("Login breaks on Safari");
+  await expect(page.getByTestId("task-title")).toHaveText("Login breaks on Safari");
   await page.getByRole("button", { name: "Close task" }).click();
 
   await addListView(page, "All");

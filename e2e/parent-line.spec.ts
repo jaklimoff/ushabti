@@ -59,6 +59,6 @@ test("a part's card names its parent, and pressing the name opens it", async ({
     .click();
   const panel = page.getByTestId("task-panel");
   await expect(panel).toBeVisible();
-  await expect(panel.getByTestId("task-title")).toHaveValue("Import a project from GitHub");
+  await expect(panel.getByTestId("task-title")).toHaveText("Import a project from GitHub");
   await expect(page).toHaveURL(new RegExp(epic.key));
 });

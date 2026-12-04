@@ -10,9 +10,16 @@
 import { Marked, type Token, type Tokens } from "marked";
 import { attachmentIdOf, fileHtml, type FileFacts } from "./uploads";
 import { keyLinksIn, type TaskLinks } from "./task-keys";
+import { faceOf, LEFT_TIP, type MentionChip } from "./mention-chips";
 
 /** A key that names a task, as the markdown carries it until it is drawn. */
 type TaskKeyToken = { type: "taskKey"; raw: string; text: string; key: string; href: string };
+
+/** A member the text names, as the markdown carries it until it is drawn. */
+type MentionToken = { type: "mention"; raw: string; text: string; chip: MentionChip };
+
+/** Who a text names, asked of the page: `mentionChips()` with its people. */
+export type MentionsIn = (text: string) => MentionChip[];
 
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -35,6 +42,21 @@ const markdown = new Marked(
         renderer(token) {
           const { text, key, href } = token as unknown as TaskKeyToken;
           return `<a href="${escapeHtml(href)}" data-task-key="${escapeHtml(key)}">${escapeHtml(text)}</a>`;
+        },
+      },
+      {
+        name: "mention",
+        /* The face's colours cannot pass the sanitiser, which lets no style
+           through, so `Markdown` paints them on the drawn chip. */
+        renderer(token) {
+          const { chip } = token as unknown as MentionToken;
+          const tip = chip.tone === "former" ? LEFT_TIP : chip.name;
+          return (
+            `<span data-mention="${escapeHtml(chip.id)}" data-tone="${chip.tone}"` +
+            ` data-written="${escapeHtml(chip.written)}" title="${escapeHtml(tip)}">` +
+            `<span data-mention-face="" aria-hidden="true">${escapeHtml(faceOf(chip))}</span>` +
+            `${escapeHtml(chip.name)}</span>`
+          );
         },
       },
     ],
@@ -62,11 +84,12 @@ export function renderMarkdown(
   text: string,
   links?: TaskLinks | null,
   files?: Iterable<FileFacts> | null,
+  mentions?: MentionsIn | null,
 ): string {
   const tokens = markdown.lexer(text ?? "");
-  if (links) {
+  if (links || mentions) {
     const known = new Map<string, string>();
-    for (const key of links.keys) known.set(key.toUpperCase(), key);
+    for (const key of links?.keys ?? []) known.set(key.toUpperCase(), key);
     let quoted = 0;
 
     const link = (list: Token[], blocks = false) => {
@@ -102,7 +125,7 @@ export function renderMarkdown(
            the end of the text, even past a tag left open. The count above says
            what is quoted; the pieces keep marked's flag, so they are drawn as
            marked would draw them, and the sanitiser still runs on all of it. */
-        const pieces = split(plain.text, !!plain.escaped, links, known);
+        const pieces = split(plain.text, !!plain.escaped, links ?? null, known, mentions ?? null);
         if (!pieces) continue;
         list.splice(i, 1, ...pieces);
         i += pieces.length - 1;
@@ -142,17 +165,35 @@ function drawFiles(tokens: Token[], files: Iterable<FileFacts>) {
 function split(
   text: string,
   escaped: boolean,
-  links: TaskLinks,
+  links: TaskLinks | null,
   known: Map<string, string>,
-): Array<Tokens.Text | TaskKeyToken> | null {
-  const pieces: Array<Tokens.Text | TaskKeyToken> = [];
-  let from = 0;
-  for (const { index, written, key, href } of keyLinksIn(text, links, known)) {
-    if (index > from) pieces.push(plainText(text.slice(from, index), escaped));
-    pieces.push({ type: "taskKey", raw: written, text: written, key, href });
-    from = index + written.length;
+  mentions: MentionsIn | null,
+): Array<Tokens.Text | TaskKeyToken | MentionToken> | null {
+  /* A key and a name never overlap, since a key holds no `@`; both are put
+     in the order they stand. */
+  const found: Array<TaskKeyToken | MentionToken> = [];
+  const at = new Map<object, number>();
+  for (const { index, written, key, href } of links ? keyLinksIn(text, links, known) : []) {
+    const token: TaskKeyToken = { type: "taskKey", raw: written, text: written, key, href };
+    at.set(token, index);
+    found.push(token);
   }
-  if (pieces.length === 0) return null;
+  for (const chip of mentions ? mentions(text) : []) {
+    const token: MentionToken = { type: "mention", raw: chip.written, text: chip.written, chip };
+    at.set(token, chip.index);
+    found.push(token);
+  }
+  if (found.length === 0) return null;
+  found.sort((a, b) => at.get(a)! - at.get(b)!);
+  const pieces: Array<Tokens.Text | TaskKeyToken | MentionToken> = [];
+  let from = 0;
+  for (const token of found) {
+    const index = at.get(token)!;
+    if (index < from) continue;
+    if (index > from) pieces.push(plainText(text.slice(from, index), escaped));
+    pieces.push(token);
+    from = index + token.raw.length;
+  }
   if (from < text.length) pieces.push(plainText(text.slice(from), escaped));
   return pieces;
 }

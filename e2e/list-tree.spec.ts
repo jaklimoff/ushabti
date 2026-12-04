@@ -225,7 +225,7 @@ test("a tree draws no Children or Parent column, and a loose part names its pare
 
   await name.click();
   const panel = page.getByTestId("task-panel");
-  await expect(panel.getByTestId("task-title")).toHaveValue("Import a project from GitHub");
+  await expect(panel.getByTestId("task-title")).toHaveText("Import a project from GitHub");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 

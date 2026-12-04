@@ -71,8 +71,9 @@ import { FilesStrip } from "./FilesStrip";
 import { loadLiveEditor, MarkdownBox } from "./MarkdownBox";
 import { withoutUploadLines } from "@/lib/uploads";
 import { previewContextFor } from "@/lib/live-context";
-import { MentionList, useMentions, type TextBox } from "./Mentions";
-import { useBoard, usePresence } from "./store";
+import type { TextBox } from "./Mentions";
+import { MentionText } from "./MentionText";
+import { useBoard, useCardLook, usePresence } from "./store";
 import boardStyles from "./board.module.css";
 import styles from "./panel.module.css";
 import controlStyles from "./controls/controls.module.css";
@@ -2696,7 +2697,28 @@ function TitleField({
      task is reading it, so it tells nobody "is editing the title", and one
      Escape still closes the panel as it did before the title took the focus. */
   const [arrived, setArrived] = useState(false);
-  const opening = useRef(false);
+  /* A task that opens puts the focus on its title, so a keyboard lands on the
+     task it asked for and a screen reader reads its name. A phone is left
+     alone: there the focus would push a keyboard up over the panel. The box
+     is a lazy editor, so it takes the focus as it mounts. */
+  const [autoFocus] = useState(
+    () =>
+      focusOnOpen &&
+      typeof window !== "undefined" &&
+      !window.matchMedia?.("(pointer: coarse)").matches,
+  );
+  const opening = useRef(autoFocus);
+  /* The editor lands a moment after the panel opens. If the focus moved on
+     in that moment, to a box somebody pressed, the title leaves it there. */
+  const [focusBefore] = useState(() =>
+    typeof document === "undefined" ? null : document.activeElement,
+  );
+  const takeFocus = () => {
+    const now = document.activeElement;
+    const kept = autoFocus && (now === focusBefore || now === document.body || now === null);
+    opening.current = kept;
+    return kept;
+  };
   useSayField(focused && !arrived ? "title" : null, inField);
   const [draft, setDraft] = useState(value);
   /* Whether this tab typed in the box since its last save. A click is not an
@@ -2711,31 +2733,16 @@ function TitleField({
   const [sending, setSending] = useState<string | null>(null);
   /* Words the server refused because the title changed under them. */
   const [mine, setMine] = useState<string | null>(null);
-  const ref = useRef<HTMLTextAreaElement>(null);
-
-  /* A task that opens puts the focus on its title, so a keyboard lands on the
-     task it asked for and a screen reader reads its name. A phone is left
-     alone: there the focus would push a keyboard up over the panel. */
-  useEffect(() => {
-    if (!focusOnOpen) return;
-    if (window.matchMedia?.("(pointer: coarse)").matches) return;
-    opening.current = true;
-    ref.current?.focus({ preventScroll: true });
-    opening.current = false;
-  }, [taskId, focusOnOpen]);
+  const ref = useRef<TextBox>(null);
+  /* The title draws its chips as the page does, from the same people. */
+  const { people } = useCardLook();
+  const preview = useMemo(() => previewContextFor([], null, () => {}, people), [people]);
 
   function startTyping() {
     if (!typed) base.current = sending ?? value;
     setTyped(true);
     setArrived(false);
   }
-
-  /* A name picked from the list is typing, so the words are kept and the blur
-     — or the closed tab — saves them like any other edit. */
-  const picker = useMentions(ref, (text) => {
-    setDraft(text);
-    startTyping();
-  });
 
   /* Escape blurs the field, and the blur is what saves. The draft is state, so
      it still holds the thrown-away words while that blur runs; a ref changes
@@ -2780,13 +2787,6 @@ function TitleField({
       : null;
   });
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [text, mine]);
-
   if (mine !== null)
     return (
       <>
@@ -2806,54 +2806,59 @@ function TitleField({
 
   return (
     <>
-      <textarea
-        ref={ref}
-        className={styles.title}
-        data-testid="task-title"
-        aria-label="Title"
-        value={text}
-        rows={1}
-        onPointerDown={() => setArrived(false)}
-        onFocus={() => {
-          setArrived(opening.current);
-          thrown.current = false;
-          setFocused(true);
-        }}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          startTyping();
-          picker.sync();
-        }}
-        onSelect={picker.sync}
-        onBlur={() => {
-          picker.close();
-          setFocused(false);
-          setArrived(false);
-          setTyped(false);
-          if (!typed || thrown.current) return;
-          const edit = unsaved();
-          if (edit) void save(edit, base.current);
-        }}
-        onKeyDown={(e) => {
-          /* The list has the keys while it is open: Enter picks a name and
-             Escape closes the list, rather than saving or throwing away. */
-          if (picker.onKeyDown(e)) return;
-          if (e.key === "Enter") {
-            e.preventDefault();
-            (e.target as HTMLTextAreaElement).blur();
-          }
-          if (e.key === "Escape" && arrived && !typed) {
-            e.preventDefault();
-            onLeave();
-            return;
-          }
-          if (e.key === "Escape") {
-            thrown.current = true;
-            (e.target as HTMLTextAreaElement).blur();
-          }
-        }}
-      />
-      <MentionList picker={picker} />
+      {/* One line of plain words in storage, drawn as a live line, so a
+          name reads as a chip while somebody writes too. A name picked from
+          the list is typing, so the blur, or the closed tab, saves it. */}
+      <div onPointerDown={() => setArrived(false)}>
+        <MarkdownBox
+          taskId={taskId}
+          value={text}
+          send={(write) => write()}
+          live
+          line
+          preview={preview}
+          boxRef={ref}
+          className={styles.title}
+          data-testid="task-title"
+          aria-label="Title"
+          autoFocus={takeFocus}
+          waiting={<MentionText text={text} people={people} />}
+          onChange={(next) => {
+            setDraft(next);
+            startTyping();
+          }}
+          onFocus={() => {
+            setArrived(opening.current);
+            opening.current = false;
+            thrown.current = false;
+            setFocused(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            setArrived(false);
+            setTyped(false);
+            if (!typed || thrown.current) return;
+            const edit = unsaved();
+            if (edit) void save(edit, base.current);
+          }}
+          onKeyDown={(e) => {
+            const box = e.target as HTMLElement;
+            if (e.key === "Enter") {
+              e.preventDefault();
+              box.blur();
+            }
+            if (e.key === "Escape" && arrived && !typed) {
+              e.preventDefault();
+              onLeave();
+              return;
+            }
+            if (e.key === "Escape") {
+              thrown.current = true;
+              box.blur();
+            }
+          }}
+        />
+      </div>
       <EditingSign said={sign} />
     </>
   );
@@ -2923,6 +2928,7 @@ function Description({
   }, []);
 
   const preview = usePreview(files, links);
+  const { people } = useCardLook();
 
   function startTyping() {
     if (!typed) base.current = shown;
@@ -3030,7 +3036,7 @@ function Description({
           placeholder="Add a description…"
           waiting={
             text.trim() ? (
-              <Markdown text={text} links={links} files={files} />
+              <Markdown text={text} links={links} files={files} people={people} />
             ) : (
               <span className={styles.descEmpty}>Add a description…</span>
             )
@@ -3367,13 +3373,19 @@ function Checklist({
    lists change with a board read, not with a key pressed in the box. */
 function usePreview(files: AttachmentDTO[], links: TaskKeyLinks) {
   const { projectId, projectKey, tasks, open } = links;
+  const { people } = useCardLook();
   return useMemo(
     () =>
-      previewContextFor(files, { projectId, projectKey, keys: tasks.map((t) => t.key) }, (key) => {
-        const task = taskByAddress(tasks, key);
-        if (task) open(task);
-      }),
-    [files, projectId, projectKey, tasks, open],
+      previewContextFor(
+        files,
+        { projectId, projectKey, keys: tasks.map((t) => t.key) },
+        (key) => {
+          const task = taskByAddress(tasks, key);
+          if (task) open(task);
+        },
+        people,
+      ),
+    [files, projectId, projectKey, tasks, open, people],
   );
 }
 
@@ -3550,6 +3562,7 @@ function CommentItem({
   const mod = useModKey();
   const [editing, setEditing] = useState(false);
   const preview = usePreview(files, links);
+  const { people } = useCardLook();
   const [draft, setDraft] = useState(comment.body);
   /* The words the box opened with. The box holds its own words and does not
      follow a change that lands while it is open, as a checklist item does. */
@@ -3730,7 +3743,13 @@ function CommentItem({
           </>
         ) : (
           <div className={styles.commentText}>
-            <Markdown text={shown} testId="comment-markdown" links={links} files={files} />
+            <Markdown
+              text={shown}
+              testId="comment-markdown"
+              links={links}
+              files={files}
+              people={people}
+            />
           </div>
         )}
       </div>

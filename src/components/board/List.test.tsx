@@ -694,7 +694,7 @@ describe("A list view", () => {
     await draw(data);
 
     await listRow("Open me").click();
-    await expect.element(byTestId("task-title")).toHaveValue("Open me");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Open me");
     // The list is still there beside it, not replaced by the panel.
     await expect.element(byTestId("list-view")).toBeVisible();
     await expect.element(listRow("Open me")).toBeVisible();
@@ -794,7 +794,7 @@ describe("A list of parts under their parents", () => {
     await part
       .getByRole("button", { name: `Open the parent, ${epic.key} Import from GitHub` })
       .click();
-    await expect.element(byTestId("task-title")).toHaveValue("Import from GitHub");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Import from GitHub");
   });
 
   test("starts folded, and the chevron opens a parent and folds it again", async () => {

@@ -61,25 +61,25 @@ test("a key in a description and in a comment opens its task", async () => {
   // A ⌘ or Ctrl click is the browser's: the panel stays as it was.
   await userEvent.click(link, { modifiers: ["ControlOrMeta"] });
   expect(window.location.search).not.toMatch(/task=/);
-  await expect.element(byTestId("task-title")).toHaveValue("The waiting one");
+  await expect.element(byTestId("task-title")).toHaveTextContent("The waiting one");
 
   // A plain click opens the task in the panel with no page load. The click
   // above put the caret in the box, so it leaves first to draw the link.
   (byTestId("live-editor").element() as HTMLElement).blur();
   await expect.poll(() => inBox("[data-task-key]").length).toBe(1);
   await userEvent.click(inBox("[data-task-key]")[0]);
-  await expect.element(byTestId("task-title")).toHaveValue("The blocker");
+  await expect.element(byTestId("task-title")).toHaveTextContent("The blocker");
   expect(window.location.search).toMatch(new RegExp(`task=${blocker.key}$`));
 
   // A comment links an archived task, and opens its panel.
   await byTestId("card").filter({ hasText: "The waiting one" }).click();
-  await expect.element(byTestId("task-title")).toHaveValue("The waiting one");
+  await expect.element(byTestId("task-title")).toHaveTextContent("The waiting one");
   await fillBox(`Done before in ${old.key}. See ${waiting.key}`, "comment-box");
   await page.getByRole("button", { name: "Comment", exact: true }).click();
   const comment = byTestId("comment-markdown");
   await expect.poll(() => comment.element().querySelectorAll("a[data-task-key]").length).toBe(2);
   await comment.getByRole("link", { name: old.key }).click();
-  await expect.element(byTestId("task-title")).toHaveValue("Old work");
+  await expect.element(byTestId("task-title")).toHaveTextContent("Old work");
   await expect.element(byTestId("archived-row")).toBeVisible();
   expect(window.location.search).toMatch(new RegExp(`task=${old.key}$`));
 });

@@ -95,7 +95,7 @@ test.describe("Archiving a task", () => {
 
       // A row opens the task, exactly as its link does.
       await rows.nth(1).getByRole("link").click();
-      await expect(page.getByTestId("task-title")).toHaveValue("First to go");
+      await expect(page.getByTestId("task-title")).toHaveText("First to go");
       await expect(page.getByTestId("archived-row")).toBeVisible();
       await page.goBack();
 

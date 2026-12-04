@@ -126,14 +126,14 @@ describe("A click on a link in a live box", () => {
   test("opens a task key in the panel", async () => {
     await description();
     await userEvent.click(drawnLink("live-editor", "TST-2"));
-    await expect.element(byTestId("task-title")).toHaveValue("The other one");
+    await expect.element(byTestId("task-title")).toHaveTextContent("The other one");
     expect(opened).not.toHaveBeenCalled();
   });
 
   test("a key saves the words typed on this task, and the next one opens without them", async () => {
     const { sent, task } = await description();
     await userEvent.click(drawnLink("live-editor", "TST-2"));
-    await expect.element(byTestId("task-title")).toHaveValue("The other one");
+    await expect.element(byTestId("task-title")).toHaveTextContent("The other one");
 
     const patches = sent().filter((s) => s.method === "PATCH");
     expect(patches).toHaveLength(1);
@@ -215,7 +215,7 @@ describe("A click on a link in a live box", () => {
     await fillBox("ask TST-2 about it\nlast", "comment-box");
     await expect.poll(() => inBox("comment-box", "[data-lp-open]").length).toBe(1);
     await userEvent.click(drawnLink("comment-box", "TST-2"));
-    await expect.element(byTestId("task-title")).toHaveValue("The other one");
+    await expect.element(byTestId("task-title")).toHaveTextContent("The other one");
     await expect.poll(() => liveValue("comment-box")).toBe("");
     expect(sent("POST").filter((s) => s.path.endsWith("/comments"))).toHaveLength(0);
   });
@@ -228,7 +228,7 @@ describe("A click on a link in a live box", () => {
     await fillBox("ask TST-2 about it\nlast", "comment-editor");
     await expect.poll(() => inBox("comment-editor", "[data-lp-open]").length).toBe(1);
     await userEvent.click(drawnLink("comment-editor", "TST-2"));
-    await expect.element(byTestId("task-title")).toHaveValue("The other one");
+    await expect.element(byTestId("task-title")).toHaveTextContent("The other one");
   });
 });
 

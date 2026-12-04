@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { Annotation, Compartment, EditorState, Prec, Transaction } from "@codemirror/state";
 import { EditorView, keymap, placeholder as hint } from "@codemirror/view";
-import { livePreview, previewContext, type PreviewContext } from "@/lib/live-markdown";
+import { liveLine, livePreview, previewContext, type PreviewContext } from "@/lib/live-markdown";
 import type { TextBox } from "./Mentions";
 
 /**
@@ -27,12 +27,15 @@ export type LiveEditorProps = {
   label: string;
   testId: string;
   placeholder?: string;
-  autoFocus?: boolean;
+  /** A function is asked as the editor lands, which may be after the focus moved on. */
+  autoFocus?: boolean | (() => boolean);
   /** Where the box was pressed before the editor was here, if it was. */
   pressed?: RefObject<{ x: number; y: number } | null>;
   className?: string;
   /** The task's files and the board's keys, so the box draws them as the page does. */
   preview?: PreviewContext;
+  /** One line of plain words with its chips, as the title is: no Markdown, no files. */
+  line?: boolean;
 };
 
 /** Marks words put in by a prop, as against words typed in the box. */
@@ -82,7 +85,7 @@ export default function LiveEditor(props: LiveEditorProps) {
             "data-testid": p.testId,
           }),
           p.placeholder ? hint(p.placeholder) : [],
-          livePreview(),
+          p.line ? liveLine() : livePreview(),
           context.current.of(told(p.preview)),
           EditorView.updateListener.of((u) => {
             /* Words that came from outside were not typed here. A textarea
@@ -95,7 +98,7 @@ export default function LiveEditor(props: LiveEditorProps) {
       }),
     });
     function take(list: FileList | undefined, e: Event) {
-      const files = list ? [...list] : [];
+      const files = list && !latest.current.line ? [...list] : [];
       if (files.length === 0) return false;
       e.preventDefault();
       latest.current.onFiles(files);
@@ -121,7 +124,7 @@ export default function LiveEditor(props: LiveEditorProps) {
     if (at) {
       v.focus();
       v.dispatch({ selection: { anchor: v.posAtCoords(at) ?? v.state.doc.length } });
-    } else if (p.autoFocus) {
+    } else if (typeof p.autoFocus === "function" ? p.autoFocus() : p.autoFocus) {
       v.focus();
       v.dispatch({ selection: { anchor: v.state.doc.length } });
     }

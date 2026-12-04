@@ -61,7 +61,7 @@ test("pressing the line opens the parent, and not the part", async () => {
   await card(part.title).getByTestId("card-parent").click();
   const panel = page.getByTestId("task-panel");
   await expect.element(panel).toBeVisible();
-  await expect.element(panel.getByTestId("task-title")).toHaveValue(epic.title);
+  await expect.element(panel.getByTestId("task-title")).toHaveTextContent(epic.title);
   expect(window.location.pathname + window.location.search).toContain(epic.key);
 });
 
@@ -110,5 +110,5 @@ test("a card holds no button inside a button, and a reader reaches its check and
 
   // So is the parent's chip, which opens the parent.
   await drawn.getByRole("button", { name: `Open the parent, ${epic.key} ${epic.title}` }).click();
-  await expect.element(page.getByTestId("task-title")).toHaveValue(epic.title);
+  await expect.element(page.getByTestId("task-title")).toHaveTextContent(epic.title);
 });

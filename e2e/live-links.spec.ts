@@ -18,7 +18,7 @@ test("a click on a link in the description opens it, and a key opens its task", 
   await addTask(page, "Todo", "Pointed at");
   const first = (await page.getByTestId("task-key").textContent())!.trim();
   await addTask(page, "Todo", "Points out");
-  await expect(page.getByTestId("task-title")).toHaveValue("Points out");
+  await expect(page.getByTestId("task-title")).toHaveText("Points out");
 
   const editor = page.getByTestId("live-editor");
   await fillBox(editor, `Read [the docs](https://example.com/docs) and ${first}.\nlast line`);
@@ -34,5 +34,5 @@ test("a click on a link in the description opens it, and a key opens its task", 
   await expect(editor).not.toContainText("](");
 
   await editor.locator("[data-lp-open]", { hasText: first }).click();
-  await expect(page.getByTestId("task-title")).toHaveValue("Pointed at");
+  await expect(page.getByTestId("task-title")).toHaveText("Pointed at");
 });

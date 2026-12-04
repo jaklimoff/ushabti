@@ -37,7 +37,7 @@ test.describe("Finding a task", () => {
 
     await box(page).press("Enter");
     await expect(page.getByTestId("task-panel")).toBeVisible();
-    await expect(page.getByTestId("task-title")).toHaveValue("Ship the release image");
+    await expect(page.getByTestId("task-title")).toHaveText("Ship the release image");
     // The list goes when a task is opened; the words stay, so the next hit is
     // one press away.
     await expect(page.getByTestId("search-hits")).toHaveCount(0);
@@ -102,5 +102,5 @@ test("finds an archived task by a word in its description", async ({ page }, tes
   await page.screenshot({ path: testInfo.outputPath("seen-archived-search.png") });
 
   await hits(page).nth(1).click();
-  await expect(page.getByTestId("task-title")).toHaveValue("Long gone");
+  await expect(page.getByTestId("task-title")).toHaveText("Long gone");
 });

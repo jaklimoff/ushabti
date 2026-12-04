@@ -67,7 +67,7 @@ test("a task lists what points at it, under the reverse name, live from another 
 
   await page.goto(`/p/${projectId}`);
   await card(page, "Login breaks on Safari").click();
-  await expect(page.getByTestId("task-title")).toHaveValue("Login breaks on Safari");
+  await expect(page.getByTestId("task-title")).toHaveText("Login breaks on Safari");
 
   const side = (name: string) => page.getByRole("group", { name, exact: true });
   const keys = (name: string) => side(name).getByTestId("link-row").locator(".mono");
@@ -86,7 +86,7 @@ test("a task lists what points at it, under the reverse name, live from another 
   const other = await page.context().newPage();
   await other.goto(`/p/${projectId}`);
   await card(other, "Login fails on iPad").click();
-  await expect(other.getByTestId("task-title")).toHaveValue("Login fails on iPad");
+  await expect(other.getByTestId("task-title")).toHaveText("Login fails on iPad");
   await other.getByRole("button", { name: "+ duplicate of" }).click();
   await other.getByTestId("relation-search").fill(original.key);
   await other.getByTestId("relation-search").press("Enter");
@@ -107,6 +107,6 @@ test("a task lists what points at it, under the reverse name, live from another 
   await side("Duplicated by")
     .getByRole("button", { name: `Open ${twin.key} Safari login fails` })
     .click();
-  await expect(page.getByTestId("task-title")).toHaveValue("Safari login fails");
+  await expect(page.getByTestId("task-title")).toHaveText("Safari login fails");
   await other.close();
 });

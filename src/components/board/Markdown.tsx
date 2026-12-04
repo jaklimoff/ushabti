@@ -1,7 +1,20 @@
 "use client";
 
-import { useMemo, useSyncExternalStore, type MouseEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type MouseEvent,
+} from "react";
 import { taskByAddress } from "@/lib/board";
+import {
+  copyMentionsAsWritten,
+  mentionChips,
+  paintFace,
+  type MentionPeople,
+} from "@/lib/mention-chips";
 import type { FileFacts } from "@/lib/uploads";
 import styles from "./panel.module.css";
 
@@ -60,8 +73,11 @@ export function Markdown({
   testId = "markdown",
   links = null,
   files = null,
+  people = null,
 }: {
   text: string;
+  /** Who a `@Name` can be, so a member it names reads as a chip. */
+  people?: MentionPeople | null;
   testId?: string;
   links?: TaskKeyLinks | null;
   /** The task's own files, which say how a file the text names is drawn. */
@@ -98,8 +114,24 @@ export function Markdown({
           size,
         }))
       : null;
-    return draw(text, known, list);
-  }, [draw, text, projectId, projectKey, keys, shown]);
+    return draw(text, known, list, people ? (words) => mentionChips(words, people) : null);
+  }, [draw, text, projectId, projectKey, keys, shown, people]);
+
+  /* The sanitiser lets no style through, so a chip's colours are put on the
+     drawn element here, from the people and never from the markdown. */
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!html || !people) return;
+    for (const el of box.current?.querySelectorAll<HTMLElement>("[data-mention]") ?? []) {
+      const id = el.getAttribute("data-mention");
+      const who = people.members.find((m) => m.id === id) ?? people.former.find((f) => f.id === id);
+      if (!who) continue;
+      el.style.setProperty("--mention-c", who.color);
+      const face = el.querySelector<HTMLElement>("[data-mention-face]");
+      if (face) paintFace(face, who);
+    }
+  }, [html, people]);
+  useEffect(copyMentionsAsWritten, []);
 
   /* A plain click on a task key opens the task in the panel, as search does,
      with no page load. A click with a key held, or a middle click, is the
@@ -127,6 +159,7 @@ export function Markdown({
       className={styles.markdown}
       data-testid={testId}
       data-rendered="true"
+      ref={box}
       onClick={onClick}
       dangerouslySetInnerHTML={{ __html: html }}
     />

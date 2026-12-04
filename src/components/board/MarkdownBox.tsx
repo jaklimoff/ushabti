@@ -29,7 +29,10 @@ type Send = <T>(write: () => Promise<T>) => Promise<T>;
    the key, the modifiers, the target and the two stops, which both have. */
 type KeyboardEventLike = KeyboardEvent<HTMLTextAreaElement>;
 
-type BoxProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange" | "ref">;
+type BoxProps = Omit<
+  TextareaHTMLAttributes<HTMLTextAreaElement>,
+  "value" | "onChange" | "ref" | "autoFocus"
+> & { autoFocus?: boolean | (() => boolean) };
 
 /* CodeMirror comes in its own chunk, so the board itself does not carry it.
    The panel asks for it as it opens, so a click on the description does not
@@ -66,6 +69,7 @@ export function MarkdownBox({
   onUploaded,
   boxRef,
   live = false,
+  line = false,
   preview,
   waiting,
   onKeyDown,
@@ -89,6 +93,8 @@ export function MarkdownBox({
   boxRef?: RefObject<TextBox | null>;
   /** A CodeMirror box whose lines read as rendered markdown, but the cursor's. */
   live?: boolean;
+  /** A live box of one line of plain words, as the title is. */
+  line?: boolean;
   /** What a live box draws files and keys by, as the page does. */
   preview?: PreviewContext;
   /** What a live box draws in its place until the editor is here. */
@@ -245,6 +251,7 @@ export function MarkdownBox({
               autoFocus={rest.autoFocus}
               pressed={pressed}
               preview={preview}
+              line={line}
               onChange={(text) => write(text)}
               onSelect={() => picker.sync()}
               onKeyDown={(e) => {
@@ -276,6 +283,7 @@ export function MarkdownBox({
     <>
       <textarea
         {...rest}
+        autoFocus={typeof rest.autoFocus === "function" ? rest.autoFocus() : rest.autoFocus}
         ref={ref as RefObject<HTMLTextAreaElement | null>}
         value={value}
         onChange={(e) => {
