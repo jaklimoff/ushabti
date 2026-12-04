@@ -126,10 +126,14 @@ test.describe("The project list shows how every project is going", () => {
     /* The question is for you; the hand-over is said apart, by its own words. */
     await expect(card.getByTestId("project-waiting")).toHaveText("1 for you");
     await expect(card.getByTestId("project-handed")).toHaveText("1 handed over");
-    /* The strip over the projects says it once, and leads to the board. */
-    const strip = page.getByRole("navigation", { name: "Waiting for you" });
-    await expect(strip).toContainText("1 waiting for you");
-    await expect(strip.getByRole("link")).toHaveAttribute("href", `/p/${projectId}`);
+    /* The question is in the Inbox, so the sidebar shows (USH-517). The
+       sidebar says it once and leads to the board; Home draws no strip
+       beside it. */
+    const line = page
+      .getByRole("navigation", { name: "Projects" })
+      .getByRole("link", { name: `${name}: 1 waiting for you` });
+    await expect(line).toHaveAttribute("href", `/p/${projectId}`);
+    await expect(page.getByRole("navigation", { name: "Waiting for you" })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("seen-waiting.png") });
     /* The grip lies on the colour square and frames it exactly. */
     const keyBox = card.getByText(key, { exact: true });

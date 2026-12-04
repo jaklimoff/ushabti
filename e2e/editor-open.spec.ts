@@ -65,16 +65,20 @@ test("a click before the chunk has loaded still opens the editor", async ({ page
   const projectId = await createProject(page, unique("Early"));
   await addTask(page, "Todo", "Open it early");
 
-  /* A fresh page has none of the chunk yet. Once the board is drawn, every
-     script is held until the click is in, so the chunk cannot beat it. */
-  await page.goto(`/p/${projectId}`);
-  await expect(page.getByText("Open it early").first()).toBeVisible();
+  /* A fresh page has none of the chunk yet. The script that carries
+     CodeMirror is held until the click is in, so the chunk cannot beat it.
+     Every other script passes: the task panel is a chunk of its own too
+     (USH-536), and it must come for the panel to open at all. */
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   await page.route("**/_next/static/**/*.js", async (route) => {
-    await held;
-    await route.fallback();
+    const res = await route.fetch();
+    const body = await res.text();
+    if (body.includes(CODEMIRROR)) await held;
+    await route.fulfill({ response: res, body });
   });
+  await page.goto(`/p/${projectId}`);
+  await expect(page.getByText("Open it early").first()).toBeVisible();
   await page.getByText("Open it early").first().click();
   // The box stands in for the editor, with the same words in it.
   const waiting = page.getByTestId("live-editor-wait");

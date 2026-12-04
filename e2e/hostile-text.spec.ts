@@ -113,7 +113,9 @@ test.describe("Hostile text", () => {
   test("every page and route refuses a frame", async ({ request }) => {
     for (const path of ["/login", "/", "/api/health", "/changelog/nothing-here"]) {
       const res = await request.get(path, { maxRedirects: 0 });
-      expect(res.headers()["content-security-policy"], path).toBe("frame-ancestors 'none'");
+      /* The policy holds more directives (USH-534); this test is about the frame. */
+      const csp = (res.headers()["content-security-policy"] ?? "").split(";").map((d) => d.trim());
+      expect(csp, path).toContain("frame-ancestors 'none'");
       expect(res.headers()["x-frame-options"], path).toBe("DENY");
     }
   });
