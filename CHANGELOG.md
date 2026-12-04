@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.65.0 — 2026-12-04
+
 ### Added
 
 - **Back and Forward walk the tasks you opened.** On a board, opening a task and closing the panel are each a step of the browser's history, so Back opens the task you read before, then the board with no panel, and Forward walks them again. Switching views is still no step, and a task that was deleted since is not opened again.
