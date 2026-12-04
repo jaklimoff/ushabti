@@ -266,7 +266,9 @@ test.describe("An order one person picks", () => {
 
     // Mine, and the strip says so.
     await sortBoard(owner.page, "Priority");
-    await expect(owner.page.getByTestId("sort-chip")).toContainText("Priority");
+    await expect(owner.page.getByTestId("sort-chip")).toContainText(
+      "Sorted by Priority, option order",
+    );
     await expect(owner.page.getByTestId("sort-chip")).not.toHaveAttribute("data-shared", "true");
     await expect(owner.page.getByTestId("filter-mine")).toBeVisible();
     expect(await columnOrder(owner.page, "Todo")).toEqual(["Urgent work", "Ordinary work"]);

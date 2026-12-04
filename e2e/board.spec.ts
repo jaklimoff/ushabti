@@ -434,7 +434,7 @@ test.describe("Ordering a board", () => {
 
       // Every column is in the order, and a card with no priority goes last.
       await sortBoard(page, "Priority");
-      await expect(page.getByTestId("sort-chip")).toContainText("Priority");
+      await expect(page.getByTestId("sort-chip")).toContainText("Sorted by Priority, option order");
       expect(await columnOrder(page, "Todo")).toEqual(["Beetle", "Aardvark", "Cricket"]);
 
       /* The order the board reads back is not proof on its own: a write that
@@ -503,7 +503,9 @@ test.describe("Ordering a board", () => {
     },
   );
 
-  test("the same press turns it around, and it holds across a reload", async ({ page }) => {
+  test("the same press turns it around, and it holds across a reload", async ({
+    page,
+  }, testInfo) => {
     await register(page);
     const projectId = await createProject(page, unique("Around"));
     await aPricedBoard(page);
@@ -517,8 +519,15 @@ test.describe("Ordering a board", () => {
     expect(await columnOrder(page, "Todo")).toEqual(["Aardvark", "Beetle", "Cricket"]);
 
     await page.goto(`/p/${projectId}`);
-    await expect(page.getByTestId("sort-chip")).toContainText("Priority");
+    await expect(page.getByTestId("sort-chip")).toContainText("Sorted by Priority, reverse order");
     expect(await columnOrder(page, "Todo")).toEqual(["Aardvark", "Beetle", "Cricket"]);
+
+    // The chip's body is the way back into the panel, as a rule chip's is.
+    await page.getByTestId("sort-chip-open").click();
+    await expect(page.getByTestId("sort-menu")).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("seen-sort-chip-opens.png") });
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("sort-menu")).toHaveCount(0);
 
     // A third press is the way back, exactly as a heading's third press is.
     await sortBoard(page, "Priority");

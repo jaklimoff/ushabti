@@ -423,7 +423,7 @@ describe("Filters inside a view", () => {
     await gone(byTestId("filter-row"));
   });
 
-  test("the sort chip asks in the same voice as a rule chip", async () => {
+  test("the sort chip looks like a rule chip, and asks in the same voice", async () => {
     const data = newProject();
     withTask(data, "Urgent thing", { Status: "Todo", Priority: "Urgent" });
     data.views[0].filters = { rules: [rule(data, "Priority", "Urgent")] };
@@ -434,13 +434,29 @@ describe("Filters inside a view", () => {
       const s = getComputedStyle(el);
       return [s.fontFamily, s.fontSize, s.letterSpacing, s.color];
     };
-    const body = (locator: Locator) => locator.element().querySelector("span") as Element;
+    const edge = (el: Element) => {
+      const s = getComputedStyle(el);
+      return [s.borderColor, s.borderWidth, s.height];
+    };
+    const body = (locator: Locator) => locator.element().firstElementChild as Element;
+    const settle = () => new Promise((r) => setTimeout(r, 250));
 
-    // The order itself still reads as code, unlike a rule.
-    const order = voice(body(byTestId("sort-chip")));
-    const ruleBody = voice(chip("Priority is Urgent").element());
-    expect(order[0]).not.toBe(ruleBody[0]);
-    expect(order[3]).not.toBe(ruleBody[3]);
+    const order = byTestId("sort-chip");
+    await expect
+      .element(byTestId("sort-chip-open"))
+      .toHaveTextContent("Sorted by Priority, option order");
+    const ruleBody = chip("Priority is Urgent");
+    const ruleChip = ruleBody.element().parentElement as Element;
+    expect(voice(body(order))).toEqual(voice(ruleBody.element()));
+    expect(edge(order.element())).toEqual(edge(ruleChip));
+
+    // The edge answers the pointer on both, in the same colour.
+    await order.hover();
+    await settle();
+    const sortHover = edge(order.element());
+    await ruleBody.hover();
+    await settle();
+    expect(edge(ruleChip)).toEqual(sortHover);
 
     await page
       .getByRole("button", { name: "Remove the filter Priority is Urgent for everyone" })

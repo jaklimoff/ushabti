@@ -322,13 +322,13 @@ export function sortWayInline(item: CardItem, direction: SortDirection): string 
   return /^[A-Z][a-z]/.test(way) ? way[0].toLowerCase() + way.slice(1) : way;
 }
 
-/** What the chip says: the column, and which way it runs. */
+/** What the chip says: the column, and which way it runs, inside a sentence. */
 export function sortLabel(
   sort: ViewSort,
   columns: CardItem[],
 ): { name: string; way: string } | null {
   const item = columns.find((c) => c.id === sort.columnId);
-  return item ? { name: item.name, way: sortWay(item, sort.direction) } : null;
+  return item ? { name: item.name, way: sortWayInline(item, sort.direction) } : null;
 }
 
 /**

@@ -116,7 +116,9 @@ test.describe("A list view", () => {
     },
   );
 
-  test("holds its order across a reload, and says it is holding one", async ({ page }) => {
+  test("holds its order across a reload, and says it is holding one", async ({
+    page,
+  }, testInfo) => {
     await register(page);
     await createProject(page, unique("Holds"));
     await threeTasks(page);
@@ -126,7 +128,12 @@ test.describe("A list view", () => {
     const sorted = await listOrder(page);
     expect(sorted).toEqual(["First thing", "Second thing", "Third thing"].sort());
 
-    await expect(page.getByTestId("sort-chip")).toContainText("Title");
+    await expect(page.getByTestId("sort-chip")).toContainText("Sorted by Title, A→Z");
+    // A list orders by its headings, so its chip is a label to read.
+    await expect(page.getByTestId("sort-chip-open")).toHaveCount(0);
+    await page.getByTestId("sort-chip").screenshot({
+      path: testInfo.outputPath("seen-list-sort-chip.png"),
+    });
 
     await page.reload();
     await expect(page.getByTestId("list-view")).toBeVisible();

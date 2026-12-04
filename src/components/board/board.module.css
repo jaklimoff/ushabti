@@ -3257,21 +3257,6 @@ button.listHeadCell:focus-visible .listHeadHint {
   color: var(--danger-soft);
 }
 
-/* The order a list is in. It sits with the filter chips because it is the
-   same kind of thing: something the view is doing to what you see. */
-.sortChip {
-  border-color: var(--line-menu);
-}
-
-/* Only the order reads as code. The question the chip asks before its ✕ is a
-   sentence, and reads as a rule chip asking it does. */
-.sortChip:not(.filterChipAsking) .filterChipBody {
-  font-family: var(--font-mono);
-  font-size: var(--t-micro);
-  letter-spacing: 0.04em;
-  color: var(--accent-soft);
-}
-
 .filterClear {
   padding: 0 7px;
   height: 22px;

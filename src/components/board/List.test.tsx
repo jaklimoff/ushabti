@@ -444,17 +444,27 @@ describe("A list view", () => {
     await expect
       .element(listHead("Priority"))
       .toHaveAccessibleName("Priority, option order. Again for reverse order.");
-    await says(chip, "Priority: Option order");
+    await says(chip, "Sorted by Priority, option order");
+
+    /* A list orders by its headings, so the chip is a label: nothing in it
+       but the ✕ is pressed, and its edge does not answer the pointer. */
+    expect(chip.element().querySelectorAll("button")).toHaveLength(1);
+    await gone(byTestId("sort-chip-open"));
+    const edge = () => getComputedStyle(chip.element()).borderColor;
+    const resting = edge();
+    await chip.hover();
+    await new Promise((r) => setTimeout(r, 250));
+    expect(edge()).toBe(resting);
 
     await press(lens, "Title");
     await expect.element(listHead("Title")).toHaveAccessibleName("Title, A→Z. Again for Z→A.");
-    await says(chip, "Title: A→Z");
+    await says(chip, "Sorted by Title, A→Z");
 
     await press(lens, "Title");
     await expect
       .element(listHead("Title"))
       .toHaveAccessibleName("Title, Z→A. Again for the board's own order.");
-    await says(chip, "Title: Z→A");
+    await says(chip, "Sorted by Title, Z→A");
   });
 
   test("cannot be dragged while it is holding an order", async () => {

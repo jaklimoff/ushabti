@@ -375,7 +375,10 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
           cardOpen={cardShown}
           onCard={pressCard}
         />
-        <FilterChips panelOpen={filterOpen || sortOpen} />
+        <FilterChips
+          panelOpen={filterOpen || sortOpen}
+          onSort={view?.kind === "board" ? () => setSortOpen(true) : undefined}
+        />
         {/* The same tasks, drawn three ways. Everything above and below this line
             is the view's, whichever shape it takes. A list, a timeline and a
             roadmap come in chunks of their own; one picked before its chunk is

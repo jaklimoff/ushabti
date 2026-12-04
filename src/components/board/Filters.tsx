@@ -945,7 +945,14 @@ export function SortButton({ open, setOpen }: { open: boolean; setOpen: (v: bool
  * open, so the first answer does not push the board down a line under an open
  * panel.
  */
-export function FilterChips({ panelOpen }: { panelOpen: boolean }) {
+export function FilterChips({
+  panelOpen,
+  onSort,
+}: {
+  panelOpen: boolean;
+  /** Opens the Sort panel. Only a board has one: a list orders by its headings. */
+  onSort?: () => void;
+}) {
   const {
     data,
     view,
@@ -984,7 +991,13 @@ export function FilterChips({ panelOpen }: { panelOpen: boolean }) {
   return (
     <div className={styles.filterRow} data-testid="filter-row">
       {teamSort && (
-        <SortChip sort={teamSort} items={cardItems} shared onClear={() => void setViewSort(null)} />
+        <SortChip
+          sort={teamSort}
+          items={cardItems}
+          shared
+          onOpen={onSort}
+          onClear={() => void setViewSort(null)}
+        />
       )}
 
       {viewFilters.rules.map((rule, i) => {
@@ -1012,7 +1025,12 @@ export function FilterChips({ panelOpen }: { panelOpen: boolean }) {
       )}
 
       {lensSort && (
-        <SortChip sort={lensSort} items={cardItems} onClear={() => void setSort(null)} />
+        <SortChip
+          sort={lensSort}
+          items={cardItems}
+          onOpen={onSort}
+          onClear={() => void setSort(null)}
+        />
       )}
 
       {lens.rules.map((rule, i) => {
@@ -1072,17 +1090,22 @@ export function FilterChips({ panelOpen }: { panelOpen: boolean }) {
  * A list heading says which column and which way, and a board has no heading
  * at all. Both leave the same thing unsaid: that the cards are no longer in
  * the order they can be dragged in. That is why this names the drag rather
- * than just the column, and why it is the one chip both shapes draw.
+ * than just the column, and why it is the one chip both shapes draw. It
+ * wears a rule chip's look, because it is the same kind of thing: something
+ * the view does to what you see. On a board its body opens the Sort panel,
+ * as a rule's body opens its editor; a list has no panel, so there it reads.
  */
 function SortChip({
   sort,
   items,
   shared = false,
+  onOpen,
   onClear,
 }: {
   sort: ViewSort;
   items: CardItem[];
   shared?: boolean;
+  onOpen?: () => void;
   onClear: () => void;
 }) {
   const asking = useConfirm();
@@ -1100,7 +1123,7 @@ function SortChip({
   const label = sortLabel(sort, items);
   if (!label) return null;
   const { name } = label;
-  const said = `${name}: ${label.way}`;
+  const said = `Sorted by ${name}, ${label.way}`;
 
   /* The view's order is the team's: taking it away moves every board that
      reads this view, so it asks first, as a shared rule does. */
@@ -1108,7 +1131,7 @@ function SortChip({
     return (
       <div className={styles.filterAnchor} ref={ref}>
         <span
-          className={`${styles.filterChip} ${styles.sortChip} ${styles.filterChipAsking}`}
+          className={`${styles.filterChip} ${styles.filterChipAsking}`}
           role="alertdialog"
           aria-label={`Remove the order ${name} for everyone?`}
           data-testid="sort-chip-question"
@@ -1130,11 +1153,22 @@ function SortChip({
   return (
     <div className={styles.filterAnchor} ref={ref}>
       <span
-        className={`${styles.filterChip} ${styles.sortChip}`}
+        className={`${styles.filterChip} ${onOpen ? "" : styles.filterChipRead}`}
         data-testid="sort-chip"
         data-shared={shared ? "true" : undefined}
       >
-        <span className={styles.filterChipBody}>{said}</span>
+        {onOpen ? (
+          <button
+            className={styles.filterChipBody}
+            data-testid="sort-chip-open"
+            title="Change the order"
+            onClick={onOpen}
+          >
+            {said}
+          </button>
+        ) : (
+          <span className={styles.filterChipBody}>{said}</span>
+        )}
         <button
           className={styles.filterChipX}
           ref={cross}

@@ -453,19 +453,33 @@ describe("Ordering a board", () => {
     // A select runs in the order its options were put in, not small to large.
     await press("Priority");
     await says(menu.getByRole("option", { name: "Priority" }), "Option order");
-    await says(chip, "Priority: Option order");
+    await says(chip, "Sorted by Priority, option order");
 
     await press("Priority");
     await says(menu.getByRole("option", { name: "Priority" }), "Reverse order");
-    await says(chip, "Priority: Reverse order");
+    await says(chip, "Sorted by Priority, reverse order");
 
     await press("Title");
     await says(menu.getByRole("option", { name: "Title" }), "A→Z");
-    await says(chip, "Title: A→Z");
+    await says(chip, "Sorted by Title, A→Z");
 
     await press("Due");
     await says(menu.getByRole("option", { name: "Due" }), "Earliest first");
-    await says(chip, "Due: Earliest first");
+    await says(chip, "Sorted by Due, earliest first");
+  });
+
+  test("the chip's body opens the Sort panel, as a rule's body opens its editor", async () => {
+    const data = newProject();
+    const { sent } = await draw(data);
+
+    await sortBoard(() => sent("PUT", LENS), "Priority");
+    await gone(byTestId("sort-menu"));
+
+    const body = byTestId("sort-chip-open");
+    await expect.element(body).toHaveAttribute("title", "Change the order");
+    await body.click();
+    await expect.element(byTestId("sort-menu")).toBeVisible();
+    await expect.element(byTestId("sort-button")).toHaveAttribute("aria-expanded", "true");
   });
 
   test("a list is ordered by its headings, so it has no button", async () => {

@@ -384,7 +384,7 @@ describe("the words for which way an order runs", () => {
   it("gives the chip the same words", () => {
     expect(sortLabel({ columnId: "p-due", direction: "asc" }, ITEMS)).toEqual({
       name: "Due",
-      way: "Earliest first",
+      way: "earliest first",
     });
     expect(sortLabel({ columnId: "p-gone", direction: "asc" }, ITEMS)).toBeNull();
   });
