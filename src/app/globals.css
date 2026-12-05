@@ -108,6 +108,8 @@
   --bg-menu-hover: rgba(255, 255, 255, 0.06);
   /* A light wash under the pointer, for a row on any ground. */
   --bg-hover-wash: rgba(255, 255, 255, 0.04);
+  /* The faint ring inside a column, so a tray has an edge without a border. */
+  --line-tray: rgba(255, 255, 255, 0.04);
 
   /* Control geometry. Every button and input picks one of these heights,
      which is why the same button is the same size on every screen. The

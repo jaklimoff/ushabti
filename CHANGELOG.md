@@ -14,6 +14,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Changed
 
+- **The board reads as trays of cards under one view control.** A column is a soft tray with no border and no line under its head, and its count is a plain number. A card stands on a shadow instead of a hairline. The card under the keyboard's cursor has an accent ring with a gap around it, so it no longer looks like a picked card. The views sit in one sunken track, with the open view raised in it, and still drag.
 - **Buttons look pressable, and boxes sit below the page.** A primary button carries a light over its top and a soft shadow, and loses the light when pressed; every button sinks half a pixel under a press. A ghost button sits one step up with no border, and a danger button is a soft red ground. A text box is sunk with an inner edge, and its focus glow is strong enough to see. Buttons and boxes are 30px tall.
 - **Labels and tags read as words, in sentence case.** Field labels, table heads, section titles and tags are now in the same sans as the rest of the page instead of small mono capitals, so a label no longer looks like a task key. A tag has round ends, and a state tag, such as an invite that is out or one whose link expired, wears its status's colour. Mono stays for what a machine wrote: keys, times, versions and code.
 
