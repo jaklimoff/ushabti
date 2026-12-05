@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.68.0 — 2026-12-05
+
 ### Changed
 
 - **The fields of an open task read as words, not as a form.** No rule runs under each row, and a value has no box, ring or tinted fill until you reach for it: hover, keyboard focus or an open picker bring back its ground and its caret. A row of buttons has no tray, Estimate's XS to XL read in the sans, a chip's ✕ and a field's + show when the row is hovered, and the switch is smaller. On a touch screen the caret, the ✕ and the + always show.
