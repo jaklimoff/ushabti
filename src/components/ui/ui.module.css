@@ -21,7 +21,13 @@
     background 140ms var(--ease),
     border-color 140ms var(--ease),
     color 140ms var(--ease),
+    box-shadow 140ms var(--ease),
     filter 140ms var(--ease);
+}
+
+/* A press sinks half a pixel, so the button reads as pushed and not as at rest. */
+.btn:active:not(:disabled) {
+  transform: translateY(0.5px);
 }
 
 .btn:disabled {
@@ -84,9 +90,19 @@
   }
 }
 
+/* Raised before you hover it: a white light over the top half, an inner top
+   edge and a contact shadow. Pressed, the light goes and the shadow turns in. */
 .primary {
-  background: var(--accent);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 55%), var(--accent);
   color: var(--accent-ink);
+  box-shadow: var(--shadow-button-primary);
+}
+
+.primary:active:not(:disabled) {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    0 0 0 1px rgba(5, 36, 43, 0.6);
 }
 
 .primary:hover:not(:disabled) {
@@ -99,6 +115,7 @@
 .primary:disabled {
   opacity: 1;
   background: var(--bg-hover);
+  box-shadow: none;
   color: var(--faint);
 }
 
@@ -116,28 +133,33 @@
     color 140ms var(--ease);
 }
 
-/* The file box's own button is a ghost button, so it shares the paint. */
+/* The file box's own button is a ghost button, so it shares the paint: one
+   ground up, edged by its shadow rather than a border. */
 .ghost,
 .input::file-selector-button {
-  border: 1px solid var(--line-strong);
-  color: var(--muted);
+  border: 1px solid transparent;
+  background: var(--bg-tag);
+  color: var(--text);
   font-weight: 500;
+  box-shadow: var(--shadow-button);
 }
 
 .ghost:hover:not(:disabled),
 .input:hover:not(:disabled)::file-selector-button {
-  background: var(--bg-hover);
+  background: #272a31;
   color: var(--text);
 }
 
+/* A soft red ground: it says what it does without a border shouting it. */
 .danger {
-  border: 1px solid var(--danger-line);
+  border: 1px solid transparent;
+  background: var(--danger-bg);
   color: var(--danger-text);
   font-weight: 500;
 }
 
 .danger:hover:not(:disabled) {
-  background: var(--danger-bg);
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
   color: var(--danger-text);
 }
 
@@ -247,8 +269,11 @@
   height: var(--control-h);
   padding: 0 9px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line-dash);
+  border: 1px solid transparent;
   background: var(--bg-input);
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    inset 0 1px 2px rgba(0, 0, 0, 0.3);
   color: var(--text);
   font-size: var(--t-body);
   outline: none;
@@ -258,7 +283,9 @@
     box-shadow 140ms var(--ease);
 }
 
-/* A box with the cursor in it wears the accent and a soft glow, so it is
+/* A box sits lower than the page: an inner edge and a faint inner shadow in
+   place of a border.
+   A box with the cursor in it wears the accent and a soft glow, so it is
    found at a glance and never by the browser's ring. */
 .input:focus,
 .input:focus-visible {
@@ -272,11 +299,13 @@
   background: var(--bg-sub);
   color: var(--muted);
   border-style: dashed;
+  border-color: var(--line-dash);
+  box-shadow: none;
   cursor: default;
 }
 
 .input[readonly]:focus {
-  border-color: var(--line-strong);
+  border-color: var(--line-dash);
   box-shadow: none;
 }
 
@@ -314,6 +343,12 @@
 .inputInvalid,
 .inputInvalid:focus {
   border-color: var(--danger-ring);
+}
+
+.inputInvalid:not(:focus) {
+  box-shadow:
+    inset 0 0 0 1px var(--danger-ring),
+    inset 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 .inputInvalid:focus {

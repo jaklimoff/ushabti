@@ -194,9 +194,9 @@ describe("Settings draws its controls dark", () => {
       color: css(fileButton(), "color"),
       border: css(fileButton(), "border-top-color"),
     }).toEqual({
-      background: "rgba(0, 0, 0, 0)",
-      color: token("--muted"),
-      border: token("--line-strong"),
+      background: token("--bg-tag"),
+      color: token("--text"),
+      border: "rgba(0, 0, 0, 0)",
     });
   });
 });
@@ -217,7 +217,7 @@ async function textLook(button: Locator) {
 /** A text button is quiet until the pointer is on it, and says when it has focus. */
 async function expectTextButton(button: Locator) {
   expect(await textLook(button)).toEqual({
-    height: 28,
+    height: 30,
     border: "0px",
     transform: "none",
     mono: false,
@@ -242,14 +242,18 @@ describe("A button in Views looks like a button", () => {
     await looks(label, "color", token("--text-meta"));
   });
 
-  test("the ghost border and the danger words are tokens", async () => {
+  test("the ghost is raised with no border and the danger is a soft red ground", async () => {
     const drawn = await draw("import", <ImportPanel />);
     await expect.element(fileBox()).toBeEnabled();
-    expect(css(fileButton(), "border-top-color")).toBe(token("--line-strong"));
+    expect(css(fileButton(), "border-top-color")).toBe("rgba(0, 0, 0, 0)");
+    expect(css(fileButton(), "box-shadow")).toContain("rgba(0, 0, 0, 0.4) 0px 1px 2px 0px");
     await drawn.screen.unmount();
 
     await draw("project", <ProjectPanel files={false} />);
     const danger = page.getByRole("button", { name: "Delete project" });
     await looks(danger, "color", token("--danger-text"));
+    await looks(danger, "background-color", "rgba(224, 87, 77, 0.14)");
+    await looks(danger, "border-top-color", "rgba(0, 0, 0, 0)");
+    expect(danger.element().getBoundingClientRect().height).toBe(30);
   });
 });

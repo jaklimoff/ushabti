@@ -71,7 +71,7 @@ describe("A settings select is the app's own menu", () => {
     expect(document.querySelectorAll("select")).toHaveLength(0);
     await expect.element(progress).toHaveAttribute("role", "combobox");
     expect(progress.element().textContent).toMatch(/Tasks/);
-    expect(progress.element().getBoundingClientRect().height).toBe(28);
+    expect(progress.element().getBoundingClientRect().height).toBe(30);
 
     /* A select lines up with its neighbours, however short its words. */
     expect(progress.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(120);

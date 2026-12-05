@@ -14,6 +14,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Changed
 
+- **Buttons look pressable, and boxes sit below the page.** A primary button carries a light over its top and a soft shadow, and loses the light when pressed; every button sinks half a pixel under a press. A ghost button sits one step up with no border, and a danger button is a soft red ground. A text box is sunk with an inner edge, and its focus glow is strong enough to see. Buttons and boxes are 30px tall.
 - **Labels and tags read as words, in sentence case.** Field labels, table heads, section titles and tags are now in the same sans as the rest of the page instead of small mono capitals, so a label no longer looks like a task key. A tag has round ends, and a state tag, such as an invite that is out or one whose link expired, wears its status's colour. Mono stays for what a machine wrote: keys, times, versions and code.
 
 - **Each layer sits on its own ground, edged by one white line.** The page, a column, a card and a menu each step clearly lighter as they rise, so a menu no longer has the card's own colour. The edges are one faint white line that reads the same on every ground, and a row under the pointer is a light wash rather than a grey that hid the edges.

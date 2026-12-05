@@ -57,7 +57,7 @@
   --accent-line: rgba(63, 176, 200, 0.3);
   --accent-ring: rgba(63, 176, 200, 0.55);
   --accent-bg: rgba(63, 176, 200, 0.14);
-  --focus-glow: rgba(63, 176, 200, 0.16);
+  --focus-glow: rgba(63, 176, 200, 0.3);
   /* The faintest teal: the ground of a quote. */
   --accent-wash: rgba(63, 176, 200, 0.05);
   /* A picked card or row: a fill, not a third ring, so a run of picks reads
@@ -112,7 +112,7 @@
   /* Control geometry. Every button and input picks one of these heights,
      which is why the same button is the same size on every screen. The
      third is the front door's alone: the sign-in pages, and nowhere else. */
-  --control-h: 28px;
+  --control-h: 30px;
   --control-h-lg: 34px;
   --control-h-xl: 40px;
 
