@@ -307,12 +307,10 @@
     background 120ms var(--ease),
     box-shadow 120ms var(--ease),
     color 120ms var(--ease);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
   line-height: 1.3;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   overflow-wrap: anywhere;
   color: var(--text-meta);
 }
@@ -483,11 +481,9 @@
 
 .changedLabel {
   margin-top: 3px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 
@@ -1484,11 +1480,9 @@
    strip's amber while it waits. It never breaks inside itself. */
 .runState {
   white-space: nowrap;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--accent-soft);
 }
 
@@ -1715,10 +1709,8 @@
 }
 
 .pastEnded {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 
@@ -2089,9 +2081,9 @@
 
 .fileKind {
   display: grid;
+  font-family: var(--font-mono);
   place-items: center;
   font-size: var(--t-label);
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 
@@ -2183,10 +2175,8 @@
   min-height: 26px;
   background: var(--bg-top);
   border-bottom: 1px solid var(--line);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-label);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 
@@ -2276,10 +2266,8 @@
 }
 
 .columnsGroupName {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-label);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 

@@ -332,11 +332,9 @@
 
 .section {
   padding: 12px 8px 6px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 

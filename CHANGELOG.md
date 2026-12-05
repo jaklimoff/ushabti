@@ -14,6 +14,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Changed
 
+- **Labels and tags read as words, in sentence case.** Field labels, table heads, section titles and tags are now in the same sans as the rest of the page instead of small mono capitals, so a label no longer looks like a task key. A tag has round ends, and a state tag, such as an invite that is out or one whose link expired, wears its status's colour. Mono stays for what a machine wrote: keys, times, versions and code.
+
 - **Each layer sits on its own ground, edged by one white line.** The page, a column, a card and a menu each step clearly lighter as they rise, so a menu no longer has the card's own colour. The edges are one faint white line that reads the same on every ground, and a row under the pointer is a light wash rather than a grey that hid the edges.
 - **Corners follow what they round, and things that float lift off the page.** A chip, a control, a card, a panel and a sheet each have their own corner, and a menu's rows nest inside its corners. A menu, a popover and a lifted card draw a faint edge and soft layered shadows instead of one wide dark blur, and a card is as round as a menu.
 - **Words read in three greys, and nothing is smaller than 11px.** Every word on screen is the text grey, the muted grey or the meta grey, and all three hold 4.5:1. The smallest labels went from 9.5px to 11px. A waiting chip, a warn line and a live tag now set their words in a lighter tone of their own colour, so they read on their ground.

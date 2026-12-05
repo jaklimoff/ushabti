@@ -670,6 +670,12 @@ and what is easy to get wrong.
   greys are for decoration only: a rule, a dot, an empty slot. A label in
   `--faint` measures about 2.8:1, which is how four spellings of the field label
   ended up in three greys.
+- **Every label is sentence case, and mono is for what a machine wrote.** A
+  field label, a table head, a section eyebrow, a tab and a tag are words
+  somebody reads, so they are the sans with no letter-spacing, and no rule sets
+  `text-transform: uppercase`. Mono capitals made a label look like an id. Mono
+  stays for task keys, times, dates in a chip, versions, file kinds, tokens and
+  code.
 - **Off the board, geometry comes from `components/ui/`.** A button, an input,
   a tag and a card are declared once. They used to be declared three times
   each, at three different heights. The board's top bar takes its geometry

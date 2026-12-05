@@ -232,13 +232,13 @@ async function expectTextButton(button: Locator) {
 }
 
 describe("A button in Views looks like a button", () => {
-  test("Make main is a text button; Shows as stays a label", async () => {
+  test("Make main is a text button; Shows as stays a label in sentence case", async () => {
     await draw("views", <ViewsPanel />);
 
     await expectTextButton(page.getByRole("button", { name: "Make List the main view" }));
 
     const label = page.getByText("Shows as", { exact: true }).first();
-    expect(await textLook(label)).toMatchObject({ transform: "uppercase", mono: true });
+    expect(await textLook(label)).toMatchObject({ transform: "none", mono: false });
     await looks(label, "color", token("--text-meta"));
   });
 

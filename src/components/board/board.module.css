@@ -222,11 +222,9 @@
 }
 
 .pickCount {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   white-space: nowrap;
   color: var(--accent-soft);
 }
@@ -2192,7 +2190,7 @@ button.cardParent:hover .cardParentTitle {
  * would have nowhere to be.
  */
 /*
- * The head is the caps labels over a hairline, as every table head in the app
+ * The head is the labels over a hairline, as every table head in the app
  * is. A band a step lighter than the rows was too faint to read as a band and
  * only made this head unlike the others. Once the rows slide under it, it
  * lifts with a soft shadow, so the seam says which is which.
@@ -2215,8 +2213,8 @@ button.cardParent:hover .cardParentTitle {
   box-shadow: var(--shadow-scrolled);
 }
 
-/* The app's one mono caps label: the words the app writes, at a size and a
-   grey that can be read. */
+/* A label: the words the app writes, in sentence case, at a size and a grey
+   that can be read. */
 .listHeadCell {
   display: flex;
   align-items: center;
@@ -2224,11 +2222,9 @@ button.cardParent:hover .cardParentTitle {
   padding-right: 4px;
   border: 0;
   background: none;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
   white-space: nowrap;
   /* Clipped rather than hidden: a hidden box may be squeezed to nothing, and
@@ -3813,11 +3809,9 @@ button.listHeadCell:focus-visible .listHeadHint {
   align-items: flex-end;
   padding-bottom: 5px;
   background: var(--bg-sub);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
   white-space: nowrap;
   overflow: hidden;
@@ -4237,11 +4231,9 @@ button.listHeadCell:focus-visible .listHeadHint {
   padding: 0 10px 4px 14px;
   border-right: 1px solid var(--line);
   background: var(--bg);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
   white-space: nowrap;
 }
@@ -4399,11 +4391,9 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 .roadmapAddLabel {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 
@@ -4832,11 +4822,9 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 .timelineSectionName,
 .timelineSectionCount {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .timelineSectionCount {

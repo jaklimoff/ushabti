@@ -333,7 +333,7 @@ function HookBox({
             if (urlEdit) void save({ url: urlEdit });
           }}
         />
-        {!hook.active && <Tag>off</Tag>}
+        {!hook.active && <Tag>Off</Tag>}
         <Button variant="text" onClick={() => void save({ active: !hook.active })}>
           {hook.active ? "Turn off" : "Turn on"}
         </Button>

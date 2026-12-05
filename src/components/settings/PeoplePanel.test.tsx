@@ -450,7 +450,7 @@ describe("The members table", () => {
     expect(faces.length).toBe(3);
     for (const face of faces) expect(face.getBoundingClientRect().width).toBe(32);
     // Only the viewer's own row says "you".
-    const you = page.getByText("you", { exact: true });
+    const you = page.getByText("You", { exact: true });
     await expect.element(you).toBeVisible();
     expect(you.elements()).toHaveLength(1);
     expect(you.element().closest("[class*=memberWho]")?.textContent).toContain("Ada Tester");

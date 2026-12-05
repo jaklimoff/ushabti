@@ -249,7 +249,7 @@ function BuiltinRow({ id }: { id: MovingBuiltin }) {
         <span className={styles.builtinName}>{name}</span>
         <div className={styles.propTags}>
           <Tag title="Every task has it. It moves, and nothing else about it changes here.">
-            built in
+            Built in
           </Tag>
         </div>
       </div>
@@ -429,7 +429,7 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
         <div className={styles.propTags}>
           <Tag title={PROPERTY_TYPE_HINT[property.type]}>{PROPERTY_TYPE_LABEL[property.type]}</Tag>
           {dated && property.type !== "iteration" && (
-            <Tag title="Each option has a start and a target date">dated</Tag>
+            <Tag title="Each option has a start and a target date">Dated</Tag>
           )}
           {rolesOf(property, data).map((role) => (
             <Tag

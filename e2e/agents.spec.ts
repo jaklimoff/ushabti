@@ -168,7 +168,7 @@ test.describe("Agents on the board", () => {
       const pausing = runClient(token, ["pause", task.key, "--every", "1", "--for", "1"]);
       try {
         await expect(page.getByTestId("panel-run-pending")).toBeHidden();
-        await expect(panel).toContainText("paused");
+        await expect(panel).toContainText("Paused");
         await expect(held.getByTestId("card-run-step")).toHaveText("Paused");
 
         await panel.getByRole("button", { name: "Resume" }).click();
@@ -191,7 +191,7 @@ test.describe("Agents on the board", () => {
       // The buttons and the bar go with the run. The tab stays, because the run
       // is now a record, and the row says how it ended. The row is waited for
       // first: it is what proves the panel has read the task again.
-      await expect(page.getByTestId("past-run").first()).toContainText("taken over");
+      await expect(page.getByTestId("past-run").first()).toContainText("Taken over");
       await expect(page.getByTestId("panel-run")).toBeHidden();
       await expect(held.getByTestId("card-run")).toBeHidden();
       await expect(page.getByTestId("panel-head-run")).toBeHidden();
@@ -268,7 +268,7 @@ test.describe("Agents on the board", () => {
        "hidden" to every question while its read is still out. */
     await held.click();
     await page.getByTestId("agent-tab").click();
-    await expect(page.getByTestId("past-run").first()).toContainText("lost");
+    await expect(page.getByTestId("past-run").first()).toContainText("Lost");
     await expect(page.getByTestId("panel-run")).toBeHidden();
     await page.getByRole("tab", { name: /^Activity/ }).click();
     await expect(page.getByText("stopped answering, so the board closed")).toBeVisible();

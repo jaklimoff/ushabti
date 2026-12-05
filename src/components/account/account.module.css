@@ -158,8 +158,6 @@ input.email[readonly]:focus-visible {
 .version {
   font-family: var(--font-mono);
   font-size: var(--t-chip);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
   text-align: center;
 }

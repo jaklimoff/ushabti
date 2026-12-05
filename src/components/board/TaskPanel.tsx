@@ -1941,7 +1941,7 @@ function AgentRunBlock({
         />
         <span className={styles.runAgent}>{run.agent.name}</span>
         <span className={styles.runState}>
-          {life === "reporting" ? STATUS_WORD[run.status] : LIFE_WORD[life]}
+          {firstUp(life === "reporting" ? STATUS_WORD[run.status] : LIFE_WORD[life])}
         </span>
         <span className={styles.runSince}>started {since} ago</span>
       </div>
@@ -2505,7 +2505,7 @@ function PastRuns({
               <span className={styles.pastDot}>·</span>
               <span className={styles.pastWhen}>{words.length}</span>
               <span className={styles.pastDot}>·</span>
-              <span className={styles.pastEnded}>{words.ended}</span>
+              <span className={styles.pastEnded}>{firstUp(words.ended)}</span>
               {/* The goal takes the rest of the line, and a line of its own
                   on a screen too narrow to hold both. */}
               <span className={styles.pastGoal}>{run.goal}</span>
@@ -3755,4 +3755,10 @@ function CommentItem({
       </div>
     </div>
   );
+}
+
+/* A state word reads in a sentence elsewhere; standing alone as a label it
+   opens with a capital. */
+function firstUp(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
 }

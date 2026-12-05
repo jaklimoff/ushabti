@@ -135,7 +135,7 @@
 
   /* Type. The sizes the interface actually uses, named. */
   --t-label: 11px;
-  /* A chip, a key or a mono caps label: the one size between the two. */
+  /* A chip, a key or a small label: the one size between the two. */
   --t-chip: 11px;
   --t-micro: 11px;
   --t-small: 11.5px;

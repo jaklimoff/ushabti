@@ -66,27 +66,37 @@ export function Spacer() {
   return <span className={styles.spacer} />;
 }
 
+/** The state tags, each on its status's own ground. */
+const TAG_TONE = {
+  live: styles.tagLive,
+  waiting: styles.tagWaiting,
+  warn: styles.tagWarn,
+  danger: styles.tagDanger,
+} as const;
+
 /**
- * A word the app writes about a row, in the label's voice: mono capitals.
- * `dot` puts a 6 px dot of that colour before it, so a tag that stands for a
+ * A word the app writes about a row, in sentence case with round ends.
+ * `tone` names a state, which wears that status's ground and words. `dot` puts a 6 px dot of that colour before it, so a tag that stands for a
  * thing with a colour (a role, an option) differs from a type by more than
  * its tint.
  */
 export function Tag({
   children,
   accent = false,
+  tone,
   dot,
   title,
 }: {
   children: React.ReactNode;
   accent?: boolean;
+  tone?: keyof typeof TAG_TONE;
   dot?: string;
   title?: string;
 }) {
   return (
     <span
       title={title}
-      className={`${styles.tag} ${accent ? styles.tagAccent : styles.tagNeutral}`}
+      className={`${styles.tag} ${tone ? TAG_TONE[tone] : accent ? styles.tagAccent : styles.tagNeutral}`}
     >
       {dot && <span className={styles.dot} style={{ background: dot }} aria-hidden="true" />}
       {children}

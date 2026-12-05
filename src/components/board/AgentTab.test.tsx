@@ -173,7 +173,7 @@ describe("The Agent tab", () => {
     await gone(byTestId("panel-run"));
     const row = byTestId("past-run").first();
     await expect.element(row).toMatchTextContent("Historian");
-    await expect.element(row).toMatchTextContent("finished");
+    await expect.element(row).toMatchTextContent("Finished");
     await expect.element(row).toMatchTextContent("Write the queue tests");
 
     // Pressing it opens the plan and the log as they were left.
@@ -255,7 +255,7 @@ describe("The Agent tab", () => {
     ring();
     await expect.element(held.getByTestId("card-run-step")).toHaveTextContent("Writing");
     await held.click();
-    await expect.element(byTestId("panel-run")).toMatchTextContent("paused");
+    await expect.element(byTestId("panel-run")).toMatchTextContent("Paused");
     await close.click();
 
     // A run that asks opens on the question.

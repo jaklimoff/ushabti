@@ -393,7 +393,7 @@ function MemberRow({
         <span className={styles.memberWho}>
           <span className={styles.memberNameLine}>
             <span className={styles.memberName}>{member.name}</span>
-            {isSelf && <Tag>you</Tag>}
+            {isSelf && <Tag>You</Tag>}
           </span>
           <span className={styles.memberMail}>{member.email}</span>
         </span>
@@ -500,7 +500,7 @@ function InviteRow({
           <span className={styles.roleText}>{roleWord(invite.role)}</span>
         </span>
         <span className={styles.memberReset}>
-          <Tag accent={invite.live}>{invite.live ? "invited" : "link expired"}</Tag>
+          <Tag tone={invite.live ? "live" : "warn"}>{invite.live ? "Invited" : "Link expired"}</Tag>
         </span>
       </span>
       {canWithdraw && (

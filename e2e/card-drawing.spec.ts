@@ -132,7 +132,7 @@ test.describe("Card drawing", () => {
           rows.map(
             (row) =>
               row.querySelector<HTMLInputElement>('input[aria-label$=" property"]')?.value ??
-              row.textContent?.replace("built in", "").trim(),
+              row.textContent?.replace("Built in", "").trim(),
           ),
         );
     await expect

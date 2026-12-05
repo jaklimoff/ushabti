@@ -142,7 +142,7 @@
 }
 
 /* A quiet press inside a row: words and no box, so it does not shout over
-   the row it acts on, and still not a label, which is mono capitals. */
+   the row it acts on, and still not a label, which is a quieter grey. */
 .text {
   padding: 0 8px;
   color: var(--muted);
@@ -660,19 +660,16 @@
   }
 }
 
-/* The one label the app writes: a field, a table head, a section eyebrow, a
-   tag. Mono capitals for words the app writes; sentence case for words people
-   write, and for every link, tab and button, which go somewhere or act. It
-   never wraps mid-phrase. `Field`, `Label` and `Tag` all draw it: mono,
-   --t-chip, 500, 0.08em. */
+/* The one label the app writes: a field, a table head, a section eyebrow. A
+   label is a word somebody reads, so it is sans in sentence case; mono is for
+   what a machine wrote. It never wraps mid-phrase. */
 .fieldLabel {
-  font-family: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;
-  font-size: var(--t-chip);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
+  font-size: var(--t-body);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
   white-space: nowrap;
-  color: var(--text-meta);
+  color: var(--muted);
 }
 
 .fieldNote {
@@ -763,28 +760,49 @@
 
 /* ---- tag ----------------------------------------------------------- */
 
+/* A word about a row, with round ends. A state tag wears its status's own
+   ground and words, so a tag and a chip of the same state read alike. */
 .tag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 6px;
-  border-radius: var(--r-xs);
-  font-family: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;
-  font-size: var(--t-chip);
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
+  font-size: var(--t-small);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
   white-space: nowrap;
 }
 
 .tagNeutral {
-  background: var(--bg-tag);
+  background: rgba(255, 255, 255, 0.07);
   color: var(--muted);
 }
 
 .tagAccent {
   background: var(--accent-bg);
   color: var(--accent-soft);
+}
+
+.tagLive {
+  background: var(--live-soft);
+  color: var(--live-text);
+}
+
+.tagWaiting {
+  background: var(--waiting-soft);
+  color: var(--waiting-text);
+}
+
+.tagWarn {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.tagDanger {
+  background: var(--danger-bg);
+  color: var(--danger-text);
 }
 
 /* ---- task line ----------------------------------------------------- */

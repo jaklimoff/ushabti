@@ -1,8 +1,8 @@
 /*
  * Settings is several pages behind one rail, not one scroll. The rail is
  * navigation, so its items are sentence-case sans, as every other place to go
- * in the app is. Only the group titles wear the mono caps, because they are
- * labels: they name a group and go nowhere.
+ * in the app is. The group titles are labels: they name a group and go
+ * nowhere, so they are smaller and greyer, and still sentence case.
  */
 
 .page {
@@ -116,11 +116,9 @@
   .railGroupTitle {
     display: block;
     padding: 0 10px 4px;
-    font-family: var(--font-mono);
+    font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
     font-size: var(--t-chip);
     font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     color: var(--text-meta);
   }
 }
@@ -132,8 +130,7 @@
   min-height: 32px;
   padding: 0 10px;
   border-radius: var(--r-sm);
-  /* A place to go, so it reads as navigation: sans, sentence case. The caps
-     are for labels. */
+  /* A place to go, so it reads as navigation, a size above a label. */
   font-size: var(--t-ui);
   font-weight: 500;
   color: var(--muted);
@@ -212,8 +209,6 @@
 .railVersion {
   font-family: var(--font-mono);
   font-size: var(--t-chip);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 
@@ -642,11 +637,9 @@ button.whenOut:hover {
   .planHead {
     padding: 0 6px 4px 8px;
     border-bottom: 1px solid var(--line);
-    font-family: var(--font-mono);
+    font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
     font-size: var(--t-chip);
     font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     white-space: nowrap;
     color: var(--text-meta);
   }
@@ -870,8 +863,6 @@ button.whenOut:hover {
   color: var(--text-meta);
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .popHead:not(:first-child) {
@@ -1716,17 +1707,15 @@ label.act > input {
   }
 }
 
-/* The one mono caps label, so it is readable. */
+/* A table head, in the label voice. */
 .cardHead {
   margin: 0;
   padding: 8px 13px;
   border-bottom: 1px solid var(--line);
   background: var(--bg-sub);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   white-space: nowrap;
   color: var(--text-meta);
 }
@@ -1904,11 +1893,9 @@ label.act > input {
   width: var(--label-col);
   flex: 0 0 var(--label-col);
   padding-top: 6px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   white-space: nowrap;
   color: var(--text-meta);
 }
@@ -2054,19 +2041,15 @@ label.act > input {
 }
 
 .previewTitle {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 
 .previewLive {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--accent-soft);
 }
 
@@ -2376,11 +2359,9 @@ textarea.rulesBox {
     padding: 8px 13px;
     border-bottom: 1px solid var(--line);
     background: var(--bg-sub);
-    font-family: var(--font-mono);
+    font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
     font-size: var(--t-chip);
     font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     white-space: nowrap;
     color: var(--text-meta);
   }
@@ -2532,11 +2513,9 @@ textarea.rulesBox {
 
 .viewPartHead {
   margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 
@@ -2856,11 +2835,9 @@ div.hookRow {
 }
 
 .roleName {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--accent-soft);
 }
 
@@ -3151,10 +3128,8 @@ div.hookRow {
 .edgeRailLabel {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 
@@ -3205,11 +3180,9 @@ div.hookRow {
 }
 
 .zoneLabel {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 
@@ -3474,11 +3447,9 @@ div.hookRow {
 }
 
 .chipPopLabel {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
 }
 
@@ -3563,11 +3534,9 @@ div.hookRow {
 /* The corner says what the grid answers, in the one label voice. */
 .typeGridHead {
   width: 160px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
   font-size: var(--t-chip);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-meta);
   white-space: nowrap;
 }

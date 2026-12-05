@@ -145,7 +145,7 @@ test.describe("Invites", () => {
 
     // The table reads Person and Role, and the owner's own row says "you".
     await expect(page.getByText("Person", { exact: true })).toBeVisible();
-    await expect(page.getByText("you", { exact: true })).toBeVisible();
+    await expect(page.getByText("You", { exact: true })).toBeVisible();
 
     await page.getByLabel("Role of the new member").click();
     await page.getByRole("option", { name: "Admin", exact: true }).click();
@@ -230,7 +230,12 @@ test.describe("Invites", () => {
 
     await page.reload();
     const row = page.getByTestId("invite-row").filter({ hasText: email });
-    await expect(row.getByText("link expired")).toBeVisible();
+    const expired = row.getByText("Link expired", { exact: true });
+    await expect(expired).toBeVisible();
+    // A tag is a word in the sans, and a state tag wears its status's colour.
+    await expect(expired).toHaveCSS("text-transform", "none");
+    await expect(expired).toHaveCSS("border-radius", "999px");
+    await page.screenshot({ path: testInfo.outputPath("seen-invite-tags.png") });
     const again = await add(page, email);
     expect(again.status).toBe(201);
     expect(again.link).not.toBe(old);

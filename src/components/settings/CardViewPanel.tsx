@@ -79,7 +79,7 @@ export function CardPanel() {
               </span>
               <span className={styles.whoseName}>{view.name}</span>
               {view.cardView != null ? (
-                <Tag accent>own</Tag>
+                <Tag accent>Own</Tag>
               ) : (
                 <span className={styles.whoseFollows}>default</span>
               )}
@@ -625,7 +625,7 @@ function Preview({ items, lit }: { items: CardItem[]; lit: string | null }) {
     <aside className={styles.preview} aria-label="What a card looks like">
       <div className={styles.previewHead}>
         <span className={styles.previewTitle}>On the board</span>
-        <span className={styles.previewLive}>live</span>
+        <span className={styles.previewLive}>Live</span>
       </div>
       <div className={styles.previewCards} ref={cards}>
         {tasks.map((task) => (

@@ -48,7 +48,7 @@ describe("The Card page", () => {
     const links = whose().getByRole("link");
     await expect
       .poll(() => links.elements().map((a) => a.textContent))
-      .toEqual(["Default", "Boardown", "Phasesdefault"]);
+      .toEqual(["Default", "BoardOwn", "Phasesdefault"]);
     await expect
       .element(whose().getByRole("link", { name: "Default", exact: true }))
       .toHaveAttribute("aria-current", "page");

@@ -260,7 +260,7 @@ function ViewRow({
               accent
               title="The view a board opens on. It is the one view that cannot be deleted."
             >
-              main
+              Main
             </Tag>
           ) : (
             canEdit && (
