@@ -1897,7 +1897,9 @@ commands.watch = async function watch() {
           projectId,
           cursor,
           seen: seenOrder.slice(-500),
-          ...(view ? { viewId: view.id, held: [...held.values()] } : {}),
+          ...(view
+            ? { viewId: view.id, held: [...held.values()], aside: [...setAside.values()] }
+            : {}),
         }),
       );
     } catch (err) {
@@ -1935,11 +1937,30 @@ commands.watch = async function watch() {
      pass the watcher takes what the view shows, names it and is free. A task
      it took is set aside until a pass sees it outside the view with no run of
      this agent open, so a task left in the view does not start again in a
-     loop. The owner's decision of 2026-12-05. The set lives in memory. */
+     loop. The owner's decision of 2026-12-05. With --state the set is kept
+     in the file, with the task's updatedAt as the watcher last saw it while
+     no session of it was working, so a restart knows what it worked on. */
   const levels = Boolean(view) && triggers.has("assigned");
   const PASS_MS = Number(process.env.USHABTI_WATCH_PASS_MS) || 300_000;
-  /** By task id: { taskId, key, runId, runOpen, ended, noted }. */
+  /** By task id: { taskId, key, runId, runOpen, ended, noted, updatedAt }. */
   const setAside = new Map();
+  if (view && saved?.projectId === projectId && saved.viewId === view.id) {
+    for (const a of Array.isArray(saved.aside) ? saved.aside : []) {
+      if (!a?.taskId) continue;
+      setAside.set(a.taskId, {
+        taskId: a.taskId,
+        key: a.key ?? a.taskId,
+        runId: a.runId ?? null,
+        runOpen: Boolean(a.runOpen && a.runId),
+        ended: a.ended ?? null,
+        noted: Boolean(a.noted),
+        updatedAt: typeof a.updatedAt === "string" ? a.updatedAt : null,
+      });
+    }
+  }
+  /* The first pass after a start frees what changed while the watcher was
+     down: it cannot know whether the task left the view meanwhile. */
+  let firstPass = true;
   /** A claim refused, by task id: { at, conflict, sawRun }. */
   const refused = new Map();
 
@@ -1967,6 +1988,9 @@ commands.watch = async function watch() {
 
   function start(job) {
     active.set(job.taskId, job);
+    // What the session writes is its own, so the stamp is taken after it.
+    const before = setAside.get(job.taskId);
+    if (before) before.updatedAt = null;
     void work(job).finally(() => {
       active.delete(job.taskId);
       /* What the run came to, for a task the view's pass set aside: a reply
@@ -2241,7 +2265,8 @@ commands.watch = async function watch() {
   async function factsOf(queue) {
     const facts = new Map();
     if (queue.rows.every((t) => Array.isArray(t.assigneeIds) && "run" in t)) {
-      for (const t of queue.rows) facts.set(t.id, { assigneeIds: t.assigneeIds, run: t.run });
+      for (const t of queue.rows)
+        facts.set(t.id, { assigneeIds: t.assigneeIds, run: t.run, updatedAt: t.updatedAt ?? null });
       return facts;
     }
     const b = await freshBoard();
@@ -2254,7 +2279,7 @@ commands.watch = async function watch() {
     );
     for (const t of b.tasks) {
       const assigneeIds = people.map((p) => t.values[p.id]).filter((v) => typeof v === "string");
-      facts.set(t.id, { assigneeIds, run: runs.get(t.id) ?? null });
+      facts.set(t.id, { assigneeIds, run: runs.get(t.id) ?? null, updatedAt: t.updatedAt ?? null });
     }
     return facts;
   }
@@ -2272,10 +2297,26 @@ commands.watch = async function watch() {
     const facts = await factsOf(shown);
     const inside = (id) =>
       shown.order.has(id) && Boolean(facts.get(id)?.assigneeIds.includes(agentId));
+    const stampOf = (id) => facts.get(id)?.updatedAt ?? null;
+
+    if (firstPass) {
+      firstPass = false;
+      for (const aside of [...setAside.values()]) {
+        const id = aside.taskId;
+        if (active.has(id) || !inside(id) || facts.get(id)?.run?.agentId === agentId) continue;
+        const now = stampOf(id);
+        if (aside.updatedAt && now && Date.parse(now) > Date.parse(aside.updatedAt)) {
+          setAside.delete(id);
+          say(`${aside.key}: changed while I was away, so I take it again`);
+        }
+      }
+    }
 
     for (const aside of [...setAside.values()]) {
       const id = aside.taskId;
       if (active.has(id)) continue;
+      // The last stamp seen while no session of this watcher was working.
+      if (inside(id) && stampOf(id)) aside.updatedAt = stampOf(id);
       if (aside.runOpen && facts.get(id)?.run?.agentId !== agentId) {
         // The run that was open is not on the task any more, or not known here.
         const now = await tryRead(`/api/runs/${aside.runId}`);
@@ -2297,6 +2338,8 @@ commands.watch = async function watch() {
               `My run ended and this task is still in the view "${view.name}". ` +
               `I start it again once it has left the view and come back.`,
           });
+          // The comment moved updatedAt; the next pass stamps it again.
+          aside.updatedAt = null;
         } catch (err) {
           say(`${aside.key}: could not say it stays: ${err.message}`);
         }
@@ -2336,7 +2379,10 @@ commands.watch = async function watch() {
         runOpen: true,
         ended: null,
         noted: false,
+        updatedAt: null,
       });
+      // Written now, so a watcher killed a moment after the claim remembers it.
+      saveState();
       say(`${row.key}: assigned`);
       start({
         taskId: id,
@@ -2618,6 +2664,8 @@ commands.watch = async function watch() {
         status: "lost",
         log: "the watcher was stopped",
       });
+      // The watcher cut the work short, so the next start takes it again.
+      setAside.delete(job.taskId);
     }
     saveState();
     process.exit(code);

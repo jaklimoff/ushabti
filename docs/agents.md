@@ -1526,8 +1526,30 @@ With `--on assigned`, the take reads the view and never a feed line:
   `--on assigned`, a start with an empty or a missing `--state` file takes
   every task the view shows that names the agent and is free. The program
   reads no view and writes no state file itself. The file's contents are the
-  watcher's own and may change. The set of what is set aside lives in memory
-  for now, so after a restart a task left in the view runs once more.
+  watcher's own and may change.
+- With `--state`, the file keeps what is set aside: for each task its id, its
+  key, whether the comment above was posted, and the task's `updatedAt` as
+  the watcher last saw it while no session of its own was working on it. It
+  is written the moment a task is set aside, so a watcher killed right after a
+  claim still remembers it. A start loads it when the project and the view
+  match, as it loads what is held; a file without it loads as nothing set
+  aside. The comment is not posted again for a task the file says it was
+  posted for.
+- **The first pass after a start** frees a set-aside task that the view
+  shows, that has no open run of the agent, and whose `updatedAt` is later
+  than the saved one: somebody changed it while the watcher was down, and the
+  watcher cannot know whether it left the view meanwhile. No later pass does
+  this. A task with no saved `updatedAt`, because the watcher was killed
+  during its run, stays set aside and takes the one the first pass reads.
+  `updatedAt` moves only when somebody touches the task, not on a rank, a beat
+  or a run report.
+- **A clean stop** (`Ctrl-C` or `SIGTERM`) frees each task whose run it closes
+  as `lost`, before it writes the file: the watcher cut that work short, so
+  the next start takes it again while the view shows it. A task whose run the
+  harness finished, handed on or left waiting stays set aside.
+- Without `--state` nothing is kept: a start takes every task the view shows
+  that names the agent and is free, also one whose last run failed. One more
+  reason to give a watcher under a supervisor a `--state` file.
 - A row of the queue carries `assigneeIds` and `run`, so a pass makes one read
   and none of the board. Against a board whose rows do not, the watcher reads
   the board once a pass for both.
