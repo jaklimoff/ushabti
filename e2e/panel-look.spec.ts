@@ -8,7 +8,9 @@ type Board = {
 /*
  * The task panel's look. In a new project Priority fits as a row of buttons
  * and Status, with "In Progress", does not, so it is a menu. High and In
- * Progress share one colour, so the two picked looks can be held side by side.
+ * Progress share one colour, so the two picked values can be held side by
+ * side: each carries that colour in its mark alone, and only the button sits
+ * on a ground.
  * A phone draws the first column, so a task looked at there sits in Later.
  */
 async function openTask(page: Page, status = "In Progress") {
@@ -77,7 +79,7 @@ function wordsAt(box: Locator) {
 }
 
 test.describe("The task panel reads as one set of controls", () => {
-  test("a picked option looks the same as a button row and as a menu", async ({
+  test("a picked option carries its colour in its mark alone, as a button row and as a menu", async ({
     page,
   }, testInfo) => {
     const panel = await openTask(page);
@@ -85,13 +87,26 @@ test.describe("The task panel reads as one set of controls", () => {
     await expect(button).toHaveAttribute("aria-pressed", "true");
     const menu = field(panel, "Status").getByRole("button", { name: /In Progress/ });
     await expect(menu).toHaveAttribute("aria-haspopup", "listbox");
+    /* A hovered value gets its ground back, so the pointer rests away. */
+    await page.mouse.move(5, 5);
+
+    const chip = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = "var(--bg-chip)";
+      document.body.append(probe);
+      const value = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return value;
+    });
+    await expect(button).toHaveCSS("background-color", chip);
+    await expect(menu).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
     const asButton = await lookOf(button);
     const asMenu = await lookOf(menu);
-    expect(asButton.background).not.toBe("rgba(0, 0, 0, 0)");
-    expect(asButton.ring).not.toBe("none");
-    expect(asMenu).toEqual(asButton);
     expect(asButton.marks).toBe(1);
+    expect(asMenu.marks).toBe(1);
+    expect(asButton.ring).toBe("none");
+    expect(asMenu.ring).toBe("none");
 
     /* In the row, only the picked option wears its mark. */
     const other = await lookOf(field(panel, "Priority").getByRole("button", { name: "Low" }));
