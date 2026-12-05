@@ -136,7 +136,7 @@
      are for labels. */
   font-size: var(--t-ui);
   font-weight: 500;
-  color: var(--text-4);
+  color: var(--muted);
   white-space: nowrap;
   transition:
     background 140ms var(--ease),
@@ -147,7 +147,7 @@
    under the pointer never reads as the page that is open. */
 .railItem:hover {
   background: var(--bg-hover-wash);
-  color: var(--text-2);
+  color: var(--text);
 }
 
 /* On a phone the rail is a strip, so "here" is a bar under the item, as a
@@ -206,7 +206,7 @@
 }
 
 .railLink:hover {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .railVersion {
@@ -362,7 +362,7 @@ button.propWhen {
 }
 
 button.propWhen:hover {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .when {
@@ -372,7 +372,7 @@ button.propWhen:hover {
   gap: 6px 12px;
   padding: 0 13px 12px 47px;
   font-size: var(--t-small);
-  color: var(--text-3);
+  color: var(--text);
 }
 
 /* The question a hiding rule asks takes a line of its own. */
@@ -381,7 +381,7 @@ button.propWhen:hover {
 }
 
 .whenSaid {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 /* A rule at rest: the sentence in a box you can press, so it reads as one
@@ -396,7 +396,7 @@ button.propWhen:hover {
   border: 1px solid var(--line-menu);
   border-radius: var(--r-sm);
   font-size: var(--t-small);
-  color: var(--text-3);
+  color: var(--text);
   transition:
     background 140ms var(--ease),
     border-color 140ms var(--ease);
@@ -409,7 +409,7 @@ button.propWhen:hover {
 
 .whenChipOpen {
   border-color: transparent;
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .whenChipCaret {
@@ -430,7 +430,7 @@ button.whenOut {
 }
 
 button.whenOut:hover {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .whenLink {
@@ -458,7 +458,7 @@ button.whenOut:hover {
   align-items: center;
   gap: 6px;
   font-size: var(--t-small);
-  color: var(--text-3);
+  color: var(--text);
 }
 
 .cadenceInput {
@@ -561,7 +561,7 @@ button.whenOut:hover {
   background: var(--bg-card);
   border: 1px solid var(--line-dash);
   font-size: var(--t-small);
-  color: var(--text-3);
+  color: var(--text);
   position: relative;
 }
 
@@ -796,7 +796,7 @@ button.whenOut:hover {
 }
 
 .optionUnship:hover {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 @media (hover: hover) {
@@ -1054,7 +1054,7 @@ button.whenOut:hover {
 
 /* An IconButton's own hover would grey it; the ✕ of an option turns red. */
 .optionRemove:hover:not(:disabled) {
-  color: var(--danger-soft);
+  color: var(--danger-text);
   background: none;
 }
 
@@ -1177,7 +1177,7 @@ button.whenOut:hover {
   border: 0;
   border-radius: var(--r-xs);
   background: var(--bg-chip);
-  color: var(--text-2);
+  color: var(--text);
 }
 
 @media (hover: hover) and (min-width: 621px) {
@@ -1351,12 +1351,12 @@ div.memberHead {
 .roleText {
   padding: 0 10px;
   font-size: var(--t-body);
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .memberName {
   font-size: var(--t-body);
-  color: var(--text-2);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1441,8 +1441,8 @@ div.memberHead {
 
 /* Listening is live, not accent: accent means "you can act here". */
 .agentHears {
-  background: color-mix(in srgb, var(--live) 12%, transparent);
-  color: var(--live);
+  background: var(--live-soft);
+  color: var(--live-text);
 }
 
 .agentSilent {
@@ -1510,7 +1510,7 @@ div.memberHead {
 }
 
 .agentsAfter a {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 /* How the agent signs in, what it may do and how it looks, under its name.
@@ -1587,7 +1587,7 @@ label.act > input {
 
 .actName {
   font-size: var(--t-small);
-  color: var(--text-3);
+  color: var(--text);
 }
 
 .actNote {
@@ -1662,7 +1662,7 @@ label.act > input {
   align-items: baseline;
   gap: 8px;
   font-size: var(--t-body);
-  color: var(--text-3);
+  color: var(--text);
 }
 
 .connectNum {
@@ -1797,7 +1797,7 @@ label.act > input {
   gap: 8px;
   min-width: 0;
   font-size: var(--t-body);
-  color: var(--text-2);
+  color: var(--text);
 }
 
 /* A row that is off the card says so by going quiet, not by disappearing. */
@@ -1819,7 +1819,7 @@ label.act > input {
   border-radius: var(--r-sm);
   background: var(--bg-card);
   font-size: var(--t-small);
-  color: var(--text-3);
+  color: var(--text);
   white-space: nowrap;
   transition: background 140ms var(--ease);
 }
@@ -1891,7 +1891,7 @@ label.act > input {
 .cardEditorTitle {
   font-size: var(--t-small);
   font-weight: 600;
-  color: var(--text-3);
+  color: var(--text);
 }
 
 .cardField {
@@ -1944,7 +1944,7 @@ label.act > input {
 }
 
 .mode:hover {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .modeOn {
@@ -2141,7 +2141,7 @@ label.act > input {
 }
 
 .backLink:hover {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .backChevron {
@@ -2153,11 +2153,6 @@ label.act > input {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-}
-
-.cardTitleTag {
-  display: inline-flex;
-  font-size: 0;
 }
 
 /* ---- danger --------------------------------------------------------- */
@@ -2213,7 +2208,7 @@ div.actionRow {
 /* The key a task will carry, set as it will be: in the mono of a task key. */
 .keySample {
   font-family: var(--font-mono);
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 /* A dropdown alone on its row is as wide as the boxes above it start, so the
@@ -2490,7 +2485,7 @@ textarea.rulesBox {
 /* Whose card and how many filters, as one line of words. */
 .viewCard {
   font-size: var(--t-small);
-  color: var(--text-3);
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -2807,7 +2802,7 @@ div.hookRow {
 }
 
 .typeStartsLabel {
-  color: var(--text-2);
+  color: var(--text);
   flex-shrink: 0;
 }
 
@@ -2872,7 +2867,7 @@ div.hookRow {
 
 .roleAnswer {
   font-size: var(--t-body);
-  color: var(--text-3);
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 
@@ -2882,7 +2877,7 @@ div.hookRow {
 }
 
 .roleDetail {
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .roleDot {
@@ -2896,7 +2891,7 @@ div.hookRow {
 
 .roleOff {
   font-size: var(--t-body);
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .roleLine {
@@ -2929,17 +2924,19 @@ div.hookRow {
   content: ".";
 }
 
+/* Tight to the corner, so an 11px name such as THE RELEASES clears it on
+   one line at 1280px. */
 .roleOffTile > .roleAct {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 5px;
+  right: 4px;
   margin: 0;
   padding: 0;
 }
 
 .roleOffTile > .roleAct > button {
   height: 24px;
-  padding: 0 8px;
+  padding: 0 6px;
 }
 
 .roleAct {
@@ -3053,7 +3050,7 @@ div.hookRow {
 .rolePanelWho {
   font-size: var(--t-small);
   line-height: 1.5;
-  color: var(--text-3);
+  color: var(--text);
 }
 
 .rolePanelSaid {
@@ -3234,7 +3231,7 @@ div.hookRow {
   font-size: var(--t-h2);
   font-weight: 500;
   line-height: 1.35;
-  color: var(--text-2);
+  color: var(--text);
 }
 
 /* A chip is a button that draws the board's own chip inside it. */
@@ -3528,7 +3525,7 @@ div.hookRow {
 }
 
 .modeSampleOn .modeSampleName {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .chipPopFoot {
@@ -3550,7 +3547,7 @@ div.hookRow {
   table-layout: fixed;
   border-collapse: collapse;
   font-size: var(--t-small);
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .typeGrid th,
@@ -3580,7 +3577,7 @@ div.hookRow {
 
 .typeGridType {
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3594,7 +3591,7 @@ div.hookRow {
 
 .typeGridName {
   font-weight: 500;
-  color: var(--text-2);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3623,7 +3620,7 @@ div.hookRow {
 }
 
 .typeCheck input::before {
-  border-color: var(--text-4);
+  border-color: var(--muted);
 }
 
 .typeCheck:hover input:not(:disabled) {
@@ -3672,7 +3669,7 @@ div.hookRow {
 
 .typeGridStartsSaid b {
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--text);
 }
 
 button.typeGridStartsSaid {
@@ -3734,7 +3731,7 @@ button.typeGridStartsSaid[aria-expanded="true"] {
   align-items: center;
   gap: 6px;
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .typeGridStartsClose {
@@ -3780,7 +3777,7 @@ button.typeGridStartsSaid[aria-expanded="true"] {
   padding: 0 11px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  color: var(--text-4);
+  color: var(--muted);
   font-size: var(--t-body);
   font-weight: 500;
   text-decoration: none;

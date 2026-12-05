@@ -36,7 +36,7 @@
   white-space: nowrap;
   font-size: var(--t-ui);
   font-weight: 500;
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .prefix {
@@ -47,7 +47,7 @@
   border: 1px solid var(--line);
   font-family: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;
   font-size: var(--t-micro);
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .meta {

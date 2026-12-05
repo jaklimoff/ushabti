@@ -48,7 +48,7 @@
 }
 
 .segItem:hover {
-  color: var(--text-2);
+  color: var(--text);
   background: var(--bg-card-hover);
 }
 
@@ -135,7 +135,7 @@
 .triggerText {
   font-size: var(--t-small);
   font-weight: 500;
-  color: var(--text-2);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -144,7 +144,7 @@
 /* An option reads in the card's chip font, so a value looks the same on the
    card and in the panel: a word somebody named is in the sans. */
 .picked .triggerText {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 /* An empty value is still a button, so it is read, not hinted at. */
@@ -161,7 +161,7 @@
 
 .trigger:hover .caret,
 .triggerOpen .caret {
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .menu {
@@ -223,7 +223,7 @@
 }
 
 .tick {
-  font-size: 10px;
+  font-size: 11px;
 }
 
 /* The word beside the sprint that holds today. */
@@ -280,7 +280,7 @@
   width: 16px;
   height: 16px;
   border-radius: 3px;
-  font-size: 9px;
+  font-size: 11px;
   color: currentColor;
   opacity: 0.55;
   transition:
@@ -328,7 +328,7 @@
   /* The same hairline a bare trigger wears at rest. */
   border: 1px solid var(--line);
   background: transparent;
-  color: var(--text-2);
+  color: var(--text);
   font-size: var(--t-body);
   outline: none;
   transition:

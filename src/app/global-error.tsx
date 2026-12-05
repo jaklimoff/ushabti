@@ -21,7 +21,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
           display: "grid",
           placeItems: "center",
           background: "#0a0b0d",
-          color: "#e8e9ec",
+          color: "#ececee",
           fontFamily: "system-ui, sans-serif",
           padding: 24,
           textAlign: "center",
@@ -29,7 +29,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
       >
         <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 380 }}>
           <div style={{ fontSize: 15, fontWeight: 600 }}>Ushabti could not start this page</div>
-          <div style={{ fontSize: 12.5, lineHeight: 1.65, color: "#8b919b" }}>
+          <div style={{ fontSize: 12.5, lineHeight: 1.65, color: "#a6abb3" }}>
             {digest ? (
               <>
                 Look for <code style={{ color: "#a4aab3" }}>{digest}</code> in the server log.

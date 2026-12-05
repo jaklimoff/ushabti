@@ -127,7 +127,7 @@ describe("Settings draws its controls dark", () => {
 
     /* A date in it reads as text, not as a placeholder. */
     await start.fill("2026-10-01");
-    await looks(start, "color", token("--text-3"));
+    await looks(start, "color", token("--text"));
   });
 
   test("one checkbox: a 14 px box with a ring, a label to press and a 24 px row", async () => {
@@ -224,7 +224,7 @@ async function expectTextButton(button: Locator) {
   });
   await looks(button, "color", token("--muted"));
   await userEvent.hover(button);
-  await looks(button, "color", token("--text-2"));
+  await looks(button, "color", token("--text"));
   await userEvent.unhover(button);
   await tabTo(button);
   await looks(button, "outline-style", "solid");
@@ -250,6 +250,6 @@ describe("A button in Views looks like a button", () => {
 
     await draw("project", <ProjectPanel files={false} />);
     const danger = page.getByRole("button", { name: "Delete project" });
-    await looks(danger, "color", token("--danger-ink"));
+    await looks(danger, "color", token("--danger-text"));
   });
 });

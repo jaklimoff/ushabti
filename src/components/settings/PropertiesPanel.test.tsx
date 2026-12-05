@@ -198,7 +198,7 @@ describe("Custom properties", () => {
       document.body.append(probe);
       probe.style.color = "var(--icon)";
       const icon = getComputedStyle(probe).color;
-      probe.style.color = "var(--danger-soft)";
+      probe.style.color = "var(--danger-text)";
       const danger = getComputedStyle(probe).color;
       probe.remove();
       expect(getComputedStyle(remove.element()).color).toBe(icon);

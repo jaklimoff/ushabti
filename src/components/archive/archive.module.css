@@ -71,7 +71,7 @@
   background: var(--bg-tag);
   font-size: var(--t-small);
   font-variant-numeric: tabular-nums;
-  color: var(--text-3);
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -82,7 +82,7 @@
   align-items: center;
   gap: 5px;
   margin-right: 10px;
-  color: var(--text-3);
+  color: var(--text);
 }
 
 .shippedTick {
@@ -92,5 +92,5 @@
 /* The last week. */
 .soon {
   background: var(--warn-soft);
-  color: var(--warn);
+  color: var(--warn-text);
 }

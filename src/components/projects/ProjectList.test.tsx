@@ -119,7 +119,7 @@ describe("The projects on Home", () => {
     const settled = () => pause(200);
 
     for (const n of [1, 2]) {
-      expect(getComputedStyle(keyOf(n)).color).toBe("rgb(139, 145, 155)");
+      expect(getComputedStyle(keyOf(n)).color).toBe("rgb(166, 171, 179)");
       expect(getComputedStyle(keyOf(n)).backgroundColor).toBe("rgb(27, 30, 36)");
     }
     expect(getComputedStyle(keyOf(1)).transitionDuration).toBe("0.12s, 0.12s");
@@ -131,10 +131,10 @@ describe("The projects on Home", () => {
       .toBe(rgb(keyTint("#f08a7e").background));
     await expect.poll(() => getComputedStyle(keyOf(1)).color).toBe(rgb(keyTint("#f08a7e").color));
     // The other row's key, of another colour, stays grey.
-    expect(getComputedStyle(keyOf(2)).color).toBe("rgb(139, 145, 155)");
+    expect(getComputedStyle(keyOf(2)).color).toBe("rgb(166, 171, 179)");
 
     await userEvent.unhover(page.getByText("Task 1"));
-    await expect.poll(() => getComputedStyle(keyOf(1)).color).toBe("rgb(139, 145, 155)");
+    await expect.poll(() => getComputedStyle(keyOf(1)).color).toBe("rgb(166, 171, 179)");
 
     (keyOf(1).closest("a") as HTMLElement).focus();
     // Under load a Tab sent before the focus lands moves nothing.
@@ -236,9 +236,9 @@ describe("The projects on Home", () => {
     expect(getComputedStyle(card).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     expect(getComputedStyle(card).borderTopWidth).toBe("1px");
     const key = page.getByText("HAR-1").element();
-    expect(getComputedStyle(key).color).toBe("rgb(139, 145, 155)");
+    expect(getComputedStyle(key).color).toBe("rgb(166, 171, 179)");
     const agent = page.getByTitle("At work on it").element();
-    expect(getComputedStyle(agent).color).toBe("rgb(139, 145, 155)");
+    expect(getComputedStyle(agent).color).toBe("rgb(166, 171, 179)");
     const dot = agent.firstElementChild!;
     expect(getComputedStyle(dot).backgroundColor).toBe("rgb(127, 192, 140)");
     /* New project is a page of its own; Home holds no form for it. */
@@ -631,7 +631,7 @@ describe("A project card", () => {
     await renderWithBoard(<ProjectList user={ME} projects={projects} />, newProject());
     /* Dimmed by colour, to the quietest grey words may take, and never by
        fading under it. */
-    const META = "rgb(130, 136, 146)";
+    const META = "rgb(144, 151, 160)";
     const look = (text: string) => getComputedStyle(squareOf(text));
     expect(look("Harbour").opacity).toBe("1");
     expect(look("Harbour").color).toBe(META);
@@ -643,7 +643,7 @@ describe("A project card", () => {
   test("a quiet card that waits for me is never dimmed", async () => {
     const projects = [{ ...rows[0], waiting: 1, pulse: pulseOf({ quiet: true }) }];
     await renderWithBoard(<ProjectList user={ME} projects={projects} />, newProject());
-    const META = "rgb(130, 136, 146)";
+    const META = "rgb(144, 151, 160)";
     expect(getComputedStyle(squareOf("Harbour")).color).not.toBe(META);
     expect(getComputedStyle(squareOf("HAR")).color).not.toBe(META);
     /* The amber edge is a bar inset from the corners. */

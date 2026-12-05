@@ -70,6 +70,7 @@ export function Avatar({
         ...(gone ? { opacity: 0.5, filter: "grayscale(1)" } : {}),
       }}
       data-gone={gone || undefined}
+      data-face
     >
       {emoji ?? (kind === "agent" ? "◆" : initials(name))}
       {emoji && kind === "agent" && <AgentBadge color={color} size={size} />}

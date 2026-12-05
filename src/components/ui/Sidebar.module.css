@@ -56,7 +56,7 @@
   padding: 0 6px 0 2px;
   font-size: var(--t-ui);
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--text);
   border-radius: var(--r-sm);
 }
 
@@ -221,7 +221,7 @@
   padding: 0 6px;
   border-radius: 999px;
   background: var(--waiting-soft);
-  color: var(--waiting);
+  color: var(--waiting-text);
   font-family: var(--font-mono);
   font-size: var(--t-chip);
   font-weight: 600;
@@ -297,7 +297,7 @@
 .tipName {
   font-size: var(--t-small);
   font-weight: 500;
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .line {
@@ -348,7 +348,7 @@
   min-height: 40px;
   padding: 5px 8px;
   border-radius: var(--r-sm);
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .row:hover,

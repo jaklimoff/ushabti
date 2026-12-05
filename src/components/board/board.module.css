@@ -154,7 +154,7 @@
 .listenerName {
   font-size: var(--t-small);
   font-weight: 500;
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .liveDotOff {
@@ -240,7 +240,7 @@
   font-size: var(--t-small);
   font-weight: 500;
   white-space: nowrap;
-  color: var(--text-4);
+  color: var(--muted);
   transition:
     background 140ms var(--ease),
     color 140ms var(--ease);
@@ -255,12 +255,12 @@
    it asks is too. The same red the confirm off the board wears. */
 .pickSet[data-danger],
 .pickCount[data-ask] {
-  color: var(--danger-ink);
+  color: var(--danger-text);
 }
 
 .pickSet[data-danger]:hover {
   background: var(--danger-bg);
-  color: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .pickClear {
@@ -459,7 +459,7 @@
   padding: 0 9px;
   border-radius: var(--r-sm);
   font-size: var(--t-small);
-  color: var(--text-2);
+  color: var(--text);
   text-align: left;
 }
 
@@ -510,7 +510,7 @@
 }
 
 .pill:hover {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 /* The strip scrolls sideways, so it clips anything drawn outside a pill.
@@ -676,7 +676,7 @@
 }
 
 .chip:hover {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .chipOn {
@@ -726,7 +726,7 @@
 
 .ghost:hover {
   background: var(--bg-hover);
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .row {
@@ -999,7 +999,7 @@
   font-size: var(--t-body);
   font-weight: 600;
   line-height: 1.3;
-  color: var(--text-2);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1034,7 +1034,7 @@
 
 /* Brighter than a target, because it waits for somebody to press Ship. */
 .colEnded {
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .colSum {
@@ -1183,12 +1183,12 @@
 .colConfirmYes {
   margin-left: auto;
   border: 1px solid var(--danger-line);
-  color: var(--danger-ink);
+  color: var(--danger-text);
 }
 
 .colConfirmYes:hover {
   background: var(--danger-bg);
-  color: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .colConfirmNo {
@@ -1201,7 +1201,7 @@
    Shipping is the good moment of a release, and nothing is lost by it, so it
    asks in the accent. Red is for loss only, and stays with the archive. */
 .colShipQuestion {
-  color: var(--text-3);
+  color: var(--text);
 }
 
 .colShipAnswer {
@@ -1278,7 +1278,7 @@
   writing-mode: vertical-rl;
   font-size: var(--t-body);
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1415,7 +1415,7 @@
   border-radius: 3px;
   background: var(--bg-card);
   color: var(--accent);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
 }
 
@@ -1689,7 +1689,7 @@ button.cardParent:hover .cardParentTitle {
   font-size: var(--t-small);
   font-weight: 500;
   line-height: 1.4;
-  color: var(--text-4);
+  color: var(--muted);
   pointer-events: none;
 }
 
@@ -1714,7 +1714,7 @@ button.cardParent:hover .cardParentTitle {
 .cardChipBoxed .cardChipText {
   font-weight: 500;
   letter-spacing: 0.04em;
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .cardChipFill .cardChipText {
@@ -1728,7 +1728,7 @@ button.cardParent:hover .cardParentTitle {
 .cardChipWords {
   font-size: var(--t-small);
   font-weight: 500;
-  color: var(--text-4);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1751,7 +1751,7 @@ button.cardParent:hover .cardParentTitle {
   font-size: var(--t-ui);
   font-weight: 500;
   line-height: 1.38;
-  color: var(--text-2);
+  color: var(--text);
   text-wrap: pretty;
   word-break: break-word;
 }
@@ -2247,12 +2247,12 @@ button.listHeadCell {
 }
 
 button.listHeadCell:hover {
-  color: var(--text-3);
+  color: var(--text);
 }
 
 button.listHeadCell:focus-visible {
   outline: none;
-  color: var(--text-3);
+  color: var(--text);
   box-shadow: inset 0 0 0 2px var(--accent);
   border-radius: var(--r-xs);
 }
@@ -2375,7 +2375,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   width: max-content;
   height: 30px;
   padding: 0 8px;
-  color: var(--text-3);
+  color: var(--text);
   background: var(--bg-card-hover);
   border-radius: var(--r-xs);
   box-shadow: var(--shadow-drag);
@@ -2610,7 +2610,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   border: 1px solid var(--muted-2);
   border-radius: var(--r-xs);
   color: var(--accent);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1;
 }
 
@@ -2672,7 +2672,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   min-width: 0;
   font-size: var(--t-ui);
   font-weight: 500;
-  color: var(--text-2);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2699,7 +2699,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 .listTreeToggle:hover {
-  color: var(--text-2);
+  color: var(--text);
   background: var(--bg-card-hover);
 }
 
@@ -2741,7 +2741,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 .listTitlePart {
   font-weight: 400;
-  color: var(--text-3);
+  color: var(--text);
 }
 
 /* The parent's key is the one being read; a part's steps back. */
@@ -2870,13 +2870,13 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 .listAdd:hover {
   background: var(--bg-card);
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .listAdd:focus-visible {
   outline: none;
   background: var(--bg-card);
-  color: var(--text-4);
+  color: var(--muted);
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 
@@ -2928,7 +2928,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   padding: 14px 12px 0 28px;
   font-size: var(--t-small);
   line-height: 1.6;
-  color: var(--text-4);
+  color: var(--muted);
   text-wrap: pretty;
 }
 
@@ -3032,7 +3032,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   padding: 0 6px;
   border-radius: var(--r-xs);
   background: var(--bg-menu-hover);
-  color: var(--text-3);
+  color: var(--text);
   font-size: var(--t-small);
   font-weight: 500;
   white-space: nowrap;
@@ -3052,7 +3052,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 .askTagFlat:hover {
   background: var(--bg-menu-hover);
-  color: var(--text-3);
+  color: var(--text);
 }
 
 .askBox {
@@ -3108,7 +3108,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   padding: 0 6px;
   border-radius: var(--r-sm);
   font-size: var(--t-small);
-  color: var(--text-4);
+  color: var(--muted);
   text-align: left;
   white-space: nowrap;
 }
@@ -3125,7 +3125,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 .filterTick {
   color: var(--accent);
-  font-size: 10px;
+  font-size: 11px;
   transition: opacity 140ms var(--ease);
 }
 
@@ -3232,7 +3232,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   padding: 0 6px 0 8px;
   height: 100%;
   font-size: var(--t-small);
-  color: var(--text-3);
+  color: var(--text);
 }
 
 /* A chip to read: nothing to press, so the edge does not answer the pointer. */
@@ -3249,12 +3249,12 @@ button.listHeadCell:focus-visible .listHeadHint {
 .filterChipX {
   height: 100%;
   padding: 0 7px 0 3px;
-  font-size: 9px;
+  font-size: 11px;
   color: var(--text-meta);
 }
 
 .filterChipX:hover {
-  color: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .filterClear {
@@ -3267,7 +3267,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 .filterClear:hover {
   background: var(--bg-hover);
-  color: var(--text-2);
+  color: var(--text);
 }
 
 /* Where the view's rules end and mine begin. A hairline, because the two sets
@@ -3303,13 +3303,13 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 .filterPromote:hover {
   background: var(--bg-hover);
-  color: var(--text-2);
+  color: var(--text);
 }
 
 /* The chip asks its own question where it stands. The board has no dialogs,
    and a rule of the view goes for everybody who is looking at it. */
 .filterChipAsking {
-  border-color: var(--danger-soft);
+  border-color: var(--danger-text);
 }
 
 .filterChipGo {
@@ -3462,7 +3462,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 .searchTitle {
   min-width: 0;
   font-size: var(--t-small);
-  color: var(--text-4);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3511,7 +3511,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   border: 0;
   border-radius: var(--r-sm);
   background: var(--waiting-soft);
-  color: var(--waiting);
+  color: var(--waiting-text);
   font-size: var(--t-small);
   font-weight: 600;
   white-space: nowrap;
@@ -3548,7 +3548,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 .waitWho {
   flex: 0 0 auto;
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .waitQuestion {
@@ -3850,7 +3850,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 .roadmapTitle {
   font-size: var(--t-body);
   font-weight: 500;
-  color: var(--text-2);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3933,7 +3933,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   font-weight: 500;
   line-height: var(--rm-band);
   letter-spacing: 0.04em;
-  color: var(--text-4);
+  color: var(--muted);
   white-space: nowrap;
   /* Clip, not hide, so the name inside can hold to the edge. */
   overflow-x: clip;
@@ -4023,7 +4023,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 .roadmapBar[aria-expanded="true"] {
-  box-shadow: 0 0 0 1px var(--text-4);
+  box-shadow: 0 0 0 1px var(--muted);
 }
 
 .roadmapBar:focus-visible {
@@ -4129,7 +4129,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   border-radius: var(--r-xs);
   /* Laid on the page's ground, so today's line does not show through. */
   background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--bg);
-  color: var(--warn);
+  color: var(--warn-text);
   font-weight: 600;
   text-shadow: none;
 }
@@ -4150,7 +4150,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 .roadmapShipped .roadmapTitle {
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .roadmapEndShipped {
@@ -4261,7 +4261,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   background: var(--bg-hover);
   font-family: var(--font-mono);
   font-size: var(--t-chip);
-  color: var(--text-4);
+  color: var(--muted);
   white-space: nowrap;
   pointer-events: auto;
   transition:
@@ -4461,7 +4461,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   margin: 0;
   font-size: var(--t-ui);
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .roadmapFirstSaid {
@@ -4789,7 +4789,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--bg);
   font-family: var(--font-mono);
   font-size: var(--t-chip);
-  color: var(--warn);
+  color: var(--warn-text);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -4831,7 +4831,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 .timelineSectionCount {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .timelineAddRow {
@@ -4864,7 +4864,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 .timelineBlankLead {
   margin: 0;
   font-size: var(--t-body);
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .timelineBlankPick {

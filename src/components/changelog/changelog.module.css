@@ -69,7 +69,7 @@
 .whenDay {
   font-size: var(--t-ui);
   font-weight: 600;
-  color: var(--text-3);
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -151,7 +151,7 @@
   max-width: calc(62ch + 32px);
   margin-top: -4px;
   padding: 0 16px 14px;
-  color: var(--text-3);
+  color: var(--text);
 }
 
 /* The tasks under the head, each a row of the same card. */
@@ -213,7 +213,7 @@
 .publicHere {
   flex: none;
   font-size: var(--t-ui);
-  color: var(--text-4);
+  color: var(--muted);
 }
 
 .publicShell {
@@ -228,14 +228,14 @@
 }
 
 .publicFootLink {
-  color: var(--text-4);
+  color: var(--muted);
   text-decoration: underline;
   text-decoration-color: var(--line-menu);
   text-underline-offset: 3px;
 }
 
 .publicFootLink:hover {
-  color: var(--text-2);
+  color: var(--text);
   text-decoration-color: currentColor;
 }
 

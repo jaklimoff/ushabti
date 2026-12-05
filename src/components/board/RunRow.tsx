@@ -42,7 +42,7 @@ export function RunRow({
         className={styles.runAgent}
         style={
           {
-            "--run-agent": `color-mix(in srgb, ${run.agent.color} 62%, var(--text-2))`,
+            "--run-agent": `color-mix(in srgb, ${run.agent.color} 62%, var(--text))`,
           } as React.CSSProperties
         }
       >

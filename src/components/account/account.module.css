@@ -64,7 +64,7 @@ input.email[readonly]:focus-visible {
 
 .sessionText {
   font-size: var(--t-body);
-  color: var(--text-3);
+  color: var(--text);
 }
 
 /* ---- notifications ------------------------------------------------- */
@@ -78,7 +78,7 @@ input.email[readonly]:focus-visible {
 
 .mailCheck {
   font-size: var(--t-ui);
-  color: var(--text-2);
+  color: var(--text);
   align-items: flex-start;
   line-height: 1.45;
 }
@@ -146,7 +146,7 @@ input.email[readonly]:focus-visible {
 .secretSay code {
   font-family: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;
   font-size: var(--t-micro);
-  color: var(--text-3);
+  color: var(--text);
 }
 
 .secretNote {

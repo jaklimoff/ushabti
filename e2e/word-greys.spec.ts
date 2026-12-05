@@ -72,8 +72,8 @@ test("the two greys stay readable on a hovered card", async ({ page }, testInfo)
   await addTask(page, "Todo", "Hovered");
   await page.getByRole("button", { name: "Close task" }).click();
 
-  // #828892 and #646b76 hold 4.5:1 and 3:1 on every hover ground and a tag.
-  expect(await paint(page, "--text-meta")).toBe("rgb(130, 136, 146)");
+  // #9097a0 and #646b76 hold 4.5:1 and 3:1 on every hover ground and a tag.
+  expect(await paint(page, "--text-meta")).toBe("rgb(144, 151, 160)");
   expect(await paint(page, "--icon")).toBe("rgb(100, 107, 118)");
 
   await card(page, "Hovered").hover();

@@ -32,12 +32,13 @@
   --accent-soft: #9fd7e3;
   --accent-ink: #05242b;
   --live: #7fc08c;
+  /* A live agent as a ground, and the words on that ground: a live tag. */
+  --live-soft: rgba(127, 192, 140, 0.14);
+  --live-text: #a9dcb3;
   --danger: #e0574d;
-  --danger-soft: #ea8a80;
-  --danger-ink: #d2726a;
   /* The red of a loss, as a border and as a fill. Red is for loss only. */
   --danger-line: rgba(224, 87, 77, 0.35);
-  --danger-bg: rgba(224, 87, 77, 0.12);
+  --danger-bg: rgba(224, 87, 77, 0.14);
   /* The red of a box that refused its words: louder than a line, as a ring. */
   --danger-ring: rgba(224, 87, 77, 0.55);
   /* The faintest red: the ground of a value somebody else changed under you. */
@@ -60,24 +61,28 @@
   --waiting-soft: rgba(201, 146, 90, 0.14);
   /* The waiting colour as an edge: a run that asks, in the panel and on a card. */
   --waiting-line: rgba(201, 146, 90, 0.4);
+  /* Words on the waiting ground: a waiting chip, a question that waits. */
+  --waiting-text: #e3c3a0;
   /* An agent at work names itself in these: its words, its time, and its
      words while it waits. A card and a list row read the same ones. */
   --agent-text: #94b6bf;
   --agent-time: #6a8f99;
-  --agent-waiting-text: #e3c3a0;
+  --agent-waiting-text: var(--waiting-text);
   /* A caution that is not a loss: a key already taken, days running out. */
   --warn: #e0b56a;
   --warn-soft: rgba(224, 181, 106, 0.14);
+  /* Words on the warn ground: a warn line, a key already taken. */
+  --warn-text: #ecd09c;
   /* An option that shipped. Not --live: shipped is over, live is now. */
   --shipped: #7fb38a;
   /* A thing that worked, as a border: a copy that took. */
   --done-line: rgba(79, 138, 91, 0.5);
 
-  --text: #e8e9ec;
-  --text-2: #dfe1e5;
-  --text-3: #cdd2d9;
-  --text-4: #a4aab3;
-  --muted: #8b919b;
+  /* The three greys of words, all at least 4.5:1. The words themselves:
+     titles, values, names. */
+  --text: #ececee;
+  /* Words that explain: labels, hints, secondary lines. */
+  --muted: #a6abb3;
   /* Not for words: about 3.7:1 on a card. A bar, a dashed edge, a glyph. */
   --muted-2: #6b7280;
   --faint: #565c66;
@@ -87,7 +92,7 @@
      At least 4.5:1 on a card, a hovered card, a hovered row, a lit menu row
      and a tag, where --faint is not. --faint and darker are for decoration
      only: grips, separators, an empty date. */
-  --text-meta: #828892;
+  --text-meta: #9097a0;
 
   /* The grounds of a tag, an active pill, and a row of a menu under the
      pointer. */
@@ -121,9 +126,9 @@
   --page-wide: 1160px;
 
   /* Type. The sizes the interface actually uses, named. */
-  --t-label: 9.5px;
+  --t-label: 11px;
   /* A chip, a key or a mono caps label: the one size between the two. */
-  --t-chip: 10.5px;
+  --t-chip: 11px;
   --t-micro: 11px;
   --t-small: 11.5px;
   --t-body: 12.5px;
@@ -131,7 +136,7 @@
   --t-h2: 15px;
   /* The name of the task the panel holds. */
   --t-title: 17px;
-  --t-h1: 20px;
+  --t-h1: 22px;
 
   /* Space. */
   --s-1: 4px;

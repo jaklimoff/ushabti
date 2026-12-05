@@ -27,8 +27,8 @@ const MIN_DAY = 4;
 const MAX_DAY = 14;
 /* Before the screen is measured: the server, and the first frame. */
 const FIRST_DAY = 6;
-/* One character of the 10.5px mono the dates are set in. */
-export const MONO_CH = 6.4;
+/* One character of the 11px mono the dates are set in. */
+export const MONO_CH = 6.7;
 /* Half of today's tag in the header, and a little air: a week label that
    close to today would sit under it. */
 const TODAY_HALF = 28;

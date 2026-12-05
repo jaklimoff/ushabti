@@ -143,7 +143,7 @@ test.describe("The board reads cleanly", () => {
     /* A silent run's words go quiet by colour, never by fading. */
     const step = strip("Gone quiet").getByTestId("card-run-step");
     await expect(step).toHaveCSS("opacity", "1");
-    await expect(step).toHaveCSS("color", "rgb(130, 136, 146)");
+    await expect(step).toHaveCSS("color", "rgb(144, 151, 160)");
     /* The whole step is a hover away. */
     await expect(strip("Asks").getByTestId("card-run-step")).toHaveAttribute(
       "title",
