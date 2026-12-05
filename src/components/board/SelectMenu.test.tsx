@@ -123,7 +123,7 @@ describe("The menu of a select", () => {
     const first = await draw(data, task.key);
 
     const labels = () => field("Labels");
-    await labels().getByRole("button", { name: "+ labels" }).click();
+    await labels().getByRole("button", { name: "Add labels" }).click();
     const box = () => labels().getByLabelText("Find or add labels");
     await box().fill("u");
     await expect.poll(() => atText(labels())).toMatch(/bug/);
@@ -162,7 +162,7 @@ describe("The menu of a select", () => {
     const again = () => field("Labels");
     await expect.element(again().getByText("ux")).toBeVisible();
     await expect.element(again().getByText("bug")).toBeVisible();
-    await again().getByRole("button", { name: "+ labels" }).click();
+    await again().getByRole("button", { name: "Add labels" }).click();
     await expect.poll(() => again().getByRole("option").elements().length).toBe(5);
     await gone(again().getByRole("option", { name: "u", exact: true }));
   });

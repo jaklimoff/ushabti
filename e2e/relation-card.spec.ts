@@ -92,7 +92,7 @@ test("Set… puts a Tasks value on every picked card, and clears it", async ({ p
   await search.press("Enter");
 
   const menu = page.getByTestId("pick-menu");
-  await menu.getByRole("button", { name: "+ duplicate of" }).click();
+  await menu.getByRole("button", { name: "Add duplicate of" }).click();
   const find = page.getByTestId("relation-search");
   const offered = page.getByRole("listbox", { name: "Tasks" }).getByRole("option");
   // A picked card is never offered: it cannot point at itself.

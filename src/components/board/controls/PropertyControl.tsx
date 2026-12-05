@@ -487,12 +487,14 @@ function MultiSelect({ property, value, onChange, onAddOption, labelId }: Props)
           className={styles.chipAdd}
           aria-haspopup="listbox"
           aria-expanded={open}
+          aria-label={`Add ${property.name.toLowerCase()}`}
           onClick={() => {
             if (!open) setAt(0);
             setOpen((v) => !v);
           }}
         >
-          + {property.name.toLowerCase()}
+          {/* Words while nothing is picked; after a chip a + is enough. */}
+          {chosen.length > 0 ? "+" : `+ ${property.name.toLowerCase()}`}
         </button>
       </div>
       {open && (
@@ -1088,13 +1090,14 @@ function TaskList({ property, value, onChange, labelId, taskId, taskIds, onOpenT
           className={styles.chipAdd}
           aria-haspopup="listbox"
           aria-expanded={open}
+          aria-label={`Add ${property.name.toLowerCase()}`}
           onClick={() => {
             setAt(0);
             setDraft("");
             setOpen((v) => !v);
           }}
         >
-          + {property.name.toLowerCase()}
+          {picked.length > 0 ? "+" : `+ ${property.name.toLowerCase()}`}
         </button>
       </div>
       {open && (

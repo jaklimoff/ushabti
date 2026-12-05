@@ -984,20 +984,14 @@ export function TaskPanel({
                   out, exactly as its chip is left off the card. */}
               {data.properties
                 .filter((property) => isShown(property, shown.values, data.properties))
-                .map((property, index) => (
+                .map((property) => (
                   <div key={property.id} style={{ display: "contents" }}>
-                    <div
-                      className={`${styles.propLabel} ${index > 0 ? styles.rowLine : ""}`}
-                      id={`${ids}-field-${property.id}`}
-                    >
+                    <div className={styles.propLabel} id={`${ids}-field-${property.id}`}>
                       {property.name}
                     </div>
                     {/* The row is a grid of two cells, so the value carries the
                   name a test needs to reach it by. */}
-                    <div
-                      className={`${styles.propValue} ${index > 0 ? styles.rowLine : ""}`}
-                      data-property={property.name}
-                    >
+                    <div className={styles.propValue} data-property={property.name}>
                       {/* A box holds what was typed and the line a refusal left,
                         and both belong to one task: the key throws them away
                         when another one opens. */}

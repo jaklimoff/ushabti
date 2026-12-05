@@ -87,7 +87,7 @@ test("a task lists what points at it, under the reverse name, live from another 
   await other.goto(`/p/${projectId}`);
   await card(other, "Login fails on iPad").click();
   await expect(other.getByTestId("task-title")).toHaveText("Login fails on iPad");
-  await other.getByRole("button", { name: "+ duplicate of" }).click();
+  await other.getByRole("button", { name: "Add duplicate of" }).click();
   await other.getByTestId("relation-search").fill(original.key);
   await other.getByTestId("relation-search").press("Enter");
   await expect(other.getByTestId("relation-chip")).toHaveText([`${original.key}✕`]);

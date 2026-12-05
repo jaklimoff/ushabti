@@ -138,7 +138,11 @@ describe("Picking several cards", () => {
 
     await setProperty("Assignee");
     const menu = byTestId("pick-menu");
-    await menu.getByRole("button", { name: "Unassigned" }).click();
+    /* The bar draws a value as the panel does: words, no box at rest. */
+    const unassigned = menu.getByRole("button", { name: "Unassigned" });
+    await expect.element(unassigned).toBeVisible();
+    expect(getComputedStyle(unassigned.element()).boxShadow).toBe("none");
+    await unassigned.click();
 
     /* The box has the focus, and the reader is highlighted on an empty field. */
     const find = menu.getByRole("combobox", { name: "Find a person" });

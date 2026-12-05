@@ -7,28 +7,20 @@
 /*
  * One look for a value, whatever draws it. Every control starts on the edge
  * of its column and is 26px tall, so a row of buttons, a menu, a chip and a
- * date line up. A picked option is always the same object: its colour as a
- * soft fill with a ring, a dot and its name. That is what makes a grey option
- * read as picked, and what makes Status as strong as the bar under it.
- * `--c` is the option's colour, set on the element.
+ * date line up. A value is words until somebody reaches for it: no box, no
+ * ring and no fill at rest. A picked option keeps its colour in its dot or
+ * icon only, so eleven fields do not draw eleven coloured boxes.
  */
 .picked {
   color: var(--text);
   font-weight: 500;
-  background: color-mix(in srgb, var(--c) 17%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent);
 }
 
-/* "You can change this" has one resting look: a card's ground inside a
-   hairline. A row of buttons wears it whole, so its unpicked words read as
-   choices and not as text that is switched off. */
+/* A row of buttons has no tray. The picked word sits on the chip ground and
+   the others read in the meta grey, which still reads as a choice. */
 .seg {
   display: flex;
   gap: 2px;
-  padding: 1px;
-  background: var(--bg-card);
-  box-shadow: inset 0 0 0 1px var(--line);
-  border-radius: var(--r-sm);
   flex-wrap: wrap;
 }
 
@@ -40,7 +32,7 @@
   padding: 0 9px;
   border-radius: calc(var(--r-sm) - 1px);
   font-size: var(--t-small);
-  color: var(--muted);
+  color: var(--text-meta);
   white-space: nowrap;
   transition:
     background 140ms var(--ease),
@@ -49,30 +41,26 @@
 
 .segItem:hover {
   color: var(--text);
-  background: var(--bg-card-hover);
+  background: var(--bg-menu-hover);
 }
 
-/* The ring sits inside the bar, so it never covers the option beside it. */
+/* The ring sits inside the button, so it never covers the option beside it. */
 .segItem:focus-visible {
   outline-offset: -2px;
 }
 
 /* .picked comes before .segItem, so the words are said again here, or a
    picked button would read grey where a picked menu reads white. */
-.segItemOn {
-  color: var(--text);
-}
-
+.segItemOn,
 .segItemOn:hover {
-  background: color-mix(in srgb, var(--c) 26%, transparent);
+  color: var(--text);
+  background: var(--bg-chip);
 }
 
+/* Short names such as XS to XL are words a person reads, so they stay in the
+   sans; they only sit centred. */
 .segMono {
-  font-family: var(--font-mono);
-  font-size: var(--t-chip);
-  letter-spacing: 0.04em;
   justify-content: center;
-  min-width: 30px;
   padding: 0 8px;
 }
 
@@ -107,21 +95,12 @@
     box-shadow 140ms var(--ease);
 }
 
-/* A bare value (a person, a day, an empty select) wears the button row's
-   hairline at rest, so it is as plainly a control as its neighbours. A picked
-   option keeps its own ring. */
-.trigger:not(.picked) {
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
+/* A single value rests as its mark and its name. It becomes a button when
+   somebody reaches for it: on hover, on keyboard focus and while it is open. */
 .trigger:hover,
+.trigger:focus-visible,
 .triggerOpen {
-  background: var(--bg-card-hover);
-}
-
-.trigger.picked:hover,
-.trigger.picked.triggerOpen {
-  background: color-mix(in srgb, var(--c) 26%, transparent);
+  background: var(--bg-menu-hover);
 }
 
 .trigger:focus-visible {
@@ -153,15 +132,18 @@
   font-weight: 400;
 }
 
+/* The caret keeps its place at rest, so nothing moves when it shows. */
 .caret {
   flex: none;
-  color: var(--icon);
-  transition: color 140ms var(--ease);
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 140ms var(--ease);
 }
 
 .trigger:hover .caret,
+.trigger:focus-visible .caret,
 .triggerOpen .caret {
-  color: var(--muted);
+  opacity: 1;
 }
 
 .menu {
@@ -262,7 +244,7 @@
   min-height: 26px;
 }
 
-/* A chip is a picked option, so it wears the picked look. */
+/* A chip is a picked option: a plain fill, its colour in its dot or icon. */
 .chip {
   display: inline-flex;
   align-items: center;
@@ -270,10 +252,12 @@
   gap: 6px;
   padding: 0 4px 0 8px;
   border-radius: var(--r-sm);
+  background: var(--bg-chip);
   font-size: var(--t-small);
   font-weight: 500;
 }
 
+/* The × keeps its space at rest, so a chip does not grow when it shows. */
 .chipRemove {
   display: grid;
   place-items: center;
@@ -282,15 +266,24 @@
   border-radius: 3px;
   font-size: 11px;
   color: currentColor;
-  opacity: 0.55;
+  opacity: 0;
   transition:
     opacity 140ms var(--ease),
     background 140ms var(--ease);
 }
 
+/* It shows when the pointer is on the row. In the task panel the row is the
+   value's cell and its label, which carries `data-property`; elsewhere it is
+   the chips themselves. */
+.chips:hover .chipRemove,
+:global([data-property]:hover) .chipRemove,
+:global(:hover + [data-property]) .chipRemove {
+  opacity: 0.7;
+}
+
 .chipRemove:hover {
   opacity: 1;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--bg-menu-hover);
 }
 
 .chipRemove:focus-visible {
@@ -298,6 +291,8 @@
   outline-offset: 0;
 }
 
+/* With nothing picked, the add button is words. After a chip it is a + alone
+   that shows as the ×s do, and keeps its space at rest. */
 .chipAdd {
   display: inline-flex;
   align-items: center;
@@ -305,28 +300,45 @@
   height: 24px;
   padding: 0 8px;
   border-radius: var(--r-sm);
-  border: 1px dashed var(--line-strong);
   color: var(--text-meta);
   font-size: var(--t-small);
   transition:
-    border-color 140ms var(--ease),
-    color 140ms var(--ease);
+    background 140ms var(--ease),
+    color 140ms var(--ease),
+    opacity 140ms var(--ease);
 }
 
 .chipAdd:hover {
-  border-color: var(--accent-line);
-  color: var(--accent-soft);
+  background: var(--bg-menu-hover);
+  color: var(--text);
+}
+
+.chipAdd:not(:only-child) {
+  justify-content: center;
+  width: 24px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0;
+}
+
+.chips:hover .chipAdd,
+:global([data-property]:hover) .chipAdd,
+:global(:hover + [data-property]) .chipAdd,
+.chipAdd:focus-visible,
+.chipAdd[aria-expanded="true"] {
+  opacity: 1;
 }
 
 /* A box that holds words wears the trigger's place and size, so a value does
-   not move when it turns into a box. */
+   not move when it turns into a box. At rest it is its words, as a trigger
+   is; the border is kept, unseen, so focus moves nothing. */
 .textInput {
   width: 100%;
   height: 26px;
   padding: 0 7px;
   border-radius: var(--r-sm);
-  /* The same hairline a bare trigger wears at rest. */
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text);
   font-size: var(--t-body);
@@ -338,7 +350,7 @@
 }
 
 .textInput:hover {
-  background: var(--bg-card-hover);
+  background: var(--bg-menu-hover);
 }
 
 .textInput:focus,
@@ -358,9 +370,10 @@
   max-width: 170px;
 }
 
+/* The switch is a chip's height, so it is no louder than the values. */
 .toggle {
-  width: 34px;
-  height: 19px;
+  width: 28px;
+  height: 16px;
   border-radius: 20px;
   background: var(--line-strong);
   position: relative;
@@ -375,8 +388,8 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 15px;
-  height: 15px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: var(--muted-2);
   transition:
@@ -385,7 +398,7 @@
 }
 
 .knobOn {
-  transform: translateX(15px);
+  transform: translateX(12px);
   background: var(--accent-soft);
 }
 
@@ -431,7 +444,8 @@
   color: var(--danger-text);
 }
 
-/* A picked task reads as its key, which is what people paste to name one. */
+/* A picked task reads as its key, which is what people paste to name one.
+   It is a chip, so it wears the chip's fill and no ring. */
 .taskChip {
   display: inline-flex;
   align-items: center;
@@ -439,7 +453,7 @@
   gap: 2px;
   padding: 0 4px 0 7px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
+  background: var(--bg-chip);
   font-size: var(--t-small);
 }
 
@@ -497,10 +511,20 @@
     height: 32px;
   }
 
+  /* What hover would show stays, because nothing hovers. */
+  .caret,
+  .chipAdd:not(:only-child) {
+    opacity: 1;
+  }
+
   .chipRemove {
     width: 28px;
     height: 28px;
     opacity: 0.8;
+  }
+
+  .chipAdd:not(:only-child) {
+    width: 32px;
   }
 
   /* At 16px a phone does not zoom into the box, as on every other form. */

@@ -88,7 +88,6 @@
   /* The title's `@` list is measured from here, so it sits under the head. */
   position: relative;
   padding: 10px 16px 12px;
-  border-bottom: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -369,15 +368,11 @@
   padding: 4px 0 6px;
 }
 
-.rowLine {
-  border-top: 1px solid var(--line);
-}
-
-/* The writing starts under a rule, as the fields start under the head: the
-   panel reads head, fields, writing, conversation. */
+/* Space carries the breaks, not rules: the panel reads head, fields,
+   writing, conversation. A rule under every row made eleven values read as
+   a form before anybody read a word. */
 .section {
   flex: 0 0 auto;
-  border-top: 1px solid var(--line);
   padding: 14px 16px 14px;
   display: flex;
   flex-direction: column;

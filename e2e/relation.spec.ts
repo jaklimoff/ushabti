@@ -42,7 +42,7 @@ test("a Tasks property is picked by search and opens the task it names", async (
   await card(page, "Login breaks on Safari").click();
   await expect(page.getByTestId("task-title")).toHaveText("Login breaks on Safari");
 
-  const add = page.getByRole("button", { name: "+ duplicate of" });
+  const add = page.getByRole("button", { name: "Add duplicate of" });
   const search = page.getByTestId("relation-search");
   const offered = page.getByRole("listbox", { name: "Duplicate of" }).getByRole("option");
 

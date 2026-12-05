@@ -227,6 +227,20 @@ describe("The types grid", () => {
     await expect
       .element(starts.getByRole("button", { name: "Minor" }))
       .toHaveAttribute("aria-pressed", "true");
+    /* It draws the panel's segments: no tray, the picked one on the chip ground. */
+    const group = starts.getByRole("group").element();
+    expect(getComputedStyle(group).boxShadow).toBe("none");
+    expect(
+      getComputedStyle(starts.getByRole("button", { name: "Minor" }).element()).fontFamily,
+    ).not.toMatch(/mono/i);
+    const probe = document.createElement("div");
+    probe.style.background = "var(--bg-chip)";
+    document.body.append(probe);
+    const chip = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    expect(
+      getComputedStyle(starts.getByRole("button", { name: "Minor" }).element()).backgroundColor,
+    ).toBe(chip);
     await starts.getByRole("button", { name: "Major" }).click();
     await expect.poll(() => sent("PATCH", PROPERTY).length).toBe(1);
     expect(sent("PATCH", PROPERTY)[0].path).toBe(`/api/properties/${severity.id}`);
