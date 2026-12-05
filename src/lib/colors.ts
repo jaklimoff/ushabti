@@ -135,7 +135,7 @@ const DARK_INK = "#14161a";
 const LIGHT_INK = "#f6f8fa";
 
 /** The card the faces sit on. The app has one theme, so this is `--bg-card`. */
-const CARD = "#14171b";
+const CARD = "#181a1e";
 
 /** The lightness APCA reads, with its soft clamp for near black. */
 function apcaY(hex: string): number {
@@ -192,8 +192,9 @@ export function facePaint(
   return { background: ground, color: ink(ground), boxShadow: `inset 0 0 0 1px ${color}` };
 }
 
-/** The ground of a hovered row on Home. The app has one theme, so this is `--bg-hover`. */
-const ROW_HOVER = "#1b1e24";
+/** The ground of a hovered row on Home: `--bg-hover`, a white wash, laid over
+    `--bg-card`. The app has one theme, so it is worked out once here. */
+const ROW_HOVER = "#242529";
 
 function blend(top: string, under: string, share: number): string {
   const below = channels(under);

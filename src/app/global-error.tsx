@@ -20,7 +20,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
           minHeight: "100vh",
           display: "grid",
           placeItems: "center",
-          background: "#0a0b0d",
+          background: "#0b0c0e",
           color: "#ececee",
           fontFamily: "system-ui, sans-serif",
           padding: 24,

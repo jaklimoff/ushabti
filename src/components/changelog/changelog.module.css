@@ -39,7 +39,7 @@
   top: 0;
   bottom: calc(-1 * var(--s-5));
   width: 1px;
-  background: var(--line-menu);
+  background: var(--line-strong);
 }
 
 .entry:first-of-type::before {
@@ -158,7 +158,7 @@
 .tasks {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid var(--line);
 }
 
 /* With no note between them, the head and its rows are one block: a
@@ -230,7 +230,7 @@
 .publicFootLink {
   color: var(--muted);
   text-decoration: underline;
-  text-decoration-color: var(--line-menu);
+  text-decoration-color: var(--line-strong);
   text-underline-offset: 3px;
 }
 

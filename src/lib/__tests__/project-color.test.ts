@@ -126,7 +126,7 @@ function mix(a: string, b: string, p: number): string {
 /* The mark is an 18% wash with the key in a 60% tint, as the CSS draws it.
    The wash sits on whatever ground is under it, from the page to a hovered row. */
 describe("Each project mark", () => {
-  const grounds = ["#0a0b0d", "#0f1013", "#14171b", "#1b1e24"];
+  const grounds = ["#0b0c0e", "#0f1012", "#181a1e", "#242529"];
   it.each([...PROJECT_COLORS])("keeps its key readable at WCAG AA on %s", (color) => {
     const ink = mix(color, "#ffffff", 0.6);
     for (const ground of grounds) {

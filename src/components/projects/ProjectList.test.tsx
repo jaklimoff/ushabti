@@ -120,7 +120,7 @@ describe("The projects on Home", () => {
 
     for (const n of [1, 2]) {
       expect(getComputedStyle(keyOf(n)).color).toBe("rgb(166, 171, 179)");
-      expect(getComputedStyle(keyOf(n)).backgroundColor).toBe("rgb(27, 30, 36)");
+      expect(getComputedStyle(keyOf(n)).backgroundColor).toBe("rgba(255, 255, 255, 0.05)");
     }
     expect(getComputedStyle(keyOf(1)).transitionDuration).toBe("0.12s, 0.12s");
 

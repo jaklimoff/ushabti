@@ -13,7 +13,7 @@ export default function Loading() {
       <div
         style={{ height: 46, borderBottom: "1px solid var(--line)", background: "var(--bg-top)" }}
       />
-      <div style={{ height: 42, borderBottom: "1px solid var(--line-faint)" }} />
+      <div style={{ height: 42, borderBottom: "1px solid var(--line)" }} />
       <div style={{ flex: 1, display: "flex", gap: 10, padding: 10, overflow: "hidden" }}>
         {[0, 1, 2, 3, 4].map((i) => (
           <div

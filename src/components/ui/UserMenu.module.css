@@ -22,7 +22,7 @@
      width above it. Without this the name inside has nothing to ellipse to. */
   width: 100%;
   padding: 3px 10px 3px 4px;
-  border: 1px solid var(--line-ghost);
+  border: 1px solid var(--line-strong);
   background: var(--bg-card);
   border-radius: var(--r-sm);
   transition:
@@ -32,7 +32,7 @@
 
 .button:hover {
   background: var(--bg-card-hover);
-  border-color: var(--line-menu);
+  border-color: var(--line-strong);
 }
 
 /* A long name used to push the whole top bar. The board crumb already
@@ -88,7 +88,7 @@
   min-width: 178px;
   padding: 5px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-menu);
   display: flex;
@@ -101,7 +101,7 @@
   padding: 6px 8px 7px;
   font-size: var(--t-micro);
   color: var(--text-meta);
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
   margin-bottom: 3px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -129,7 +129,7 @@
    only navigates. */
 .rule {
   height: 1px;
-  background: var(--line-soft);
+  background: var(--line);
   margin: 3px 0;
 }
 

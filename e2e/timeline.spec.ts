@@ -187,6 +187,17 @@ test.describe("A timeline", () => {
 
     // The end state is the timeline at rest.
     await shot(page, testInfo.outputPath("seen-timeline.png"));
+
+    // The name cell covers the bars that slide under it, so a hovered row's
+    // cell is a solid colour and not a wash the bars show through.
+    const cell = row("Late work").getByTestId("timeline-name");
+    await cell.hover();
+    await expect
+      .poll(() => cell.evaluate((el) => getComputedStyle(el).backgroundColor))
+      .toMatch(/^(rgb\(\d+, \d+, \d+\)|color\(srgb [\d.]+ [\d.]+ [\d.]+\))$/);
+    await expect
+      .poll(() => cell.evaluate((el) => getComputedStyle(el).backgroundColor))
+      .not.toBe("rgb(11, 12, 14)");
   });
 
   test("folds Not scheduled, opens a task, and asks again when its end is deleted", async ({

@@ -196,7 +196,7 @@ describe("Settings draws its controls dark", () => {
     }).toEqual({
       background: "rgba(0, 0, 0, 0)",
       color: token("--muted"),
-      border: "rgb(31, 34, 41)",
+      border: token("--line-strong"),
     });
   });
 });
@@ -245,7 +245,7 @@ describe("A button in Views looks like a button", () => {
   test("the ghost border and the danger words are tokens", async () => {
     const drawn = await draw("import", <ImportPanel />);
     await expect.element(fileBox()).toBeEnabled();
-    expect(css(fileButton(), "border-top-color")).toBe(token("--line-ghost"));
+    expect(css(fileButton(), "border-top-color")).toBe(token("--line-strong"));
     await drawn.screen.unmount();
 
     await draw("project", <ProjectPanel files={false} />);

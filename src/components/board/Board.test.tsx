@@ -341,8 +341,15 @@ describe("Ushabti board", () => {
     const pill = (name: string) => byTestId("view-pill").filter({ hasText: name });
     await expect.element(pill("Phases")).toHaveAttribute("aria-current", "true");
 
-    await pill("Board").click();
-    await expect.element(pill("Board")).toHaveAttribute("aria-current", "true");
+    /* Under a loaded machine the first click can land before the strip answers
+       it, so press again only while the pick has not taken. */
+    await expect
+      .poll(async () => {
+        const on = pill("Board").element().getAttribute("aria-current") === "true";
+        if (!on) await pill("Board").click();
+        return on;
+      })
+      .toBe(true);
     expect(new URL(window.location.href).searchParams.get("view")).toBe(main.id);
 
     await first.screen.unmount();

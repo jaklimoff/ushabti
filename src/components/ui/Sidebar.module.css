@@ -276,7 +276,7 @@
   padding: 6px 9px;
   transform: translateY(-50%);
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
   box-shadow: var(--shadow-menu);
   pointer-events: none;
@@ -434,7 +434,7 @@
   padding: 5px;
   overflow-y: auto;
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-menu);
   animation: ushabti-fade-in 120ms var(--ease);

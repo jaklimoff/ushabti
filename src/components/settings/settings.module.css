@@ -40,7 +40,7 @@
   overflow-x: auto;
   scrollbar-width: none;
   padding-bottom: 2px;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
 }
 
 .rail::-webkit-scrollbar {
@@ -196,7 +196,7 @@
     gap: 8px;
     margin-top: 18px;
     padding: 14px 10px 0;
-    border-top: 1px solid var(--line-soft);
+    border-top: 1px solid var(--line);
   }
 }
 
@@ -393,7 +393,7 @@ button.propWhen:hover {
   gap: 6px;
   height: 24px;
   padding: 0 8px;
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
   font-size: var(--t-small);
   color: var(--text);
@@ -580,7 +580,7 @@ button.whenOut:hover {
   height: auto;
   min-height: 30px;
   border: 0;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
 }
@@ -641,7 +641,7 @@ button.whenOut:hover {
   }
   .planHead {
     padding: 0 6px 4px 8px;
-    border-bottom: 1px solid var(--line-soft);
+    border-bottom: 1px solid var(--line);
     font-family: var(--font-mono);
     font-size: var(--t-chip);
     font-weight: 500;
@@ -857,7 +857,7 @@ button.whenOut:hover {
   padding: 10px;
   border-radius: var(--r-md);
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-menu);
   animation: ushabti-fade-in 130ms var(--ease);
 }
@@ -1208,7 +1208,7 @@ button.whenOut:hover {
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    border: 1px solid var(--line-menu);
+    border: 1px solid var(--line-strong);
     background: var(--bg-menu);
     line-height: 1;
   }
@@ -1381,7 +1381,7 @@ div.memberHead {
 .agentBox {
   display: flex;
   flex-direction: column;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
 }
 
 .agentBox:last-child {
@@ -1499,7 +1499,7 @@ div.memberHead {
   display: flex;
   justify-content: flex-end;
   padding-top: 12px;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid var(--line);
 }
 
 /* Personal tokens live elsewhere; a line under the card says where. */
@@ -1521,7 +1521,7 @@ div.memberHead {
   flex-direction: column;
   gap: 18px;
   padding: 14px 13px;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid var(--line);
 }
 
 .agentPart {
@@ -1721,7 +1721,7 @@ label.act > input {
 .cardHead {
   margin: 0;
   padding: 8px 13px;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
   background: var(--bg-sub);
   font-family: var(--font-mono);
   font-size: var(--t-chip);
@@ -1755,7 +1755,7 @@ label.act > input {
 }
 
 .cardRowBox {
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
 }
 
 .cardRowBox:last-child {
@@ -2007,7 +2007,7 @@ label.act > input {
 .placeWide:disabled,
 .placeEdge:disabled {
   background: var(--bg-seg);
-  box-shadow: inset 0 0 0 1px var(--line-soft);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--faint-3);
   cursor: not-allowed;
 }
@@ -2029,7 +2029,7 @@ label.act > input {
   height: 4px;
   margin: 1px 0;
   border-radius: 2px;
-  background: var(--line-menu);
+  background: var(--line-strong);
 }
 
 .cardEditorFoot {
@@ -2076,7 +2076,7 @@ label.act > input {
   flex-direction: column;
   gap: 7px;
   padding: 9px;
-  border: 1px solid var(--line-soft);
+  border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--bg-column);
 }
@@ -2091,7 +2091,7 @@ label.act > input {
   max-width: 100%;
   margin-bottom: 12px;
   padding: 8px;
-  border: 1px solid var(--line-soft);
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg-column);
 }
@@ -2463,7 +2463,7 @@ textarea.rulesBox {
 
 .viewWhole,
 .viewItem {
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
 }
 
 .viewWhole:last-child,
@@ -2642,7 +2642,7 @@ textarea.rulesBox {
 .hookBox {
   display: flex;
   flex-direction: column;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
 }
 
 .hookBox:last-child {
@@ -2959,7 +2959,7 @@ div.hookRow {
   max-width: 300px;
   padding: 8px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-menu);
   animation: ushabti-fade-in 120ms var(--ease);
@@ -3002,7 +3002,7 @@ div.hookRow {
 
 .rolePopFoot {
   padding: 6px 6px 2px;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid var(--line);
 }
 
 @media (max-width: 620px) {
@@ -3203,7 +3203,7 @@ div.hookRow {
 
 .zoneTitle {
   border-style: solid;
-  border-color: var(--line-soft);
+  border-color: var(--line);
 }
 
 .zoneLabel {
@@ -3312,8 +3312,8 @@ div.hookRow {
 .zoneTitle[data-closed] {
   /* Hatched rather than faded, so its label still reads. */
   border-style: solid;
-  border-color: var(--line-soft);
-  background: repeating-linear-gradient(-45deg, transparent 0 6px, var(--line-soft) 6px 7px);
+  border-color: var(--line);
+  background: repeating-linear-gradient(-45deg, transparent 0 6px, var(--line) 6px 7px);
   cursor: not-allowed;
 }
 
@@ -3426,7 +3426,7 @@ div.hookRow {
 .emptySample {
   padding: 2px 8px;
   border-radius: var(--r-xs);
-  box-shadow: inset 0 0 0 1px var(--line-soft);
+  box-shadow: inset 0 0 0 1px var(--line);
   font-size: var(--t-small);
   color: var(--text-meta);
 }
@@ -3443,7 +3443,7 @@ div.hookRow {
   padding: 12px;
   border-radius: var(--r-md);
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-menu);
   animation: ushabti-fade-in 130ms var(--ease);
   cursor: default;
@@ -3500,7 +3500,7 @@ div.hookRow {
   min-height: 30px;
   padding: 6px 8px 4px;
   border-radius: var(--r-sm);
-  box-shadow: inset 0 0 0 1px var(--line-soft);
+  box-shadow: inset 0 0 0 1px var(--line);
   transition: box-shadow 140ms var(--ease);
 }
 
@@ -3556,7 +3556,7 @@ div.hookRow {
   padding: 4px 10px;
   text-align: left;
   vertical-align: middle;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
 }
 
 .typeGrid tbody tr:last-child > * {
@@ -3877,7 +3877,7 @@ button.typeGridStartsSaid[aria-expanded="true"] {
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
   cursor: pointer;
 }
 

@@ -26,7 +26,7 @@
 }
 
 .rows > li + li {
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid var(--line);
 }
 
 /* The follow button sits beside the link, over the row's corner. */

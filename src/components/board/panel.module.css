@@ -34,7 +34,7 @@
 }
 
 .grip:hover {
-  background: var(--line-menu);
+  background: var(--line-strong);
 }
 
 .grip:focus-visible {
@@ -183,7 +183,7 @@
   width: 184px;
   padding: 5px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-menu);
   display: flex;
@@ -372,7 +372,7 @@
 }
 
 .rowLine {
-  border-top: 1px solid var(--line-faint);
+  border-top: 1px solid var(--line);
 }
 
 /* The writing starts under a rule, as the fields start under the head: the
@@ -412,7 +412,7 @@
 .kbd {
   padding: 1px 4px;
   border-radius: var(--r-xs);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
 }
 
 /* "Mod + Enter saves" is for somebody in the box, so it waits for the
@@ -1315,7 +1315,7 @@
 .changes {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
   overflow: hidden;
   font-family: var(--font-mono);
@@ -1326,7 +1326,7 @@
 
 .changesHead {
   padding: 6px 12px;
-  border-bottom: 1px solid var(--line-menu);
+  border-bottom: 1px solid var(--line-strong);
   color: var(--text-meta);
 }
 
@@ -1381,8 +1381,8 @@
 
 .changesFold {
   padding: 4px 12px;
-  border-top: 1px solid var(--line-menu);
-  border-bottom: 1px solid var(--line-menu);
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
   font-family: var(--font-mono);
   font-size: var(--t-small);
   color: var(--text-meta);
@@ -1543,7 +1543,7 @@
   display: block;
   height: 3px;
   border-radius: 2px;
-  background: var(--line-menu);
+  background: var(--line-strong);
   overflow: hidden;
 }
 
@@ -1681,7 +1681,7 @@
 .pastItem {
   display: flex;
   flex-direction: column;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
 }
 
 .pastRow {
@@ -2257,7 +2257,7 @@
 /* The one switch about the rows rather than a column, apart from them. */
 .columnsNested {
   padding: 6px 6px 10px;
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
   margin-bottom: 4px;
 }
 
@@ -2491,7 +2491,7 @@
   flex-direction: column;
   gap: 1px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-menu);
   animation: ushabti-fade-in 120ms var(--ease);

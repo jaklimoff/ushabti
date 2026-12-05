@@ -130,7 +130,7 @@ describe("an avatar with an emoji", () => {
     );
     expect(html).toContain("🦊");
     expect(html).not.toContain(">AL<");
-    expect(html).toContain("background:#2a2848");
+    expect(html).toContain("background:#2d2a4b");
     expect(html).toContain("box-shadow:inset 0 0 0 1px #6d5bd0");
     expect(html).toContain('title="Ada Lovelace"');
   });

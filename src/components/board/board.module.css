@@ -131,7 +131,7 @@
   max-width: min(260px, calc(100vw - 16px));
   padding: 6px 9px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
   box-shadow: 0 6px 18px #00000055;
   font-size: var(--t-micro);
@@ -338,7 +338,7 @@
   height: 42px;
   flex: 0 0 42px;
   padding: 0 14px;
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
   background: var(--bg-sub);
 }
 
@@ -476,8 +476,8 @@
   gap: 1px;
   padding: 3px 0;
   margin: 2px 0;
-  border-top: 1px solid var(--line-soft);
-  border-bottom: 1px solid var(--line-soft);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .menuLabel {
@@ -576,7 +576,7 @@
   font-size: var(--t-small);
   color: var(--muted);
   padding-top: 2px;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid var(--line);
   margin-top: 1px;
 }
 
@@ -627,7 +627,7 @@
   width: 262px;
   padding: 11px 12px 12px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.6);
   display: flex;
@@ -639,7 +639,7 @@
 /* The name of a new view or column, typed as it will read: sentence case. */
 .popInput {
   border: 0;
-  border-bottom: 1px solid var(--line-menu);
+  border-bottom: 1px solid var(--line-strong);
   outline: 0;
   background: transparent;
   color: var(--text);
@@ -719,7 +719,7 @@
   height: var(--control-h);
   padding: 0 10px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line-ghost);
+  border: 1px solid var(--line-strong);
   color: var(--muted);
   font-size: var(--t-small);
 }
@@ -753,7 +753,7 @@
   flex: 0 0 auto;
   padding: 7px 12px;
   background: var(--bg-sub);
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
 }
 
 /*
@@ -887,7 +887,7 @@
   flex: 0 0 272px;
   min-height: 0;
   background: var(--bg-column);
-  border: 1px solid var(--line-soft);
+  border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
   transition:
@@ -917,7 +917,7 @@
   gap: 8px;
   min-height: 41px;
   padding: 10px 11px 10px 9px;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
   flex: 0 0 auto;
 }
 
@@ -1047,7 +1047,7 @@
   flex: 0 0 auto;
   height: 2px;
   margin-top: -2px;
-  background: var(--line-soft);
+  background: var(--line);
 }
 
 .colProgress > span {
@@ -1122,7 +1122,7 @@
   gap: 4px;
   height: 22px;
   padding: 0 7px;
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
   font-size: var(--t-micro);
   font-weight: 500;
@@ -1319,7 +1319,7 @@
 }
 
 .emptyDrop:hover {
-  border-color: var(--line-menu);
+  border-color: var(--line-strong);
   color: var(--muted);
 }
 
@@ -1411,7 +1411,7 @@
   place-items: center;
   width: 13px;
   height: 13px;
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   background: var(--bg-card);
   color: var(--accent);
@@ -1683,7 +1683,7 @@ button.cardParent:hover .cardParentTitle {
   max-width: 260px;
   padding: 4px 8px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
   box-shadow: var(--shadow-menu);
   font-size: var(--t-small);
@@ -2445,7 +2445,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   grid-template-columns: subgrid;
   align-items: stretch;
   min-height: var(--list-row-h);
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
   cursor: pointer;
   touch-action: manipulation;
   /* Each row is its own stack, so its ring can sit over its own held cells
@@ -2717,7 +2717,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 .listTreeGuide::after {
   content: "";
   position: absolute;
-  background: var(--line-menu);
+  background: var(--line-strong);
 }
 
 /* Over the row's own hairline at the top, so the guide reads unbroken. */
@@ -2856,7 +2856,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   min-height: var(--list-row-h);
   padding: 0 12px 0 28px;
   border: 0;
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
   background: none;
   color: var(--text-meta);
   font-family: inherit;
@@ -2905,7 +2905,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   display: grid;
   grid-template-columns: subgrid;
   padding: 4px 0 6px;
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
   background: var(--bg-card);
 }
 
@@ -3017,7 +3017,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   display: flex;
   align-items: center;
   gap: 6px;
-  border-bottom: 1px solid var(--line-menu);
+  border-bottom: 1px solid var(--line-strong);
   padding-bottom: 6px;
 }
 
@@ -3159,7 +3159,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 .filterShared {
   margin: 0 0 6px;
   padding: 0 2px 6px;
-  border-bottom: 1px solid var(--line-menu);
+  border-bottom: 1px solid var(--line-strong);
   font-size: var(--t-small);
   color: var(--muted);
 }
@@ -3173,7 +3173,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   flex: 0 0 auto;
   min-height: 34px;
   padding: 5px 14px;
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
   background: var(--bg-sub);
   /* The row wraps rather than scrolls. A scrolling row would clip the panel
      that opens under a chip, because it is a child of the chip. */
@@ -3225,7 +3225,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 .filterChip:hover,
 .filterChipOpen {
-  border-color: var(--line-menu);
+  border-color: var(--line-strong);
 }
 
 .filterChipBody {
@@ -3277,7 +3277,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   width: 1px;
   height: 14px;
   margin: 0 3px;
-  background: var(--line-menu);
+  background: var(--line-strong);
 }
 
 /* Who can see the rules to the left of it, and the one way to change that. */
@@ -3298,7 +3298,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   color: var(--muted);
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-color: var(--line-menu);
+  text-decoration-color: var(--line-strong);
 }
 
 .filterPromote:hover {
@@ -3401,7 +3401,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   place-items: center;
   width: 16px;
   height: 16px;
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-xs);
   pointer-events: none;
   font-family: var(--font-mono);
@@ -3673,7 +3673,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   max-width: 100%;
   padding: 4px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.6);
   display: flex;
@@ -3792,7 +3792,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 .roadmapRow {
   height: var(--rm-row-h);
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
 }
 
 .roadmapCorner,
@@ -3871,7 +3871,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 .roadmapRow:has(.roadmapBar[aria-expanded="true"]) .roadmapName {
-  --rm-cell: var(--bg-hover);
+  --rm-cell: color-mix(in srgb, white 5%, var(--bg));
 }
 
 /*
@@ -3908,7 +3908,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   align-items: center;
   width: min(560px, 100%);
   padding: 8px 10px 8px 14px;
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
 
@@ -3946,7 +3946,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 .roadmapMonthLine {
-  border-left: 1px solid var(--line-menu);
+  border-left: 1px solid var(--line-strong);
 }
 
 .roadmapWeeks {
@@ -3959,7 +3959,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   top: 0;
   bottom: 0;
   padding-left: 5px;
-  border-left: 1px solid var(--line-faint);
+  border-left: 1px solid var(--line);
   font-family: var(--font-mono);
   font-size: var(--t-chip);
   line-height: var(--rm-band);
@@ -3988,11 +3988,11 @@ button.listHeadCell:focus-visible .listHeadHint {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px solid var(--line-faint);
+  border-left: 1px solid var(--line);
 }
 
 .roadmapMonthRule {
-  border-left-color: var(--line-menu);
+  border-left-color: var(--line-strong);
 }
 
 /* ---- a bar ---- */
@@ -4142,7 +4142,7 @@ button.listHeadCell:focus-visible .listHeadHint {
  */
 .roadmapShipped .roadmapBar {
   border-color: transparent;
-  background: color-mix(in srgb, var(--c) 10%, var(--bg-hover));
+  background: color-mix(in srgb, var(--c) 10%, var(--bg-card-hover));
 }
 
 .roadmapShipped .roadmapFill {
@@ -4214,7 +4214,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 .roadmapDivider {
   display: flex;
   height: 24px;
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
 }
 
 .roadmapDividerName {
@@ -4258,7 +4258,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   height: 20px;
   padding: 0 7px;
   border-radius: var(--r-sm);
-  background: var(--bg-hover);
+  background: var(--bg-card-hover);
   font-family: var(--font-mono);
   font-size: var(--t-chip);
   color: var(--muted);
@@ -4270,7 +4270,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 .roadmapOff:hover {
-  background: var(--bg-menu-hover);
+  background: var(--bg-tag);
   color: var(--text);
 }
 
@@ -4378,7 +4378,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   align-items: flex-end;
   gap: 10px 12px;
   padding: 12px 14px;
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   background: var(--bg-sub);
 }
@@ -4402,7 +4402,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   height: var(--control-h);
   width: 180px;
   padding: 0 9px;
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
   outline: 0;
   background: var(--bg-input);
@@ -4452,7 +4452,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   width: min(680px, calc(100vw - 28px));
   margin: 20px 14px;
   padding: 18px 20px 20px;
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   background: var(--bg-sub);
 }
@@ -4607,7 +4607,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 .timeline .roadmapRow:hover .roadmapName {
-  --rm-cell: var(--bg-hover);
+  --rm-cell: color-mix(in srgb, white 5%, var(--bg));
 }
 
 .timeline .roadmapRow[data-open] {
@@ -4615,7 +4615,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 .timeline .roadmapRow[data-open] .roadmapName {
-  --rm-cell: var(--bg-hover);
+  --rm-cell: color-mix(in srgb, white 5%, var(--bg));
 }
 
 .timelineCornerDates {
@@ -4799,7 +4799,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   flex: 0 0 auto;
   height: 36px;
   border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
 

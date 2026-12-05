@@ -3,30 +3,38 @@
      icon, the select list, the scrollbars. */
   color-scheme: dark;
 
-  --bg: #0a0b0d;
-  --bg-top: #0f1013;
-  --bg-sub: #0c0d10;
-  --bg-column: #0d0e11;
-  --bg-card: #14171b;
-  --bg-card-hover: #191c21;
-  --bg-input: #0b0c0f;
-  --bg-menu: #14171b;
-  --bg-hover: #1b1e24;
-  --bg-seg: #121418;
+  /* The grounds rise in steps, each one clearly lighter than the one under
+     it: page, sunken, surface, raised. */
+  /* Page: the ground everything else sits on. */
+  --bg: #0b0c0e;
+  /* Sunken: the top bar and the sub bar, one step off the page. */
+  --bg-top: #0f1012;
+  --bg-sub: #0f1012;
+  /* Sunken: a column, the well the cards sit in. */
+  --bg-column: #111215;
+  /* Surface: a card, and a card under the pointer. */
+  --bg-card: #181a1e;
+  --bg-card-hover: #1c1f23;
+  /* Page: a box takes words, so it sinks back to the page. */
+  --bg-input: #0b0c0e;
+  /* Raised: a menu, a step above the card it opens from. */
+  --bg-menu: #1f2227;
+  /* Not a ground: a white wash under the pointer, on any ground. */
+  --bg-hover: rgba(255, 255, 255, 0.05);
+  /* Page: the well of a segmented control. */
+  --bg-seg: #0b0c0e;
   /* The ground of a value on a card or in a row: an option, a person, a
      boxed date. It has no border, so a card of chips is not a card of boxes.
      It is a wash and not a grey, so it still shows on a hovered card. */
-  --bg-chip: rgba(255, 255, 255, 0.045);
-  /* A column with a card over it, and a card in the air. */
-  --bg-column-over: #0f1216;
-  --bg-card-drag: #1a1e24;
+  --bg-chip: rgba(255, 255, 255, 0.055);
+  /* Sunken: a column with a card over it. Raised: a card in the air. */
+  --bg-column-over: #14161a;
+  --bg-card-drag: #1f2227;
 
-  --line: #1c1f24;
-  --line-soft: #17191e;
-  --line-faint: #16181c;
-  --line-menu: #262b32;
-  --line-dash: #23272e;
-  --line-ghost: #1f2229;
+  /* One white edge, so it reads the same on every ground. --line-strong is
+     the louder one: a menu, a box, a control. */
+  --line: rgba(255, 255, 255, 0.07);
+  --line-dash: rgba(255, 255, 255, 0.12);
 
   --accent: #3fb0c8;
   --accent-soft: #9fd7e3;
@@ -94,10 +102,10 @@
      only: grips, separators, an empty date. */
   --text-meta: #9097a0;
 
-  /* The grounds of a tag, an active pill, and a row of a menu under the
-     pointer. */
-  --bg-tag: #171b20;
-  --bg-menu-hover: #1b2126;
+  /* Raised: the ground of a tag and an active pill. Not a ground: the wash of
+     a menu row under the pointer. */
+  --bg-tag: #22252b;
+  --bg-menu-hover: rgba(255, 255, 255, 0.06);
   /* A light wash under the pointer, for a row on any ground. */
   --bg-hover-wash: rgba(255, 255, 255, 0.04);
 
@@ -149,7 +157,7 @@
   /* The colours that were written by hand in every module. --focus-ring is a
      quiet border, under 3:1: a keyboard ring is the accent, see below. */
   --focus-ring: #38505a;
-  --line-strong: #263038;
+  --line-strong: rgba(255, 255, 255, 0.12);
   --icon: #646b76;
   --danger-text: #f0a49d;
   --shadow-menu: 0 14px 34px rgba(0, 0, 0, 0.55);

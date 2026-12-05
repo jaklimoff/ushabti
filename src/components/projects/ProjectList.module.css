@@ -114,7 +114,7 @@
 
 .card:hover {
   border-color: var(--line-strong);
-  background: color-mix(in srgb, var(--bg-hover) 30%, var(--bg-column));
+  background: var(--bg-column-over);
 }
 
 /* A card that asks something of the person carries the strip's amber on its
@@ -423,7 +423,7 @@
   border-radius: 50%;
   /* The person's own colour, held under the project square so the card still
      reads as the project's. */
-  background: color-mix(in srgb, var(--face, var(--bg-hover)) 55%, var(--bg-hover));
+  background: color-mix(in srgb, var(--face, var(--bg-card-hover)) 55%, var(--bg-card-hover));
   color: var(--text);
   font-size: var(--t-label);
   font-weight: 600;
@@ -746,11 +746,7 @@
   border-radius: var(--r-card);
   /* Opaque, on the hovered card's own ground, so the key under it does not
      show through the dots. */
-  background: color-mix(
-    in srgb,
-    var(--project) 18%,
-    color-mix(in srgb, var(--bg-hover) 30%, var(--bg-column))
-  );
+  background: color-mix(in srgb, var(--project) 18%, var(--bg-column-over));
   color: color-mix(in srgb, var(--project) 60%, white);
   box-shadow: inset 0 0 0 var(--mark-ring, 1.5px) var(--project);
   cursor: grab;
@@ -760,11 +756,7 @@
 }
 
 .cardWrap .cardGrip:hover:not(:disabled) {
-  background: color-mix(
-    in srgb,
-    var(--project) 24%,
-    color-mix(in srgb, var(--bg-hover) 30%, var(--bg-column))
-  );
+  background: color-mix(in srgb, var(--project) 24%, var(--bg-column-over));
   color: color-mix(in srgb, var(--project) 60%, white);
 }
 
@@ -1141,7 +1133,7 @@
   gap: 4px;
   padding: 7px 9px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-menu);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
   box-shadow: var(--shadow-menu);
   font-size: var(--t-small);
@@ -1163,7 +1155,7 @@
   height: 8px;
   margin-left: -4px;
   background: var(--bg-menu);
-  border: solid var(--line-menu);
+  border: solid var(--line-strong);
   border-width: 0 1px 1px 0;
   transform: rotate(45deg);
 }

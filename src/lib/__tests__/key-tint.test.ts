@@ -27,6 +27,6 @@ describe("keyTint", () => {
   });
 
   it("is the colour at 18% over the hovered row, and the colour a quarter toward white", () => {
-    expect(keyTint("#7aa8f0")).toEqual({ background: "#2c3749", color: "#9bbef4" });
+    expect(keyTint("#7aa8f0")).toEqual({ background: "#333d4d", color: "#9bbef4" });
   });
 });
