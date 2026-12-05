@@ -26,9 +26,13 @@ on:
 permissions:
   contents: read
 
+# One group for each pull request and one for each branch, so a pull request
+# never cancels the publish of main, nor another pull request. A newer push to a
+# pull request cancels its older run. Main never cancels: a newer push waits for
+# the run in progress and then publishes, so a deploy is never cut off halfway.
 concurrency:
-  group: docs
-  cancel-in-progress: true
+  group: docs-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
