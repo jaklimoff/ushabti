@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.66.0 — 2026-12-05
+
 ### Added
 
 - **A name after @ reads as a chip with the member's face.** In a card, a list row, the panel title, the description and a comment, `@Name` of a member of the project is drawn as their face and their name, so you can see where a name with a space ends and that it will wake somebody. Your own name reads in the accent, somebody who left in grey, and a name nobody has or a name in code stays plain. In a box a chip is one character to the caret, and two Backspaces take the whole name. The stored words are still `@Name`, and a copy carries them.
