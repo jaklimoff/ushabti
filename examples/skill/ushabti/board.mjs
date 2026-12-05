@@ -1931,6 +1931,18 @@ commands.watch = async function watch() {
     }
   }
 
+  /* Under a view, the take reads the view and never a feed line: on every
+     pass the watcher takes what the view shows, names it and is free. A task
+     it took is set aside until a pass sees it outside the view with no run of
+     this agent open, so a task left in the view does not start again in a
+     loop. The owner's decision of 2026-12-05. The set lives in memory. */
+  const levels = Boolean(view) && triggers.has("assigned");
+  const PASS_MS = Number(process.env.USHABTI_WATCH_PASS_MS) || 300_000;
+  /** By task id: { taskId, key, runId, runOpen, ended, noted }. */
+  const setAside = new Map();
+  /** A claim refused, by task id: { at, conflict, sawRun }. */
+  const refused = new Map();
+
   /* --- the work ------------------------------------------------------ */
 
   const queue = [];
@@ -1950,16 +1962,29 @@ commands.watch = async function watch() {
   }
 
   function pump() {
-    while (!stopping && active.size < jobs && queue.length) {
-      const job = queue.shift();
-      active.set(job.taskId, job);
-      void work(job).finally(() => {
-        active.delete(job.taskId);
-        if (once && finishedOne) void leave(0);
-        else pump();
-      });
-    }
+    while (!stopping && active.size < jobs && queue.length) start(queue.shift());
   }
+
+  function start(job) {
+    active.set(job.taskId, job);
+    void work(job).finally(() => {
+      active.delete(job.taskId);
+      /* What the run came to, for a task the view's pass set aside: a reply
+         resumes the same run, so it counts too. */
+      const aside = setAside.get(job.taskId);
+      if (aside && job.end && job.runId === aside.runId) Object.assign(aside, job.end);
+      if (once && finishedOne) return void leave(0);
+      pump();
+      // A free slot is a reason to look at the view again.
+      if (levels) rang();
+    });
+  }
+
+  const claim = (taskId) =>
+    request("POST", `/api/tasks/${taskId}/run`, {
+      goal: goal.length > 200 ? `${goal.slice(0, 197)}…` : goal,
+      step: "Starting",
+    });
 
   async function work(job) {
     let runId;
@@ -1970,11 +1995,11 @@ commands.watch = async function watch() {
           status: "running",
           step: "Reading the answer",
         });
+      } else if (job.runId) {
+        // The view's pass claimed it already, at the moment it read the view.
+        runId = job.runId;
       } else {
-        const { run, rules } = await request("POST", `/api/tasks/${job.taskId}/run`, {
-          goal: goal.length > 200 ? `${goal.slice(0, 197)}…` : goal,
-          step: "Starting",
-        });
+        const { run, rules } = await claim(job.taskId);
         runId = run.id;
         job.rules = rules;
       }
@@ -2042,7 +2067,7 @@ commands.watch = async function watch() {
       try {
         const { run } = await request("GET", `/api/runs/${runId}`);
         if (run.endedAt) {
-          why = { closed: true };
+          why = { closed: true, status: run.status };
           say(`${job.key}: the run ended (${run.status}), so the harness is stopped`);
           return stop(child);
         }
@@ -2067,10 +2092,14 @@ commands.watch = async function watch() {
        not left open by accident: it asked a person, or it handed the task on,
        and either way it stays until somebody moves it. */
     try {
-      if (why?.closed) return;
+      if (why?.closed) {
+        job.end = { runOpen: false, ended: why.status };
+        return;
+      }
       const { run } = await request("GET", `/api/runs/${runId}`);
       if (run.endedAt || WAITING.has(run.status)) {
         say(`${job.key}: ${run.endedAt ? run.status : waitingWord(run)}`);
+        job.end = run.endedAt ? { runOpen: false, ended: run.status } : { runOpen: true };
         return;
       }
       const close =
@@ -2079,6 +2108,7 @@ commands.watch = async function watch() {
           ? { status: "done", log: "the session ended without closing the run" }
           : { status: "failed", log: `the session exited with ${signal ?? `code ${code}`}` });
       await request("PATCH", `/api/runs/${runId}`, close);
+      job.end = { runOpen: false, ended: close.status };
       say(`${job.key}: ${close.status}`);
     } catch (err) {
       say(`${job.key}: could not close the run: ${err.message}`);
@@ -2114,7 +2144,11 @@ commands.watch = async function watch() {
     if (viewQueue) return viewQueue;
     try {
       const { tasks } = await request("GET", `/api/views/${view.id}/tasks`);
-      viewQueue = { order: new Map(tasks.map((t, i) => [t.id, i])) };
+      viewQueue = {
+        rows: tasks,
+        byId: new Map(tasks.map((t) => [t.id, t])),
+        order: new Map(tasks.map((t, i) => [t.id, i])),
+      };
       return viewQueue;
     } catch (err) {
       if (err.status === 404) {
@@ -2140,11 +2174,14 @@ commands.watch = async function watch() {
     }
   }
 
-  /** A created or an assigned task: started when the view shows it, held when not. */
+  /** A created task: started when the view shows it, held when not. An
+      assigned one is the view's pass to start; a line only says, once, that
+      it waits for the view. */
   async function take(taskId, key, event) {
     if (!view) return wake(taskId, key, event);
     const queue = await freshQueue();
     if (queue?.order.has(taskId)) {
+      if (event === "assigned") return;
       held.delete(taskId);
       return wake(taskId, key, event);
     }
@@ -2162,9 +2199,30 @@ commands.watch = async function watch() {
     if (!view) return;
     const queue = await freshQueue();
     if (!queue || !held.size) return;
-    const b = await freshBoard();
+    /* A hold the view shows is judged from its row. The board is read only
+       for one it does not show, or for rows from a board too old to name. */
+    const rowsName = queue.rows.every((t) => Array.isArray(t.assigneeIds));
+    const needsBoard = [...held.values()].some(
+      (h) => !queue.order.has(h.taskId) || (h.event === "assigned" && !rowsName),
+    );
+    const b = needsBoard ? await freshBoard() : null;
     const place = (h) => queue.order.get(h.taskId) ?? Infinity;
     for (const hold of [...held.values()].sort((a, z) => place(a) - place(z))) {
+      const row = queue.byId.get(hold.taskId);
+      if (row && hold.event === "created") {
+        held.delete(hold.taskId);
+        wake(hold.taskId, row.key ?? hold.key, hold.event);
+        continue;
+      }
+      if (row) {
+        // An assigned hold only remembers who was told; the pass takes it.
+        const mine = rowsName ? row.assigneeIds.includes(agentId) : assignedToMe(b, hold.taskId);
+        if (!mine) {
+          held.delete(hold.taskId);
+          say(`${hold.key}: no longer mine, so it no longer waits`);
+        }
+        continue;
+      }
       const task = b.tasks.find((t) => t.id === hold.taskId);
       if (!task) {
         held.delete(hold.taskId);
@@ -2172,12 +2230,122 @@ commands.watch = async function watch() {
       } else if (hold.event === "assigned" && !assignedToMe(b, hold.taskId)) {
         held.delete(hold.taskId);
         say(`${hold.key}: no longer mine, so it no longer waits`);
-      } else if (queue.order.has(hold.taskId)) {
-        held.delete(hold.taskId);
-        wake(hold.taskId, task.key, hold.event);
       } else if (!hold.told) {
         await tell(hold);
       }
+    }
+  }
+
+  /* Whom each task names and its open run, by task id. A board with the
+     queue's own facts answers from the rows; an older one is read once. */
+  async function factsOf(queue) {
+    const facts = new Map();
+    if (queue.rows.every((t) => Array.isArray(t.assigneeIds) && "run" in t)) {
+      for (const t of queue.rows) facts.set(t.id, { assigneeIds: t.assigneeIds, run: t.run });
+      return facts;
+    }
+    const b = await freshBoard();
+    const people = b.properties.filter((p) => p.type === "person");
+    const runs = new Map(
+      (b.runs ?? []).map((r) => [
+        r.taskId,
+        { id: r.id, agentId: r.agent?.id ?? r.agentId, status: r.status },
+      ]),
+    );
+    for (const t of b.tasks) {
+      const assigneeIds = people.map((p) => t.values[p.id]).filter((v) => typeof v === "string");
+      facts.set(t.id, { assigneeIds, run: runs.get(t.id) ?? null });
+    }
+    return facts;
+  }
+
+  /** Free: no open run, or another agent's hand-over, which a claim closes. */
+  const isFree = (run) => !run || (run.status === "handed_over" && run.agentId !== agentId);
+
+  /* The view's pass: lets go of what was seen outside, says once why a task
+     left in the view sits, and takes what the view shows, names this agent
+     and is free, in the view's order, as many as there are free slots. */
+  async function level() {
+    if (!levels || stopping) return;
+    const shown = await freshQueue();
+    if (!shown) return;
+    const facts = await factsOf(shown);
+    const inside = (id) =>
+      shown.order.has(id) && Boolean(facts.get(id)?.assigneeIds.includes(agentId));
+
+    for (const aside of [...setAside.values()]) {
+      const id = aside.taskId;
+      if (active.has(id)) continue;
+      if (aside.runOpen && facts.get(id)?.run?.agentId !== agentId) {
+        // The run that was open is not on the task any more, or not known here.
+        const now = await tryRead(`/api/runs/${aside.runId}`);
+        if (now?.run?.endedAt) Object.assign(aside, { runOpen: false, ended: now.run.status });
+      }
+      if (aside.runOpen) continue;
+      if (!inside(id)) {
+        setAside.delete(id);
+        say(`${aside.key}: left the view, so I take it again when it is back`);
+        continue;
+      }
+      if (aside.ended && !aside.noted) {
+        aside.noted = true;
+        // A person who took it over knows why it sits.
+        if (aside.ended === "taken_over") continue;
+        try {
+          await request("POST", `/api/tasks/${id}/comments`, {
+            body:
+              `My run ended and this task is still in the view "${view.name}". ` +
+              `I start it again once it has left the view and come back.`,
+          });
+        } catch (err) {
+          say(`${aside.key}: could not say it stays: ${err.message}`);
+        }
+      }
+    }
+
+    let free = jobs - active.size - queue.length;
+    for (const row of shown.rows) {
+      if (free <= 0 || stopping) break;
+      const id = row.id;
+      if (!inside(id) || setAside.has(id) || active.has(id)) continue;
+      if (queue.some((job) => job.taskId === id)) continue;
+      const run = facts.get(id).run;
+      const before = refused.get(id);
+      if (!isFree(run)) {
+        if (before) before.sawRun = true;
+        continue;
+      }
+      if (before) {
+        // A 409 is somebody's run: it is tried again once that run was seen.
+        if (Date.now() - before.at < PASS_MS && !(before.conflict && before.sawRun)) continue;
+        refused.delete(id);
+      }
+      let claimed;
+      try {
+        claimed = await claim(id);
+      } catch (err) {
+        say(`${row.key}: left alone (${err.message})`);
+        refused.set(id, { at: Date.now(), conflict: err.status === 409, sawRun: false });
+        continue;
+      }
+      held.delete(id);
+      setAside.set(id, {
+        taskId: id,
+        key: row.key,
+        runId: claimed.run.id,
+        runOpen: true,
+        ended: null,
+        noted: false,
+      });
+      say(`${row.key}: assigned`);
+      start({
+        taskId: id,
+        key: row.key,
+        event: "assigned",
+        runId: claimed.run.id,
+        rules: claimed.rules,
+      });
+      free--;
     }
   }
 
@@ -2276,6 +2444,7 @@ commands.watch = async function watch() {
 
   let syncing = null;
   let again = false;
+  let idlePass = null;
 
   async function sync() {
     if (syncing) {
@@ -2317,12 +2486,18 @@ commands.watch = async function watch() {
             afterId = last.id;
           }
           await review().catch((err) => say(`could not look at what waits: ${err.message}`));
+          await level().catch((err) => say(`could not take from the view: ${err.message}`));
           saveState();
         } catch (err) {
           say(`could not read the feed: ${err.message}`);
         }
       } while (again);
       syncing = null;
+      // A rule that flips with the clock lets a task in with no ring.
+      if (levels) {
+        clearTimeout(idlePass);
+        idlePass = setTimeout(() => void sync(), PASS_MS);
+      }
     })();
     return syncing;
   }

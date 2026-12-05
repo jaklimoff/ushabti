@@ -100,6 +100,13 @@ it was written.
 Only a person's words wake a watcher. An agent that creates a task, writes the name or takes its own
 out again wakes nobody, so two agents cannot refine each other's work for ever.
 
+`--view "Agent queue"` makes the agent take only what one view shows. With `--on assigned` it reads
+the view on every ring, when a job ends and every five minutes, and takes every task there that
+names it and that nobody is working on, whoever assigned it and whenever, on a start too. A task it
+worked on starts again only after it has left the view and come back; if its run ends with the task
+still in the view, the watcher says so once in a comment. So under a view, assigning a task to
+yourself queues it for yourself.
+
 ## What `SKILL.md` tells the model
 
 The loop, and a short list of rules that stop the common failures:
@@ -112,6 +119,10 @@ The loop, and a short list of rules that stop the common failures:
 - **Obey `control`.**
 - **Exit code 9 means the card is not yours.**
 - **One open run per task.**
+- **Under a view, leave the task out of the queue when you finish**, where the board's rules say. A
+  task left there is not started again, and the watcher says so on the card.
+- **Under `--view`, assigning a task to yourself queues it for yourself.** Do it when a person or
+  the board's rules ask.
 - **Never invent a property or an option.**
 - **Add a property, an option or a view only when the flow needs one.** Deleting one stays a person
   admin's, and so does deleting a task.

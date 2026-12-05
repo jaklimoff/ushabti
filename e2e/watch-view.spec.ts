@@ -13,6 +13,9 @@ import { createProject, register, unique } from "./helpers";
 // Playwright runs from the repository root, locally and on CI.
 const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
 const WORKED = "Worked by the watcher";
+const STAYS =
+  'My run ended and this task is still in the view "Agent queue". ' +
+  "I start it again once it has left the view and come back.";
 
 function boardUrl(): string {
   const base = test.info().project.use.baseURL;
@@ -154,7 +157,61 @@ test.describe("A watcher that takes only what a view shows", () => {
       expect((await page.request.post(`/api/tasks/${blocker.id}/archive`)).status()).toBe(200);
       await w.said(`${waiting.key}: assigned\n`);
       await w.said(`${waiting.key}: done`);
-      expect(await commentsOf(page, waiting.id)).toEqual([said, WORKED]);
+      // The harness left it in Todo, so it stays in the view and says why.
+      await expect.poll(() => commentsOf(page, waiting.id)).toEqual([said, WORKED, STAYS]);
+    } finally {
+      w.child.kill("SIGTERM");
+    }
+  });
+
+  test("takes a task the agent gave itself once a person queues it, and only once", async ({
+    page,
+    request,
+  }, testInfo) => {
+    const s = await setUp(page, "Self");
+    const asAgent = { Authorization: `Bearer ${s.token}` };
+
+    const w = startWatcher(s.token, ["--on", "assigned", "--view", "Agent queue"]);
+    try {
+      await w.said("listening on");
+
+      // Another session of the same agent files a task and gives it to itself.
+      const made = await request.post(`/api/projects/${s.projectId}/tasks`, {
+        headers: asAgent,
+        data: { title: "Wire the bell", values: { [s.status.id]: s.option("In Progress") } },
+      });
+      expect(made.ok()).toBeTruthy();
+      const { task } = (await made.json()) as { task: { id: string; key: string } };
+      const given = await request.put(`/api/tasks/${task.id}/values/${s.assignee.id}`, {
+        headers: asAgent,
+        data: { value: s.agentId },
+      });
+      expect(given.ok()).toBeTruthy();
+      await page.waitForTimeout(1_000);
+      expect(w.out.text).not.toContain(`${task.key}: assigned`);
+
+      // A person queues it: the view shows it, and the watcher takes it.
+      const queued = await page.request.put(`/api/tasks/${task.id}/values/${s.status.id}`, {
+        data: { value: s.option("Todo") },
+      });
+      expect(queued.ok()).toBeTruthy();
+      await w.said(`${task.key}: assigned\n`);
+      await w.said(`${task.key}: done`);
+
+      // The harness left it in the view: one comment says so, and no second run.
+      await expect.poll(() => commentsOf(page, task.id)).toEqual([WORKED, STAYS]);
+      const other = await s.add("Ring the changes");
+      for (let i = 0; i < 3; i++) {
+        await page.request.post(`/api/tasks/${other.id}/comments`, { data: { body: `Ring ${i}` } });
+        await page.waitForTimeout(500);
+      }
+      await page.waitForTimeout(1_000);
+      expect(await commentsOf(page, task.id)).toEqual([WORKED, STAYS]);
+      expect(w.out.text.split(`${task.key}: assigned\n`).length - 1).toBe(1);
+
+      await page.goto(`/p/${s.projectId}?task=${task.key}`);
+      await expect(page.getByText(STAYS)).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("seen-stays-comment.png") });
     } finally {
       w.child.kill("SIGTERM");
     }

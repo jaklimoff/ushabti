@@ -20,7 +20,7 @@ const BOARD = {
   runs: [],
 };
 
-type Line = { kind: string; data: Record<string, unknown>; actorKind?: string };
+type Line = { kind: string; data: Record<string, unknown>; actorKind?: string; actorId?: string };
 
 let server: Server | null = null;
 let child: ReturnType<typeof spawn> | null = null;
@@ -69,7 +69,7 @@ async function watch(lines: Line[]) {
                   taskKey: "T-1",
                   data: l.data,
                   createdAt: "2026-10-08T10:00:01.000Z",
-                  actor: { id: "u-person", name: "Ada", kind: l.actorKind ?? "human" },
+                  actor: { id: l.actorId ?? "u-person", name: "Ada", kind: l.actorKind ?? "human" },
                 }))
               : [],
         };
@@ -161,5 +161,37 @@ describe("board.mjs watch", () => {
     ]);
     expect(boardReads).toBe(1);
     expect(out).toContain("T-1: assigned");
+  });
+
+  it("sleeps on an assignment the agent wrote itself", async () => {
+    const { out } = await watch([
+      {
+        kind: "value",
+        data: { propertyId: "p-who", type: "person", value: AGENT, personId: AGENT },
+        actorId: AGENT,
+        actorKind: "agent",
+      },
+      {
+        kind: "created",
+        data: { title: "One", assigneeIds: [AGENT] },
+        actorId: AGENT,
+        actorKind: "agent",
+      },
+    ]);
+    expect(out).not.toContain("T-1: assigned");
+  });
+
+  it("sleeps on a mention the agent wrote itself", async () => {
+    const { out } = await watch([
+      {
+        kind: "comment",
+        data: { commentId: "c1", action: "created" },
+        actorId: AGENT,
+        actorKind: "agent",
+      },
+      { kind: "created", data: { title: "Ask @Reis" }, actorId: AGENT, actorKind: "agent" },
+    ]);
+    expect(out).not.toContain("T-1: mention");
+    expect(out).not.toContain("T-1: assigned");
   });
 });

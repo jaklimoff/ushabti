@@ -1487,20 +1487,50 @@ node board.mjs watch --on assigned,mention --view "Agent queue" \
   --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
 ```
 
-- A `created` or `assigned` task that the view shows at that moment starts as
-  usual. One it does not show is **held**: the agent leaves one comment on it,
-  saying it waits until the task is in the view and naming the view, and starts
-  nothing.
-- On every ring of the stream and every `ready`, the watcher reads the view's
-  queue again (`GET /api/views/{viewId}/tasks`) and starts each held task the
-  view now shows, as the event that held it would have. So a task blocked by
-  another starts by itself once its blocker is over.
-- A held task is let go without starting when it is archived or deleted, or,
-  when it was held for `assigned`, once it is no longer assigned to the agent.
+With `--on assigned`, the take reads the view and never a feed line:
+
+- On every pass the watcher reads the view's queue
+  (`GET /api/views/{viewId}/tasks`) and takes each task it shows that names the
+  agent in a person property, whoever assigned it and whenever, and that is
+  free: no open run, or a run another agent handed over. A running, paused or
+  waiting run is not free, and neither is the agent's own hand-over, which a
+  claim would close.
+- A pass runs on `ready`, on every ring of the stream, when one of the
+  watcher's jobs ends, and after five minutes with no pass, for a rule that
+  lets a task in as the clock moves. It claims at most as many tasks as
+  `--jobs` has free slots, in the view's order. A task with no slot waits in
+  the view, and the queue is read again before the next claim, so a task that
+  left the view meanwhile is never started.
+- A task the pass took is **set aside**: it starts again only after a pass saw
+  it outside the view, or no longer naming the agent, while the agent held no
+  open run on it. In one sentence: a task the agent worked on starts again
+  only after it has left the view and come back. A harness that moves its task
+  out and back in during its own run leaves it set aside. When its run ended
+  as done, failed, stopped or lost and the view still shows it, the watcher
+  leaves one comment: _My run ended and this task is still in the view
+  "Agent queue". I start it again once it has left the view and come back._
+  Not after a Take over. A claim answered 409 sets nothing aside; one refused
+  for another reason is tried again five minutes later. A run a mention or an
+  answer started sets nothing aside.
+- A task assigned to the agent by somebody else, that the view does not show,
+  gets one comment saying it waits until the task is in the view and naming
+  it. A task the agent assigned to itself gets none: under a view, assigning
+  a task to yourself queues it for yourself.
+- A `created` task is still started from its line: one the view shows starts,
+  one it does not is **held**, with the same one comment, and starts when the
+  view shows it. A held task is let go when it is archived or deleted, or,
+  held for `assigned`, once it no longer names the agent.
 - `mention` and an answer to a question ignore the view: answering a person is
   not taking the work.
-- What is held lives in the watcher, and in the `--state` file when one is
-  given, so it survives a restart. The board keeps nothing of it.
+- What a program that wraps `watch` may rely on: with `--view` and
+  `--on assigned`, a start with an empty or a missing `--state` file takes
+  every task the view shows that names the agent and is free. The program
+  reads no view and writes no state file itself. The file's contents are the
+  watcher's own and may change. The set of what is set aside lives in memory
+  for now, so after a restart a task left in the view runs once more.
+- A row of the queue carries `assigneeIds` and `run`, so a pass makes one read
+  and none of the board. Against a board whose rows do not, the watcher reads
+  the board once a pass for both.
 - The watcher never reads the rules itself; the queue is the only answer. A
   name that matches no view fails at start with the views there are, and a
   view deleted while the watcher runs stops it with a non-zero exit. It never

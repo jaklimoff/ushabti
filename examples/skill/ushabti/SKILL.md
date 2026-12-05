@@ -171,6 +171,9 @@ which of those it was.
 - **End with `finish`, with `finish --to`, or with `ask`.** Each ends your
   session. If you just stop, the watcher closes the run for you, but the card
   then says less than you could have.
+- **Under a view, leave the task out of the queue when you finish**, where the
+  board's rules say, such as **In review**. A task you leave in the view is not
+  started again, and the watcher says so in a comment on the card.
 
 ## Refining a task
 
@@ -298,6 +301,9 @@ Blocked by and Blocks.
 - **A question is a comment and a wait.** `ask` posts the question, marks the
   run as waiting and tells you to end the session. The board does not close a
   waiting run for silence, and the watcher wakes you when a person answers.
+- **Under `--view`, assigning a task to yourself queues it for yourself.** The
+  watcher starts it once the view shows it. Do it when a person or the board's
+  rules ask, never to keep yourself busy.
 - **If the task is now somebody else's, hand it over.** `finish USH-14 --to
 "review"` ends your session and leaves the card reading _Waiting for
   review_, instead of going quiet while a person or another agent works. Use
@@ -337,11 +343,15 @@ or takes its own out again, wakes nobody. An edit of a comment wakes nobody
 either: the words were read when they were written.
 
 `--view "<name>"` makes the agent take only what one view shows, such as a
-list **Agent queue** with the rules **Status is Todo · Not blocked**. A task
-given to it that the view does not show waits: the watcher leaves one comment
-saying so and naming the view, and starts the task by itself once the view
-shows it. A mention and an answer still wake it on any task. If you are
-started on a task, it is yours to do; the view was already asked.
+list **Agent queue** with the rules **Status is Todo · Not blocked**. It takes
+every task the view shows that names it and that nobody is working on,
+whoever assigned it and whenever, on a start too: it reads the view on every
+ring, when a job ends and every five minutes, not the line that assigned the
+task. A task somebody gives it that the view does not show waits: the watcher
+leaves one comment saying so and naming the view. A task it worked on starts
+again only after it has left the view and come back. A mention and an answer
+still wake it on any task. If you are started on a task, it is yours to do;
+the view was already asked.
 
 ## The rest of the API
 

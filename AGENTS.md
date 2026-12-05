@@ -554,6 +554,19 @@ and what is easy to get wrong.
   while the next agent's `claim` closes a hand-over as done and opens its own,
   which is how one open run per task survives a hand-over. Take over moves
   either.
+- **Under a view, the take reads the view and never a feed line.** With
+  `--view` and `--on assigned`, every pass of `board.mjs watch` reads the
+  view's queue and takes what it shows, names the agent and is free, in its
+  order and only for free slots. A line is never asked who wrote it: an agent
+  is one row in `users`, so two sessions of it sign alike, and that question
+  is how a task the agent gave itself was never taken. An assignment line only
+  leads to the one "I wait" comment. What stops a loop is **set aside**: a
+  task the pass took starts again only after a pass saw it outside the view,
+  or no longer naming the agent, while the agent held no open run on it. It
+  reads where the task is, never who touched it, so a comment on a stopped
+  task starts nothing. That is the owner's decision of 2026-12-05. The
+  self-skip line in `consider()` stays whole: without a view there is no
+  queue to read, and a self-assignment wakes nobody.
 - **The watcher claims before the harness starts.** The run is the lock: a
   second watcher gets a 409 and leaves the task alone. Do not add a queue or a
   lock beside it. A task an agent created never wakes `--on created`, or two

@@ -106,9 +106,9 @@ describe("board.mjs watch --view", () => {
   it("starts a task held before a restart once the view shows it", async () => {
     const { out, posts, held } = await restart({ assignee: AGENT, queue: ["t1"] });
     expect(out).toContain("1 held");
-    expect(out).toContain("T-1: assigned");
     expect(posts).toEqual(["POST /api/tasks/t1/run"]);
-    expect(held).toEqual([]);
+    // The claim was refused, so the hold still remembers who was told.
+    expect(held.map((h) => h.taskId)).toEqual(["t1"]);
   });
 
   it("keeps a held task across a restart, and does not say it waits again", async () => {
@@ -132,9 +132,361 @@ describe("board.mjs watch --view", () => {
     expect(held).toEqual([]);
   });
 
-  it("drops holds kept for another view", async () => {
-    const { out, posts } = await restart({ assignee: AGENT, queue: ["t1"], heldFor: "v-other" });
+  it("drops holds kept for another view, and still takes what this one shows", async () => {
+    const { out, posts, held } = await restart({
+      assignee: AGENT,
+      queue: ["t1"],
+      heldFor: "v-other",
+    });
     expect(out).toContain("0 held");
-    expect(posts).toEqual([]);
+    expect(posts).toEqual(["POST /api/tasks/t1/run"]);
+    expect(held).toEqual([]);
+  });
+});
+
+/* --- the take reads the view -------------------------------------------- */
+
+type Run = { id: string; agentId: string; status: string };
+type Task = { id: string; key: string; assignee?: string; run?: Run | null };
+type Line = { kind: string; data: Record<string, unknown>; actorId?: string; actorKind?: string };
+
+type Board = {
+  tasks: Task[];
+  /** The ids the view shows, in its order. */
+  view: string[];
+  /** Rows as a board before USH-552 answers them: an id and a key. */
+  oldRows?: boolean;
+  /** The status a claim answers, when it is refused. */
+  refuse?: (taskId: string) => number | undefined;
+};
+
+/** A board that keeps runs, comments and a feed, and rings on demand. */
+async function fake(world: Board, args: string[] = [], env: Record<string, string> = {}) {
+  const claims: string[] = [];
+  const comments: { taskId: string; body: string }[] = [];
+  const lines: Line[] = [];
+  const ends = new Map<string, string>();
+  let boardReads = 0;
+  let queueReads = 0;
+  let stream: import("node:http").ServerResponse | null = null;
+  let feed = 0;
+  const task = (id: string) => world.tasks.find((t) => t.id === id);
+
+  server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const url = req.url ?? "";
+      const json = (status: number, body: unknown) => {
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      if (url.endsWith("/stream")) {
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        res.write("event: ready\ndata: {}\n\n");
+        stream = res;
+        return;
+      }
+      if (url === "/api/agent/me")
+        return json(200, {
+          agent: { id: AGENT, name: "Reis" },
+          project: { id: "p1", name: "Demo", key: "T" },
+        });
+      if (url === "/api/projects/p1/board") {
+        boardReads++;
+        return json(200, {
+          views: [{ id: "v-board", name: "Board" }, VIEW],
+          properties: [{ id: "p-who", name: "Assignee", type: "person", options: [] }],
+          tasks: world.tasks.map((t) => ({
+            id: t.id,
+            key: t.key,
+            title: t.key,
+            values: t.assignee ? { "p-who": t.assignee } : {},
+          })),
+          runs: world.tasks
+            .filter((t) => t.run)
+            .map((t) => ({
+              id: t.run!.id,
+              taskId: t.id,
+              agent: { id: t.run!.agentId },
+              status: t.run!.status,
+            })),
+        });
+      }
+      if (url === `/api/views/${VIEW.id}/tasks`) {
+        queueReads++;
+        const rows = world.view.map((id) => {
+          const t = task(id)!;
+          return world.oldRows
+            ? { id, key: t.key }
+            : {
+                id,
+                key: t.key,
+                assigneeIds: t.assignee ? [t.assignee] : [],
+                run: t.run ?? null,
+                updatedAt: "2026-12-05T10:00:00.000Z",
+              };
+        });
+        return json(200, { view: VIEW, tasks: rows });
+      }
+      if (url === "/api/projects/p1/activity")
+        return json(200, { entries: [], now: "2026-12-05T10:00:00.000Z" });
+      if (url.startsWith("/api/projects/p1/activity?")) {
+        const fresh = lines.splice(0).map((l) => ({
+          id: `a${feed++}`,
+          kind: l.kind,
+          taskId: "t1",
+          taskKey: "T-1",
+          data: l.data,
+          createdAt: "2026-12-05T10:00:01.000Z",
+          actor: { id: l.actorId ?? "u-ada", name: "Ada", kind: l.actorKind ?? "human" },
+        }));
+        return json(200, { entries: fresh });
+      }
+      const claim = /^\/api\/tasks\/([^/]+)\/run$/.exec(url);
+      if (claim && req.method === "POST") {
+        const id = claim[1];
+        claims.push(id);
+        const status = world.refuse?.(id);
+        if (status) return json(status, { error: "Refused." });
+        const run = { id: `r${claims.length}`, agentId: AGENT, status: "running" };
+        task(id)!.run = run;
+        return json(201, { run: { id: run.id }, rules: null });
+      }
+      const comment = /^\/api\/tasks\/([^/]+)\/comments$/.exec(url);
+      if (comment) {
+        comments.push({ taskId: comment[1], body: JSON.parse(raw).body });
+        return json(201, {});
+      }
+      const run = /^\/api\/runs\/([^/?]+)/.exec(url);
+      if (run) {
+        const id = run[1];
+        const open = world.tasks.find((t) => t.run?.id === id)?.run;
+        if (req.method === "PATCH") {
+          const said = JSON.parse(raw);
+          if (said.status && open) {
+            ends.set(id, said.status);
+            world.tasks.find((t) => t.run?.id === id)!.run = null;
+          }
+          return json(200, {});
+        }
+        return json(200, {
+          run: open
+            ? { id, status: open.status, endedAt: null }
+            : { id, status: ends.get(id) ?? "done", endedAt: "2026-12-05T10:01:00.000Z" },
+        });
+      }
+      json(404, { error: "Not here." });
+    });
+  });
+  await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
+  const { port } = server.address() as AddressInfo;
+  child = spawn(
+    process.execPath,
+    [
+      BOARD_MJS,
+      "watch",
+      "--view",
+      "Agent queue",
+      ...(args.includes("--run") ? [] : ["--run", "exit 0"]),
+      ...args,
+    ],
+    {
+      env: {
+        ...process.env,
+        USHABTI_URL: `http://127.0.0.1:${port}`,
+        USHABTI_TOKEN: "ush_test",
+        ...env,
+      },
+    },
+  );
+  const seen = { out: "" };
+  child.stdout!.on("data", (chunk) => (seen.out += chunk));
+  child.stderr!.on("data", (chunk) => (seen.out += chunk));
+  const ring = () => stream?.write("event: change\ndata: {}\n\n");
+  return {
+    claims,
+    comments,
+    lines,
+    seen,
+    ring,
+    reads: () => ({ board: boardReads, queue: queueReads }),
+  };
+}
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+async function until(test: () => boolean, ms = 4_000) {
+  const end = Date.now() + ms;
+  while (!test()) {
+    if (Date.now() > end) throw new Error("timed out");
+    await pause(25);
+  }
+}
+
+describe("board.mjs watch --view takes what the view shows", () => {
+  it("takes a task the view shows and that names it, at start, with no state and no feed", async () => {
+    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
+    const b = await fake(world);
+    await until(() => b.claims.length === 1);
+    expect(b.claims).toEqual(["t1"]);
+    await until(() => b.seen.out.includes("T-1: assigned"));
+    expect(b.comments.filter((c) => c.body.startsWith("I wait"))).toEqual([]);
+    // The start reads the board once, to find the view. A pass reads the
+    // queue and never the board.
+    const { board, queue } = b.reads();
+    b.ring();
+    await until(() => b.reads().queue > queue);
+    expect(b.reads().board).toBe(board);
+  });
+
+  it("takes a task that entered the view after a line of a property that is not a person", async () => {
+    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: [] };
+    const b = await fake(world);
+    await until(() => b.reads().queue >= 1);
+    await pause(200);
+    expect(b.claims).toEqual([]);
+    world.view = ["t1"];
+    b.lines.push({ kind: "value", data: { propertyId: "p-ok", type: "checkbox", value: true } });
+    b.ring();
+    await until(() => b.claims.length === 1);
+    expect(b.claims).toEqual(["t1"]);
+  });
+
+  it("takes a task the agent created and assigned itself once the view shows it, and says nothing", async () => {
+    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: [] };
+    const b = await fake(world);
+    await until(() => b.reads().queue >= 1);
+    b.lines.push({
+      kind: "created",
+      data: { title: "One", assigneeIds: [AGENT] },
+      actorId: AGENT,
+      actorKind: "agent",
+    });
+    b.ring();
+    await pause(600);
+    expect(b.claims).toEqual([]);
+    world.view = ["t1"];
+    b.ring();
+    await until(() => b.claims.length === 1);
+    await pause(300);
+    expect(b.comments.filter((c) => c.body.startsWith("I wait"))).toEqual([]);
+  });
+
+  it("leaves a task in the view that names somebody else", async () => {
+    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: "u-ada" }], view: ["t1"] };
+    const b = await fake(world);
+    await until(() => b.reads().queue >= 1);
+    b.ring();
+    await pause(600);
+    expect(b.claims).toEqual([]);
+  });
+
+  it("takes only a free task: another agent's hand-over, not its own", async () => {
+    const run = (n: string, agentId: string, status: string) => ({ id: n, agentId, status });
+    const world: Board = {
+      tasks: [
+        { id: "t1", key: "T-1", assignee: AGENT, run: run("x1", "u-bot", "running") },
+        { id: "t2", key: "T-2", assignee: AGENT, run: run("x2", AGENT, "waiting") },
+        { id: "t3", key: "T-3", assignee: AGENT, run: run("x3", "u-bot", "paused") },
+        { id: "t4", key: "T-4", assignee: AGENT, run: run("x4", AGENT, "handed_over") },
+        { id: "t5", key: "T-5", assignee: AGENT, run: run("x5", "u-bot", "handed_over") },
+      ],
+      view: ["t1", "t2", "t3", "t4", "t5"],
+    };
+    const b = await fake(world, ["--jobs", "5", "--run", "sleep 1"]);
+    await until(() => b.claims.length === 1);
+    await pause(400);
+    expect(b.claims).toEqual(["t5"]);
+  });
+
+  it("does not take a task left in the view again, says so once, and takes it after it came back", async () => {
+    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
+    const b = await fake(world);
+    await until(() => b.comments.length === 1);
+    expect(b.comments[0].body).toBe(
+      'My run ended and this task is still in the view "Agent queue". ' +
+        "I start it again once it has left the view and come back.",
+    );
+    for (let i = 0; i < 3; i++) {
+      b.ring();
+      await pause(350);
+    }
+    expect(b.claims).toEqual(["t1"]);
+    expect(b.comments.length).toBe(1);
+
+    world.view = [];
+    b.ring();
+    await until(() => b.seen.out.includes("T-1: left the view"));
+    world.view = ["t1"];
+    b.ring();
+    await until(() => b.claims.length === 2);
+  });
+
+  it("takes one at a time in the view's order, and never one that left meanwhile", async () => {
+    const world: Board = {
+      tasks: [
+        { id: "t1", key: "T-1", assignee: AGENT },
+        { id: "t2", key: "T-2", assignee: AGENT },
+        { id: "t3", key: "T-3", assignee: AGENT },
+      ],
+      view: ["t3", "t1", "t2"],
+    };
+    const b = await fake(world, ["--jobs", "1", "--run", "sleep 1"]);
+    await until(() => b.claims.length === 1);
+    expect(b.claims).toEqual(["t3"]);
+    // It leaves the view while T-3 runs; the next claim reads the view again.
+    world.view = ["t3", "t2"];
+    b.ring();
+    await pause(400);
+    expect(b.claims).toEqual(["t3"]);
+    await until(() => b.claims.length === 2);
+    expect(b.claims).toEqual(["t3", "t2"]);
+    await pause(1_500);
+    expect(b.claims).toEqual(["t3", "t2"]);
+  });
+
+  it("does not repeat a claim answered 409 on every ring", async () => {
+    const world: Board = {
+      tasks: [{ id: "t1", key: "T-1", assignee: AGENT }],
+      view: ["t1"],
+      refuse: () => 409,
+    };
+    const b = await fake(world);
+    await until(() => b.claims.length === 1);
+    for (let i = 0; i < 3; i++) {
+      b.ring();
+      await pause(350);
+    }
+    expect(b.claims).toEqual(["t1"]);
+    expect(b.comments).toEqual([]);
+  });
+
+  it("looks at the view again after a quiet while, for a rule that flips with the clock", async () => {
+    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: [] };
+    const b = await fake(world, [], { USHABTI_WATCH_PASS_MS: "300" });
+    await until(() => b.reads().queue >= 1);
+    world.view = ["t1"];
+    await until(() => b.claims.length === 1);
+  });
+
+  it("reads the board for rows that do not name anybody", async () => {
+    const world: Board = {
+      tasks: [
+        { id: "t1", key: "T-1", assignee: "u-ada" },
+        {
+          id: "t2",
+          key: "T-2",
+          assignee: AGENT,
+          run: { id: "x", agentId: "u-bot", status: "running" },
+        },
+        { id: "t3", key: "T-3", assignee: AGENT },
+      ],
+      view: ["t1", "t2", "t3"],
+      oldRows: true,
+    };
+    const b = await fake(world);
+    await until(() => b.claims.length === 1);
+    expect(b.claims).toEqual(["t3"]);
+    expect(b.reads().board).toBeGreaterThanOrEqual(1);
   });
 });
