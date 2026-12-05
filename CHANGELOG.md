@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Fixed
+
+- **A narrow list column keeps its width when you let go of an edge.** A column whose heading and values were under 40px wide jumped to 40px the moment any column's edge was let go. Every column of a list is now drawn at least 40px wide, the width a kept column is drawn with, so letting go moves nothing.
+
 ## 0.66.0 — 2026-12-05
 
 ### Added

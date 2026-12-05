@@ -127,14 +127,29 @@ export function columnMin(columnId: string): number {
 }
 
 /**
- * The floor a kept width is drawn with, on a window narrower than the one it
- * was made on. Lower than a drag's floor on purpose: a column that already sat
- * under it when somebody dragged — Due, holding one short date — is kept at
- * what it was, and a higher floor here pushed the row past the window on the
- * very next paint.
+ * The floor a column is drawn with: a kept width on a window narrower than the
+ * one it was made on, and a column nobody sized, however short what it holds.
+ * Lower than a drag's floor on purpose: a column that already sat under that
+ * when somebody dragged — Due, holding one short date — is kept at what it
+ * was, and a higher floor here pushed the row past the window on the very next
+ * paint. Every column is drawn at least this wide, so a width in hand is never
+ * under what the drop draws, and letting go moves nothing.
  */
 const TRACK_FLOOR = 40;
 const TITLE_TRACK_FLOOR = 120;
+
+export function trackFloor(columnId: string): number {
+  return columnId === "_title" ? TITLE_TRACK_FLOOR : TRACK_FLOOR;
+}
+
+/**
+ * How far a drag may squeeze a column that is `width` wide now: down to the
+ * drag's floor, or not at all if it is already under that, and never under
+ * the floor it is drawn with.
+ */
+export function dragMin(columnId: string, width: number): number {
+  return Math.max(trackFloor(columnId), Math.min(columnMin(columnId), width));
+}
 
 /**
  * Whether a person may drag this column wider or narrower. Not the key: it
@@ -221,7 +236,7 @@ export function listColumns(
     if (px !== undefined) return `${px}px`;
     const share = shares[item.id];
     if (share === undefined) return null;
-    const floor = item.id === "_title" ? TITLE_TRACK_FLOOR : TRACK_FLOOR;
+    const floor = trackFloor(item.id);
     /* `--list-panel` is the list's window, measured; until it is, on the
        server's paint, the grid's own width is close enough. */
     return `max(${floor}px, calc(var(--list-panel, 100%) * ${share}))`;

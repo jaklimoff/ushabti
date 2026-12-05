@@ -3,7 +3,7 @@
 import { MentionText } from "./MentionText";
 import { forwardRef, memo, useMemo } from "react";
 import { buildRow, partsChip, type TaskName } from "@/lib/card-view";
-import { cellCap, type ListColumn } from "@/lib/list-view";
+import { canResize, cellCap, trackFloor, type ListColumn } from "@/lib/list-view";
 import { isOpen, lifeOf, runClock, runIsStill, runLine } from "@/lib/run-state";
 import type { AgentRunDTO, TaskDTO } from "@/lib/types";
 import { Chevron } from "@/components/ui/Marks";
@@ -343,10 +343,15 @@ export function pinProps(
   };
 }
 
-/** The ceiling `cellCap` sets, as a style. The header's cells wear it too. */
+/**
+ * The ceiling `cellCap` sets, as a style, and the floor a column is drawn
+ * with: a column nobody sized is as wide as what it holds, but never narrower
+ * than a drop would draw it. The header's cells wear it too.
+ */
 export function capOf(column: ListColumn): React.CSSProperties | undefined {
   const cap = cellCap(column);
-  return cap === null ? undefined : { maxWidth: cap };
+  const floor = canResize(column.item) ? { minWidth: trackFloor(column.id) } : undefined;
+  return cap === null ? floor : { ...floor, maxWidth: cap };
 }
 
 /**

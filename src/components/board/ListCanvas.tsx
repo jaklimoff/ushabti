@@ -43,7 +43,7 @@ import { openPartsOf, setFolded, subscribeFolded, writeOpenParts } from "@/lib/f
 import { listTree, type TreeRow } from "@/lib/list-tree";
 import {
   canResize,
-  columnMin,
+  dragMin,
   listColumns,
   listTemplate,
   sameForRows,
@@ -572,12 +572,12 @@ export function ListCanvas({
       if (!column || !canResize(column.item)) continue;
       const rect = slot.getBoundingClientRect();
       const width = Math.round(rect.width);
-      /* A column already narrower than the floor is not pushed out to it by a
-         drag somewhere else. */
+      /* A column already narrower than the drag's floor is not pushed out to
+         it by a drag somewhere else. */
       row.push({
         id: column.id,
         width,
-        min: Math.min(columnMin(column.id), width),
+        min: dragMin(column.id, width),
         resizable: true,
       });
       last = rect.right;

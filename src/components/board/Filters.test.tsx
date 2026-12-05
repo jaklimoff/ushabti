@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { page, userEvent, type Locator } from "vitest/browser";
+import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { NO_VALUE_KEY, type BoardData, type FilterRule } from "@/lib/types";
 import {
   newProject,
@@ -447,6 +447,13 @@ describe("Filters inside a view", () => {
       .toHaveTextContent("Sorted by Priority, option order");
     const ruleBody = chip("Priority is Urgent");
     const ruleChip = ruleBody.element().parentElement as Element;
+    // At rest: an earlier test can leave the pointer where a chip is drawn,
+    // and its edge would be read halfway through the fade.
+    const corner = { x: 2, y: window.innerHeight - 2 };
+    await commands.glide(corner, corner);
+    await settle();
+    expect(order.element().matches(":hover")).toBe(false);
+    expect(ruleChip.matches(":hover")).toBe(false);
     expect(voice(body(order))).toEqual(voice(ruleBody.element()));
     expect(edge(order.element())).toEqual(edge(ruleChip));
 
