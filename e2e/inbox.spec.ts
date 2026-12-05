@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addMember, choose, createProject, optionsOf, register, signIn, unique } from "./helpers";
+import {
+  addMember,
+  choose,
+  createProject,
+  hydrated,
+  optionsOf,
+  register,
+  signIn,
+  unique,
+} from "./helpers";
 
 /**
  * A mention reaches the person it names: the sidebar counts it, the Inbox
@@ -119,6 +128,8 @@ test.describe("The Inbox", () => {
     const panel = guest.getByTestId("task-panel");
     await expect(panel).toContainText("Watch this");
     const item = guest.getByTestId("follow-task");
+    /* The page has just loaded: a click before React holds the button opens nothing. */
+    await hydrated(panel.getByRole("button", { name: "Task menu" }));
     await panel.getByRole("button", { name: "Task menu" }).click();
     await expect(item).toHaveText("Follow");
     await item.click();

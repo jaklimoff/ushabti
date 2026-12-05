@@ -252,7 +252,7 @@ test.describe("Settings pages", () => {
       });
     const soft = await page.evaluate(() => {
       const probe = document.createElement("i");
-      probe.style.color = "var(--line-soft)";
+      probe.style.color = "var(--line)";
       document.body.append(probe);
       const colour = getComputedStyle(probe).color;
       probe.remove();

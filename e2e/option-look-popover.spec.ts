@@ -29,6 +29,14 @@ async function hits(target: Locator) {
   });
 }
 
+/** Waits for the popover's opening scale to end, so its box is measured whole. */
+async function opened(pop: Locator) {
+  await expect(pop).toBeVisible();
+  await pop.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  );
+}
+
 test.describe("The option popover in Properties", () => {
   test("shows whole on the last property, and the card keeps its corners", async ({
     page,
@@ -47,7 +55,7 @@ test.describe("The option popover in Properties", () => {
 
     await box.getByRole("button", { name: "Colour of api" }).click();
     const pop = page.getByRole("dialog", { name: "Colour and icon of api" });
-    await expect(pop).toBeVisible();
+    await opened(pop);
 
     // It reaches past the card, and nothing of it is cut off.
     const popAt = (await pop.boundingBox())!;
@@ -74,7 +82,7 @@ test.describe("The option popover in Properties", () => {
     const box = page.getByTestId("property-box").last();
     await box.getByRole("button", { name: "Colour of api" }).click();
     const pop = page.getByRole("dialog", { name: "Colour and icon of api" });
-    await expect(pop).toBeVisible();
+    await opened(pop);
     const at = (await pop.boundingBox())!;
     expect(at.x).toBe(8);
     expect(at.x + at.width).toBe(375 - 8);

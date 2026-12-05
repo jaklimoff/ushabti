@@ -50,13 +50,13 @@ test.describe("Back and Forward on a board", () => {
     const before = await page.evaluate(() => history.length);
 
     await card(page, "Alpha").click();
-    await expect(title(page)).toHaveValue("Alpha");
+    await expect(title(page)).toHaveText("Alpha");
     expect(address(page)).toEqual({ task: alpha, view });
 
     // The task that is already open takes no step.
     await card(page, "Alpha").click();
     await card(page, "Bravo").click();
-    await expect(title(page)).toHaveValue("Bravo");
+    await expect(title(page)).toHaveText("Bravo");
     expect(address(page)).toEqual({ task: bravo, view });
 
     await page.getByRole("button", { name: "Close task" }).click();
@@ -65,11 +65,11 @@ test.describe("Back and Forward on a board", () => {
     expect(await page.evaluate(() => history.length)).toBe(before + 3);
 
     await page.goBack();
-    await expect(title(page)).toHaveValue("Bravo");
+    await expect(title(page)).toHaveText("Bravo");
     expect(address(page)).toEqual({ task: bravo, view });
 
     await page.goBack();
-    await expect(title(page)).toHaveValue("Alpha");
+    await expect(title(page)).toHaveText("Alpha");
     expect(address(page)).toEqual({ task: alpha, view });
 
     await page.goBack();
@@ -81,10 +81,10 @@ test.describe("Back and Forward on a board", () => {
     );
 
     await page.goForward();
-    await expect(title(page)).toHaveValue("Alpha");
+    await expect(title(page)).toHaveText("Alpha");
     expect(address(page)).toEqual({ task: alpha, view });
     await page.goForward();
-    await expect(title(page)).toHaveValue("Bravo");
+    await expect(title(page)).toHaveText("Bravo");
     await page.goForward();
     await expect(panel(page)).toBeHidden();
     expect(address(page)).toEqual({ task: null, view });
@@ -95,9 +95,9 @@ test.describe("Back and Forward on a board", () => {
 
     // One more Back than the trail has leaves the board, as it always did.
     await page.goBack();
-    await expect(title(page)).toHaveValue("Bravo");
+    await expect(title(page)).toHaveText("Bravo");
     await page.goBack();
-    await expect(title(page)).toHaveValue("Alpha");
+    await expect(title(page)).toHaveText("Alpha");
     await page.goBack();
     await expect(panel(page)).toBeHidden();
     await page.goBack();
@@ -110,7 +110,7 @@ test.describe("Back and Forward on a board", () => {
 
     await card(page, "Alpha").click();
     await card(page, "Bravo").click();
-    await expect(title(page)).toHaveValue("Bravo");
+    await expect(title(page)).toHaveText("Bravo");
     await page.getByRole("button", { name: "Close task" }).click();
     await expect(panel(page)).toBeHidden();
 
@@ -126,7 +126,7 @@ test.describe("Back and Forward on a board", () => {
     await expect.poll(() => address(page)).toEqual({ task: null, view });
 
     await page.goBack();
-    await expect(title(page)).toHaveValue("Alpha");
+    await expect(title(page)).toHaveText("Alpha");
     expect(address(page)).toEqual({ task: alpha, view });
   });
 
@@ -135,7 +135,7 @@ test.describe("Back and Forward on a board", () => {
     const bravoId = await card(page, "Bravo").getAttribute("data-task-id");
     await card(page, "Alpha").click();
     await card(page, "Bravo").click();
-    await expect(title(page)).toHaveValue("Bravo");
+    await expect(title(page)).toHaveText("Bravo");
 
     const gone = await page.request.delete(`/api/tasks/${bravoId}`);
     expect(gone.ok()).toBe(true);
@@ -144,7 +144,7 @@ test.describe("Back and Forward on a board", () => {
 
     // Forward from Alpha lands where Bravo was, written over, so it opens nothing.
     await page.goBack();
-    await expect(title(page)).toHaveValue("Alpha");
+    await expect(title(page)).toHaveText("Alpha");
     await page.goForward();
     await expect(panel(page)).toBeHidden();
     expect(address(page)).toEqual({ task: null, view });
@@ -166,7 +166,7 @@ test.describe("Back and Forward on a board", () => {
       "true",
     );
     await card(page, "Kestrel").click();
-    await expect(title(page)).toHaveValue("Kestrel");
+    await expect(title(page)).toHaveText("Kestrel");
     const view = address(page).view;
     expect(view).not.toBeNull();
     expect(address(page)).toEqual({ task: key, view });
@@ -189,7 +189,7 @@ test.describe("Back and Forward on a board", () => {
     expect(address(page)).toEqual({ task: null, view });
 
     await page.goBack();
-    await expect(title(page)).toHaveValue("Kestrel");
+    await expect(title(page)).toHaveText("Kestrel");
     expect(address(page)).toEqual({ task: key, view });
   });
 });
