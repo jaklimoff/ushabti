@@ -118,11 +118,11 @@
 
   /* Radius. --r-xs is a chip, a tag and a key cap; --r-card is a card. */
   --r-xs: 4px;
-  --r-sm: 5px;
+  --r-sm: 6px;
   --r-md: 8px;
-  --r-lg: 10px;
-  --r-xl: 12px;
-  --r-card: 6px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-card: 8px;
 
   /* The label column of every inline form: settings rows, the role panel,
      the card editor. One width, so the boxes of a page start in one place. */
@@ -160,8 +160,29 @@
   --line-strong: rgba(255, 255, 255, 0.12);
   --icon: #646b76;
   --danger-text: #f0a49d;
-  --shadow-menu: 0 14px 34px rgba(0, 0, 0, 0.55);
-  --shadow-drag: 0 26px 54px rgba(0, 0, 0, 0.62), 0 2px 0 rgba(255, 255, 255, 0.04) inset;
+  /* Things that float. The first layer is the edge, so a floating panel
+     draws no border of its own; the soft layers under it lift it off a dark
+     page where one wide blur read as a smudge. */
+  --shadow-menu:
+    0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 4px rgba(0, 0, 0, 0.3),
+    0 12px 24px rgba(0, 0, 0, 0.4), 0 24px 48px rgba(0, 0, 0, 0.3);
+  --shadow-drag:
+    0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 2px 4px rgba(0, 0, 0, 0.3), 0 16px 32px rgba(0, 0, 0, 0.45), 0 32px 64px rgba(0, 0, 0, 0.35);
+  --shadow-card:
+    0 0 0 1px rgba(255, 255, 255, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.03),
+    0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-button:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-button-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 0 0 1px rgba(5, 36, 43, 0.6), 0 1px 2px rgba(0, 0, 0, 0.45),
+    0 4px 10px -2px rgba(63, 176, 200, 0.25);
+  /* The task panel over the board: its edge is a border, so only the lift. */
+  --shadow-drawer: -2px 0 4px rgba(0, 0, 0, 0.25), -18px 0 48px rgba(0, 0, 0, 0.5);
+  /* A sticky head over rows that scrolled under it. */
+  --shadow-scrolled: 0 6px 12px -8px rgba(0, 0, 0, 0.6);
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* The stacking levels. Nothing outside one component stacks by a literal

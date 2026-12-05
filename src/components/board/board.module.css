@@ -131,9 +131,8 @@
   max-width: min(260px, calc(100vw - 16px));
   padding: 6px 9px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
-  box-shadow: 0 6px 18px #00000055;
+  box-shadow: var(--shadow-menu);
   font-size: var(--t-micro);
   line-height: 1.35;
   color: var(--muted);
@@ -447,7 +446,7 @@
 /* Drawn as a popover, so it says its own spacing over the popover's. */
 .popover.viewMenu {
   width: 236px;
-  padding: 5px;
+  padding: 4px;
   gap: 1px;
 }
 
@@ -506,7 +505,7 @@
   z-index: 2;
   opacity: 0.9;
   background: var(--bg-tag);
-  box-shadow: 0 6px 18px #00000055;
+  box-shadow: var(--shadow-drag);
 }
 
 .pill:hover {
@@ -627,9 +626,8 @@
   width: 262px;
   padding: 11px 12px 12px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow-menu);
   display: flex;
   flex-direction: column;
   gap: 11px;
@@ -846,7 +844,9 @@
   top: 40px;
   right: 12px;
   width: min(262px, calc(100vw - 24px));
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.6);
+  border-color: transparent;
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-menu);
 }
 
 /* -------------------------------------------------------------- canvas */
@@ -1683,7 +1683,6 @@ button.cardParent:hover .cardParentTitle {
   max-width: 260px;
   padding: 4px 8px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
   box-shadow: var(--shadow-menu);
   font-size: var(--t-small);
@@ -2213,7 +2212,7 @@ button.cardParent:hover .cardParentTitle {
 }
 
 .listScroll[data-scrolled] .listHead {
-  box-shadow: 0 6px 12px -8px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow-scrolled);
 }
 
 /* The app's one mono caps label: the words the app writes, at a size and a
@@ -3673,9 +3672,8 @@ button.listHeadCell:focus-visible .listHeadHint {
   max-width: 100%;
   padding: 4px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.6);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-menu);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -3888,7 +3886,18 @@ button.listHeadCell:focus-visible .listHeadHint {
     transform: translateY(-50%);
     opacity: 0;
     background: var(--rm-cell);
-    box-shadow: -18px 0 12px -2px var(--rm-cell);
+  }
+
+  /* The name fades out under it rather than being cut. */
+  .roadmapShip:not(.shipButtonReady)::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 100%;
+    bottom: 0;
+    width: 18px;
+    background: linear-gradient(to right, transparent, var(--rm-cell));
+    pointer-events: none;
   }
 
   .roadmapRow:hover .roadmapShip,

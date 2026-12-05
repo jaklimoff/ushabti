@@ -172,10 +172,9 @@
   width: 200px;
   max-height: 260px;
   overflow-y: auto;
-  padding: 5px;
+  padding: 4px;
   background: var(--bg-menu);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-menu);
   display: flex;
   flex-direction: column;
