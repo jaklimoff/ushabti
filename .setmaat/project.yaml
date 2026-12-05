@@ -70,9 +70,11 @@ programs:
       button: true
       # Until 1.0.0 a minor bump may break something (CONTRIBUTING.md).
       bump: minor
-      # The whole suite the CI way, as before the push after a batch: the loop
-      # lands on main and pushes nothing, so this push is the one CI sees.
-      check: sh .setmaat/e2e.sh
+      # The unit tests in CI's image, then the whole end to end suite the CI
+      # way, as before the push after a batch: the loop lands on main and
+      # pushes nothing, so this push is the one CI sees. v0.66.0 was tagged on
+      # a commit whose unit tests failed on Linux only (USH-557, USH-559).
+      check: sh .setmaat/release/unit.sh && sh .setmaat/e2e.sh
       # A new migration cannot be undone by a rollback, so its SQL waits for a yes.
       confirm: sh .setmaat/release/migrations.sh
       # A release that waits for a yes is busy, and a busy program holds back the
