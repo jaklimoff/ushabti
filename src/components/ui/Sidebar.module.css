@@ -433,7 +433,8 @@
   background: var(--bg-menu);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-menu);
-  animation: ushabti-fade-in 120ms var(--ease);
+  animation: var(--menu-in);
+  transform-origin: top left;
 }
 
 .sheet .newRow {

@@ -18,6 +18,8 @@ type Props = {
   cursor?: boolean;
   ghost?: boolean;
   overlay?: boolean;
+  /** The task reached the board a moment ago, so the card rises into place. */
+  arrived?: boolean;
   /** This card is one of the picked ones. */
   picked?: boolean;
   /** The task's open run, which the strip draws. */
@@ -70,6 +72,7 @@ function TaskCardDrawn(
     cursor,
     ghost,
     overlay,
+    arrived = false,
     picked: mine = false,
     run = null,
     stopped: closed = null,
@@ -125,6 +128,7 @@ function TaskCardDrawn(
     selected ? styles.cardSelected : "",
     ghost ? styles.cardGhost : "",
     overlay ? styles.cardOverlay : "",
+    arrived ? styles.cardNew : "",
   ]
     .filter(Boolean)
     .join(" ");

@@ -1230,6 +1230,8 @@ describe("An option's icon", () => {
     // The last option of a row is the one furthest right.
     await propertyBox("Priority").getByRole("button", { name: "Colour of Low" }).click();
     const pop = page.getByRole("dialog", { name: "Colour and icon of Low" }).element();
+    // It grows from its button, so it is measured once it has grown.
+    await Promise.all(pop.getAnimations().map((a) => a.finished));
     const at = pop.getBoundingClientRect();
     expect(at.left).toBeGreaterThanOrEqual(0);
     expect(at.right).toBeLessThanOrEqual(window.innerWidth);

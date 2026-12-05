@@ -188,7 +188,8 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  animation: ushabti-fade-in 120ms var(--ease);
+  animation: var(--menu-in);
+  transform-origin: top right;
 }
 
 .menuItem {
@@ -2480,7 +2481,8 @@
   background: var(--bg-menu);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-menu);
-  animation: ushabti-fade-in 120ms var(--ease);
+  animation: var(--menu-in);
+  transform-origin: top right;
 }
 
 .columnsMenuItem {

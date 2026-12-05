@@ -298,6 +298,7 @@ export function Select({
           id={listId}
           role="listbox"
           className={styles.selectMenu}
+          data-side={place?.bottom === undefined ? "below" : "above"}
           style={
             place
               ? {

@@ -54,6 +54,7 @@ const SortableTask = memo(function SortableTask({
   columnId,
   selected,
   cursor,
+  arrived,
   picked,
   run,
   stopped,
@@ -67,6 +68,7 @@ const SortableTask = memo(function SortableTask({
   columnId: string;
   selected: boolean;
   cursor: boolean;
+  arrived: boolean;
   picked: boolean;
   run: AgentRunDTO | null;
   stopped: StoppedRunDTO | null;
@@ -98,6 +100,7 @@ const SortableTask = memo(function SortableTask({
       task={task}
       selected={selected}
       cursor={cursor}
+      arrived={arrived}
       ghost={isDragging}
       picked={picked}
       run={run}
@@ -176,6 +179,7 @@ export function Column({
   column,
   selectedTaskId,
   cursorTaskId,
+  arrived,
   draggable,
   frozen,
   addNote,
@@ -194,6 +198,8 @@ export function Column({
   column: BoardColumn;
   selectedTaskId: string | null;
   cursorTaskId: string | null;
+  /** The tasks that reached the board a moment ago, which rise into place. */
+  arrived: ReadonlySet<string>;
   draggable: boolean;
   /** The board is in a sort, so the cards in this column hold still. */
   frozen: boolean;
@@ -484,6 +490,7 @@ export function Column({
                 columnId={column.id}
                 selected={selectedTaskId === task.id}
                 cursor={cursorTaskId === task.id}
+                arrived={arrived.has(task.id)}
                 picked={isPicked(task.id)}
                 run={runOf(task.id)}
                 stopped={stoppedOf(task.id)}

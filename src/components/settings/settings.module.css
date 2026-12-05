@@ -851,7 +851,8 @@ button.whenOut:hover {
   border-radius: var(--r-lg);
   background: var(--bg-menu);
   box-shadow: var(--shadow-menu);
-  animation: ushabti-fade-in 130ms var(--ease);
+  animation: var(--menu-in);
+  transform-origin: top left;
 }
 
 /* The two halves of the popover say what they are. */
@@ -2937,7 +2938,8 @@ div.hookRow {
   background: var(--bg-menu);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-menu);
-  animation: ushabti-fade-in 120ms var(--ease);
+  animation: var(--menu-in);
+  transform-origin: top left;
 }
 
 /* A tile at the right edge hangs its pop leftward, so it stays on the page. */
@@ -3415,7 +3417,8 @@ div.hookRow {
   border-radius: var(--r-lg);
   background: var(--bg-menu);
   box-shadow: var(--shadow-menu);
-  animation: ushabti-fade-in 130ms var(--ease);
+  animation: var(--menu-in);
+  transform-origin: top left;
   cursor: default;
 }
 

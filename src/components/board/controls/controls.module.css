@@ -179,7 +179,8 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  animation: ushabti-fade-in 110ms var(--ease);
+  animation: var(--menu-in);
+  transform-origin: top left;
 }
 
 /* The rows sit in a listbox of their own, so the box above is not one of them. */

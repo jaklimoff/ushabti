@@ -93,7 +93,8 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  animation: ushabti-fade-in 120ms var(--ease);
+  animation: var(--menu-in);
+  transform-origin: top right;
 }
 
 .email {

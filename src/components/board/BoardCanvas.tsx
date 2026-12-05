@@ -47,6 +47,7 @@ import { endedSaid } from "@/lib/ship";
 import { sortTasks } from "@/lib/sort";
 import type { PropertyDTO, TaskDTO, TaskValue } from "@/lib/types";
 import { useBoard } from "./store";
+import { useArrivals } from "./useArrivals";
 import { useAddOption } from "./useAddOption";
 import { useShipOffer } from "./useShipOffer";
 import {
@@ -298,6 +299,8 @@ export function BoardCanvas({
   const touchFrom = useRef<{ x: number; y: number } | null>(null);
   const focusWanted = useRef<string | null>(null);
   const viewId = view?.id ?? "";
+  const taskIds = useMemo(() => data.tasks.map((t) => t.id), [data.tasks]);
+  const arrived = useArrivals(taskIds);
 
   /* The columns this browser has folded, for the view on screen. A fold is one
      person's answer to their own screen, so it lives in their browser and
@@ -842,6 +845,7 @@ export function BoardCanvas({
                 addNote={addNoteOf(column)}
                 selectedTaskId={selectedTaskId}
                 cursorTaskId={cursorTaskId}
+                arrived={arrived}
                 draggable={columnsDraggable && !column.isNone && !column.folded}
                 frozen={sorted}
                 composing={composing?.columnId === column.id ? composing.place : null}

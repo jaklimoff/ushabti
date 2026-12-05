@@ -426,6 +426,8 @@
 /* Fixed, so a card's overflow cannot cut it; `placeMenu` says where. */
 .selectMenu {
   position: fixed;
+  animation: var(--menu-in);
+  transform-origin: top left;
   z-index: var(--z-sheet);
   max-width: 320px;
   overflow-y: auto;
@@ -436,6 +438,11 @@
   background: var(--bg-menu);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-menu);
+}
+
+/* Turned over above its button, it grows from the edge next to it. */
+.selectMenu[data-side="above"] {
+  transform-origin: bottom left;
 }
 
 .selectItem {

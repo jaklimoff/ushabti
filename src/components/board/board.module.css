@@ -637,7 +637,8 @@
   display: flex;
   flex-direction: column;
   gap: 11px;
-  animation: ushabti-fade-in 130ms var(--ease);
+  animation: var(--menu-in);
+  transform-origin: top left;
 }
 
 /* The name of a new view or column, typed as it will read: sentence case. */
@@ -850,6 +851,8 @@
   top: 40px;
   right: 12px;
   width: min(262px, calc(100vw - 24px));
+  animation: var(--menu-in);
+  transform-origin: top right;
   border-color: transparent;
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-menu);
@@ -1552,7 +1555,7 @@
 }
 
 .cardNew {
-  animation: ushabti-card-in 180ms var(--ease);
+  animation: var(--card-in);
 }
 
 .cardTop {
@@ -3698,7 +3701,8 @@ button.listHeadCell:focus-visible .listHeadHint {
   /* The height it was given is the room there was, so the rows scroll rather
      than pass behind the edge of a panel or under the screen. */
   overflow-y: auto;
-  animation: ushabti-fade-in 130ms var(--ease);
+  animation: var(--menu-in);
+  transform-origin: top left;
 }
 
 .mentionListUp {
