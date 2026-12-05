@@ -265,8 +265,25 @@ an owner or an admin can switch off for an agent; adding and ticking stay open.
 view shows right now, in its order, as the list a person opens draws them:
 
 ```json
-{ "view": { "id": "…", "name": "Agent queue" }, "tasks": [{ "id": "…", "key": "USH-14" }] }
+{
+  "view": { "id": "…", "name": "Agent queue" },
+  "tasks": [
+    {
+      "id": "…",
+      "key": "USH-14",
+      "assigneeIds": ["…"],
+      "run": { "id": "…", "agentId": "…", "status": "waiting" },
+      "updatedAt": "2026-12-05T09:00:00.000Z"
+    }
+  ]
+}
 ```
+
+`assigneeIds` is the users the task's person values name, each once, and an
+empty list when it names nobody. `run` is the task's open run, a `waiting`, a
+`paused` or a `handed_over` one too, or `null` when none is open.
+`updatedAt` is when the task last changed. The row says the facts and decides
+nothing: whether a task is yours, or free to take, is yours to work out.
 
 It reads the view's own filters and never anybody's lens, and "me" in a rule
 is the caller, so a view with **Assignee is me** is each agent's own queue.

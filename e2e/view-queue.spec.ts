@@ -82,7 +82,13 @@ test("a view's queue is the list on screen, with me as the caller and no lens", 
     expect(res.status()).toBe(200);
     return (await res.json()) as {
       view: { id: string; name: string };
-      tasks: { id: string; key: string }[];
+      tasks: {
+        id: string;
+        key: string;
+        assigneeIds: string[];
+        run: { id: string; agentId: string; status: string } | null;
+        updatedAt: string;
+      }[];
     };
   };
   const titleOf = (key: string) => Object.entries(made).find(([, t]) => t.key === key)![0];
@@ -96,6 +102,22 @@ test("a view's queue is the list on screen, with me as the caller and no lens", 
   expect(queue.tasks.map((t) => titleOf(t.key))).toEqual(onScreen);
   expect(onScreen).toEqual(["Urgent one", "High for the person", "Low one", "No priority"]);
   await page.screenshot({ path: testInfo.outputPath("seen-queue-list.png") });
+
+  // Each row says who the task names and whether a run is open on it.
+  const started = await page.request.post(`/api/tasks/${made["Low one"].id}/run`, {
+    headers: agent.headers,
+    data: { goal: "Take it" },
+  });
+  expect(started.status()).toBe(201);
+  const { run } = await started.json();
+  const rows = (await queueOf(orderedId, agent.headers)).tasks;
+  const rowOf = (title: string) => rows.find((t) => t.id === made[title].id)!;
+  expect(rowOf("Low one").assigneeIds).toEqual([agent.id]);
+  expect(rowOf("Low one").run).toEqual({ id: run.id, agentId: agent.id, status: "running" });
+  expect(rowOf("High for the person").assigneeIds).toEqual([person]);
+  expect(rowOf("High for the person").run).toBeNull();
+  expect(Date.parse(rowOf("High for the person").updatedAt)).not.toBeNaN();
+  expect(rows.map((t) => titleOf(t.key))).toEqual(onScreen);
 
   // "Assignee is me" reads the caller: the agent gets its own, the person theirs.
   const mine = await (
@@ -134,7 +156,7 @@ test("a view's queue is the list on screen, with me as the caller and no lens", 
   ).toBe(200);
   await page.reload();
   await expect(page.getByTestId("list-row")).toHaveCount(1);
-  expect((await queueOf(orderedId)).tasks).toEqual(queue.tasks);
+  expect((await queueOf(orderedId)).tasks).toEqual(rows);
 
   // A token of another project, and a view that is gone, answer 404.
   const otherId = await createProject(page, unique("Elsewhere"));

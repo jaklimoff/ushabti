@@ -11,6 +11,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 ### Added
 
 - **A name after @ reads as a chip with the member's face.** In a card, a list row, the panel title, the description and a comment, `@Name` of a member of the project is drawn as their face and their name, so you can see where a name with a space ends and that it will wake somebody. Your own name reads in the accent, somebody who left in grey, and a name nobody has or a name in code stays plain. In a box a chip is one character to the caret, and two Backspaces take the whole name. The stored words are still `@Name`, and a copy carries them.
+- **A view's queue says who each task names and whether a run is open.** Each row of `GET /api/views/{viewId}/tasks` now carries `assigneeIds`, the task's open `run` with its agent and status, and `updatedAt`, so an agent can tell its own work and free work apart from that one answer. `id` and `key` are as before.
 
 ### Changed
 
