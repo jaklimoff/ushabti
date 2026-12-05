@@ -5,7 +5,9 @@ name: Dependabot auto-merge
 # Nor does any bump of drizzle-orm or drizzle-kit, which run the migrations.
 #
 # The merge is not immediate. `--auto` asks GitHub to hold the pull request
-# until the branch ruleset is satisfied, so a red test still stops it.
+# until the branch ruleset is satisfied, so a red test still stops it. The
+# ruleset's one check, `test` of ci.yml, also waits for the docs build when
+# the bump touches website/, so a bump that breaks the site stays open.
 on: pull_request
 
 permissions:

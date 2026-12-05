@@ -1,8 +1,14 @@
 name: Docs
 
-# The documentation site. It is built from website/ and from the four markdown
-# files at the root that scripts/sync.mjs copies in, so a change to CHANGELOG.md
-# publishes as well.
+# Publishes the documentation site. It is built from website/ and from the four
+# markdown files at the root that scripts/sync.mjs copies in, so a change to
+# CHANGELOG.md publishes as well.
+#
+# A pull request is built by CI, not here: its job `docs` calls the same build
+# when the pull request touches these paths, and the required check `test`
+# fails when that build did not pass. The paths below and the pattern in the
+# job `changes` of ci.yml are one list; `src/lib/__tests__/ci.test.ts` holds
+# them together.
 on:
   push:
     branches: [main]
@@ -13,56 +19,24 @@ on:
       - "CONTRIBUTING.md"
       - "SECURITY.md"
       - ".github/workflows/docs.yml"
-  pull_request:
-    paths:
-      - "website/**"
-      - "CHANGELOG.md"
-      - "ROADMAP.md"
-      - "CONTRIBUTING.md"
-      - "SECURITY.md"
-      - ".github/workflows/docs.yml"
+      - ".github/workflows/docs-build.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One group for each pull request and one for each branch, so a pull request
-# never cancels the publish of main, nor another pull request. A newer push to a
-# pull request cancels its older run. Main never cancels: a newer push waits for
-# the run in progress and then publishes, so a deploy is never cut off halfway.
+# Main never cancels: a newer push waits for the run in progress and then
+# publishes, so a deploy is never cut off halfway.
 concurrency:
-  group: docs-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: docs-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
+    uses: ./.github/workflows/docs-build.yml
+    with:
+      publish: ${{ github.ref == 'refs/heads/main' }}
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: website/package-lock.json
-
-      - run: npm ci
-        working-directory: website
-
-      - name: Types
-        run: npm run check
-        working-directory: website
-
-      - name: Build
-        run: npm run build
-        working-directory: website
-
-      - uses: actions/upload-pages-artifact@v5
-        if: github.ref == 'refs/heads/main'
-        with:
-          path: website/dist
-
-  # Only main deploys. A pull request builds, which is the check that matters.
   deploy:
     if: github.ref == 'refs/heads/main'
     needs: build

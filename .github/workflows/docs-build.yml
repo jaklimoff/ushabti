@@ -1,0 +1,43 @@
+name: Docs build
+
+# The one build of the documentation site. The Docs workflow calls it on main
+# to publish, and CI calls it on a pull request that touches the site, so the
+# required check `test` waits for it. Two copies of these steps would drift.
+on:
+  workflow_call:
+    inputs:
+      publish:
+        description: Upload the site for GitHub Pages.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - run: npm ci
+        working-directory: website
+
+      - name: Types
+        run: npm run check
+        working-directory: website
+
+      - name: Build
+        run: npm run build
+        working-directory: website
+
+      - uses: actions/upload-pages-artifact@v5
+        if: inputs.publish
+        with:
+          path: website/dist

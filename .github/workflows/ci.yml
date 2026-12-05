@@ -179,20 +179,73 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  # Whether a pull request touches the documentation site. A path filter on
+  # the job would not do: a check that never reports holds a pull request for
+  # ever. So this always runs, and the job `docs` is skipped when it says no.
+  # The pattern is the list of paths in docs.yml, which publishes them on main;
+  # the unit tests hold the two together. A push needs no answer here: the
+  # Docs workflow builds main itself.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs: ${{ steps.docs.outputs.docs }}
+
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+
+      # Three dots: what the pull request changed since it left its base, as
+      # a workflow's own path filter reads it. A diff that fails fails the
+      # job, and with it `test`.
+      - name: Does it touch the docs site?
+        id: docs
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "docs=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "$BASE...$HEAD")
+          if printf '%s\n' "$files" | grep -qE '^(website/|(CHANGELOG|ROADMAP|CONTRIBUTING|SECURITY)\.md$|\.github/workflows/docs(-build)?\.yml$)'; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The same build the Docs workflow publishes from, so a bump that breaks
+  # the site cannot merge, by itself or by the button.
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    uses: ./.github/workflows/docs-build.yml
+
   # The `main` ruleset requires one check named `test`. This is it, so the
   # ruleset did not change when the work split into jobs. `always()` makes it
   # run after a failure too; anything but success from every job fails it,
-  # which counts a cancelled or skipped shard as a failure.
+  # which counts a cancelled or skipped shard as a failure. The docs build is
+  # the one job that may be skipped, and only when `changes` said the pull
+  # request does not touch the site.
   test:
-    needs: [gate, e2e]
+    needs: [gate, e2e, changes, docs]
     if: always()
     runs-on: ubuntu-latest
 
     steps:
       - name: Every job passed
         run: |
-          if [ "${{ needs.gate.result }}" = success ] && [ "${{ needs.e2e.result }}" = success ]; then
+          docs=fail
+          if [ "${{ needs.docs.result }}" = success ]; then
+            docs=ok
+          elif [ "${{ needs.changes.result }}" = success ] && [ "${{ needs.changes.outputs.docs }}" = false ] && [ "${{ needs.docs.result }}" = skipped ]; then
+            docs=ok
+          fi
+          if [ "${{ needs.gate.result }}" = success ] && [ "${{ needs.e2e.result }}" = success ] && [ "$docs" = ok ]; then
             exit 0
           fi
-          echo "The gate ended ${{ needs.gate.result }} and the end to end shards ended ${{ needs.e2e.result }}."
+          echo "The gate ended ${{ needs.gate.result }}, the end to end shards ended ${{ needs.e2e.result }}, and the docs build ended ${{ needs.docs.result }}."
           exit 1

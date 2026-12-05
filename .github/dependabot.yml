@@ -49,6 +49,12 @@ updates:
     groups:
       patch-and-minor:
         update-types: ["minor", "patch"]
+    ignore:
+      # @astrojs/check 0.9.12 accepts TypeScript 5 and 6 only, so `npm ci`
+      # refuses TypeScript 7. Try again when a release of @astrojs/check
+      # accepts ^7.
+      - dependency-name: typescript
+        versions: [">=7"]
 
   - package-ecosystem: github-actions
     directory: /
