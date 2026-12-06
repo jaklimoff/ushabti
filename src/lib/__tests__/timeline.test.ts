@@ -7,6 +7,10 @@ import {
   sweptDates,
   lateWords,
   readTimelineDates,
+  endsFor,
+  startsFor,
+  withEnd,
+  dateProperties,
   spanOf,
   timelineRows,
   type TimelineDates,
@@ -56,6 +60,25 @@ describe("the two dates a timeline reads", () => {
       startBy: "p-start",
       endBy: null,
     });
+  });
+
+  it("reads the start as none when both name one property", () => {
+    expect(readTimelineDates({ startBy: "p-due", endBy: "p-due" }, PROPERTIES)).toEqual({
+      startBy: null,
+      endBy: "p-due",
+    });
+  });
+
+  it("offers one end every date but the one the other end holds", () => {
+    const ids = (ps: PropertyDTO[]) => ps.map((p) => p.id);
+    const both = { startBy: "p-start", endBy: "p-due" };
+    expect(ids(startsFor(PROPERTIES, both))).toEqual(["p-start"]);
+    expect(ids(endsFor(PROPERTIES, both))).toEqual(["p-due"]);
+    // A timeline that lost its end may take the start's property for it.
+    const lost = { startBy: "p-start", endBy: null };
+    expect(ids(endsFor(PROPERTIES, lost))).toEqual(ids(dateProperties(PROPERTIES)));
+    expect(withEnd(lost, "p-start")).toEqual({ startBy: null, endBy: "p-start" });
+    expect(withEnd(both, "p-due")).toEqual(both);
   });
 
   it("reads nothing it cannot make sense of", () => {

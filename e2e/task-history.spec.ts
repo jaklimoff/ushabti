@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addTask, card, createProject, register, unique } from "./helpers";
+import { addTask, card, createProject, hydrated, register, unique } from "./helpers";
 
 type Page = import("@playwright/test").Page;
 
@@ -191,5 +191,66 @@ test.describe("Back and Forward on a board", () => {
     await page.goBack();
     await expect(title(page)).toHaveText("Kestrel");
     expect(address(page)).toEqual({ task: key, view });
+  });
+});
+
+test.describe("Back and Forward on a timeline", () => {
+  test("a press on another task swaps the panel, and Back walks task by task", async ({
+    page,
+  }, testInfo) => {
+    await register(page);
+    const projectId = await createProject(page, unique("Timeline history"));
+    const board = await (await page.request.get(`/api/projects/${projectId}/board`)).json();
+    let due = (board.properties as { id: string; name: string; type: string }[]).find(
+      (p) => p.type === "date",
+    )?.id;
+    if (!due) {
+      const made = await page.request.post(`/api/projects/${projectId}/properties`, {
+        data: { name: "Due", type: "date" },
+      });
+      due = ((await made.json()) as { property: { id: string } }).property.id;
+    }
+    const keys: Record<string, string> = {};
+    for (const [name, day] of [
+      ["Alpha", board.today],
+      ["Bravo", board.today],
+    ]) {
+      const made = await page.request.post(`/api/projects/${projectId}/tasks`, {
+        data: { title: name, values: { [due]: day } },
+      });
+      expect(made.status()).toBe(201);
+      keys[name] = ((await made.json()) as { task: { key: string } }).task.key;
+    }
+    const madeView = await page.request.post(`/api/projects/${projectId}/views`, {
+      data: { name: "When", kind: "timeline", dates: { startBy: null, endBy: due } },
+    });
+    expect(madeView.status()).toBe(201);
+    const view = ((await madeView.json()) as { view: { id: string } }).view.id;
+
+    await page.goto(`/p/${projectId}?view=${view}`);
+    const row = (name: string) => page.getByTestId("timeline-row").filter({ hasText: name });
+    await hydrated(row("Alpha").getByTestId("timeline-name"));
+    const before = await page.evaluate(() => history.length);
+
+    // The name of one, then the point of the other: one step each, one panel.
+    await row("Alpha").getByTestId("timeline-name").click();
+    await expect(title(page)).toHaveText("Alpha");
+    await panel(page).evaluate((el) => el.setAttribute("data-kept", "yes"));
+    await row("Bravo").getByTestId("timeline-point").click();
+    await expect(title(page)).toHaveText("Bravo");
+    expect(address(page)).toEqual({ task: keys.Bravo, view });
+    // The same panel took the task: it was never closed between the two.
+    await expect(panel(page)).toHaveAttribute("data-kept", "yes");
+    expect(await page.evaluate(() => history.length)).toBe(before + 2);
+    await page.screenshot({ path: testInfo.outputPath("seen-timeline-history.png") });
+
+    await page.goBack();
+    await expect(title(page)).toHaveText("Alpha");
+    expect(address(page)).toEqual({ task: keys.Alpha, view });
+
+    await page.goBack();
+    await expect(panel(page)).toBeHidden();
+    expect(address(page)).toEqual({ task: null, view });
+    await expect(page.getByTestId("timeline-view")).toBeVisible();
   });
 });

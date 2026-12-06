@@ -28,7 +28,7 @@ import { Chevron, ViewKindMark } from "@/components/ui/Marks";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import { Card, Note, Row, Section, Tag } from "@/components/ui/Layout";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
-import { dateProperties, firstDates } from "@/lib/timeline";
+import { dateProperties, endsFor, firstDates, startsFor, withEnd } from "@/lib/timeline";
 import {
   drawsCards,
   GROUPABLE_TYPES,
@@ -322,7 +322,7 @@ function ViewRow({
                     })
                   }
                   options={[
-                    ...dateProperties(data.properties).map((p) => ({
+                    ...startsFor(data.properties, view.dates).map((p) => ({
                       value: p.id,
                       label: p.name,
                     })),
@@ -336,9 +336,9 @@ function ViewRow({
                   aria-label={`End date of the view ${view.name}`}
                   value={view.dates.endBy ?? ""}
                   onChange={(picked) =>
-                    picked && void updateView(view.id, { dates: { ...view.dates, endBy: picked } })
+                    picked && void updateView(view.id, { dates: withEnd(view.dates, picked) })
                   }
-                  options={dateProperties(data.properties).map((p) => ({
+                  options={endsFor(data.properties, view.dates).map((p) => ({
                     value: p.id,
                     label: p.name,
                   }))}

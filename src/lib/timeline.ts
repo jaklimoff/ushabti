@@ -26,12 +26,38 @@ export function readTimelineDates(raw: unknown, properties: PropertyDTO[]): Time
   const { startBy, endBy } = raw as { startBy?: unknown; endBy?: unknown };
   const date = (id: unknown): string | null =>
     typeof id === "string" && properties.some((p) => p.id === id && p.type === "date") ? id : null;
-  return { startBy: date(startBy), endBy: date(endBy) };
+  const end = date(endBy);
+  const start = date(startBy);
+  /* One property at both ends makes every bar one day long, and either grip
+     would move the whole bar. The end is the one a timeline needs. */
+  return { startBy: start === end ? null : start, endBy: end };
 }
 
 /** The date properties a timeline may name, in the project's order. */
 export function dateProperties(properties: PropertyDTO[]): PropertyDTO[] {
   return properties.filter((p) => p.type === "date");
+}
+
+/**
+ * The date properties the start may name: every one but the end's, because
+ * one property at both ends reads as no start.
+ */
+export function startsFor(properties: PropertyDTO[], dates: TimelineDates): PropertyDTO[] {
+  return dateProperties(properties).filter((p) => p.id !== dates.endBy);
+}
+
+/**
+ * The date properties the end may name: every one but the start's. A timeline
+ * that lost its end is offered all of them, so the start's own property can
+ * become the end, and `withEnd` takes the start away.
+ */
+export function endsFor(properties: PropertyDTO[], dates: TimelineDates): PropertyDTO[] {
+  return dateProperties(properties).filter((p) => !dates.endBy || p.id !== dates.startBy);
+}
+
+/** The pair with a new end. An end on the start's property leaves no start. */
+export function withEnd(dates: TimelineDates, endBy: string): TimelineDates {
+  return { startBy: dates.startBy === endBy ? null : dates.startBy, endBy };
 }
 
 /**

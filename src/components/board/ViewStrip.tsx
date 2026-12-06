@@ -36,7 +36,15 @@ import { copyText } from "@/lib/clipboard";
 import { useBoard } from "./store";
 import styles from "./board.module.css";
 import { Label } from "@/components/ui/Form";
-import { dateProperties, firstDates, readTimelineDates, type TimelineDates } from "@/lib/timeline";
+import {
+  dateProperties,
+  endsFor,
+  firstDates,
+  readTimelineDates,
+  startsFor,
+  withEnd,
+  type TimelineDates,
+} from "@/lib/timeline";
 import { TimelineDatesChips } from "./TimelineDates";
 
 const VIEW_DOTS = ["#3fb0c8", "#6d5bd0", "#2f9e7a", "#d1913a", "#c2557a", "#4b8fbe"];
@@ -744,7 +752,10 @@ function TimelineMenuDates({
           tabIndex={-1}
           className={styles.menuItem}
           onClick={then(() => {
-            if (picked !== id) void updateView(view.id, { dates: { ...view.dates, [key]: id } });
+            if (picked === id) return;
+            const dates =
+              key === "endBy" && id ? withEnd(view.dates, id) : { ...view.dates, [key]: id };
+            void updateView(view.id, { dates });
           })}
         >
           <span className={styles.menuTick} aria-hidden>
@@ -755,11 +766,13 @@ function TimelineMenuDates({
       ))}
     </div>
   );
-  const ids = offered.map((p) => p.id);
+  /* One end never offers the property the other holds. */
+  const starts = startsFor(data.properties, view.dates).map((p) => p.id);
+  const ends = endsFor(data.properties, view.dates).map((p) => p.id);
   return (
     <>
-      {group("Starts on", view.dates.startBy, [...ids, null], "startBy")}
-      {group("Ends on", view.dates.endBy, ids, "endBy")}
+      {group("Starts on", view.dates.startBy, [...starts, null], "startBy")}
+      {group("Ends on", view.dates.endBy, ends, "endBy")}
     </>
   );
 }

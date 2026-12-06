@@ -117,11 +117,12 @@ async function makeTimeline(page: Page, path?: string) {
   const made = await plan(page);
   await newView(page, made.projectId);
 
-  // Only the date properties are offered, and the start may be nothing.
+  /* Only the date properties are offered, the start may be nothing, and
+     neither end offers the property the other holds. */
   const starts = page.getByRole("group", { name: "Starts on" });
   const ends = page.getByRole("group", { name: "Ends on" });
-  await expect(starts.getByRole("button")).toHaveText(["Due", "Start", "Nothing"]);
-  await expect(ends.getByRole("button")).toHaveText(["Due", "Start"]);
+  await expect(starts.getByRole("button")).toHaveText(["Start", "Nothing"]);
+  await expect(ends.getByRole("button")).toHaveText(["Due"]);
   await expect(ends.getByRole("button", { name: "Due" })).toHaveAttribute("aria-pressed", "true");
   await expect(starts.getByRole("button", { name: "Start" })).toHaveAttribute(
     "aria-pressed",
@@ -229,6 +230,72 @@ test.describe("A timeline", () => {
     await hydrated(startEnds);
     await startEnds.click();
     await expect(page.getByTestId("timeline-unscheduled")).toBeVisible();
+  });
+
+  test("keeps its panel through a drag and another task, and gives the focus back to the row", async ({
+    page,
+  }, testInfo) => {
+    const { row } = await makeTimeline(page);
+    const panel = page.getByTestId("task-panel");
+    const title = page.getByTestId("task-title");
+
+    await row("Late work").getByTestId("timeline-name").click();
+    await expect(title).toHaveText("Late work");
+
+    // Holding a bar to drag it is not a press outside the panel.
+    const bar = row("A bar with a list").getByTestId("timeline-bar");
+    const box = (await bar.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    await expect(panel).toBeVisible();
+    await page.mouse.move(box.x + box.width / 2 + box.width / 5, y, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.getByTestId("timeline-ghost")).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await expect(title).toHaveText("Late work");
+
+    // So is a grip.
+    const grip = row("A bar with a list").getByTestId("timeline-grip-end");
+    const g = (await grip.boundingBox())!;
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(g.x + g.width / 2 + 20, g.y + g.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect(panel).toBeVisible();
+    await expect(title).toHaveText("Late work");
+
+    // Another row swaps the task in the panel, and the close goes back to it.
+    await row("One day only").getByTestId("timeline-point").click();
+    await expect(title).toHaveText("One day only");
+    await page.getByRole("button", { name: "Close task" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(row("One day only").getByTestId("timeline-name")).toBeFocused();
+
+    await row("No end yet").getByTestId("timeline-name").click();
+    await expect(title).toHaveText("No end yet");
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(row("No end yet").getByTestId("timeline-name")).toBeFocused();
+    await shot(page, testInfo.outputPath("seen-timeline-focus-back.png"));
+  });
+
+  test("reads one property at both ends as no start", async ({ page }) => {
+    const { projectId, due, view } = await makeTimeline(page);
+    type Views = { views: { id: string; name: string; dates: Record<string, unknown> }[] };
+    const read = async () =>
+      ((await (await page.request.get(`/api/projects/${projectId}/board`)).json()) as Views).views;
+    const viewId = (await read()).find((v) => v.name === "When")!.id;
+    const put = await page.request.patch(`/api/views/${viewId}`, {
+      data: { dates: { startBy: due, endBy: due } },
+    });
+    expect(put.ok()).toBe(true);
+    const views = await read();
+    expect(views.find((v) => v.id === viewId)!.dates).toEqual({ startBy: null, endBy: due });
+    await page.reload();
+    await expect(view).toBeVisible();
+    // Every bar now ends on its one day; none starts on it as well.
+    await expect(page.getByTestId("timeline-grip-start")).toHaveCount(0);
   });
 
   test("opens its composer on n and on New task, with the caret in it", async ({

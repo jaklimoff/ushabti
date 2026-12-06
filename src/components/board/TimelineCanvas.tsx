@@ -35,7 +35,7 @@ import {
 import type { TaskDTO } from "@/lib/types";
 import { Composer } from "./Column";
 import { Days, daysStyle, MONO_CH, useDays } from "./Days";
-import { useShortcut } from "./keys";
+import { useCursorBack, useShortcut } from "./keys";
 import { TimelineDatesChips } from "./TimelineDates";
 import { useBoard } from "./store";
 import styles from "./board.module.css";
@@ -109,6 +109,16 @@ export function TimelineCanvas({
   useEffect(() => {
     if (composing) inputRef.current?.focus();
   }, [composing]);
+
+  /* A timeline row is not itself a stop: its name is, so the focus goes
+     back there, as it goes back to a card or a list row. */
+  useCursorBack(selectedTaskId, (taskId) => {
+    const name = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-task-id="${taskId}"] [data-testid="timeline-name"]`,
+    );
+    name?.focus({ preventScroll: true });
+    name?.scrollIntoView({ block: "nearest" });
+  });
   const [hover, setHover] = useState<{ id: string; day: string } | null>(null);
   /* A write is one release: until its answer comes, nothing moves again. */
   const writing = useRef(false);
@@ -555,6 +565,7 @@ export function TimelineCanvas({
           key={task.id}
           className={styles.roadmapRow}
           data-testid="timeline-row"
+          data-task-id={task.id}
           data-open={selectedTaskId === task.id || undefined}
         >
           {name(task)}
@@ -581,6 +592,7 @@ export function TimelineCanvas({
         key={task.id}
         className={styles.roadmapRow}
         data-testid="timeline-row"
+        data-task-id={task.id}
         data-open={selectedTaskId === task.id || undefined}
       >
         {name(task)}
@@ -681,6 +693,7 @@ export function TimelineCanvas({
                     key={task.id}
                     className={styles.roadmapRow}
                     data-testid="timeline-row"
+                    data-task-id={task.id}
                     data-unscheduled=""
                     data-open={selectedTaskId === task.id || undefined}
                   >

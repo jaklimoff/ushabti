@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { Label } from "@/components/ui/Form";
-import { dateProperties, type TimelineDates } from "@/lib/timeline";
+import { dateProperties, endsFor, startsFor, withEnd, type TimelineDates } from "@/lib/timeline";
 import type { PropertyDTO } from "@/lib/types";
 import styles from "./board.module.css";
 
@@ -36,11 +36,12 @@ export function TimelineDatesChips({
     picked: string | null,
     pick: (id: string | null) => void,
     nothing: boolean,
+    choices: PropertyDTO[],
   ) => (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <Label id={`${id}-${key}`}>{label}</Label>
       <div className={styles.chipRow} role="group" aria-labelledby={`${id}-${key}`}>
-        {offered.map((property) => (
+        {choices.map((property) => (
           <button
             key={property.id}
             type="button"
@@ -67,8 +68,22 @@ export function TimelineDatesChips({
 
   return (
     <>
-      {row("start", "Starts on", dates.startBy, (startBy) => onChange({ ...dates, startBy }), true)}
-      {row("end", "Ends on", dates.endBy, (endBy) => endBy && onChange({ ...dates, endBy }), false)}
+      {row(
+        "start",
+        "Starts on",
+        dates.startBy,
+        (startBy) => onChange({ ...dates, startBy }),
+        true,
+        startsFor(properties, dates),
+      )}
+      {row(
+        "end",
+        "Ends on",
+        dates.endBy,
+        (endBy) => endBy && onChange(withEnd(dates, endBy)),
+        false,
+        endsFor(properties, dates),
+      )}
       <span className={styles.popNote}>
         One bar for each task with an end date, from its start. A task with no start is one day.
       </span>
