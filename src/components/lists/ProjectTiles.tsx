@@ -13,6 +13,9 @@ export type TileProject = { id: string; key: string; name: string; color: string
  *
  * `adds` is the editor's: a tile there adds the project at once, so it says
  * `+` instead of a tick and is never pressed.
+ *
+ * `closed` holds every tile that is not picked, for a list that is full:
+ * a picked one can still be let go.
  */
 export function ProjectTiles({
   projects,
@@ -20,6 +23,7 @@ export function ProjectTiles({
   onPick,
   adds = false,
   disabled = false,
+  closed = false,
   testId = "list-tile",
 }: {
   projects: TileProject[];
@@ -27,6 +31,7 @@ export function ProjectTiles({
   onPick: (id: string) => void;
   adds?: boolean;
   disabled?: boolean;
+  closed?: boolean;
   testId?: string;
 }) {
   return (
@@ -41,7 +46,7 @@ export function ProjectTiles({
             className={styles.tile}
             aria-pressed={adds ? undefined : on}
             aria-label={adds ? `Add ${p.key} · ${p.name}` : undefined}
-            disabled={disabled}
+            disabled={disabled || (closed && !on)}
             data-testid={testId}
             style={
               {

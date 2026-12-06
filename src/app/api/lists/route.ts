@@ -3,7 +3,7 @@ import { listSources, lists } from "@/db/schema";
 import { HttpError, requireActor, requireMembership } from "@/lib/auth";
 import { body, humanOnly, json, readId, route, str } from "@/lib/api";
 import { filtersTooBig, readFilters } from "@/lib/filters";
-import { NAME_MAX, namedAfter } from "@/lib/lists";
+import { NAME_MAX, SOURCES_FULL, SOURCES_MAX, SOURCE_TWICE, namedAfter } from "@/lib/lists";
 import { listsOf } from "@/lib/lists-load";
 import { loadProperties } from "@/lib/queries";
 import { rankAfter } from "@/lib/rank";
@@ -25,11 +25,12 @@ function readSources(input: { projectId?: unknown; sources?: unknown }) {
   if (!Array.isArray(input.sources) || input.sources.length === 0) {
     throw new HttpError(400, "A list needs a project.");
   }
+  if (input.sources.length > SOURCES_MAX) throw new HttpError(400, SOURCES_FULL);
   const seen = new Set<string>();
   return input.sources.map((raw: unknown) => {
     const entry = (raw ?? {}) as { projectId?: unknown; filters?: unknown };
     const projectId = readId(entry.projectId, "project");
-    if (seen.has(projectId)) throw new HttpError(400, "A project is on the list twice.");
+    if (seen.has(projectId)) throw new HttpError(400, SOURCE_TWICE);
     seen.add(projectId);
     return { projectId, filters: entry.filters };
   });

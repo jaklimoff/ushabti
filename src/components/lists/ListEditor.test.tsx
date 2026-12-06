@@ -23,9 +23,11 @@ const source = (n: number, key: string, rules: SourceShape["rules"] = []): Sourc
   rules,
 });
 
-async function draw(sources: SourceShape[], answer: Answer) {
+type Tile = { id: string; key: string; name: string; color: string };
+
+async function draw(sources: SourceShape[], answer: Answer, projects: Tile[] = []) {
   const drawn = await renderWithBoard(
-    <ListEditor user={ME} list={LIST} sources={sources} projects={[]} />,
+    <ListEditor user={ME} list={LIST} sources={sources} projects={projects} />,
     data,
     answer,
   );
@@ -90,5 +92,27 @@ describe("the list editor", () => {
         expect.stringContaining("TWO"),
         expect.stringContaining("THR"),
       ]);
+  });
+
+  test("a list of twenty offers no twenty-first project", async () => {
+    const pad = (n: number) => String(n).padStart(12, "0");
+    const tile = (n: number): Tile => ({
+      id: `00000000-0000-4000-a000-${pad(n)}`,
+      key: `P${n}`,
+      name: `Project P${n}`,
+      color: "#7aa8f0",
+    });
+    const all = Array.from({ length: 21 }, (_, i) => tile(i + 1));
+    const listed = all.slice(0, 20).map((p, i) => ({
+      ...source(1, p.key),
+      id: `00000000-0000-4000-b000-${pad(i + 1)}`,
+      projectId: p.id,
+    }));
+    await draw(listed, () => undefined, all);
+
+    await expect
+      .element(page.getByTestId("list-full"))
+      .toHaveTextContent("A list reads 20 projects at most.");
+    await expect.element(page.getByTestId("list-add-project")).not.toBeInTheDocument();
   });
 });

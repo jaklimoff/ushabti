@@ -292,3 +292,27 @@ test("a new list is written only by Create, and keeps its last one", async ({ pa
   await page.reload();
   await expect(page.getByTestId("list-source-edit")).toHaveCount(1);
 });
+
+test("a list of twenty projects offers no more on its edit page", async ({ page }, testInfo) => {
+  await register(page, "Twenty Lists");
+  const ids: string[] = [];
+  for (let i = 0; i < 21; i++) {
+    const res = await page.request.post("/api/projects", { data: { name: unique(`Many ${i}`) } });
+    expect(res.ok()).toBe(true);
+    ids.push(((await res.json()) as { project: { id: string } }).project.id);
+  }
+  const res = await page.request.post("/api/lists", {
+    data: { name: "Full", sources: ids.slice(0, 20).map((projectId) => ({ projectId })) },
+  });
+  expect(res.status()).toBe(201);
+  const { list } = (await res.json()) as { list: { id: string } };
+  const more = await page.request.post(`/api/lists/${list.id}/sources`, {
+    data: { projectId: ids[20] },
+  });
+  expect(more.status()).toBe(400);
+
+  await page.goto(`/lists/${list.id}/edit`);
+  await expect(page.getByTestId("list-full")).toHaveText("A list reads 20 projects at most.");
+  await expect(page.getByTestId("list-add-project")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("seen-list-full.png") });
+});

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { NAME_MAX } from "@/lib/lists";
+import { NAME_MAX, SOURCES_FULL, SOURCES_MAX } from "@/lib/lists";
 import type { SourceShape } from "@/lib/lists-load";
 import type { FilterRule } from "@/lib/types";
 import { RuleChips } from "@/components/board/Filters";
@@ -87,6 +87,7 @@ export function NewList({ user, projects }: { user: SessionUser; projects: Proje
 
   function toggle(projectId: string) {
     if (picks.some((p) => p.projectId === projectId)) return unpick(projectId);
+    if (picks.length >= SOURCES_MAX) return;
     setPicks((all) => [...all, { projectId, rules: [], shape: null, count: null, failed: null }]);
     void read(projectId, []);
   }
@@ -175,7 +176,13 @@ export function NewList({ user, projects }: { user: SessionUser; projects: Proje
               projects={shown}
               picked={(id) => picks.some((s) => s.projectId === id)}
               onPick={toggle}
+              closed={picks.length >= SOURCES_MAX}
             />
+          )}
+          {picks.length >= SOURCES_MAX && (
+            <span className={styles.none} data-testid="list-full">
+              {SOURCES_FULL}
+            </span>
           )}
           {only && <span className={styles.none}>Your only project, picked for you.</span>}
         </section>

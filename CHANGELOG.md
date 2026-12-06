@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **A list takes each project once, and twenty at most.** Adding a project a list already has, from a second tab or a raw call, used to draw it twice; it is now refused with the sentence a new list gives. A new list or an added project past twenty is refused too, and the list editor and the new list page stop offering a project once twenty are picked.
 - **The watcher's command quotes safely and always stops.** `watch --run` refuses a placeholder inside quotes, such as `"{prompt}"`, which let the shell read the board's rules, and shows the bare form; it refuses to start on Windows and names WSL. The prompt is also in `USHABTI_PROMPT`. A harness that ignores `SIGTERM` gets `SIGKILL` ten seconds later, so its slot is free again, and leaving the watcher waits for its sessions to be gone. Two answers to one question while every slot is busy start one session. Run `board.mjs update` to get it.
 
 - **An agent's `describe` knows whose description it is.** It used to look for the last edit among the newest sixty lines of the feed, so on a busy task it refused the agent's own description, and after `unmention` it took a person's description for the agent's and wrote over it. It now reads the feed back as far as it must and asks each of its own edits what it changed: taking its name out writes nothing of its own. When the board does not say who wrote the description, it refuses and names `--replace`. Run `board.mjs update` to get it.

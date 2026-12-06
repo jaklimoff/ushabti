@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { editedText, type LeaveSend } from "@/lib/leave";
-import { LAST_SOURCE } from "@/lib/lists";
+import { LAST_SOURCE, SOURCES_FULL, SOURCES_MAX } from "@/lib/lists";
 import type { SourceShape } from "@/lib/lists-load";
 import type { FilterRule } from "@/lib/types";
 import { RuleChips } from "@/components/board/Filters";
@@ -169,6 +169,8 @@ export function ListEditor({
 
   const offered = projects.filter((p) => !sources.some((s) => s.projectId === p.id));
   const last = sources.length + hidden <= 1;
+  /* A source of a project the person left still counts on the server. */
+  const full = sources.length + hidden >= SOURCES_MAX;
   /* A project the person left has no colour to read; it is not drawn anyway. */
   const colorOf = (id: string) => projects.find((p) => p.id === id)?.color ?? "var(--accent)";
 
@@ -261,7 +263,11 @@ export function ListEditor({
 
         <section className={styles.add} aria-labelledby="list-projects">
           <Label id="list-projects">Add a project</Label>
-          {offered.length === 0 ? (
+          {full ? (
+            <span className={styles.none} data-testid="list-full">
+              {SOURCES_FULL}
+            </span>
+          ) : offered.length === 0 ? (
             <span className={styles.none}>
               {projects.length === 0
                 ? "You are on no project yet."

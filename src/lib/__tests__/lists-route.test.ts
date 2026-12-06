@@ -346,6 +346,60 @@ describe("A list", () => {
   });
 });
 
+describe("A list's projects", () => {
+  it("are twenty at most when a list is made, and nothing is written past that", async () => {
+    const me = await person("Twenty One");
+    const many = await Promise.all(Array.from({ length: 21 }, () => project(me)));
+    const before = await ok<{ lists: unknown[] }>(api(me).get("/api/lists"));
+    const res = await api(me).post("/api/lists", {
+      sources: many.map((p) => ({ projectId: p.id })),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "A list reads 20 projects at most.",
+    );
+    const after = await ok<{ lists: unknown[] }>(api(me).get("/api/lists"));
+    expect(after.lists).toHaveLength(before.lists.length);
+    await ok(
+      api(me).post("/api/lists", { sources: many.slice(0, 20).map((p) => ({ projectId: p.id })) }),
+    );
+  });
+
+  it("take no twenty-first once a list has twenty", async () => {
+    const me = await person("Full List");
+    const many = await Promise.all(Array.from({ length: 21 }, () => project(me)));
+    const { list } = await ok<{ list: { id: string } }>(
+      api(me).post("/api/lists", { sources: many.slice(0, 20).map((p) => ({ projectId: p.id })) }),
+    );
+    const res = await api(me).post(`/api/lists/${list.id}/sources`, { projectId: many[20].id });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "A list reads 20 projects at most.",
+    );
+    expect(await db.select().from(listSources).where(eq(listSources.listId, list.id))).toHaveLength(
+      20,
+    );
+  });
+
+  it("take a project once, also from two tabs at once", async () => {
+    const me = await person("Twice Added");
+    const one = await project(me);
+    const two = await project(me);
+    const list = await newList(me, one.id);
+    const res = await api(me).post(`/api/lists/${list.id}/sources`, { projectId: one.id });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe("A project is on the list twice.");
+    // PGlite is one connection, so this proves the answer, not the lock.
+    const both = await Promise.all([
+      api(me).post(`/api/lists/${list.id}/sources`, { projectId: two.id }),
+      api(me).post(`/api/lists/${list.id}/sources`, { projectId: two.id }),
+    ]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 400]);
+    const rows = await db.select().from(listSources).where(eq(listSources.listId, list.id));
+    expect(rows.map((r) => r.projectId).sort()).toEqual([one.id, two.id].sort());
+  });
+});
+
 describe("A list's preview", () => {
   it("counts what the list would show under the rules, and writes nothing", async () => {
     const me = await person("Previewer");

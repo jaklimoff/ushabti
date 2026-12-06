@@ -191,4 +191,20 @@ describe("A new list", () => {
     const asked = sent().filter((s) => s.path === "/api/lists/preview");
     expect((asked.at(-1)?.body as { filters: { rules: unknown[] } }).filters.rules).toHaveLength(1);
   });
+
+  test("takes twenty projects and holds the rest until one is let go", async () => {
+    const names = Array.from({ length: 21 }, (_, i) => `Project ${String(i + 1).padStart(2, "0")}`);
+    await draw(names);
+    for (const name of names.slice(0, 20)) await tile(name).click();
+
+    await expect
+      .element(byTestId("list-full"))
+      .toHaveTextContent("A list reads 20 projects at most.");
+    await expect.element(tile(names[20])).toBeDisabled();
+    await expect.element(tile(names[0])).toBeEnabled();
+
+    await tile(names[0]).click();
+    await expect.element(byTestId("list-full")).not.toBeInTheDocument();
+    await expect.element(tile(names[20])).toBeEnabled();
+  });
 });
