@@ -179,3 +179,13 @@ person would:
 | `PATCH /api/projects/{projectId}/card-view`, `PATCH /api/views/{viewId}/card-view` | What a card shows is arranged by a person in **Settings → Card**. |
 | `POST /api/projects/{projectId}/import`, `…/import/preview` | Bringing a board in from Trello: owner and admins. See [Import](/guides/import/). |
 | `POST`/`DELETE /api/projects/{projectId}/releases`, `…/sprints` | Turning releases and sprints on and off is structure: owner and admins. |
+| `GET /api/projects/{projectId}/look`, `POST …/look/apply` | **Settings → Card**: copying the look of a card from another project, or onto others. A person, across their projects. |
+| `GET /api/home/projects` | What Home reads: every project of the person, with who is at work in each. |
+| `GET /api/home/stream` | Home's one stream for every project of the person. An agent has the project stream, [Live events](/api/events/). |
+| `POST /api/client-errors` | A crash in a signed-in browser, written to the server log. An agent has no browser. |
+
+The Inbox and following a task are a person's too, and a personal token may call them: see
+[Your Inbox](/api/auth/#your-inbox-with-a-personal-token).
+
+`GET /api/health` needs no token at all. Docker and an uptime monitor call it; it is described in
+[Self-hosting](/start/self-host/#checking-it-is-up).

@@ -106,6 +106,25 @@ describe("the README and the guides follow the code", () => {
   });
 });
 
+/* The folder of every route.ts under a directory, as a path below it. */
+function routeFiles(dir: string, below = ""): string[] {
+  return readdirSync(path.join(dir, below), { withFileTypes: true }).flatMap((e) => {
+    const at = below ? `${below}/${e.name}` : e.name;
+    if (e.isDirectory()) return routeFiles(dir, at);
+    return e.name === "route.ts" ? [below] : [];
+  });
+}
+
+/* The routes "Routes with no page" writes with an ellipsis, as
+   `/api/lists…` or `…/import/preview`, so no whole path is there to match. */
+const WRITTEN_SHORT: ((route: string) => boolean)[] = [
+  (r) => r === "/api/lists" || r.startsWith("/api/lists/"),
+  (r) => r === "/api/charts" || r.startsWith("/api/charts/"),
+  (r) => r === "/api/projects/{}/import/preview",
+  (r) => r === "/api/projects/{}/sprints",
+  (r) => r === "/api/projects/{}/look/apply",
+];
+
 describe("the API pages hold together", () => {
   it("open every page under api/ from the sidebar", () => {
     const config = read("website/astro.config.mjs");
@@ -114,6 +133,21 @@ describe("the API pages hold together", () => {
       .filter((f) => f.endsWith(".mdx"))
       .map((f) => (f === "index.mdx" ? "/api/" : `/api/${f.replace(/\.mdx$/, "")}/`));
     expect(pages.filter((link) => !config.includes(`link: "${link}"`))).toEqual([]);
+  });
+
+  it("name every route the server has", () => {
+    const dir = path.resolve(process.cwd(), "website/src/content/docs/api");
+    const said = new Set<string>();
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".mdx"))) {
+      const doc = readFileSync(path.join(dir, file), "utf8");
+      for (const m of doc.matchAll(/\/api\/[\w\-/{}]*\w}?/g))
+        said.add(m[0].replace(/\{\w+\}/g, "{}"));
+    }
+    const routes = routeFiles(path.resolve(process.cwd(), "src/app/api")).map((f) =>
+      `/api/${f}`.replace(/\[\w+\]/g, "{}"),
+    );
+    expect(routes.length).toBeGreaterThan(90);
+    expect(routes.filter((r) => !said.has(r) && !WRITTEN_SHORT.some((s) => s(r)))).toEqual([]);
   });
 
   it("show the example agent as the repository holds it", () => {

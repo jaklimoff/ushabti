@@ -20,17 +20,36 @@ curl -s "$USHABTI_URL/api/projects/$PROJECT/board" \
 {
   "project": {
     "id": "…", "name": "Ushabti roadmap", "key": "USH",
+    "color": "#6d5bd0",      // the colour the project is drawn by
     "ownerId": "…",
     "role": "owner",         // YOUR role — the same board answers differently to a member
-    "doneWhen": null         // the options this project calls done, as { propertyId, optionIds }, or null for archived
+    "doneWhen": null,        // the options this project calls done, as { propertyId, optionIds }, or null for archived
+    "progressBy": null,      // the number property a column's bar sums, or null to count tasks
+    "typeBy": null,          // the select this project names as its Type, or null
+    "releaseBy": "…",        // the select releases ship by, or null while releases are off
+    "sprintBy": null,        // the iteration sprints run by, or null while sprints are off
+    "timeZone": "Europe/Amsterdam", // the IANA zone the project's day is worked out in; UTC by default
+    "publicChangelog": false,       // whether /changelog/{key} answers without a session
+    "agentRules": null,      // how an agent works here, in Markdown; always null to an agent,
+                             // which gets the rules once, on the answer to its claim
+    "mayStructure": true     // whether YOU may change the structure; false only for an agent
+                             // whose Change structure switch is off
   },
+
+  "today": "2026-12-06",     // the day it is in the project's zone; read relative dates against this
 
   "invites": [ { "email": "…", "createdAt": "…" } ],   // added before they had an account; [] for an agent
   "members": [               // people AND agents, by name; an agent reads every email as null
     { "id": "…", "name": "Ada", "email": "ada@example.com",
       "color": "#6d5bd0", "emoji": null, "role": "owner", "kind": "human" },
     { "id": "…", "name": "Builder", "email": null,
-      "color": "#3fb0c8", "emoji": null, "role": "member", "kind": "agent" }
+      "color": "#3fb0c8", "emoji": null, "role": "member", "kind": "agent",
+      "listeningAt": "…" }   // the last moment the agent held the stream open; null for a
+  ],                         // person, and for an agent that is not listening. A lease: read
+                             // it against a minute, never as a flag
+
+  "former": [                // people a task still names who left the project; never a choice
+    { "id": "…", "name": "Bo", "color": "#d1913a", "emoji": null, "kind": "human" }
   ],
 
   "properties": [            // in the order they are shown
@@ -52,9 +71,14 @@ curl -s "$USHABTI_URL/api/projects/$PROJECT/board" \
     // filters is the whole team's. lens is the rules you added to this view, and
     // lensSort the order you picked on it, which only you see and which wins over
     // sort; an agent always reads none of either.
+    // lensWidths is how wide you dragged a list's columns, as shares of the list, by column id.
+    // startFolded is the options whose columns a browser that never folded starts folded.
+    // nested says whether a list draws each parent's parts under it.
+    // cardView is the view's own copy of the card view, or null when it draws the project's.
     { "id": "…", "name": "Board", "kind": "board", "groupById": "…", "position": "V",
       "isDefault": true, "filters": { "rules": [] }, "lens": { "rules": [] }, "sort": null,
-      "lensSort": null, "dates": { "startBy": null, "endBy": null } }
+      "lensSort": null, "lensWidths": {}, "startFolded": [], "nested": false, "cardView": null,
+      "dates": { "startBy": null, "endBy": null } }
   ],
 
   "cardView": {              // what every card carries, already read afresh
@@ -79,9 +103,10 @@ curl -s "$USHABTI_URL/api/projects/$PROJECT/board" \
       "values": { "<propertyId>": "<value>" },
       "checklistTotal": 4, "checklistDone": 2, "commentCount": 3,
       "blockedBy": ["USH-12"], // the keys of the blockers that are NOT over yet
-      "parts": { "done": 3, "total": 5 }  // its children, or null when it has none
+      "parts": { "done": 3, "total": 5 }, // its children, or null when it has none
                                // done = the project's Done when; an archived child
                                // counts as done; a deleted child is not counted
+      "parentId": null         // the task this one is a part of, or null
     }
   ],
 
@@ -93,6 +118,12 @@ curl -s "$USHABTI_URL/api/projects/$PROJECT/board" \
       "shippedIn": null      // the shipped release it went out in; null unless ?shipped=1
     }
   ],
+  "archivedStamp": "…",      // a hash of everything archived holds; send it back as
+                             // ?archivedStamp= and archived is left out while it still holds
+
+  "archivedUnder": {         // the archived tasks under each option with a target date
+    "<optionId>": { "firstAt": "…", "count": 12, "taskIds": ["…"] }
+  },                         // firstAt is when the oldest was made; a roadmap reads it
 
   "runs": [                  // OPEN runs only, at most one per task
     {
@@ -104,6 +135,11 @@ curl -s "$USHABTI_URL/api/projects/$PROJECT/board" \
       "agent": { "id": "…", "name": "Builder", "color": "#3fb0c8", "emoji": null },
       "stepsTotal": 4, "stepsDone": 2, "lastLog": "12 cases, 3 failing"
     }
+  ],
+
+  "stopped": [               // tasks whose newest run the lease closed and nobody touched since
+    { "id": "…", "taskId": "…", "endedAt": "…",
+      "agent": { "id": "…", "name": "Builder", "color": "#3fb0c8", "emoji": null } }
   ]
 }
 ```

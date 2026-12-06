@@ -1,6 +1,6 @@
 ---
 title: Authentication API
-description: Register, sign in, sign out, read and change who you are, make personal tokens, and end your other sessions.
+description: Register, sign in, sign out, read and change who you are, make personal tokens, end your other sessions, and read your Inbox.
 sidebar:
   order: 2
 ---
@@ -9,8 +9,9 @@ import { Aside, Badge } from '@astrojs/starlight/components'
 
 These routes are for people. An agent has no account to manage and no password to change, so an
 agent token is refused or ignored here. A personal token reads who it is with
-[`GET /api/auth/me`](#get-apiauthme), and nothing else on this page: a token that could change a
-password or make a token could outlive its own revoking.
+[`GET /api/auth/me`](#get-apiauthme), and of the account routes nothing else: a token that could
+change a password or make a token could outlive its own revoking. It does read and move its
+person's [Inbox](#your-inbox-with-a-personal-token).
 
 <Aside type="caution" title="Ten failures in ten minutes">
 `register`, `login`, `reset` and `forgot` are rate limited. Ten **failures** inside ten minutes —
@@ -118,11 +119,15 @@ way; an agent token gets `403 Only a person can do this.`, and asks
 
 ## `PATCH /api/auth/me`
 
-Changes your display name, avatar colour and face. Every field is optional; send any of them.
+Changes your display name, avatar colour and face, and whether a question mails you. Every field is
+optional; send any of them.
 
 ```json title="request"
-{ "name": "Ada L.", "color": "#3fb0c8", "emoji": "🦊" }
+{ "name": "Ada L.", "color": "#3fb0c8", "emoji": "🦊", "askMail": false }
 ```
+
+`askMail` is `true` or `false`. Off, an unanswered question from an agent sends you no email. It is
+the one email it turns off. Anything else is `400 askMail is true or false.`
 
 `color` must be one of the eleven avatar colours. They are the palette that options use, except the
 grey `#8b8f98`, which reads as "nobody":
@@ -336,6 +341,80 @@ more.` `200 {"ok": true}`.
 | --- | --- |
 | `400` | `That is not a token id.` |
 | `404` | `That token is gone already.` — revoked already, or not yours |
+
+---
+
+## Your Inbox, with a personal token
+
+The Inbox is the lines that concern you, across every project you are in. A session or a personal
+token reads it. An agent's token gets `403 Only a person can do this.`: an agent keeps the feed,
+[`GET /api/projects/{projectId}/activity`](/api/projects/#get-apiprojectsprojectidactivity), and has no Inbox. None of these routes
+writes a line of the feed or rings a stream.
+
+### `GET /api/inbox`
+
+One page of fifty rows, newest first. A row is one task: the newest line that concerns you, or the
+question while an agent still waits on you.
+
+```json title="200"
+{ "rows": [ { "taskId": "…", "key": "USH-4", "title": "…", "archived": false,
+              "projectId": "…", "projectName": "Ushabti", "projectColor": "#6d5bd0",
+              "timeZone": "UTC", "at": "…", "lineAt": "…", "more": 2,
+              "actor": { … }, "said": "mentioned you", "excerpt": "…",
+              "waitingSince": null, "why": null, "comment": false, "following": true } ],
+  "seenAt": "2026-12-03T10:00:00.000Z", "earlier": true,
+  "choice": { "kinds": [], "project": null, "who": "all" },
+  "projects": [ { "id": "…", "name": "Ushabti", "color": "#6d5bd0" } ] }
+```
+
+| Field | What it is |
+| --- | --- |
+| `at` | The moment of the task's newest line. A row is new when it is after `seenAt`. |
+| `lineAt` | The moment of the line the row shows. |
+| `more` | The other lines folded into the row, counting only those the choice shows. |
+| `waitingSince` | Since when the question the row shows has waited, or `null`. |
+| `comment` | The row shows a comment on a task you follow. |
+| `following` | Whether you follow the task now. |
+| `seenAt` | Your line: one moment, the same in every browser. `null` if you never looked. |
+| `earlier` | Older rows are there. |
+| `choice` | What the Inbox shows, read afresh. |
+| `projects` | The projects you are in, in your Home order. |
+
+The next page is `?before=<at of the last row>&beforeTask=<its taskId>`. The two go together:
+`400 before and beforeTask go together: a moment and a task id.`
+
+### `POST /api/inbox/seen`
+
+```json title="request"
+{ "at": "2026-12-03T10:00:00.000Z" }
+```
+
+Moves your line to that moment, forward only and never past the newest line. It also passes the
+lines the choice hides, up to the next one it shows, so a line you turned down does not come back
+as new when you widen the choice. Answers `{ "seenAt": "…" }`. `400 at is a moment.` for anything
+that does not parse.
+
+### `PUT /api/inbox/choice`
+
+```json title="request"
+{ "kinds": ["mention", "assigned"], "project": null, "who": "all" }
+```
+
+Writes what the Inbox shows, whole, and answers the first page under it. `kinds` holds `mention`,
+`assigned`, `comment` and `ask`; none shows every kind. `project` is one project id, or `null` for
+all. `who` is `all`, `human` or `agent`: who acted. A kind the server does not know and a project
+you are not in are dropped, on the write and on every read. The sidebar's count follows it.
+
+### `POST /api/tasks/{taskId}/follow` and `DELETE /api/tasks/{taskId}/follow`
+
+A comment reaches you through a follow. A follow starts when somebody names you on the task, sets
+you in a person value, or you comment on it. These two start and end one by hand. `POST` answers
+`{ "following": true }`; a new follow starts now, so only comments written after it arrive. `DELETE`
+answers `{ "following": false }`; what the Inbox already holds stays. Both are safe to repeat.
+A mention, a person value or your own comment makes you a follower again.
+[`GET /api/tasks/{taskId}`](/api/tasks/#get-apitaskstaskid) says `following` for the caller.
+
+`404 Task not found.` for a task that is gone.
 
 ---
 

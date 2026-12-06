@@ -278,8 +278,22 @@ from. Any member may ask, a person or an agent.
 
 ```json title="200"
 { "view":  { "id": "…", "name": "Ready" },
-  "tasks": [ { "id": "…", "key": "USH-41" }, { "id": "…", "key": "USH-38" } ] }
+  "tasks": [
+    { "id": "…", "key": "USH-41", "assigneeIds": ["…"],
+      "run": { "id": "…", "agentId": "…", "status": "waiting" },
+      "updatedAt": "2026-12-05T09:00:00.000Z" },
+    { "id": "…", "key": "USH-38", "assigneeIds": [], "run": null,
+      "updatedAt": "2026-12-04T16:20:00.000Z" } ] }
 ```
+
+| Field | What it is |
+| --- | --- |
+| `assigneeIds` | The users the task's person values name, each once. An empty list when it names nobody. |
+| `run` | The task's open run, a `waiting`, `paused` or `handed_over` one too. `null` when none is open. |
+| `updatedAt` | When the task last changed. |
+
+A row says the facts and decides nothing: whether a task is yours, or free to take, is yours to work
+out.
 
 It reads the same board the screen reads and applies the view's own rules and the view's own sort,
 then the rank. It never reads a lens, not even the caller's: the queue is the team's. *Me* in a rule
@@ -361,6 +375,7 @@ or `[]` for a multi-select, a link and a relation.
 | Type | Send | Stored as | Refused with |
 | --- | --- | --- | --- |
 | `select` | an option id of **this** property | the id | `Priority needs one option.` · `One of the options does not exist any more.` |
+| `iteration` | an option id of **this** property: one sprint | the id | `Sprint needs one option.` · `One of the options does not exist any more.` |
 | `multi_select` | an array of option ids; non-strings are dropped silently | a deduplicated array | `Labels needs a list of options.` · `One of the options does not exist any more.` |
 | `person` | a member's user id — **an agent counts** | the id | `Assignee needs one member.` · `That person is not a member of this project.` |
 | `text` | a string | truncated at **2000** characters | `Notes needs text.` |
@@ -399,7 +414,7 @@ A rule never carries both `values` and `text`.
 | `text` | `contains` · `not_contains` · `empty` · `not_empty` |
 | `link` | `contains` · `not_contains` · `empty` · `not_empty` — `contains` matches any URL of the list |
 | `number` | `eq` · `gt` · `lt` · `empty` · `not_empty` |
-| `date` | `on` · `before` · `after` · `empty` · `not_empty` |
+| `date` | `on` · `before` · `after` · `within` · `empty` · `not_empty` |
 | `relation` | `is` · `is_not` · `empty` · `not_empty` |
 
 **`values` holds** option ids, user ids, the literal `"true"` / `"false"` for a checkbox, and the
@@ -410,6 +425,37 @@ A `person` rule may also hold `"__me__"` — *Me*: whoever reads the board. It i
 and never as an id, so one shared view means each viewer. Read it as your own id, which
 `GET /api/agent/me` gives as `agent.id`. Only a person rule can hold it; on any other type it is
 dropped on the read.
+
+A rule on a dated select or an `iteration` may also hold `"__current__"` — *current*: the option
+whose dates hold today, in the project's time zone. It is stored as the word, so the rule moves on
+to the next sprint by itself. A sprint past its end stays current until somebody ships it.
+
+A date rule's `within` takes one word in `text`, never a day:
+
+| `text` | What it covers |
+| --- | --- |
+| `today` · `tomorrow` | that one day |
+| `this_week` · `next_week` | Monday to Sunday |
+| `last_7` · `last_30` | the days ending today, today included |
+| `next_7` · `next_30` | the days starting today, today included |
+| `overdue` | every day before today, and nothing else |
+
+Work the days out from `today` on the board answer, never from your own clock.
+
+A rule may name no property at all. These `propertyId`s are fixed words, not ids, and no row of
+`properties` holds them:
+
+| `propertyId` | Read it as |
+| --- | --- |
+| `_blocked` | a checkbox: the task's `blockedBy` is not empty |
+| `_agent_waiting` | a checkbox: the task's open run has `status` `waiting`; `handed_over` does not count |
+| `_parent` | a Tasks property whose value is the task's `parentId` |
+| `_created` | a date: the day of `createdAt` in the project's `timeZone` |
+| `_updated` | a date: the day of `updatedAt` in the project's `timeZone` |
+
+`_created` and `_updated` take `on`, `before`, `after` and `within` with `today`, `this_week`,
+`last_7` or `last_30`, and never `empty`. None of the words can be deleted, so a view keeps a rule
+about one for ever.
 
 A `relation` rule holds task ids. `is` passes a task whose value names any of them; `is_not` one that
 names none. An id of a task deleted since stays in the rule, as a member who left does.

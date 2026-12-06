@@ -313,6 +313,11 @@ base is the last write and wins, as it always did.
 
 The board answer carries the live tasks in `tasks` and the archived ones in
 `archived`. A live task carries `archivedAt`, null while it is live.
+A live task also carries `parentId`, the task it is a part of, or null.
+`former` lists the people a task still names who left the project; they are
+never in `members`, so never offer one. `stopped` lists the tasks whose newest
+run the lease closed and nobody has touched since, one run each. The
+[board page](https://ushabti.dev/api/board/) shows every field of the answer.
 
 A view's `kind` says how it draws the tasks: `board` in columns of its
 `groupById` property, `list` one task on each line, `roadmap` one bar for
@@ -336,6 +341,11 @@ own user id — `agent.id` from `GET /api/agent/me`. The word is stored, never a
 id, so `Assignee is Me` on a shared view means each person, and you. The board
 answer hands you every task and hides none; `filters` is what a view asks, and
 applying it is yours to do.
+
+**A select rule may say current.** On a dated select or an `iteration`, its
+`values` may hold `"__current__"`: the option whose dates hold `today`. The
+word is stored, so the rule moves on to the next sprint by itself. A sprint
+past its target stays current until somebody ships it.
 
 **A date rule may name a window of days rather than one day.** Its `op` is
 `within` and its `text` is one word from a closed list:
@@ -1396,7 +1406,9 @@ yesterday is not listening.
 
 The stream writes the moment on the token every 25 seconds and clears it when
 the socket closes. The board compares it with a one-minute lease, so a process
-that dies without closing anything stops reading as listening by itself.
+that dies without closing anything stops reading as listening by itself. The
+board answer carries the moment as `listeningAt` on each member: null for a
+person, and for an agent that is not listening.
 
 ### `board.mjs watch`
 
