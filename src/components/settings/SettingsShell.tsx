@@ -160,7 +160,7 @@ function Chrome({ version, children }: { version: string; children: React.ReactN
           </div>
         </nav>
 
-        <div className={styles.body}>{children}</div>
+        <main className={styles.body}>{children}</main>
       </div>
 
       <BoardToasts />

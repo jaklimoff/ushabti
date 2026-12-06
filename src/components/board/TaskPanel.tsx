@@ -3344,6 +3344,7 @@ function Checklist({
               <input
                 ref={editBox}
                 className={styles.checkInput}
+                aria-label="Checklist item"
                 autoFocus
                 defaultValue={item.text}
                 onChange={() => setTyped(true)}
@@ -3365,7 +3366,12 @@ function Checklist({
                 onClick={() => editItem(item)}
                 role="button"
                 tabIndex={0}
-                onKeyDown={(e) => e.key === "Enter" && editItem(item)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  // Space would scroll the panel as well as open the box.
+                  e.preventDefault();
+                  editItem(item);
+                }}
               >
                 {item.text}
               </span>
@@ -3392,6 +3398,7 @@ function Checklist({
           <span className={styles.boxDash} />
           <input
             className={styles.checkInput}
+            aria-label="New checklist item"
             autoFocus
             value={draft}
             placeholder="What has to be true?"

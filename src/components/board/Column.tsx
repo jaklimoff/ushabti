@@ -737,6 +737,7 @@ export const Composer = function Composer({
         className={styles.composerInput}
         rows={1}
         value={draft}
+        aria-label="New task title"
         placeholder="What needs doing?"
         onChange={(e) => {
           setDraft(e.target.value);

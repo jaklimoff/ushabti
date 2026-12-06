@@ -353,6 +353,7 @@ function Rail() {
 /** The rows the open sidebar and the phone's sheet both draw. */
 function Rows({ onPick, menu }: { onPick?: () => void; menu?: boolean }) {
   const { projects, lists, current } = useSidebar()!;
+  const pathname = usePathname();
   const working = projects.some(isWorking);
   const now = useNow(working);
   const role = menu ? "menuitem" : undefined;
@@ -405,6 +406,7 @@ function Rows({ onPick, menu }: { onPick?: () => void; menu?: boolean }) {
               role={role}
               tabIndex={menu ? -1 : undefined}
               data-testid="sidebar-list"
+              aria-current={pathname === `/lists/${list.id}` ? "page" : undefined}
               onClick={onPick}
             >
               <span className={styles.glyph} aria-hidden>

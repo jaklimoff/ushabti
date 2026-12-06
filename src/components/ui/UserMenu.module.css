@@ -97,6 +97,12 @@
   transform-origin: top right;
 }
 
+/* The group is for a screen reader only: its children stay items of the
+   menu's own column. */
+.group {
+  display: contents;
+}
+
 .email {
   padding: 6px 8px 7px;
   font-size: var(--t-micro);

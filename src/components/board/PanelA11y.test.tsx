@@ -210,4 +210,34 @@ describe("The panel and the view strip work without a mouse", () => {
       .click();
     await expect.element(page.getByRole("alert").filter({ hasText: "did not save" })).toBeVisible();
   });
+
+  test("a checklist item opens on Space, and its boxes are named", async () => {
+    const data = newProject();
+    const task = withTask(data, "Checked by keys", { Status: "Todo" });
+    const server = serving(data);
+    server.item(task, "Tests pass");
+    await renderWithBoard(<BoardShell initialTask={task.key} />, data, server.answer);
+
+    // The text is a button, and Space opens it as Enter does.
+    const text = panel().getByRole("button", { name: "Tests pass", exact: true });
+    await expect.element(text).toBeVisible();
+    text.element().focus();
+    await userEvent.keyboard(" ");
+    const edit = panel().getByRole("textbox", { name: "Checklist item", exact: true });
+    await expect.element(edit).toHaveFocus();
+    await expect.element(edit).toHaveValue("Tests pass");
+    await userEvent.keyboard("{Escape}");
+
+    // The box that adds an item says what it is for, not only its placeholder.
+    await panel().getByRole("button", { name: "Add item" }).click();
+    await expect
+      .element(panel().getByRole("textbox", { name: "New checklist item", exact: true }))
+      .toHaveFocus();
+  });
+
+  test("the composer of a column has a name", async () => {
+    await board(newProject());
+    await page.getByRole("button", { name: "Add a task to Todo" }).first().click();
+    await expect.element(page.getByRole("textbox", { name: "New task title" })).toHaveFocus();
+  });
 });

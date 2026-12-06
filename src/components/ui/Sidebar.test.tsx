@@ -392,6 +392,24 @@ describe("The open sidebar", () => {
     expect(getComputedStyle(plus.element()).borderStyle).toBe("solid");
   });
 
+  test("on a saved list, its row says you are there and the others do not", async () => {
+    const made = twoProjects();
+    made.server.lists = [
+      { id: other(9), name: "Mine to do" },
+      { id: other(8), name: "Waiting on me" },
+    ];
+    at.pathname = `/lists/${other(9)}`;
+    await draw(made, false);
+    const lists = byTestId("sidebar-list");
+    await expect
+      .element(lists.filter({ hasText: "Mine to do" }))
+      .toHaveAttribute("aria-current", "page");
+    await expect
+      .element(lists.filter({ hasText: "Waiting on me" }))
+      .not.toHaveAttribute("aria-current");
+    expect(sidebar().element().querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  });
+
   test("on Home, the Home row and the rail's house say you are there", async () => {
     const made = twoProjects();
     at.pathname = "/projects";

@@ -62,4 +62,17 @@ describe("the user menu", () => {
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
     await expect.element(trigger).toHaveFocus();
   });
+
+  test("holds only items, separators and groups, and the group names the address", async () => {
+    await renderWithBoard(<UserMenu user={ME} />, newProject());
+    await page.getByRole("button", { name: ME.name }).click();
+    const menu = page.getByRole("menu", { name: "Account" });
+    await expect.element(menu).toBeVisible();
+    const roles = [...menu.element().children].map((child) => child.getAttribute("role"));
+    expect(roles).toEqual(["group", "separator", "menuitem"]);
+    const group = page.getByRole("group", { name: ME.email });
+    await expect.element(group.getByRole("menuitem", { name: "Account" })).toBeVisible();
+    // The address is said once, as the group's name, and not again as loose text.
+    await expect.element(group.getByText(ME.email)).toHaveAttribute("aria-hidden", "true");
+  });
 });

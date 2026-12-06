@@ -50,6 +50,21 @@ test.describe("Settings pages", () => {
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 
+  test("every settings page has one main landmark", async ({ page }) => {
+    await register(page);
+    const projectId = await createProject(page, unique("Landmarks"));
+    const sections = ["project", "people", "properties", "card", "views", "webhooks", "import"];
+    for (const section of sections) {
+      await gotoSettings(page, projectId, section as Parameters<typeof gotoSettings>[2]);
+      await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
+      await expect(page.getByRole("main"), section).toHaveCount(1);
+      // The menu sits beside the page, not inside it.
+      await expect(
+        page.getByRole("main").getByRole("navigation", { name: "Settings sections" }),
+      ).toHaveCount(0);
+    }
+  });
+
   test("the owner hands the project to an admin from the danger zone", async ({
     page,
     browser,

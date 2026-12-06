@@ -58,19 +58,25 @@ export function UserMenu({ user, extra }: { user: SessionUser; extra?: React.Rea
       </button>
       {open && (
         <div ref={menu} className={styles.menu} role="menu" aria-label="Account" onKeyDown={walk}>
-          <div className={styles.email}>{user.email}</div>
-          {extra}
-          <Link
-            className={styles.item}
-            role="menuitem"
-            href="/account"
-            tabIndex={-1}
-            aria-current={pathname === "/account" ? "page" : undefined}
-            onClick={() => setOpen(false)}
-          >
-            Account
-          </Link>
-          <div className={styles.rule} />
+          {/* A menu holds only items, separators and groups, so the address
+              names the group it heads instead of standing in it as text. */}
+          <div className={styles.group} role="group" aria-label={user.email}>
+            <div className={styles.email} aria-hidden="true">
+              {user.email}
+            </div>
+            {extra}
+            <Link
+              className={styles.item}
+              role="menuitem"
+              href="/account"
+              tabIndex={-1}
+              aria-current={pathname === "/account" ? "page" : undefined}
+              onClick={() => setOpen(false)}
+            >
+              Account
+            </Link>
+          </div>
+          <div className={styles.rule} role="separator" />
           <button
             className={styles.item}
             role="menuitem"
