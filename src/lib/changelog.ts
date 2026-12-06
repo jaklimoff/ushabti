@@ -122,6 +122,25 @@ export function readShown(raw: unknown): number {
 }
 
 /**
+ * The size of the page that holds every one of `shipped` entries: the
+ * smallest whole number of pages. A page asked for more than that is this
+ * page, so the count in an address cannot make a new page without end.
+ */
+export function shownOfAll(shipped: number): number {
+  return Math.max(CHANGELOG_PAGE, Math.ceil(shipped / CHANGELOG_PAGE) * CHANGELOG_PAGE);
+}
+
+/**
+ * The `shown` a page that came back as `log` was kept under, if it holds
+ * every entry the project has, or null if older ones were left off. No
+ * changelog at all holds every entry of none.
+ */
+export function shownIfWhole(log: { entries: unknown[]; older: number } | null): number | null {
+  if (!log) return shownOfAll(0);
+  return log.older === 0 ? shownOfAll(log.entries.length) : null;
+}
+
+/**
  * The properties with only the newest `shown` shipped options left on them,
  * and how many shipped options were left off. The loader reads the tasks of
  * what is left and no others, so a page of ten releases never reads a

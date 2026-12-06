@@ -197,3 +197,48 @@ describe("the shorthand forms of an address", () => {
     expect(refuseAddress("http://127.1/", false)).not.toBeNull();
   });
 });
+
+/*
+ * Each of these got through when the address was saved. The check at
+ * connect time still refused the address the name resolved to, so nothing
+ * was reached, but a refusal belongs at the door the person is standing at.
+ */
+describe("the addresses the save let through", () => {
+  it("refuses a private name with the root's trailing dot", () => {
+    for (const url of ["http://localhost./", "http://LOCALHOST.:3115/", "http://api.localhost./"]) {
+      expect(refuseAddress(url, false), url).not.toBeNull();
+    }
+    expect(isPrivateHost("localhost.")).toBe(true);
+    expect(isPrivateHost("127.0.0.1.")).toBe(true);
+    expect(isPrivateHost("example.com.")).toBe(false);
+  });
+
+  it("knows the translated IPv4 form, site-local, discard and documentation", () => {
+    for (const ip of [
+      "::ffff:0:127.0.0.1",
+      "::ffff:0:10.0.0.5",
+      "fec0::1",
+      "feff::1",
+      "100::1",
+      "100::ffff:ffff:ffff:ffff",
+      "2001:db8::1",
+      "2001:db8:ffff::1",
+    ]) {
+      expect(isPrivateIp(ip), ip).toBe(true);
+    }
+    for (const ip of ["::ffff:0:8.8.8.8", "100:0:0:1::1", "2001:db9::1", "2001:db7::1"]) {
+      expect(isPrivateIp(ip), ip).toBe(false);
+    }
+  });
+
+  it("refuses a URL on each of them when it is saved", () => {
+    for (const url of [
+      "http://[::ffff:0:a00:5]/",
+      "http://[fec0::1]/",
+      "http://[100::1]/",
+      "http://[2001:db8::1]/",
+    ]) {
+      expect(refuseAddress(url, false), url).not.toBeNull();
+    }
+  });
+});

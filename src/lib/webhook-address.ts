@@ -95,6 +95,10 @@ export function isPrivateIp(address: string): boolean {
   if (v6.slice(0, 5).every((g) => g === 0) && (v6[5] === 0 || v6[5] === 0xffff)) {
     return privateV4([v6[6] >> 8, v6[6] & 0xff, v6[7] >> 8, v6[7] & 0xff]);
   }
+  // ::ffff:0:a.b.c.d, the IPv4-translated form, carries the address too.
+  if (v6.slice(0, 4).every((g) => g === 0) && v6[4] === 0xffff && v6[5] === 0) {
+    return privateV4([v6[6] >> 8, v6[6] & 0xff, v6[7] >> 8, v6[7] & 0xff]);
+  }
   /* A translator hands the IPv4 address it carries to whatever it reaches,
      so each prefix that embeds one is as private as the address inside. */
   const v4At = (hi: number, lo: number) => [hi >> 8, hi & 0xff, lo >> 8, lo & 0xff];
@@ -110,6 +114,12 @@ export function isPrivateIp(address: string): boolean {
   if (v6[0] === 0x2001 && v6[1] === 0) return privateV4(v4At(~v6[6] & 0xffff, ~v6[7] & 0xffff));
   // fe80::/10 link-local, fc00::/7 unique local, ff00::/8 multicast.
   if ((v6[0] & 0xffc0) === 0xfe80) return true;
+  // fec0::/10, the old site-local range, still routed inside some networks.
+  if ((v6[0] & 0xffc0) === 0xfec0) return true;
+  // 100::/64, the discard prefix.
+  if (v6[0] === 0x100 && v6.slice(1, 4).every((g) => g === 0)) return true;
+  // 2001:db8::/32, documentation, which nobody outside routes.
+  if (v6[0] === 0x2001 && v6[1] === 0xdb8) return true;
   if ((v6[0] & 0xfe00) === 0xfc00) return true;
   if ((v6[0] & 0xff00) === 0xff00) return true;
   return false;
@@ -131,7 +141,11 @@ function privateV4([a, b, c]: number[]): boolean {
 
 /** Whether a host — a name or a literal — is one a stranger could not reach. */
 export function isPrivateHost(host: string): boolean {
-  const bare = host.replace(/^\[|\]$/g, "").toLowerCase();
+  // `localhost.` is the same name as `localhost`: the root is implied.
+  const bare = host
+    .replace(/^\[|\]$/g, "")
+    .toLowerCase()
+    .replace(/\.+$/, "");
   if (LOCAL_NAMES.has(bare) || bare.endsWith(".localhost")) return true;
   return isPrivateIp(bare);
 }

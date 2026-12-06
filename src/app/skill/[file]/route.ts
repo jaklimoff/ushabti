@@ -19,7 +19,8 @@ const FILES: Record<string, string> = {
 
 export async function GET(_req: Request, ctx: { params: Promise<{ file: string }> }) {
   const { file } = await ctx.params;
-  const type = FILES[file];
+  // Own keys only: `constructor` must not be found on the prototype.
+  const type = Object.hasOwn(FILES, file) ? FILES[file] : undefined;
   if (!type) return new Response("Not found.", { status: 404 });
 
   try {

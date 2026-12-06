@@ -153,3 +153,42 @@ describe("A task that is deleted", () => {
     ]);
   });
 });
+
+/*
+ * The pages under `/p/{id}` ask `requireMembership` and draw the not-found
+ * page on an `HttpError`, but rethrow anything else. A project id that is
+ * not a UUID used to reach Postgres and come back as a 500.
+ */
+describe("A page under a project id that is not an id", () => {
+  it("answers 404 from the membership check, before any read", async () => {
+    const me = await person();
+    const { requireMembership, HttpError } = await import("@/lib/auth");
+    const refused = await requireMembership(me.id, BAD).catch((err: unknown) => err);
+    expect(refused).toBeInstanceOf(HttpError);
+    expect((refused as InstanceType<typeof HttpError>).status).toBe(404);
+  });
+
+  it("draws the not-found page on the board", async () => {
+    const me = await person();
+    vi.doMock("next/navigation", () => ({
+      notFound: () => {
+        throw new Error("NEXT_NOT_FOUND");
+      },
+      redirect: (to: string) => {
+        throw new Error(`redirect ${to}`);
+      },
+    }));
+    vi.doMock("@/components/board/BoardApp", () => ({ BoardApp: () => null }));
+    const { default: BoardPage } = await import("@/app/(app)/p/[projectId]/page");
+    const { requests } = await import("@/test/headers");
+    const req = new Request("http://localhost/p/not-a-uuid", { headers: me.headers });
+    await expect(
+      requests.run(req, () =>
+        BoardPage({
+          params: Promise.resolve({ projectId: BAD }),
+          searchParams: Promise.resolve({}),
+        }),
+      ),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});

@@ -9,6 +9,7 @@ import { bearerToken, holderOfToken, isPersonalToken } from "./agents";
 import { personOfToken } from "./personal-tokens";
 import { readAgentActs, type AgentActs } from "./roles";
 import { actingVia } from "./via";
+import { isId } from "./ids";
 import {
   addressOf,
   limiter,
@@ -282,6 +283,7 @@ export type Membership = {
 
 /** Throws unless the user is a member of the project. */
 export async function requireMembership(userId: string, projectId: string): Promise<Membership> {
+  if (!isId(projectId)) throw new HttpError(404, "Project not found.");
   const rows = await db
     .select({
       projectId: projects.id,

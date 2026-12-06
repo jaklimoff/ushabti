@@ -1813,9 +1813,18 @@ export function loadSettings(
   projectId: string,
   role: string,
   viewerId: string | null = null,
-  forAgent = false,
+  /* An agent's switches, or null for a person. Only an agent carries them,
+     so they are also the sign of who asks, as in `loadBoard`. */
+  agentActs: AgentActs | null = null,
 ): Promise<BoardData> {
-  return loadProject(projectId, role, viewerId, true, forAgent) as Promise<BoardData>;
+  return loadProject(
+    projectId,
+    role,
+    viewerId,
+    true,
+    agentActs !== null,
+    agentActs,
+  ) as Promise<BoardData>;
 }
 
 async function loadProject(

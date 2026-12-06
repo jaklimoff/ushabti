@@ -175,3 +175,24 @@ describe("Agent rules", () => {
     }
   });
 });
+
+/*
+ * Settings read the board's shape through their own route, which used to
+ * pass no switches and so told every agent it could change the structure.
+ * The writes still refused; the answer now says so before one is tried.
+ */
+describe("What Settings tell an agent", () => {
+  it("say mayStructure false once its Change structure switch is off", async () => {
+    const { owner, project: p, bot } = await team("Restricted");
+    const path = `/api/projects/${p.id}/settings`;
+    expect((await ok(bot.api.get(path))).project.mayStructure).toBe(true);
+
+    await ok(
+      api(owner).patch(`/api/projects/${p.id}/agents/${bot.id}`, { acts: { structure: false } }),
+    );
+    expect((await ok(bot.api.get(path))).project.mayStructure).toBe(false);
+    // A person always passes, and a board read agrees with Settings.
+    expect((await ok(api(owner).get(path))).project.mayStructure).toBe(true);
+    expect((await ok(bot.api.get(`/api/projects/${p.id}/board`))).project.mayStructure).toBe(false);
+  });
+});

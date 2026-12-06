@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildChangelog,
   CHANGELOG_PAGE,
+  shownIfWhole,
+  shownOfAll,
   changelogSlug,
   newestShipped,
   publicChangelog,
@@ -233,5 +235,22 @@ describe("the shipped day", () => {
 
   it("leaves a day it cannot read as it is", () => {
     expect(shippedDay("soon")).toBe("soon");
+  });
+});
+
+describe("the page that holds every entry", () => {
+  it("is the smallest whole number of pages, and never less than one", () => {
+    expect(shownOfAll(0)).toBe(CHANGELOG_PAGE);
+    expect(shownOfAll(3)).toBe(CHANGELOG_PAGE);
+    expect(shownOfAll(10)).toBe(10);
+    expect(shownOfAll(11)).toBe(20);
+  });
+
+  it("is known from a page only when that page left nothing off", () => {
+    const entries = (n: number) => Array.from({ length: n }, () => ({}));
+    expect(shownIfWhole({ entries: entries(3), older: 0 })).toBe(10);
+    expect(shownIfWhole({ entries: entries(10), older: 5 })).toBeNull();
+    // No changelog holds every entry of none.
+    expect(shownIfWhole(null)).toBe(10);
   });
 });
