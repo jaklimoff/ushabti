@@ -7,6 +7,7 @@ import { CADENCE_DEFAULT, firstSprints, readCadenceInput } from "@/lib/cadence";
 import { nextPaletteColor } from "@/lib/colors";
 import { todayIn } from "@/lib/day";
 import { isoDay } from "@/lib/option-dates";
+import { DAY_RANGE_SAID, inDayRange } from "@/lib/day-range";
 import { defaultGroupById, withProjectLock } from "@/lib/queries";
 import { rankAfter } from "@/lib/rank";
 import { SPRINT, sprintToReuse, sprintViews } from "@/lib/sprints";
@@ -146,6 +147,9 @@ async function readSetUp(req: Request): Promise<{ length: number; startAt: strin
   if (input.startAt !== undefined && input.startAt !== null && input.startAt !== "") {
     startAt = typeof input.startAt === "string" ? isoDay(input.startAt) : null;
     if (!startAt) throw new HttpError(400, "The first day must be a date like 2026-10-03.");
+    if (!inDayRange(startAt)) {
+      throw new HttpError(400, `The first day must be a date ${DAY_RANGE_SAID}.`);
+    }
   }
   return { length: read.patch.length ?? CADENCE_DEFAULT.length, startAt };
 }

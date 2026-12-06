@@ -33,6 +33,21 @@ describe("readOptionDates", () => {
     expect(readOptionDates({})).toEqual({ patch: {} });
   });
 
+  it("refuses a day outside 1900 to 2200, with a sentence that names the range", () => {
+    expect(readOptionDates({ targetAt: "0100-01-01" })).toEqual({
+      error: "The target date must be a date between 1900-01-01 and 2200-12-31.",
+    });
+    expect(readOptionDates({ startAt: "9999-12-31" })).toEqual({
+      error: "The start date must be a date between 1900-01-01 and 2200-12-31.",
+    });
+    expect(readOptionDates({ shippedAt: "2201-01-01" })).toEqual({
+      error: "The shipped date must be a date between 1900-01-01 and 2200-12-31.",
+    });
+    expect(readOptionDates({ startAt: "1900-01-01", targetAt: "2200-12-31" })).toEqual({
+      patch: { startAt: "1900-01-01", targetAt: "2200-12-31" },
+    });
+  });
+
   it("refuses a date that does not parse, with a sentence", () => {
     expect(readOptionDates({ targetAt: "soon" })).toEqual({
       error: "The target date must be a date like 2026-10-03.",

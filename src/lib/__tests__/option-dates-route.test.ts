@@ -72,6 +72,13 @@ describe("An option carries a plan", () => {
     expect(bad.status).toBe(400);
     expect((await bad.json()).error).toBe("The target date must be a date like 2026-10-03.");
 
+    // A far-off year is a real day, and a roadmap out to it hangs the page.
+    const far = await me.patch(`/api/options/${sprint.id}`, { targetAt: "0100-01-01" });
+    expect(far.status).toBe(400);
+    expect((await far.json()).error).toBe(
+      "The target date must be a date between 1900-01-01 and 2200-12-31.",
+    );
+
     // A target moved alone is read against the start already saved.
     const early = await me.patch(`/api/options/${sprint.id}`, { targetAt: "2026-09-30" });
     expect(early.status).toBe(400);

@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Fixed
+
+- **A far-off date no longer hangs the roadmap or the timeline.** A date of a task, and a start, target or shipped day of an option, has to fall between 1900-01-01 and 2200-12-31, and a date outside it is refused with a sentence that says so. A day already stored outside the range, or brought in by an import, stays as it is: the axis reaches at most ten years each side of today and cuts a bar or a point at its edge. A sprint that follows one dated past 9999 no longer fails to close.
+
 ## 0.68.0 — 2026-12-05
 
 ### Changed

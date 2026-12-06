@@ -1,3 +1,4 @@
+import { DAY_MAX, DAY_MIN, dayString } from "./day-range";
 import { takenBy } from "./option-name";
 import { SPRINT } from "./sprints";
 
@@ -54,11 +55,16 @@ export function nextSprintName(name: string): string {
   return `${stem.slice(0, Math.max(0, NAME_MAX - number.length))}${number}`;
 }
 
-/** A day plus some days. A day is a day, so it is counted in UTC. */
+/**
+ * A day plus some days. A day is a day, so it is counted in UTC. It stays
+ * inside the range a date may hold, so a sprint after one stored in 9999 is
+ * still a day the date column and the option PATCH take.
+ */
 export function addDays(day: string, days: number): string {
   const at = new Date(`${day}T00:00:00Z`);
   at.setUTCDate(at.getUTCDate() + days);
-  return at.toISOString().slice(0, 10);
+  const moved = dayString(Math.round(at.getTime() / 86_400_000));
+  return moved < DAY_MIN ? DAY_MIN : moved > DAY_MAX ? DAY_MAX : moved;
 }
 
 /**

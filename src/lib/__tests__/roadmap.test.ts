@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  dayOf,
+  dayNumber,
   daysIn,
   daysLate,
   movedTarget,
@@ -387,5 +389,94 @@ describe("the week lines", () => {
     const kept = weekLines(axis, roadmapMonths(axis));
     const dropped = axis.weeks.filter((_, i) => !kept[i]);
     expect(dropped).toEqual(["2026-11-02", "2026-11-30"]);
+  });
+});
+
+/* The lines as they were drawn before the walk: every week against every
+   month. It is the answer the walk has to keep. */
+function everyPair(axis: ReturnType<typeof roadmapAxis>, months: ReturnType<typeof roadmapMonths>) {
+  const starts = months.filter((m) => m.at > 0).map((m) => m.at);
+  return axis.weeks.map((_, i) => !starts.some((at) => Math.abs(at - i * 7) <= 3));
+}
+
+describe("a day far off", () => {
+  const TODAY = "2026-12-06";
+  const years = (axis: ReturnType<typeof roadmapAxis>) => (axis.weeks.length * 7) / 365.25;
+
+  it("draws an axis of at most twenty years, with today on it", () => {
+    for (const span of [
+      { start: "2026-11-01", end: "9999-12-31" },
+      { start: "0100-01-01", end: "2026-12-20" },
+      { start: "0100-01-01", end: "9999-12-31" },
+      { start: "3026-01-01", end: "3026-02-01" },
+    ]) {
+      const axis = roadmapAxis([span], TODAY);
+      expect(years(axis)).toBeLessThanOrEqual(20);
+      expect(axis.weeks[0] >= "2016-12-06").toBe(true);
+      expect(axis.weeks.at(-1)! <= "2036-11-30").toBe(true);
+      const today = daysIn(axis, TODAY);
+      expect(today).toBe(dayNumber(TODAY) - axis.first);
+    }
+  });
+
+  it("is drawn by a roadmap and a timeline alike in a moment", () => {
+    const started = performance.now();
+    const axis = roadmapAxis([{ start: "0100-01-01", end: "9999-12-31" }], TODAY, 10_000_000);
+    weekLines(axis, roadmapMonths(axis));
+    expect(performance.now() - started).toBeLessThan(200);
+    expect(years(axis)).toBeLessThanOrEqual(20);
+  });
+
+  it("cuts a bar and a point past the edge at the edge", () => {
+    const axis = roadmapAxis([{ start: "2026-11-01", end: "9999-12-31" }], TODAY);
+    const last = axis.weeks.length * 7 - 1;
+    expect(daysIn(axis, "2026-11-01")).toBe(dayNumber("2026-11-01") - axis.first);
+    expect(daysIn(axis, "9999-12-31")).toBe(last);
+    expect(daysIn(axis, "0100-01-01")).toBe(0);
+  });
+
+  it("leaves a normal plan as it was", () => {
+    const axis = roadmapAxis([{ start: "2026-09-16", end: "2026-09-30" }], "2026-09-20");
+    expect(axis.weeks[0]).toBe("2026-09-07");
+    expect(axis.weeks.at(-1)).toBe("2026-10-05");
+  });
+
+  it("writes a day for any count, never +010000", () => {
+    expect(dayOf(dayNumber("9999-12-31") + 400)).toBe("9999-12-31");
+    expect(dayOf(dayNumber("2026-12-06"))).toBe("2026-12-06");
+  });
+});
+
+describe("the week lines, in one walk", () => {
+  it("give the lines every week against every month gave", () => {
+    const plans = [
+      [{ start: "2026-10-26", end: "2026-12-07" }],
+      [{ start: "2026-01-01", end: "2027-03-31" }],
+      [
+        { start: "2025-06-15", end: "2026-02-01" },
+        { start: "2026-11-30", end: "2028-02-29" },
+      ],
+      [],
+    ];
+    for (const plan of plans) {
+      for (const minWeeks of [0, 40, 200]) {
+        const axis = roadmapAxis(plan, "2026-12-06", minWeeks);
+        const months = roadmapMonths(axis);
+        expect(weekLines(axis, months)).toEqual(everyPair(axis, months));
+      }
+    }
+  });
+
+  it("walk four hundred thousand weeks in one pass, where every pair would hang", () => {
+    // An axis built by hand out to 9999, as the axis was before it was cut.
+    const first = dayNumber("2026-11-30");
+    const weeks = Array.from({ length: 416_000 }, (_, i) => dayOf(first + i * 7));
+    const axis = { first, weeks };
+    const months = roadmapMonths(axis);
+    expect(months.length).toBeGreaterThan(95_000);
+    const started = performance.now();
+    const lines = weekLines(axis, months);
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(lines).toHaveLength(weeks.length);
   });
 });

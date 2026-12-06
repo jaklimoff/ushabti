@@ -5,6 +5,7 @@ import { projectMembers, projects, properties, propertyOptions, tasks } from "@/
 import { readId } from "./api";
 import { isId } from "./ids";
 import { HttpError } from "./auth";
+import { DAY_RANGE_SAID, inDayRange } from "./day-range";
 import type { PropertyType, TaskValue } from "./types";
 import { LinkError, readLinks } from "./web-links";
 import { hasOptions, isSelect } from "./types";
@@ -84,6 +85,9 @@ export async function coerceValue(
     case "date": {
       if (typeof raw !== "string" || !isRealDay(raw)) {
         throw new HttpError(400, `${prop.name} needs a date like 2026-08-21.`);
+      }
+      if (!inDayRange(raw)) {
+        throw new HttpError(400, `${prop.name} needs a date ${DAY_RANGE_SAID}.`);
       }
       return raw;
     }

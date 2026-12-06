@@ -1,3 +1,5 @@
+import { DAY_RANGE_SAID, inDayRange } from "./day-range";
+
 /**
  * The dates and the note an option of a select may carry. A Version, a Sprint
  * or a Quarter is an option with dates, so nothing on a task changes.
@@ -130,6 +132,7 @@ export function readOptionDates(
     }
     const day = typeof value === "string" ? isoDay(value) : null;
     if (!day) return { error: `${label} must be a date like 2026-10-03.` };
+    if (!inDayRange(day)) return { error: `${label} must be a date ${DAY_RANGE_SAID}.` };
     patch[key] = day;
   }
   if (input.note !== undefined) {

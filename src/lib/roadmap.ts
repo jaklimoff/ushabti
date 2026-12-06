@@ -1,4 +1,5 @@
 import { todayIn } from "./day";
+import { dayString } from "./day-range";
 import type { DoneWhen, OverTask } from "./links";
 import { optionStarts } from "./option-dates";
 import { progressOf } from "./progress";
@@ -113,7 +114,7 @@ export function dayNumber(day: string): number {
 }
 
 export function dayOf(number: number): string {
-  return new Date(number * DAY).toISOString().slice(0, 10);
+  return dayString(number);
 }
 
 export type RoadmapAxis = {
@@ -123,20 +124,46 @@ export type RoadmapAxis = {
   weeks: string[];
 };
 
+/** How far the axis reaches each side of today, in years. */
+export const AXIS_YEARS = 10;
+
+/** Today's day so many years on, or back. The 29th of February rolls to March. */
+function yearsFrom(today: string, years: number): number {
+  const [y, m, d] = today.split("-").map(Number);
+  const at = new Date(0);
+  at.setUTCFullYear(y + years, m - 1, d);
+  return Math.round(at.getTime() / DAY);
+}
+
 /**
  * Weeks, from the week before the first thing on the roadmap to the week after
  * the last. Today is always on it, so the line always has somewhere to stand.
  * A short plan is given more weeks at the end, up to `minWeeks`, so a screen
  * wider than the plan draws its grid to the edge rather than stopping short.
+ *
+ * It never reaches more than `AXIS_YEARS` before today or after it: a typo of
+ * 9999 is a real day, and an axis out to it hangs the server that draws it.
+ * What lies past the edge is cut there by `daysIn`, and nothing is written.
  */
 export function roadmapAxis(
   spans: { start: string; end: string }[],
   today: string,
   minWeeks = 0,
 ): RoadmapAxis {
-  const days = [today, ...spans.flatMap((r) => [r.start, r.end])].map(dayNumber);
-  const first = monday(Math.min(...days)) - 7;
-  const last = Math.max(monday(Math.max(...days)) + 7, first + (minWeeks - 1) * 7);
+  const lo = yearsFrom(today, -AXIS_YEARS);
+  const hi = yearsFrom(today, AXIS_YEARS);
+  let min = dayNumber(today);
+  let max = min;
+  for (const r of spans) {
+    for (const d of [dayNumber(r.start), dayNumber(r.end)]) {
+      if (d < min) min = d;
+      if (d > max) max = d;
+    }
+  }
+  /* The first Monday on or after the far edge, and the last whole week before
+     the near one, so every day on the axis is inside the window. */
+  const first = Math.max(monday(min) - 7, monday(lo + 6));
+  const last = Math.min(Math.max(monday(max) + 7, first + (minWeeks - 1) * 7), monday(hi - 6));
   const weeks: string[] = [];
   for (let d = first; d <= last; d += 7) weeks.push(dayOf(d));
   return { first, weeks };
@@ -220,8 +247,15 @@ export function daysLate(row: Pick<RoadmapRow, "shippedAt" | "targetAt">): numbe
  * week gives up its own.
  */
 export function weekLines(axis: RoadmapAxis, months: RoadmapMonth[]): boolean[] {
+  /* The months come in order and so do the weeks, so one walk over both
+     answers every week: the work grows with the weeks plus the months. */
   const starts = months.filter((m) => m.at > 0).map((m) => m.at);
-  return axis.weeks.map((_, i) => !starts.some((at) => Math.abs(at - i * 7) <= 3));
+  let j = 0;
+  return axis.weeks.map((_, i) => {
+    const x = i * 7;
+    while (j < starts.length && starts[j] < x - 3) j++;
+    return !(j < starts.length && starts[j] <= x + 3);
+  });
 }
 
 /** A row that is ready to ship: its target passed, or every task in it is over. */
@@ -249,7 +283,10 @@ function monday(day: number): number {
 
 /** How many days after the axis opens this day falls. */
 export function daysIn(axis: RoadmapAxis, day: string): number {
-  return dayNumber(day) - axis.first;
+  /* A day past an edge is cut at it, so a bar out to 9999 ends at the last
+     day drawn and a point before the first stands on the first. */
+  const at = dayNumber(day) - axis.first;
+  return Math.min(Math.max(at, 0), axis.weeks.length * 7 - 1);
 }
 
 /**

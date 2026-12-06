@@ -58,6 +58,9 @@ describe("the dates that follow on", () => {
   it("count whole days across a month and a year", () => {
     expect(addDays("2026-12-25", 14)).toBe("2027-01-08");
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+    // Past 9999 `toISOString` writes "+010000-01-01", which a date column refuses.
+    expect(addDays("9999-12-31", 14)).toBe("2200-12-31");
+    expect(addDays("0100-01-01", -1)).toBe("1900-01-01");
   });
 
   it("start the day after the previous target, and last the length", () => {
