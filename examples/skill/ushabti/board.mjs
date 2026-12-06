@@ -907,6 +907,51 @@ function escapeRegExp(text) {
 const mentionPattern = (name) => `(?<![\\w-])@${escapeRegExp(name)}(?![\\w-])`;
 
 /**
+ * Who wrote the description as it stands: "me", "someone" or "unknown".
+ *
+ * The newest description line is not the answer on its own. It can sit past
+ * the sixty lines the task carries, and `unmention` writes one in the agent's
+ * name while every word is still a person's. So the feed is read back a page
+ * at a time, and each of the agent's own edits is asked of its version: an
+ * edit that only took the agent's name out wrote nothing, and the line
+ * before it decides. A put-back, a line with no version and a feed that runs
+ * out before a word was written all answer "unknown". A description no line
+ * ever wrote was written with the task, so the "created" line decides.
+ */
+async function describedBy(task, detail, me) {
+  let page = detail.activity ?? [];
+  let more = Boolean(detail.activityMore);
+  const asked = new Set();
+  for (;;) {
+    for (const line of page) {
+      if (line.kind === "created") return line.actor?.id === me.id ? "me" : "someone";
+      if (line.kind !== "description") continue;
+      if (line.actor?.id !== me.id) return "someone";
+      const versionId = line.data?.versionId;
+      // A line with no version is from before versions, or a write that
+      // changed nothing; neither says whose the words are.
+      if (!versionId || line.data?.restoredFrom) return "unknown";
+      // Saves inside ten minutes share one version, asked once.
+      if (asked.has(versionId)) continue;
+      asked.add(versionId);
+      const { version } = await call(
+        "GET",
+        `/api/tasks/${task.id}/description-versions/${versionId}`,
+      );
+      const onlyUnmentioned =
+        version.before.trim() && version.after === without(version.before, me.name);
+      if (!onlyUnmentioned) return "me";
+    }
+    const last = page.at(-1);
+    if (!more || !last) return "unknown";
+    ({ activity: page, more } = await call(
+      "GET",
+      `/api/tasks/${task.id}/activity?before=${last.id}`,
+    ));
+  }
+}
+
+/**
  * The text with one name taken out, and nothing else touched.
  *
  * Only the whitespace the name was sitting in closes up: one space before it,
@@ -1548,9 +1593,16 @@ finish and watch need an agent token.`);
    * person takes from it what they want. What the agent wrote
    * itself, it may write again.
    *
-   * `--replace` is for a rewrite a person said yes to. The feed keeps no old
-   * text, so the old description goes up as a comment first, and the write
-   * names it as its base: a person who edits it meanwhile is not written over.
+   * Who wrote it comes from `describedBy()`, which reads the feed back past
+   * the first page and asks the description versions what each edit did.
+   * When it cannot tell, the agent is refused too: a refusal costs one flag,
+   * a wrong write costs a person's words.
+   *
+   * `--replace` is for a rewrite a person said yes to. The old description
+   * goes up as a comment first, where the person sees it next to the work;
+   * the description versions keep it too, but only somebody who goes looking
+   * finds them. The write names the old text as its base: a person who edits
+   * it meanwhile is not written over.
    */
   async describe() {
     const data = await board();
@@ -1559,18 +1611,26 @@ finish and watch need an agent token.`);
     if (!text) fail('Give the text: describe USH-14 "…", or --file draft.md');
 
     const detail = (await call("GET", `/api/tasks/${task.id}`)).task;
-    const lastEdit = detail.activity.find((a) => a.kind === "description");
-    const mine = lastEdit?.actor?.id === data.me.agent.id;
     const old = detail.description;
     if (flags.replace === undefined) {
-      if (old.trim() && !mine) {
+      const author = old.trim() ? await describedBy(task, detail, data.me.agent) : "me";
+      if (author === "someone") {
         fail(
           `${task.key} already has a description that a person wrote. Do not write over it. ` +
             `Post your draft as a comment instead: comment ${task.key} --file draft.md. ` +
             `If a person said yes to your rewrite, use describe ${task.key} --replace.`,
         );
       }
-      await call("PATCH", `/api/tasks/${task.id}`, { description: text });
+      if (author === "unknown") {
+        fail(
+          `${task.key}: the board does not say who wrote its description, so it is kept. ` +
+            `Post your draft as a comment instead: comment ${task.key} --file draft.md. ` +
+            `If a person said yes to your rewrite, use describe ${task.key} --replace.`,
+        );
+      }
+      // A write that changes nothing still leaves a line, with no version to
+      // say whose the words are, and the next describe would refuse on it.
+      if (text !== old) await call("PATCH", `/api/tasks/${task.id}`, { description: text });
       console.log(`${task.key}: description written`);
       return;
     }

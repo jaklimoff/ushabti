@@ -13,6 +13,8 @@ import { afterEach, describe, expect, it } from "vitest";
 const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
 
 type Item = { id: string; text: string; done: boolean };
+type Line = { id: string; kind: string; actor: { id: string }; data: Record<string, unknown> };
+type Version = { id: string; before: string; after: string; actor: { id: string } };
 type Seen = { method: string; url: string; body: Record<string, unknown> | undefined }[];
 
 let server: Server | null = null;
@@ -31,9 +33,15 @@ type Board = {
   task: {
     title: string;
     description: string;
-    describedBy: string | null;
     meanwhile: string | null;
   };
+  /** The feed, newest first, as the server keeps it. */
+  feed: Line[];
+  versions: Map<string, Version>;
+  /** Writes a description as `actor` would through the PATCH route. */
+  edit: (actor: string, after: string) => void;
+  /** Lines that are not about the description, as a busy task gathers. */
+  chatter: (n: number) => void;
   skill: Record<string, { status: number; body: string }>;
 };
 
@@ -44,10 +52,23 @@ async function fakeBoard(): Promise<Board> {
   // `meanwhile` is a person's edit that lands while the agent posts a comment.
   const task: Board["task"] = {
     title: "Ship",
-    description: "A person's words",
-    describedBy: "u-person",
+    description: "",
     meanwhile: null,
   };
+  const feed: Line[] = [{ id: "l0", kind: "created", actor: { id: "u-person" }, data: {} }];
+  const versions = new Map<string, Version>();
+  const line = (kind: string, actor: string, data: Record<string, unknown> = {}) =>
+    feed.unshift({ id: `l${feed.length}`, kind, actor: { id: actor }, data });
+  const edit = (actor: string, after: string) => {
+    const id = `v${versions.size + 1}`;
+    versions.set(id, { id, before: task.description, after, actor: { id: actor } });
+    task.description = after;
+    line("description", actor, { versionId: id });
+  };
+  const chatter = (n: number) => {
+    for (let i = 0; i < n; i++) line("comment", "u-person");
+  };
+  edit("u-person", "A person's words");
   const skill: Board["skill"] = {};
   server = createServer((req, res) => {
     let raw = "";
@@ -76,22 +97,37 @@ async function fakeBoard(): Promise<Board> {
           runs: [],
           archived: [],
         });
+      const page = (from: number) => ({
+        activity: feed.slice(from, from + 60),
+        more: feed.length > from + 60,
+      });
       if (url === "/api/tasks/t1" && req.method === "GET") {
-        const activity = task.describedBy
-          ? [{ kind: "description", actor: { id: task.describedBy } }]
-          : [];
+        const { activity, more } = page(0);
         return send(200, {
-          task: { ...task, values: {}, comments: [], checklist: items, activity },
+          task: {
+            ...task,
+            values: {},
+            comments: [],
+            checklist: items,
+            activity,
+            activityMore: more,
+          },
         });
+      }
+      if (url.startsWith("/api/tasks/t1/activity?before=")) {
+        const at = feed.findIndex((l) => l.id === url.split("=")[1]);
+        return at < 0 ? send(404, { error: "Line not found." }) : send(200, page(at + 1));
+      }
+      if (url.startsWith("/api/tasks/t1/description-versions/")) {
+        const version = versions.get(url.split("/").at(-1)!);
+        return version ? send(200, { version }) : send(404, { error: "Version not found." });
       }
       if (url === "/api/tasks/t1" && req.method === "PATCH") {
         if (body.baseDescription !== undefined && body.baseDescription !== task.description)
           return send(409, { error: "This changed while you typed.", current: task.description });
         if (body.title !== undefined) task.title = body.title;
-        if (body.description !== undefined) {
-          task.description = body.description;
-          task.describedBy = "u-agent";
-        }
+        if (body.description !== undefined && body.description !== task.description)
+          edit("u-agent", body.description);
         return send(200, {});
       }
       if (req.method === "POST" && url === "/api/tasks/t1/comments" && task.meanwhile)
@@ -107,7 +143,17 @@ async function fakeBoard(): Promise<Board> {
   });
   await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
   const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}`, seen, items, task, skill };
+  return {
+    url: `http://127.0.0.1:${port}`,
+    seen,
+    items,
+    task,
+    skill,
+    feed,
+    versions,
+    edit,
+    chatter,
+  };
 }
 
 function runBoard(url: string, args: string[], script = BOARD_MJS) {
@@ -185,6 +231,65 @@ describe("describe", () => {
       method: "PATCH",
       body: { description: "My rewrite", baseDescription: "A person's words" },
     });
+  });
+
+  it("refuses a person's description after it took its own name out of it", async () => {
+    const b = await fakeBoard();
+    b.edit("u-person", "@Ticker look at this.\n\nA person's words");
+    expect((await runBoard(b.url, ["unmention", "T-1"])).code).toBe(0);
+    expect(b.feed[0]).toMatchObject({ kind: "description", actor: { id: "u-agent" } });
+    const before = b.task.description;
+    const out = await runBoard(b.url, ["describe", "T-1", "My rewrite"]);
+    expect(out.code).toBe(1);
+    expect(out.output).toContain("a person wrote");
+    expect(b.task.description).toBe(before);
+  });
+
+  it("writes its own description again, with more than a page of lines after it", async () => {
+    const b = await fakeBoard();
+    b.edit("u-agent", "My first draft");
+    b.chatter(150);
+    const out = await runBoard(b.url, ["describe", "T-1", "My second draft"]);
+    expect(out.code, out.output).toBe(0);
+    expect(b.task.description).toBe("My second draft");
+    // Two pages read past the task's own sixty lines, and one version.
+    const reads = b.seen.filter((s) => s.method === "GET").map((s) => s.url);
+    expect(reads.filter((u) => u.includes("/activity?before="))).toHaveLength(2);
+    expect(reads.filter((u) => u.includes("/description-versions/"))).toHaveLength(1);
+  });
+
+  it("writes nothing when its own description already says the same", async () => {
+    const b = await fakeBoard();
+    b.edit("u-agent", "My draft");
+    const out = await runBoard(b.url, ["describe", "T-1", "My draft"]);
+    expect(out.code, out.output).toBe(0);
+    expect(writes(b)).toEqual([]);
+  });
+
+  it("refuses a person's description far back in the feed", async () => {
+    const b = await fakeBoard();
+    b.chatter(150);
+    const out = await runBoard(b.url, ["describe", "T-1", "My rewrite"]);
+    expect(out.code).toBe(1);
+    expect(out.output).toContain("a person wrote");
+  });
+
+  it("refuses and names --replace when it cannot tell who wrote the description", async () => {
+    const b = await fakeBoard();
+    b.feed.unshift({ id: "old", kind: "description", actor: { id: "u-agent" }, data: {} });
+    const out = await runBoard(b.url, ["describe", "T-1", "My rewrite"]);
+    expect(out.code).toBe(1);
+    expect(out.output).toContain("does not say who wrote");
+    expect(out.output).toContain("--replace");
+    expect(writes(b)).toEqual([]);
+  });
+
+  it("writes a description it gave the task when it made it", async () => {
+    const b = await fakeBoard();
+    b.feed.splice(0);
+    b.feed.push({ id: "c", kind: "created", actor: { id: "u-agent" }, data: {} });
+    const out = await runBoard(b.url, ["describe", "T-1", "My rewrite"]);
+    expect(out.code, out.output).toBe(0);
   });
 
   it("--replace writes nothing over an edit a person made meanwhile", async () => {

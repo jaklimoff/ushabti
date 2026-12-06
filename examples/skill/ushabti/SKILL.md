@@ -198,7 +198,9 @@ agent can start without asking anything.
 5. **Write the description, or propose one.** If it is empty, `describe` it:
    what is wanted, why, what is out of scope, and where in the code it lives if
    you can find out. If a person already wrote one, do not write over it —
-   `describe` refuses anyway. Post your version with `comment --file`, and the
+   `describe` refuses anyway, and so it does when the board cannot say who
+   wrote it; taking your own name out with `unmention` does not make it
+   yours. Post your version with `comment --file`, and the
    person can copy what they want into the description. When a person has
    said yes to your rewrite, and only then, `describe <key> --replace --file
 draft.md` writes over it. It posts the old description as a comment first,
