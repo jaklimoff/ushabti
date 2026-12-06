@@ -5,7 +5,7 @@ import { addTask, createProject, expectBoxValue, fillBox, register, unique } fro
 /**
  * A file dropped on the markdown box uploads, says how far it got where the
  * cursor was, and becomes its markdown. These need a bucket, so a server with
- * no S3_BUCKET skips them; USH-181 brings an object store to CI and to the dev
+ * no S3_BUCKET skips them, except under CI, which always has one; USH-181 brings an object store to CI and to the dev
  * stack. The routes themselves are tested with the bucket stubbed, in
  * `attachments-route.test.ts`, and the description's drop and the draft a
  * stopped upload left are `Upload.test.tsx`.
@@ -47,7 +47,10 @@ test("a PNG dropped on the composer uploads with a line, and becomes an image in
 }) => {
   await register(page, "Owner Person");
   await createProject(page, unique("Files"));
-  test.skip(!(await filesOn(page)), NO_BUCKET);
+  // CI sets a bucket, so a server without one there is a fault and must fail, not skip.
+  const on = await filesOn(page);
+  test.skip(!process.env.CI && !on, NO_BUCKET);
+  expect(on, NO_BUCKET).toBe(true);
   await addTask(page, "Todo", "Shows a picture");
 
   // The bucket waits until the line has been seen, so a small file cannot outrun it.
@@ -90,7 +93,10 @@ test("a video draws a player, a refused file says why, and the strip removes one
 }) => {
   await register(page, "Owner Person");
   await createProject(page, unique("Files"));
-  test.skip(!(await filesOn(page)), NO_BUCKET);
+  // CI sets a bucket, so a server without one there is a fault and must fail, not skip.
+  const on = await filesOn(page);
+  test.skip(!process.env.CI && !on, NO_BUCKET);
+  expect(on, NO_BUCKET).toBe(true);
   await addTask(page, "Todo", "Shows a clip");
 
   const composer = page.getByTestId("comment-box");

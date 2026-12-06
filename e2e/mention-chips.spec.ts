@@ -57,7 +57,7 @@ test("a name after @ reads as a chip in the card, the title and the description"
   const comment = page.getByTestId("comment-markdown");
   await expect(comment.locator("[data-mention]")).toHaveCount(2);
   // Out of the boxes, so the description reads rendered.
-  await page.getByTestId("panel-accent").click({ force: true });
+  await page.getByTestId("panel-accent").click();
   await expect(page.getByTestId("live-editor").locator("[data-mention]")).toHaveCount(2);
   await expect(page.getByTestId("live-editor")).not.toBeFocused();
 

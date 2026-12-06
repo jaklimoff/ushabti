@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -32,11 +33,10 @@ type Handler = (
 type RouteModule = Partial<Record<"GET" | "POST" | "PATCH" | "PUT" | "DELETE", Handler>>;
 
 /* Every route of the app, found as Next finds them: by folder. */
-const modules = (
-  import.meta as unknown as {
-    glob: (pattern: string) => Record<string, () => Promise<RouteModule>>;
-  }
-).glob("../app/api/**/route.ts");
+/* Written out as `import.meta.glob`, because Vitest skips its cache only for a
+   file whose source holds those words: anything else keeps the list it found
+   first, and a new route answers nothing until the cache is cleared. */
+const modules = import.meta.glob<RouteModule>("../app/api/**/route.ts");
 const table = Object.entries(modules).map(([file, load]) => {
   const parts = file
     .replace("../app", "")

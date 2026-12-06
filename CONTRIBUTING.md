@@ -160,7 +160,8 @@ disk. Without it every route answers 500 and Playwright only says it timed
 out:
 
 The `S3_*` values belong on it for the same reason. Under `CI` the attachments
-spec fails, and does not skip, when the server has no bucket, because CI always
+spec and the upload spec, `e2e/attachments.spec.ts` and `e2e/upload.spec.ts`,
+fail, and do not skip, when the server has no bucket, because CI always
 has one. These are the dev compose's RustFS, which answers on `localhost:9050`
 while `docker compose up` runs. The upload specs send a file from the page, and
 RustFS lets a page on `localhost:3101` do that, so keep the port:
