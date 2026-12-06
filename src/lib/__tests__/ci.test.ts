@@ -177,3 +177,37 @@ describe(".github/dependabot.yml", () => {
     );
   });
 });
+
+/**
+ * A tag of an outside action can be moved to new code. Pinned to a commit, it
+ * cannot, so a bad release can no longer publish an image under our name.
+ */
+describe("the rights and the pins of the workflows", () => {
+  const read = (name: string) =>
+    readFileSync(new URL(`../../../.github/workflows/${name}`, import.meta.url), "utf8");
+  const docker = read("docker.yml");
+
+  it("gives ci.yml and the gate of docker.yml only the right to read", () => {
+    expect(workflow).toMatch(/\npermissions:\n {2}contents: read\n/);
+    const gate = docker.slice(docker.indexOf("\n  gate:\n"), docker.indexOf("\n  build:\n"));
+    expect(gate).toMatch(/\n {4}permissions:\n {6}contents: read\n {4}\w/);
+  });
+
+  it("pins every outside action to a commit, with its version beside it", () => {
+    const outside = ["docker.yml", "cleanup.yml"].flatMap(
+      (name) => read(name).match(/uses: (?:docker|peter-evans|dataaxiom)\/[^\n]*/g) ?? [],
+    );
+    expect(outside.length).toBeGreaterThanOrEqual(11);
+    for (const line of outside) {
+      expect(line).toMatch(/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+    }
+  });
+
+  it("never merges a bump of a GitHub Action by itself", () => {
+    const merge = read("dependabot-auto-merge.yml");
+    expect(merge).toContain("ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}");
+    expect(merge).toMatch(
+      /if \[ "\$ECOSYSTEM" = "github_actions" \][\s\S]*?echo "small=false"[\s\S]*?elif \[ "\$held"/,
+    );
+  });
+});

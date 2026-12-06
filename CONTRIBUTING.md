@@ -355,6 +355,10 @@ Each architecture of the image builds on a runner of its own architecture. Do
 not put them back on one runner: arm64 under emulation took nine minutes where
 the pair now takes under three.
 
+A Dependabot bump of npm or docker that is all patch or minor merges itself
+once CI is green, but a bump of a GitHub Action, which is pinned to a commit,
+always waits for a person to read it.
+
 ## Making a release
 
 Versions follow [semantic versioning](https://semver.org/). Until 1.0.0 a minor

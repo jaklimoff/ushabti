@@ -2,7 +2,8 @@ name: Dependabot auto-merge
 
 # A patch or minor bump merges itself once every required check is green.
 # A major bump never does: it waits for a person to read the release notes.
-# Nor does any bump of drizzle-orm or drizzle-kit, which run the migrations.
+# Nor does any bump of drizzle-orm or drizzle-kit, which run the migrations,
+# nor any bump of a GitHub Action, which is pinned to a commit.
 #
 # The merge is not immediate. `--auto` asks GitHub to hold the pull request
 # until the branch ruleset is satisfied, so a red test still stops it. The
@@ -32,6 +33,8 @@ jobs:
         id: size
         env:
           DEPS: ${{ steps.meta.outputs.updated-dependencies-json }}
+          ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
           if [ -z "$DEPS" ] || [ "$DEPS" = "[]" ]; then
             echo "Dependabot sent no metadata; a person must merge this."
@@ -49,7 +52,16 @@ jobs:
             [ .[] | select(.dependencyName == "drizzle-orm"
                 or .dependencyName == "drizzle-kit") ]
             | length')
-          if [ "$held" -gt 0 ]; then
+          # An action is pinned to a commit, so even its patch is new code
+          # that runs with our tokens. A person reads every one. The branch
+          # name backs up the ecosystem, which fetch-metadata spells with
+          # an underscore.
+          if [ "$ECOSYSTEM" = "github_actions" ] \
+            || [ "$ECOSYSTEM" = "github-actions" ] \
+            || case "$BRANCH" in dependabot/github_actions/*) true ;; *) false ;; esac; then
+            echo "This bumps a GitHub Action; a person must read it."
+            echo "small=false" >> "$GITHUB_OUTPUT"
+          elif [ "$held" -gt 0 ]; then
             echo "This bumps drizzle-orm or drizzle-kit; a person must merge it."
             echo "small=false" >> "$GITHUB_OUTPUT"
           elif [ "$big" -eq 0 ]; then
