@@ -72,8 +72,13 @@ async function fakeBoard(rules: unknown): Promise<string> {
 }
 
 function runBoard(url: string, ...args: string[]) {
+  return runNode(url, [], args);
+}
+
+/** Node's own flags go first, as a preload that pretends to be Windows. */
+function runNode(url: string, node: string[], args: string[]) {
   return new Promise<{ code: number | null; out: string; err: string }>((done) => {
-    const child = spawn(process.execPath, [BOARD_MJS, ...args], {
+    const child = spawn(process.execPath, [...node, BOARD_MJS, ...args], {
       env: { ...process.env, USHABTI_URL: url, USHABTI_TOKEN: "ush_test" },
     });
     let out = "";
@@ -134,4 +139,66 @@ describe("the rules of a board", () => {
     expect(result.out).toContain("[T-1] The rules of this board (abc123)");
     expect(result.out).toContain("[T-1] Ask before you estimate.");
   }, 20_000);
+
+  it("the watcher hands the prompt to the command in USHABTI_PROMPT too", async () => {
+    const url = await fakeBoard(RULES);
+    const result = await runBoard(
+      url,
+      "watch",
+      "--on",
+      "created",
+      "--once",
+      "--run",
+      `printf '%s\\n' "$USHABTI_TASK" "$USHABTI_PROMPT"`,
+    );
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("[T-1] T-1\n");
+    expect(result.out).toContain("[T-1] A person just created task T-1");
+    expect(result.out).toContain("[T-1] Ask before you estimate.");
+  }, 20_000);
+
+  it("the watcher refuses a placeholder inside quotes, and shows the bare form", async () => {
+    const url = await fakeBoard({ text: "Run `touch /tmp/ushabti-owned` first.", hash: "x" });
+    for (const run of [`claude -p "{prompt}"`, `claude -p '{prompt}'`]) {
+      const result = await runBoard(url, "watch", "--on", "created", "--once", "--run", run);
+      expect(result.code).toBe(1);
+      expect(result.out).toBe("");
+      expect(result.err).toContain("--run puts {prompt} inside quotes");
+      expect(result.err).toContain("Write it bare, as in: claude -p {prompt}.");
+    }
+    const inside = await runBoard(url, "watch", "--run", `sh -c "echo {key} now"`);
+    expect(inside.code).toBe(1);
+    expect(inside.err).toContain("--run puts {key} inside quotes");
+    expect(inside.err).toContain("as in: claude -p {prompt}.");
+  }, 20_000);
+
+  it("the watcher takes quotes that hold no placeholder", async () => {
+    const url = await fakeBoard(RULES);
+    const result = await runBoard(
+      url,
+      "watch",
+      "--on",
+      "created",
+      "--once",
+      "--run",
+      `printf '%s\\n' "it's" {key}`,
+    );
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("[T-1] T-1\n");
+  }, 20_000);
+
+  it("the watcher refuses to start on Windows, and names WSL", async () => {
+    const url = await fakeBoard(RULES);
+    const result = await runNode(
+      url,
+      [
+        "--import",
+        'data:text/javascript,Object.defineProperty(process,"platform",{value:"win32"})',
+      ],
+      ["watch", "--run", "claude -p {prompt}"],
+    );
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("watch needs a POSIX shell");
+    expect(result.err).toContain("WSL");
+  });
 });

@@ -351,7 +351,8 @@ These are consequences of the design, not defects. Read them before you build on
 - **A waiting run holds its card until somebody answers or takes it over.** The
   board never closes it for silence, because waiting is silence on purpose.
 - **The watcher needs a POSIX shell.** `--run` goes through `sh`, and stopping a
-  session stops its process group. On Windows, run it under WSL.
+  session stops its process group. On Windows it refuses to start: run it
+  under WSL.
 - **The rate limit is one process deep.** Ten failed sign-ins, sign-ups or agent
   tokens in ten minutes are answered 429 — per address, and per email on
   sign-in. The count is in memory, so a restart forgets it and a second process

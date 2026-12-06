@@ -1993,16 +1993,51 @@ function shellQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
 
+const PLACEHOLDER = /\{(key|id|event|prompt|skill)\}/g;
+
 function fillCommand(template, values) {
-  return template.replace(/\{(key|id|event|prompt|skill)\}/g, (_, name) =>
-    shellQuote(values[name]),
-  );
+  return template.replace(PLACEHOLDER, (_, name) => shellQuote(values[name]));
+}
+
+/**
+ * The first placeholder that sits inside quotes in a --run template, or null.
+ * The watcher quotes each value itself, so quotes around it end that quoting
+ * and the shell reads the value: a board's rules would run as commands.
+ */
+function quotedPlaceholder(template) {
+  let quote = null;
+  for (let i = 0; i < template.length; i++) {
+    const c = template[i];
+    if (c === quote) quote = null;
+    else if (quote && c === "{") {
+      const found = /^\{(key|id|event|prompt|skill)\}/.exec(template.slice(i));
+      if (found) return found[0];
+    }
+    // A backslash escapes the next letter, except inside single quotes.
+    else if (c === "\\" && quote !== "'") i++;
+    else if (!quote && (c === "'" || c === '"')) quote = c;
+  }
+  return null;
 }
 
 commands.watch = async function watch() {
   const template = flags.run;
   if (!template || template === "true") {
     fail(`Give the command to start: watch --run 'claude -p {prompt}'`);
+  }
+  /* The quoting of a placeholder is POSIX. In cmd.exe a single quote is a
+     letter, so the prompt, which carries the board's rules, would be shell. */
+  if (process.platform === "win32") {
+    fail("watch needs a POSIX shell to run --run, and Windows has none. Run the watcher in WSL.");
+  }
+  const quoted = quotedPlaceholder(template);
+  if (quoted) {
+    const bare = template.replace(/(["'])(\{(?:key|id|event|prompt|skill)\})\1/g, "$2");
+    const shown = quotedPlaceholder(bare) ? "claude -p {prompt}" : bare;
+    fail(
+      `--run puts ${quoted} inside quotes, so the shell would read what it holds. ` +
+        `Write it bare, as in: ${shown}. The watcher quotes every placeholder itself.`,
+    );
   }
   const triggers = new Set(
     String(flags.on ?? "assigned,mention")
@@ -2128,6 +2163,9 @@ commands.watch = async function watch() {
      no session of it was working, so a restart knows what it worked on. */
   const levels = Boolean(view) && triggers.has("assigned");
   const PASS_MS = Number(process.env.USHABTI_WATCH_PASS_MS) || 300_000;
+  /** How often a working run is looked at, and the grace before SIGKILL. */
+  const LOOK_MS = Number(process.env.USHABTI_WATCH_LOOK_MS) || 10_000;
+  const GRACE_MS = Number(process.env.USHABTI_WATCH_GRACE_MS) || 10_000;
   /** By task id: { taskId, key, runId, runOpen, ended, noted, updatedAt }. */
   const setAside = new Map();
   if (view && saved?.projectId === projectId && saved.viewId === view.id) {
@@ -2183,6 +2221,7 @@ commands.watch = async function watch() {
          resumes the same run, so it counts too. */
       const aside = setAside.get(job.taskId);
       if (aside && job.end && job.runId === aside.runId) Object.assign(aside, job.end);
+      if (stopping) return;
       if (once && finishedOne) return void leave(0);
       pump();
       // A free slot is a reason to look at the view again.
@@ -2221,11 +2260,12 @@ commands.watch = async function watch() {
     job.runId = runId;
     finishedOne = true;
 
+    const prompt = promptFor(job.event, job.key, goal, job.place, job.rules);
     const command = fillCommand(template, {
       key: job.key,
       id: job.taskId,
       event: job.event,
-      prompt: promptFor(job.event, job.key, goal, job.place, job.rules),
+      prompt,
       skill: SKILL_DIR,
     });
 
@@ -2233,7 +2273,7 @@ commands.watch = async function watch() {
       shell: true,
       // Its own process group, so that stopping it stops the harness under
       // the shell too, and not only the shell.
-      detached: process.platform !== "win32",
+      detached: true,
       stdio: ["ignore", "pipe", "pipe"],
       env: {
         ...process.env,
@@ -2242,6 +2282,9 @@ commands.watch = async function watch() {
         USHABTI_TASK: job.key,
         USHABTI_RUN: runId,
         USHABTI_EVENT: job.event,
+        // The prompt as data, for a command that would rather not take it
+        // through the shell at all.
+        USHABTI_PROMPT: prompt,
       },
     });
     job.child = child;
@@ -2292,11 +2335,13 @@ commands.watch = async function watch() {
       } catch {
         // The board is away for a moment. The lease is there for longer.
       }
-    }, 10_000);
+    }, LOOK_MS);
 
     const { code, signal, error } = await exited;
     clearInterval(watcher);
     if (error) say(`${job.key}: could not start the command: ${error.message}`);
+    // A watcher that is leaving closes its runs itself, as lost.
+    if (stopping) return;
 
     /* Whatever the harness left open, the watcher closes. A run that waits is
        not left open by accident: it asked a person, or it handed the task on,
@@ -2325,13 +2370,31 @@ commands.watch = async function watch() {
     }
   }
 
+  /* A harness that ignores SIGTERM would hold its slot for ever, and outlive
+     the watcher with the token in its env. So the whole group gets SIGKILL
+     once the grace is over. The promise ends when the group is gone. */
   function stop(child) {
-    try {
-      if (process.platform !== "win32") process.kill(-child.pid, "SIGTERM");
-      else child.kill("SIGTERM");
-    } catch {
-      /* already gone */
-    }
+    const signal = (name) => {
+      try {
+        process.kill(-child.pid, name);
+        return true;
+      } catch (err) {
+        // EPERM: a member is there, but not ours to signal.
+        return err.code === "EPERM";
+      }
+    };
+    child.stopped ??= (async () => {
+      if (!signal("SIGTERM")) return;
+      const until = Date.now() + GRACE_MS;
+      while (Date.now() < until) {
+        await sleep(100);
+        if (!signal(0)) return;
+      }
+      say(`the command did not end ${GRACE_MS / 1000}s after SIGTERM, so it gets SIGKILL`);
+      signal("SIGKILL");
+      for (let i = 0; i < 20 && signal(0); i++) await sleep(50);
+    })();
+    return child.stopped;
   }
 
   /* --- reading what the stream rang about --------------------------- */
@@ -2663,7 +2726,8 @@ commands.watch = async function watch() {
         run.status === "waiting" &&
         Date.parse(comment.createdAt) >= Date.parse(run.updatedAt);
       if (answers) {
-        if (active.has(entry.taskId)) return;
+        // Two answers while every slot is busy are one session, as a wake is.
+        if (active.has(entry.taskId) || queue.some((job) => job.taskId === entry.taskId)) return;
         queue.push({ taskId: entry.taskId, key, event: "reply", runId: run.id });
         say(`${key}: reply`);
         return pump();
@@ -2839,8 +2903,11 @@ commands.watch = async function watch() {
     if (stopping) return;
     stopping = true;
     aborter.abort();
-    for (const job of active.values()) {
-      if (job.child) stop(job.child);
+    // The children are asked to end at once, and waited for at the end.
+    // A child that ends leaves `active` meanwhile, and its run is still ours.
+    const working = [...active.values()];
+    const gone = working.filter((job) => job.child).map((job) => stop(job.child));
+    for (const job of working) {
       if (!job.runId) continue;
       // The same rule as the heartbeat's: a run the harness finished, handed
       // over or left waiting for an answer is not this watcher's to close.
@@ -2854,6 +2921,7 @@ commands.watch = async function watch() {
       setAside.delete(job.taskId);
     }
     saveState();
+    await Promise.all(gone);
     process.exit(code);
   }
   process.on("SIGINT", () => void leave(0));

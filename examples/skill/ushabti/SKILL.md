@@ -340,7 +340,10 @@ node board.mjs watch --on assigned,mention \
 ```
 
 `{prompt}` says what happened and points back at this file, so any harness
-that takes a prompt and exits works. While it runs, the board shows the agent
+that takes a prompt and exits works. The same prompt is in `USHABTI_PROMPT`.
+Write a placeholder bare: the watcher quotes it, and refuses at the start a
+`--run` that puts one inside quotes. It refuses to start on Windows too; run
+it in WSL. While it runs, the board shows the agent
 as listening. You never run `watch` from inside a session.
 
 `mention` wakes on `@Name` in three places: a comment, the title of a task a

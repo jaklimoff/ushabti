@@ -195,3 +195,93 @@ describe("board.mjs watch", () => {
     expect(out).not.toContain("T-1: assigned");
   });
 });
+
+describe("board.mjs watch, with every slot busy", () => {
+  it("starts one session for two answers to one question", async () => {
+    const starts: string[] = [];
+    let paged = 0;
+    const line = (id: string, kind: string, taskId: string, data: Record<string, unknown>) => ({
+      id,
+      kind,
+      taskId,
+      taskKey: taskId === "t1" ? "T-1" : "T-2",
+      data,
+      createdAt: "2026-10-08T10:00:01.000Z",
+      actor: { id: "u-person", name: "Ada", kind: "human" },
+    });
+    server = createServer((req, res) => {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        const url = req.url ?? "";
+        const json = (status: number, body: unknown) => {
+          res.writeHead(status, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(body));
+        };
+        if (url.endsWith("/stream")) {
+          res.writeHead(200, { "Content-Type": "text/event-stream" });
+          res.write("event: ready\ndata: {}\n\n");
+          return;
+        }
+        if (url === "/api/agent/me")
+          return json(200, {
+            agent: { id: AGENT, name: "Reis" },
+            project: { id: "p1", name: "Demo", key: "T" },
+          });
+        if (url === "/api/projects/p1/activity")
+          return json(200, { entries: [], now: "2026-10-08T10:00:00.000Z" });
+        if (url.startsWith("/api/projects/p1/activity?"))
+          // T-2 takes the one slot, then two answers to T-1's question arrive.
+          return json(200, {
+            entries:
+              paged++ === 0
+                ? [
+                    line("a0", "created", "t2", { title: "Two", assigneeIds: [AGENT] }),
+                    line("a1", "comment", "t1", { commentId: "c1", action: "created" }),
+                    line("a2", "comment", "t1", { commentId: "c2", action: "created" }),
+                  ]
+                : [],
+          });
+        if (url === "/api/tasks/t1")
+          return json(200, {
+            task: {
+              comments: [
+                { id: "c1", body: "Yes.", createdAt: "2026-10-08T10:00:01.000Z" },
+                { id: "c2", body: "And blue.", createdAt: "2026-10-08T10:00:01.000Z" },
+              ],
+              run: {
+                id: "r-t1",
+                agent: { id: AGENT },
+                status: "waiting",
+                updatedAt: "2026-10-08T10:00:00.000Z",
+              },
+            },
+          });
+        if (url === "/api/tasks/t2/run" && req.method === "POST")
+          return json(201, { run: { id: "r-t2" }, rules: null });
+        const run = /^\/api\/runs\/([^/?]+)/.exec(url);
+        if (run && req.method === "PATCH") {
+          if (JSON.parse(raw).status === "running") starts.push(run[1]);
+          return json(200, {});
+        }
+        if (run) return json(200, { run: { id: run[1], status: "done", endedAt: "x" } });
+        json(404, { error: "Not here." });
+      });
+    });
+    await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
+    const { port } = server.address() as AddressInfo;
+    child = spawn(process.execPath, [BOARD_MJS, "watch", "--jobs", "1", "--run", "sleep 0.5"], {
+      env: { ...process.env, USHABTI_URL: `http://127.0.0.1:${port}`, USHABTI_TOKEN: "ush_test" },
+    });
+    let out = "";
+    child.stdout!.on("data", (chunk) => (out += chunk));
+    child.stderr!.on("data", (chunk) => (out += chunk));
+    const end = Date.now() + 8_000;
+    while (!/T-1: done/.test(out) && Date.now() < end) await new Promise((d) => setTimeout(d, 50));
+    // Long enough for a second session to have started, had one been queued.
+    await new Promise((d) => setTimeout(d, 1_000));
+    expect(out).toContain("T-2: assigned");
+    expect(out.match(/T-1: reply/g)).toHaveLength(1);
+    expect(starts).toEqual(["r-t1"]);
+  }, 20_000);
+});

@@ -1419,7 +1419,14 @@ shell, with these filled in, each quoted as one argument:
 | `{skill}`   | The folder the skill is in                                     |
 
 The same values are in the environment of the command, as `USHABTI_TASK`,
-`USHABTI_RUN` and `USHABTI_EVENT`, beside `USHABTI_URL` and `USHABTI_TOKEN`.
+`USHABTI_RUN`, `USHABTI_EVENT` and `USHABTI_PROMPT`, beside `USHABTI_URL` and
+`USHABTI_TOKEN`.
+
+Write each placeholder bare. The watcher quotes it itself, so `"{prompt}"` or
+`'{prompt}'` would end that quoting and hand the prompt, with the board's rules
+in it, to the shell to read. `watch` refuses such a template at the start and
+shows the bare form. It also refuses to start on Windows, where the shell is
+`cmd.exe` and a single quote quotes nothing: run it in WSL.
 
 ```bash
 --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
@@ -1558,7 +1565,10 @@ With `--on assigned`, the take reads the view and never a feed line:
   view deleted while the watcher runs stops it with a non-zero exit. It never
   falls back to taking everything.
 
-It needs a POSIX shell for `--run`. It reconnects by itself, backing off up to
+It needs a POSIX shell for `--run`. A session that is stopped, by Stop, a run
+that ended, `--timeout` or the watcher leaving, gets `SIGTERM`, and ten seconds
+later its whole process group gets `SIGKILL`, so a harness that ignores the
+first never holds a slot or outlives the watcher. It reconnects by itself, backing off up to
 30 seconds, and catches up from the feed when it does. A stream that sends no
 byte for 70 seconds, two pings and a margin, is dropped and made again, so a
 connection that died without a word does not leave it deaf for minutes. `Ctrl-C` stops the

@@ -146,7 +146,7 @@ describe("board.mjs watch --view", () => {
 
 /* --- the take reads the view -------------------------------------------- */
 
-type Run = { id: string; agentId: string; status: string };
+type Run = { id: string; agentId: string; status: string; control?: string };
 type Task = {
   id: string;
   key: string;
@@ -282,7 +282,7 @@ async function fake(world: Board, args: string[] = [], env: Record<string, strin
         }
         return json(200, {
           run: open
-            ? { id, status: open.status, endedAt: null }
+            ? { id, status: open.status, endedAt: null, control: open.control ?? null }
             : { id, status: ends.get(id) ?? "done", endedAt: "2026-12-05T10:01:00.000Z" },
         });
       }
@@ -628,4 +628,63 @@ describe("board.mjs watch --view --state remembers what it worked on", () => {
     const b = await fake(world);
     await until(() => b.claims.length === 1);
   });
+});
+
+/* --- a command that ignores SIGTERM ------------------------------------- */
+
+describe("board.mjs watch stops a command that ignores SIGTERM", () => {
+  const pidsIn = (file: string) =>
+    readFileSync(file, "utf8").split("\n").filter(Boolean).map(Number);
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  /** A shell that ignores TERM and writes its pid, so the test can look for it. */
+  function stubborn() {
+    const pids = path.join(mkdtempSync(path.join(os.tmpdir(), "ushabti-trap-")), "pids");
+    writeFileSync(pids, "");
+    return { pids, run: `trap '' TERM; echo $$ >> ${pids}; while :; do sleep 0.1; done` };
+  }
+  const fast = { USHABTI_WATCH_LOOK_MS: "200", USHABTI_WATCH_GRACE_MS: "1000" };
+
+  it("kills it after the grace, closes the run as a stop, and the slot takes the next task", async () => {
+    const { pids, run } = stubborn();
+    const world: Board = {
+      tasks: [
+        { id: "t1", key: "T-1", assignee: AGENT },
+        { id: "t2", key: "T-2", assignee: AGENT },
+      ],
+      view: ["t1", "t2"],
+    };
+    const b = await fake(world, ["--jobs", "1", "--run", run], fast);
+    await until(() => pidsIn(pids).length === 1);
+    expect(b.claims).toEqual(["t1"]);
+    const [pid] = pidsIn(pids);
+    const asked = Date.now();
+    world.tasks[0].run!.control = "stop";
+    await until(() => b.ends.get("r1") === "stopped", 5_000);
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(1_000);
+    expect(b.seen.out).toContain("did not end 1s after SIGTERM, so it gets SIGKILL");
+    expect(alive(pid)).toBe(false);
+    // The one slot is free again, so the next task in the view starts.
+    await until(() => b.claims.length === 2, 5_000);
+    expect(b.claims).toEqual(["t1", "t2"]);
+  }, 20_000);
+
+  it("waits for it on leaving, and leaves nothing behind", async () => {
+    const { pids, run } = stubborn();
+    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
+    const b = await fake(world, ["--run", run], fast);
+    await until(() => pidsIn(pids).length === 1);
+    const [pid] = pidsIn(pids);
+    const asked = Date.now();
+    await halt("SIGTERM");
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(1_000);
+    expect(b.ends.get("r1")).toBe("lost");
+    expect(alive(pid)).toBe(false);
+  }, 20_000);
 });
