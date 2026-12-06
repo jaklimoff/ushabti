@@ -25,8 +25,9 @@ export function isTyping(target: EventTarget | null): boolean {
  * `n` for a new task. It is a printable character, so it belongs to whatever
  * field has the focus first, and it stays out of the task panel, whose keys
  * are the panel's own. A modifier turns it into somebody else's shortcut.
+ * A handler that returns `false` did not take the key.
  */
-export function useShortcut(key: string, handler: () => void) {
+export function useShortcut(key: string, handler: () => boolean | void) {
   const latest = useRef(handler);
   latest.current = handler;
   useEffect(() => {
@@ -34,8 +35,13 @@ export function useShortcut(key: string, handler: () => void) {
       if (event.key !== key || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTyping(event.target)) return;
       if ((event.target as HTMLElement | null)?.closest?.("aside")) return;
+      /* Another handler answered the key, as a drawer does when Escape puts
+         it away. Its answer can already have drawn the board again, so what
+         this one would read from the render is no longer the key's. */
+      if (event.defaultPrevented) return;
+      /* `false` leaves the key to the next handler that hears it. */
+      if (latest.current() === false) return;
       event.preventDefault();
-      latest.current();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

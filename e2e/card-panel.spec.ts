@@ -1,10 +1,23 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { addListView, addTask, card, createProject, dragOnto, register, unique } from "./helpers";
 
 /*
  * The card editor in a panel on the board. One board card on the stand-in
  * task sits above it, and the board behind changes at once too.
  */
+
+/**
+ * A mouse press on the Card button, in the browser's order: pointerdown, then
+ * click a moment later. An open drawer lies over the button, so the press is
+ * sent to the button itself, and like a press in Safari it moves no focus.
+ */
+async function pressCardButton(page: Page) {
+  const button = page.getByTestId("card-button");
+  await button.dispatchEvent("pointerdown", { button: 0, isPrimary: true, pointerType: "mouse" });
+  await page.waitForTimeout(50);
+  await button.dispatchEvent("pointerup", { button: 0, isPrimary: true, pointerType: "mouse" });
+  await button.dispatchEvent("click", { button: 0 });
+}
 
 test.describe("Card panel", () => {
   test("the Card button arranges the open view's card from the board", async ({
@@ -260,5 +273,60 @@ test.describe("Card panel", () => {
     await expect(page.getByTestId("card-button")).toContainText("Card");
     await page.getByTestId("card-button").click();
     await expect(page.getByTestId("card-panel")).toBeVisible();
+  });
+
+  test("the button shuts its own drawer, and Escape puts away one thing", async ({
+    page,
+  }, testInfo) => {
+    await register(page);
+    await createProject(page, unique("Shut"));
+    await addTask(page, "Todo", "Picked behind the drawer");
+    await addTask(page, "Todo", "Renamed by the press");
+
+    // A title typed in the task panel is saved when the press opens the card.
+    const taskPanel = page.getByTestId("task-panel");
+    await expect(taskPanel).toBeVisible();
+    await page.getByTestId("task-title").fill("Renamed by the button");
+    await pressCardButton(page);
+    const panel = page.getByTestId("card-panel");
+    await expect(panel).toBeVisible();
+    await expect(taskPanel).toHaveCount(0);
+    await expect(card(page, "Renamed by the button")).toBeVisible();
+
+    // A second press shuts it, and it stays shut.
+    await pressCardButton(page);
+    await expect(panel).toHaveCount(0);
+    await page.waitForTimeout(200);
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByTestId("card-button")).toHaveAttribute("aria-expanded", "false");
+
+    // With cards picked, the first Escape puts the drawer away and the second the picks.
+    await page.getByTestId("card-button").click();
+    await expect(panel).toBeVisible();
+    await card(page, "Picked behind the drawer").getByTestId("card-pick").click();
+    await card(page, "Renamed by the button").getByTestId("card-pick").click();
+    await expect(page.getByTestId("pick-count")).toContainText("2 selected");
+    await card(page, "Picked behind the drawer").focus();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByTestId("pick-count")).toContainText("2 selected");
+    await page.screenshot({ path: testInfo.outputPath("seen-escape-keeps-picks.png") });
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("pick-bar")).toHaveCount(0);
+
+    // The title was written: it is still there after a reload.
+    await page.reload();
+    await expect(card(page, "Renamed by the button")).toBeVisible();
+
+    // On a list the Columns button shuts its own drawer the same way.
+    await addListView(page, "Rows");
+    await expect(page.getByTestId("card-button")).toContainText("Columns");
+    await page.getByTestId("card-button").click();
+    const columns = page.getByTestId("columns-panel");
+    await expect(columns).toBeVisible();
+    await pressCardButton(page);
+    await expect(columns).toHaveCount(0);
+    await page.waitForTimeout(200);
+    await expect(columns).toHaveCount(0);
   });
 });

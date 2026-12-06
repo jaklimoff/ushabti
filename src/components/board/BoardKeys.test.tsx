@@ -11,6 +11,20 @@ import { BoardShell } from "./BoardApp";
  */
 
 const byTestId = (id: string) => page.getByTestId(id);
+
+/**
+ * A mouse press on the Card button, as the browser sends it: pointerdown,
+ * then click. The drawer lies over the button, so the press is sent to the
+ * button itself. It moves no focus, as a press in Safari does not.
+ */
+async function pressCardButton() {
+  const button = document.querySelector<HTMLElement>('[data-testid="card-button"]')!;
+  button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+  /* A hand takes longer than a render between the two. */
+  await new Promise((r) => setTimeout(r, 50));
+  button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }));
+  button.click();
+}
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 
 function project(): BoardData {
@@ -47,6 +61,40 @@ describe("The board for a keyboard and a screen reader", () => {
     await page.getByRole("button", { name: "Close the card" }).click();
     await expect.element(byTestId("card-panel")).not.toBeInTheDocument();
     await expect.element(button).toHaveFocus();
+  });
+
+  test("a press on Card with its drawer open shuts it, and it stays shut", async () => {
+    await draw(project());
+    const button = byTestId("card-button");
+    await button.click();
+    await expect.element(byTestId("card-panel")).toBeVisible();
+    await expect.element(button).toHaveAttribute("aria-expanded", "true");
+
+    await pressCardButton();
+    await expect.element(byTestId("card-panel")).not.toBeInTheDocument();
+    await expect.element(button).toHaveAttribute("aria-expanded", "false");
+    await new Promise((r) => setTimeout(r, 100));
+    await expect.element(byTestId("card-panel")).not.toBeInTheDocument();
+
+    await button.click();
+    await expect.element(byTestId("card-panel")).toBeVisible();
+  });
+
+  test("a press on Columns with its drawer open shuts it, on a list", async () => {
+    const data = project();
+    for (const view of data.views) view.isDefault = false;
+    data.views.push({ ...data.views[0], id: crypto.randomUUID(), name: "Rows", kind: "list" });
+    data.views.at(-1)!.isDefault = true;
+    await draw(data);
+    const button = byTestId("card-button");
+    await expect.element(button).toHaveTextContent("Columns");
+    await button.click();
+    await expect.element(byTestId("columns-panel")).toBeVisible();
+
+    await pressCardButton();
+    await expect.element(byTestId("columns-panel")).not.toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 100));
+    await expect.element(byTestId("columns-panel")).not.toBeInTheDocument();
   });
 
   test("the task menu is a menu the keys walk, and Escape gives the focus back", async () => {

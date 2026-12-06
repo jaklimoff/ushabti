@@ -34,7 +34,10 @@ export function CardPanel({ onClose }: { onClose: () => void }) {
     function onKey(event: KeyboardEvent) {
       /* A lifted chip puts itself back on Escape, and an open chip menu
          closes on it; both have answered the key already. */
-      if (event.key === "Escape" && !event.defaultPrevented && !isTyping(event.target)) onClose();
+      if (event.key !== "Escape" || event.defaultPrevented || isTyping(event.target)) return;
+      /* The key is answered: the picks behind the drawer stay for the next one. */
+      event.preventDefault();
+      onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

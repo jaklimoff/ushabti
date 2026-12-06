@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **The Card and Columns buttons shut their own drawer.** A press on the button while its drawer was open shut it and opened it again. Escape with a drawer open and cards picked now puts the drawer away first and keeps the picks for the next Escape.
 - **Picking another task on a timeline keeps the panel.** A press on another row, name, bar or point opens it in the same panel, and Back walks the tasks one by one. Dragging a bar or a grip leaves the panel open, and closing a task puts the focus back on its row.
 - **A timeline cannot start and end on the same date property.** A view saved that way reads as having no start, and neither end's picker offers the property the other one holds.
 - **A failed read no longer shuts the open task.** A timeout, a lost connection or a server error used to close the panel and take the task out of the address, with what was being typed in it. Now the panel stays: a later read that fails says so in a toast and reads again, and a first read that fails says the task could not be loaded, with **Try again**. A task that was deleted, or that you may no longer see, still closes.

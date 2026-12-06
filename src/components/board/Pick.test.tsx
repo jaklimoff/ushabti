@@ -199,6 +199,36 @@ describe("Picking several cards", () => {
     await userEvent.keyboard("{Escape}");
     await gone(byTestId("pick-bar"));
 
+    /* The Card drawer is nearer too: the first Escape puts it away and
+       leaves the picks, the second clears them. The focus is back on the
+       board's cursor, where the drawer's own Escape still hears the key. */
+    await byTestId("card-button").click();
+    await expect.element(byTestId("card-panel")).toBeVisible();
+    await pick("Aardvark", "Beetle");
+    await expect.element(byTestId("card-panel")).toBeVisible();
+    (card("Aardvark").element() as HTMLElement).focus();
+    await expect.element(card("Aardvark")).toHaveFocus();
+    await count("2 selected");
+
+    await userEvent.keyboard("{Escape}");
+    await gone(byTestId("card-panel"));
+    await count("2 selected");
+
+    await userEvent.keyboard("{Escape}");
+    await gone(byTestId("pick-bar"));
+
+    /* The same with the picks made before the drawer opened, so the bar
+       hears the key before the drawer does. */
+    await pick("Aardvark", "Beetle");
+    await byTestId("card-button").click();
+    await expect.element(byTestId("card-panel")).toBeVisible();
+    (card("Beetle").element() as HTMLElement).focus();
+    await userEvent.keyboard("{Escape}");
+    await gone(byTestId("card-panel"));
+    await count("2 selected");
+    await userEvent.keyboard("{Escape}");
+    await gone(byTestId("pick-bar"));
+
     /* What is picked belongs to the board on screen, so another view ends it
        rather than carrying a handful of cards across. */
     await pick("Aardvark", "Beetle");

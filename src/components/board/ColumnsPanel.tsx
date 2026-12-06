@@ -98,7 +98,10 @@ export function ColumnsPanel({
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       /* An open look menu closes on Escape first, and has answered the key. */
-      if (event.key === "Escape" && !event.defaultPrevented && !isTyping(event.target)) onClose();
+      if (event.key !== "Escape" || event.defaultPrevented || isTyping(event.target)) return;
+      /* The key is answered: the picks behind the drawer stay for the next one. */
+      event.preventDefault();
+      onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

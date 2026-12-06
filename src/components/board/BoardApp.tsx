@@ -81,6 +81,9 @@ const KEEPS_DRAWER = [
   '[data-testid="toast"]',
 ].join(", ");
 
+/** The Card button, or Columns on a list. */
+const CARD_BUTTON = '[data-testid="card-button"]';
+
 /** The board inside its store. A component test draws it inside a store of its own. */
 export function BoardShell({ initialTask }: { initialTask: string | null }) {
   const { data, user, view, live, groupProperty, filters, lens, visibleTasks, setLens } =
@@ -179,9 +182,7 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
   const closeCard = useCallback(() => {
     setCardOpen(false);
     const opener = cardOpener.current;
-    const back = opener?.isConnected
-      ? opener
-      : document.querySelector<HTMLElement>('[data-testid="card-button"]');
+    const back = opener?.isConnected ? opener : document.querySelector<HTMLElement>(CARD_BUTTON);
     back?.focus();
   }, []);
   const pressCard = useCallback(() => {
@@ -269,13 +270,17 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
          first: each box's own onBlur sends what it owes. */
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && focused.closest("[data-drawer-panel]")) focused.blur();
+      /* A press on the button of the card drawer that is shown is that
+         button's own: the click that follows shuts it. Shut here, the click
+         would find it shut and open it again. */
+      if (cardShown && target.closest(CARD_BUTTON)) return;
       setCardOpen(false);
       setBar(null);
       open(null);
     }
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [drawer, open]);
+  }, [drawer, cardShown, open]);
 
   return (
     <div className={styles.shell} data-drawer={drawer ? "true" : undefined}>
@@ -309,9 +314,9 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
           <div className={styles.spacer} />
           {/* What is picked belongs to no view either, so it stands beside the
               search box and not in the strip. It is here only while something
-              is picked. It is told whether a task is open, because Escape puts
-              away one thing and the open task is the nearer one. */}
-          <Selection taskOpen={openTask !== null} />
+              is picked. It is told whether a drawer is open, because Escape
+              puts away one thing and the drawer is the nearer one. */}
+          <Selection drawerOpen={drawer} />
           {/* The questions are the project's too, so the count stands beside
               the box and not in the strip. It is drawn only while one waits. */}
           <Waiting onAnswer={answer} />

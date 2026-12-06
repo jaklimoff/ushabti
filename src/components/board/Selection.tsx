@@ -28,16 +28,16 @@ import { Label } from "@/components/ui/Form";
  * becomes the question first, the way a column header does. Nothing here is a
  * dialog, and the board behind it never moves out of the way.
  */
-export function Selection({ taskOpen }: { taskOpen: boolean }) {
+export function Selection({ drawerOpen }: { drawerOpen: boolean }) {
   const { picked } = useBoard();
   /* The bar is unmounted while nothing is picked rather than hidden, so a
      question half asked or a menu left open cannot be waiting underneath the
      next pick. A filter that empties the bar takes both away with it. */
   if (picked.length === 0) return null;
-  return <PickBar taskOpen={taskOpen} />;
+  return <PickBar drawerOpen={drawerOpen} />;
 }
 
-function PickBar({ taskOpen }: { taskOpen: boolean }) {
+function PickBar({ drawerOpen }: { drawerOpen: boolean }) {
   const { data, picked, clearPicks, setPickedValue, archivePicked, notify, addOption } = useBoard();
   const sweep = useConfirm();
   /* A set that hides values on the picked cards asks first, with the counts.
@@ -84,17 +84,18 @@ function PickBar({ taskOpen }: { taskOpen: boolean }) {
   /*
    * Escape puts away one thing, and this is where the order is decided.
    *
-   * Four things can be open at once: this panel, an open task, the question
+   * Four things can be open at once: this panel, a drawer, the question
    * Archive asks, and the picks. The panel goes first without being asked —
    * the box in it has the focus, so `useShortcut` leaves the key alone and
-   * `useDismiss` takes it. The open task goes next, and its own handler does
-   * that; this one stands down while a task is open rather than racing it,
+   * `useDismiss` takes it. The drawer goes next — an open task, the card or a
+   * roadmap bar — and its own handler does that; this one stands down while
+   * a drawer is open rather than racing it, and leaves the key for it,
    * because two things put away by one press is a press nobody can undo. The
    * question is nearer the hand than the picks it is about, so it goes before
    * them. The picks are last, which is right: they are the furthest away.
    */
   useShortcut("Escape", () => {
-    if (taskOpen) return;
+    if (drawerOpen) return false;
     if (sweep.asking) return sweep.cancel();
     if (asking) return setAsking(null);
     if (picked.length) clearPicks();

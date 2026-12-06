@@ -17,6 +17,20 @@ const CHECKLIST = /^\/api\/tasks\/[0-9a-f-]+\/checklist$/;
 const VALUE = /^\/api\/tasks\/[0-9a-f-]+\/values\/[0-9a-f-]+$/;
 const byTestId = (id: string) => page.getByTestId(id);
 
+/**
+ * A mouse press on the Card button, as the browser sends it: pointerdown,
+ * then click. The drawer lies over the button, so the press is sent to the
+ * button itself. It moves no focus, as a press in Safari does not.
+ */
+async function pressCardButton() {
+  const button = document.querySelector<HTMLElement>('[data-testid="card-button"]')!;
+  button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+  /* A hand takes longer than a render between the two. */
+  await new Promise((r) => setTimeout(r, 50));
+  button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }));
+  button.click();
+}
+
 async function opened() {
   const data = newProject();
   data.properties.push({
@@ -110,5 +124,15 @@ describe("A press on the board keeps what the panel was typing", () => {
     expect(sent("PATCH", TASK)).toHaveLength(0);
     expect(sent("PUT", VALUE)).toHaveLength(0);
     expect(sent("PATCH", VALUE)).toHaveLength(0);
+  });
+
+  test("a press on the Card button saves the title, then opens the card", async () => {
+    const { sent } = await opened();
+    await byTestId("task-title").fill("New title");
+    await pressCardButton();
+    await expect.element(byTestId("task-panel")).not.toBeInTheDocument();
+    await expect.element(byTestId("card-panel")).toBeVisible();
+    await expect.poll(() => sent("PATCH", TASK).length).toBe(1);
+    expect(sent("PATCH", TASK)[0].body).toMatchObject({ title: "New title" });
   });
 });
