@@ -382,6 +382,84 @@ for (let i = 1; i < argv.length; i += 1) {
   }
 }
 
+/**
+ * The flags each command reads. A flag a command does not read used to be
+ * dropped in silence, so `new --description` made a task with none and
+ * `set --remove <url>` wrote the URL over every link. Now it is refused before
+ * anything is read or written. `--project` is every command's, because a
+ * personal token picks its project by it.
+ */
+const READS = {
+  help: [],
+  me: [],
+  rules: [],
+  props: [],
+  prop: ["option"],
+  list: ["held", "free"],
+  task: [],
+  link: ["blocked-by", "blocks"],
+  unlink: ["blocked-by", "blocks"],
+  parent: [],
+  unparent: [],
+  new: ["set"],
+  set: ["add"],
+  comment: ["file"],
+  attach: ["mime"],
+  archive: [],
+  restore: [],
+  release: ["target", "start"],
+  ship: ["rest", "strays"],
+  claim: ["goal", "plan", "step"],
+  beat: ["every", "for"],
+  step: ["say", "log", "index", "for", "plan"],
+  check: ["done", "undone", "remove", "rename"],
+  "check-rm": [],
+  "check-edit": [],
+  "check-add": [],
+  "check-set": ["done", "undone"],
+  describe: ["file", "replace"],
+  unmention: [],
+  retitle: [],
+  rename: [],
+  update: [],
+  ask: ["file"],
+  pause: ["every", "for"],
+  finish: ["to", "log", "status"],
+  watch: ["run", "on", "goal", "jobs", "timeout", "state", "once", "view"],
+};
+
+function refuseStrayFlags() {
+  const reads = READS[command];
+  if (!reads) return;
+  /* The one stray with a sentence of its own: it is the one that wrote. */
+  if (command === "set" && flags.remove !== undefined) {
+    fail(
+      "set replaces a value, and cannot remove one. Nothing was written. " +
+        'To take one link away, set the ones you keep: set USH-14 "Pull requests" "<url>,<url>".',
+    );
+  }
+  const stray = Object.keys(flags).filter((name) => name !== "project" && !reads.includes(name));
+  if (!stray.length) return;
+  const said = stray.map((name) => `--${name}`).join(", ");
+  const takes = reads.length ? ` It reads ${reads.map((n) => `--${n}`).join(", ")}.` : "";
+  fail(`${command} does not read ${said}. Nothing was written.${takes}`);
+}
+
+/**
+ * A flag that takes a number, checked before anything is written. A word
+ * used to become NaN, and `sleep(NaN)` waits a millisecond, so `beat --every
+ * abc` beat in a tight loop for an hour.
+ */
+function numberFlag(name, fallback) {
+  const value = flags[name];
+  if (value === undefined) return fallback;
+  /* A flag with no word after it reads as "true". */
+  if (value === "true") fail(`--${name} takes a number: --${name} ${fallback ?? 1}`);
+  const n = Array.isArray(value) || String(value).trim() === "" ? NaN : Number(value);
+  if (!Number.isFinite(n)) fail(`--${name} takes a number, and "${value}" is not one.`);
+  return n;
+}
+
 /* The types the board takes by default, by the name a file ends in. Anything
    else is named with --mime, and the board says whether it takes it. */
 const MIMES = {
@@ -634,8 +712,13 @@ function coerce(data, property, raw) {
     }
     case "checkbox":
       return ["true", "yes", "on", "1"].includes(text.toLowerCase());
-    case "number":
-      return Number(text);
+    /* NaN goes out as null, which the board reads as a clear. */
+    case "number": {
+      const n = Number(text);
+      if (!Number.isFinite(n))
+        fail(`${property.name} takes a number, and "${text}" is not one. Nothing was written.`);
+      return n;
+    }
     default:
       return text;
   }
@@ -931,6 +1014,8 @@ const commands = {
                                       and write them over the files beside this one
 
 A long text can come from a file: --file notes.md, or --file - for stdin.
+A command refuses a flag it does not take, and a number flag refuses a word,
+before anything is written.
 
 Every command needs USHABTI_TOKEN. Set USHABTI_URL if the board is not at
 http://localhost:3000, where the production compose serves it.
@@ -1318,13 +1403,12 @@ finish and watch need an agent token.`);
    * its session cannot hold a card open all day.
    */
   async beat() {
+    const every = Math.max(15, numberFlag("every", 120)) * 1000;
+    const until = Date.now() + Math.max(1, numberFlag("for", 60)) * 60_000;
     const data = await board();
     const task = findTask(data, positional[0]);
     const run = data.runs.find((r) => r.taskId === task.id);
     if (!run) fail(`No open run on ${task.key}. Claim it first.`, 9);
-
-    const every = Math.max(15, Number(flags.every ?? 120)) * 1000;
-    const until = Date.now() + Math.max(1, Number(flags.for ?? 60)) * 60_000;
 
     let leaving = false;
     /*
@@ -1363,6 +1447,8 @@ finish and watch need an agent token.`);
   },
 
   async step() {
+    const index = numberFlag("index", undefined);
+    const reportFor = numberFlag("for", undefined);
     const data = await board();
     const task = findTask(data, positional[0]);
     const run = data.runs.find((r) => r.taskId === task.id);
@@ -1372,11 +1458,11 @@ finish and watch need an agent token.`);
     const patch = {};
     if (flags.say) patch.step = flags.say;
     if (flags.log) patch.log = flags.log;
-    if (flags.index !== undefined) patch.stepIndex = Number(flags.index);
+    if (index !== undefined) patch.stepIndex = index;
     // `--for` says how long the next word takes. The board stretches the
     // lease that once, so a long build does not read as a dead agent. A beat
     // cannot do this: an agent says it by hand, about the step it starts.
-    if (flags.for !== undefined) patch.reportFor = Number(flags.for);
+    if (reportFor !== undefined) patch.reportFor = reportFor;
     if (flags.plan)
       patch.steps = String(flags.plan)
         .split("|")
@@ -1640,6 +1726,8 @@ finish and watch need an agent token.`);
    * has not reported for half an hour, and paused is not dead.
    */
   async pause() {
+    const every = Math.max(1, numberFlag("every", 3)) * 1000;
+    const minutes = Math.max(1, numberFlag("for", 5));
     const data = await board();
     const task = findTask(data, positional[0]);
     const run = data.runs.find((r) => r.taskId === task.id);
@@ -1657,8 +1745,7 @@ finish and watch need an agent token.`);
     }
     console.log(`${task.key}: paused. Waiting for Resume.`);
 
-    const every = Math.max(1, Number(flags.every ?? 3)) * 1000;
-    const until = Date.now() + Math.max(1, Number(flags.for ?? 5)) * 60_000;
+    const until = Date.now() + minutes * 60_000;
     while (Date.now() < until) {
       await sleep(every);
       let current;
@@ -1870,8 +1957,8 @@ commands.watch = async function watch() {
     flags.goal ??
       "refine the task so that a developer or an agent can start it, and give it a title that says what it is",
   );
-  const jobs = Math.max(1, Number(flags.jobs ?? 1) || 1);
-  const timeout = Math.max(1, Number(flags.timeout ?? 30) || 30) * 60_000;
+  const jobs = Math.max(1, Math.floor(numberFlag("jobs", 1)));
+  const timeout = Math.max(1, numberFlag("timeout", 30)) * 60_000;
   const once = flags.once === "true";
 
   let me = await call("GET", "/api/agent/me");
@@ -2719,5 +2806,6 @@ commands.watch = async function watch() {
 
 const run = commands[command];
 if (!run) fail(`No command "${command}". Try: node board.mjs help`);
+refuseStrayFlags();
 if (needsAgentToken()) fail("A run needs an agent token. Make one in Settings → People.");
 await run();

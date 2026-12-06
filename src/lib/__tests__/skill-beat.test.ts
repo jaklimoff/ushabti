@@ -101,3 +101,54 @@ describe("board.mjs beat, killed with its session", () => {
     ]);
   });
 });
+
+/*
+ * A word where a number goes. `sleep(NaN)` waits a millisecond, so a beat
+ * with `--every abc` used to PATCH in a tight loop for an hour.
+ */
+function runOnce(url: string, args: string[]) {
+  return new Promise<{ code: number | null; err: string }>((done) => {
+    const child = spawn(process.execPath, [BOARD_MJS, ...args], {
+      env: { ...process.env, USHABTI_URL: url, USHABTI_TOKEN: "ush_test" },
+    });
+    let err = "";
+    child.stderr.on("data", (chunk) => (err += chunk));
+    const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      done({ code, err });
+    });
+  });
+}
+
+describe("board.mjs number flags", () => {
+  for (const [args, said] of [
+    [["beat", "T-1", "--every", "abc"], '--every takes a number, and "abc" is not one.'],
+    [["beat", "T-1", "--for", "an hour"], '--for takes a number, and "an hour" is not one.'],
+    [["beat", "T-1", "--every"], "--every takes a number: --every 120"],
+    [["pause", "T-1", "--every", "soon"], '--every takes a number, and "soon" is not one.'],
+    [["step", "T-1", "--index", "two"], '--index takes a number, and "two" is not one.'],
+    [["step", "T-1", "--say", "Tests", "--for", "x"], '--for takes a number, and "x" is not one.'],
+    [
+      ["watch", "--run", "echo {prompt}", "--jobs", "many"],
+      '--jobs takes a number, and "many" is not one.',
+    ],
+  ] as const) {
+    it(`${args.join(" ")} fails at once and sends no request`, async () => {
+      const { url, seen } = await fakeBoard("running");
+      const { code, err } = await runOnce(url, [...args]);
+      expect(code).toBe(1);
+      expect(err).toContain(said);
+      expect(seen).toEqual([]);
+    });
+  }
+
+  it("step --index with a number sends the number", async () => {
+    const { url, seen } = await fakeBoard("running");
+    const { code } = await runOnce(url, ["step", "T-1", "--index", "2", "--for", "45"]);
+    expect(code).toBe(0);
+    expect(seen.filter((s) => s.method === "PATCH")).toEqual([
+      { method: "PATCH", url: "/api/runs/r1", body: { stepIndex: 2, reportFor: 45 } },
+    ]);
+  });
+});

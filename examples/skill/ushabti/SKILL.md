@@ -287,6 +287,11 @@ Blocked by and Blocks.
   has, and use the names. `set` refuses an unknown one and lists the real
   choices. Status, Priority and the rest belong to the board's owner, who may
   rename or delete any of them — that is the point of the product.
+- **A word the skill cannot read is refused, and nothing is written.** A
+  command fails on a flag it does not take and names it, a number property or
+  a flag such as `--every`, `--for` or `--index` fails on a word that is not a
+  number, and `set` has no `--remove`: to take one link away, set the ones
+  you keep.
 - **An option can carry dates.** `props` prints an option of a select that has
   a start, a target, a shipped date or a note on a line of its own:
   `Sprint 4 · 2026-10-01 → 2026-10-14 · shipped 2026-10-13 · the note`. That is
