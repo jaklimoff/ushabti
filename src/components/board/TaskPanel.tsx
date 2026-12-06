@@ -34,6 +34,7 @@ import { checklistField, editingSaid } from "@/lib/presence";
 import { childrenHead } from "@/lib/links";
 import { SEARCH_LIMIT, searchTasks } from "@/lib/search";
 import { trackWrites } from "@/lib/writes";
+import { backoff } from "@/lib/reopen";
 import { joinLog } from "@/lib/run-log";
 import { personName, personOf } from "@/lib/people";
 import type {
@@ -315,21 +316,46 @@ export function TaskPanel({
   /* The read is something outside React, so what comes back from it is put on
      screen in the promise’s own callback rather than in the line that started
      the read. The effect below only asks; this is where the answer lands. */
+  /*
+   * A read that failed for any reason but a task that is gone is owed, as
+   * the board's own is: the panel keeps what it drew, and the box somebody is
+   * typing in, and asks again after a wait that grows. Only a task that is
+   * not there shuts the panel. A first read that failed has drawn nothing
+   * below the head, so `failed` says so there and offers to try again.
+   */
+  const [failed, setFailed] = useState<string | null>(null);
+  const shownFor = useRef<string | null>(null);
+  const retryRead = useRef<{ timer: ReturnType<typeof setTimeout> | null; attempt: number }>({
+    timer: null,
+    attempt: 0,
+  });
+  const stopOwing = useCallback(() => {
+    if (retryRead.current.timer) clearTimeout(retryRead.current.timer);
+    retryRead.current = { timer: null, attempt: 0 };
+  }, []);
+  /* Another task, or no panel: nothing is owed to the one before. */
+  useEffect(() => stopOwing, [stopOwing, taskId]);
+
   const load = useCallback(() => {
     /* A task that was left asks no read: the board's own read still brings
        its card the checklist and comment counts. */
     if (showing.current !== taskId) return refresh();
     const reading = writes.reading();
     asked.current = taskId;
+    if (retryRead.current.timer) clearTimeout(retryRead.current.timer);
+    retryRead.current.timer = null;
     return api
       .get<{ task: TaskDetailDTO | null }>(`/api/tasks/${taskId}`)
       .then((res) => {
         if (asked.current !== taskId || !writes.keep(reading)) return;
+        retryRead.current.attempt = 0;
+        setFailed(null);
         setLoaded({ taskId, task: res.task });
         if (!res.task) {
           onGone();
           return;
         }
+        shownFor.current = taskId;
         syncTaskCounts(taskId, {
           checklistTotal: res.task.checklist.length,
           checklistDone: res.task.checklist.filter((c) => c.done).length,
@@ -339,14 +365,31 @@ export function TaskPanel({
       .catch((err) => {
         /* A read that was overtaken must not close the panel either: the task
            it failed on is not the one on screen. */
-        if (asked.current !== taskId) return;
+        if (asked.current !== taskId || showing.current !== taskId) return;
         /* The session ran out. The board's read sends the person to sign in
            and back to this task, so closing the panel would lose the task
            from the way back. */
         if (err instanceof ApiError && err.status === 401) return void refresh();
-        onGone();
+        /* The task was deleted, or this person may no longer see it. */
+        if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+          onGone();
+          return;
+        }
+        /* A newer read is out, and it answers for this one. */
+        if (!writes.newest(reading)) return;
+        if (shownFor.current !== taskId) {
+          setFailed(taskId);
+          return;
+        }
+        if (retryRead.current.timer) return;
+        if (retryRead.current.attempt === 0) notify("This task could not be read. Trying again.");
+        retryRead.current.timer = setTimeout(() => {
+          retryRead.current.timer = null;
+          void loadRef.current();
+        }, backoff(retryRead.current.attempt));
+        retryRead.current.attempt += 1;
       });
-  }, [onGone, refresh, syncTaskCounts, taskId, writes]);
+  }, [notify, onGone, refresh, syncTaskCounts, taskId, writes]);
   useEffect(() => {
     loadRef.current = load;
   }, [load]);
@@ -667,6 +710,23 @@ export function TaskPanel({
      nothing left to wait for before the head is drawn. */
   if (!shown) return null;
 
+  /* The first read failed, so there is nothing below the head to draw. */
+  const unread =
+    failed === taskId && !detail ? (
+      <div className={styles.loading} role="alert" data-testid="panel-unread">
+        <p className={styles.unreadSaid}>This task could not be loaded.</p>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setFailed(null);
+            void load();
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    ) : null;
+
   const panelLinks: PanelLinks | null = detail
     ? {
         ...detail.links,
@@ -974,9 +1034,11 @@ export function TaskPanel({
             out the panel says so — an empty Priority on a task that has one
             would be an answer nobody asked for. */}
         {!boardTask ? (
-          <div className={styles.loading} data-testid="panel-loading">
-            Loading…
-          </div>
+          (unread ?? (
+            <div className={styles.loading} data-testid="panel-loading">
+              Loading…
+            </div>
+          ))
         ) : (
           <>
             <div className={styles.props}>
@@ -1066,7 +1128,7 @@ export function TaskPanel({
               <Checklist
                 taskId={taskId}
                 items={detail?.checklist ?? []}
-                loading={!detail}
+                loading={!detail && !unread}
                 reload={reload}
                 counted={direct}
                 onError={notify}
@@ -1103,7 +1165,7 @@ export function TaskPanel({
               id={`${ids}-tabpanel`}
               aria-labelledby={`${ids}-tab-${shownTab}`}
             >
-              {!detail && <div className={styles.loading}>Loading…</div>}
+              {!detail && (unread ?? <div className={styles.loading}>Loading…</div>)}
 
               {detail && shownTab === "comments" && (
                 <Comments
