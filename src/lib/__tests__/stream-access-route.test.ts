@@ -20,11 +20,21 @@ vi.mock("@/lib/events", () => ({
     return () => hub.live.delete(mine);
   },
 }));
-vi.mock("@/lib/ask-sender", () => ({ kickAskMail: () => undefined }));
+vi.mock("@/lib/ask-sender", () => ({ kickAskMail: () => undefined, LOOK_EVERY_MS: 10_000 }));
+/* The socket is `webhook-post.test.ts`. Here a send is a call that answers. */
+const post = vi.hoisted(() => ({ sent: [] as string[] }));
+vi.mock("@/lib/webhook-post", async (original) => ({
+  ...(await original<typeof import("@/lib/webhook-post")>()),
+  postWebhook: async (url: string) => {
+    post.sent.push(url);
+    return 200;
+  },
+}));
 
 const { and, eq } = await import("drizzle-orm");
 const { db } = await import("@/db");
-const { agentTokens, projectMembers, sessions } = await import("@/db/schema");
+const { agentTokens, projectMembers, sessions, webhookDeliveries, webhooks } =
+  await import("@/db/schema");
 const { requests } = await import("@/test/headers");
 const { agent, join, person, project } = await import("@/test/route");
 const { LISTEN_TOUCH_MS } = await import("@/lib/presence");
@@ -138,6 +148,50 @@ describe("an open stream after its access is gone", () => {
     expect(await stream.ended()).toBe(true);
     expect(hub.live.size).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("a stream held on a quiet board", () => {
+  it("sends a failed delivery again when its time comes, with no other request", async () => {
+    vi.stubEnv("USHABTI_WEBHOOK_PRIVATE", "1");
+    post.sent = [];
+    const owner = await person("Owner");
+    const p = await project(owner);
+    const bot = await agent(owner, p.id);
+    const [hook] = await db
+      .insert(webhooks)
+      .values({ projectId: p.id, url: "https://quiet.example.com/hook", secret: "s", prefix: "s" })
+      .returning();
+    // It failed once and its retry fell due a moment ago.
+    const [row] = await db
+      .insert(webhookDeliveries)
+      .values({
+        webhookId: hook.id,
+        body: { delivery: "d", kind: "test" },
+        tries: 1,
+        code: 500,
+        nextTryAt: new Date(Date.now() - 1000),
+      })
+      .returning();
+    /* The look is throttled across the process; an earlier one must not hide
+       this one. */
+    (globalThis as { __ushabtiLookedAt?: number }).__ushabtiLookedAt = 0;
+
+    const stream = await open(bot.caller, p.id);
+    expect(await stream.until("event: ready")).toBe(true);
+    expect(post.sent).toEqual([]);
+
+    vi.advanceTimersByTime(LISTEN_TOUCH_MS);
+    await vi.waitFor(async () => {
+      const [after] = await db
+        .select()
+        .from(webhookDeliveries)
+        .where(eq(webhookDeliveries.id, row.id));
+      expect(after.deliveredAt).toBeInstanceOf(Date);
+    });
+    expect(post.sent).toEqual(["https://quiet.example.com/hook"]);
+    stream.abort.abort();
+    vi.unstubAllEnvs();
   });
 });
 

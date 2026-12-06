@@ -114,10 +114,14 @@ async function writeLines(entries: Parameters<typeof logActivityIn>[1]) {
   await ring();
 }
 const writeLine = (entry: Parameters<typeof logActivityIn>[1][number]) => writeLines([entry]);
-const { drainWebhooks } = await import("../webhooks");
+const { drainWebhooks, kickSender, lookForWebhooks } = await import("../webhooks");
 
-/** The sender's own flag, which every test starts with down. */
-const sender = globalThis as unknown as { __ushabtiDraining?: boolean };
+/** The sender's own flags, which every test starts with down. */
+const sender = globalThis as unknown as {
+  __ushabtiDraining?: boolean;
+  __ushabtiKicked?: boolean;
+  __ushabtiLookedAt?: number;
+};
 
 /** Lets every promise that is ready run. */
 const settle = () => new Promise((done) => setTimeout(done, 0));
@@ -138,6 +142,8 @@ beforeEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   sender.__ushabtiDraining = false;
+  sender.__ushabtiKicked = false;
+  sender.__ushabtiLookedAt = 0;
 });
 
 describe("a change that rings a webhook", () => {
@@ -310,6 +316,52 @@ describe("the drain", () => {
     release();
     await drained;
     expect(sent).toHaveBeenCalledTimes(20);
+  });
+
+  it("sends a delivery queued during its last read, with no further kick", async () => {
+    const sent = vi.fn(() => Promise.resolve(200));
+    post.send = sent;
+
+    /* The first read finds one row. The second is the drain's last: it finds
+       nothing, and while it is out a write queues a row and kicks. */
+    let reads = 0;
+    const late = delivery("delivery-late", "https://late.example.com/hook");
+    fake.answers(webhookDeliveries, () => {
+      reads += 1;
+      if (reads === 1) return [delivery("delivery-first", "https://first.example.com/hook")];
+      if (reads === 2) {
+        kickSender();
+        return [];
+      }
+      if (reads === 3) return [late];
+      return [];
+    });
+
+    await drainWebhooks();
+
+    expect(sent.mock.calls.map((call) => (call as unknown[])[0])).toEqual([
+      "https://first.example.com/hook",
+      "https://late.example.com/hook",
+    ]);
+    expect(sender.__ushabtiDraining).toBe(false);
+  });
+
+  it("looks for a due retry at most once in ten seconds", async () => {
+    const sent = vi.fn(() => Promise.resolve(200));
+    post.send = sent;
+    fake.answers(
+      webhookDeliveries,
+      once([{ ...delivery("delivery-retry", "https://r.example.com/hook"), tries: 1 }]),
+    );
+
+    lookForWebhooks();
+    await vi.waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(sender.__ushabtiDraining).toBe(false));
+
+    const reads = fake.statements();
+    lookForWebhooks();
+    await settle();
+    expect(fake.statements()).toBe(reads);
   });
 
   it("lets one project's test send past an endpoint that never answers", async () => {

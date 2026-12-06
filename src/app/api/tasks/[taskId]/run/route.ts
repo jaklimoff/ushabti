@@ -6,7 +6,7 @@ import { agentOnly, body, broadcast, clientIdOf, guard, json, optionalStr, route
 import { rulesHash } from "@/lib/agent-rules-hash";
 import { logActivityIn, type Ring } from "@/lib/activity";
 import { taskProjectId } from "@/lib/queries";
-import { addLog, closeHandOver, loadRun, replaceSteps } from "@/lib/runs";
+import { addLog, closeHandOver, loadRun, replaceSteps, sweepLostOn } from "@/lib/runs";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -43,6 +43,11 @@ export const POST = route<Ctx>(async (req, ctx) => {
    * loses inserts nothing and gets the ordinary 409, and a hand-over it
    * closed rolls back with it.
    */
+  /* A run past its lease is over whether or not anybody read the board
+     since, so it is closed as lost first, in its own transaction as every
+     sweep is. A run that is alive stays the lock and the insert refuses. */
+  await sweepLostOn(taskId);
+
   const { runId, rings } = await db.transaction(async (tx) => {
     const handed = await closeHandOver(tx, taskId, user.name);
 

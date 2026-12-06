@@ -15,7 +15,7 @@ type Env = Record<string, string | undefined>;
  * many times a second, and the delay is fifteen minutes, so ten seconds late
  * is nothing and one look in ten seconds costs nothing.
  */
-const LOOK_EVERY_MS = 10_000;
+export const LOOK_EVERY_MS = 10_000;
 
 /**
  * One look at a time in this process, and no more than one in each ten

@@ -281,6 +281,15 @@ export async function sweepLostIn(projectIds: string[]): Promise<void> {
   if (projectIds.length > 0) await sweepLost(inArray(agentRuns.projectId, projectIds));
 }
 
+/**
+ * The lease of one task's open run. A claim calls it before its transaction,
+ * so a client that claims without reading the board first is not refused by
+ * a run that is already over.
+ */
+export async function sweepLostOn(taskId: string): Promise<void> {
+  await sweepLost(eq(agentRuns.taskId, taskId));
+}
+
 /** Every open run of a project, for the board. */
 export async function loadOpenRuns(projectId: string): Promise<AgentRunDTO[]> {
   // Unconfirmed uploads are swept on the same read, for the same reason.

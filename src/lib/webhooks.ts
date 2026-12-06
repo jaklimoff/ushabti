@@ -25,6 +25,7 @@ import type {
   WebhookPayload,
 } from "./types";
 import { log } from "./log";
+import { LOOK_EVERY_MS } from "./ask-sender";
 
 /**
  * The webhooks of a project, and the sender that rings them.
@@ -269,18 +270,26 @@ export async function queueTest(webhookId: string): Promise<void> {
  * would drain the same queue, and a delivery could go out twice — which the
  * `delivery` id on the body is there to let a receiver answer.
  */
-const globalForSender = globalThis as unknown as { __ushabtiDraining?: boolean };
+const globalForSender = globalThis as unknown as {
+  __ushabtiDraining?: boolean;
+  /** A kick that came while a drain ran. That drain owes it one more read. */
+  __ushabtiKicked?: boolean;
+  __ushabtiLookedAt?: number;
+};
 
 /**
  * Starts a drain and does not wait for it.
  *
  * Nothing that writes may await the network, so this is the only way the
  * sender is ever started from a write. It is safe to call on every change:
- * a drain already running is left to finish, and it will see the row that
- * was just queued.
+ * a drain already running is told so, and reads the queue once more before
+ * it stops, so the row that was just queued goes with it.
  */
 export function kickSender(): void {
-  if (globalForSender.__ushabtiDraining) return;
+  if (globalForSender.__ushabtiDraining) {
+    globalForSender.__ushabtiKicked = true;
+    return;
+  }
   void drainWebhooks().catch((err: unknown) => {
     // A sender that throws must never reach the write that started it, but
     // the log hears it.
@@ -288,12 +297,32 @@ export function kickSender(): void {
   });
 }
 
+/**
+ * Kicks the sender at most once in `LOOK_EVERY_MS`. There is no timer: the
+ * stream's ping calls this beside the ask mail, so a retry that falls due on
+ * a board nobody reads or writes, where only an agent holds the stream, still
+ * goes out within a ping of its time.
+ */
+export function lookForWebhooks(): void {
+  const now = Date.now();
+  if (now - (globalForSender.__ushabtiLookedAt ?? 0) < LOOK_EVERY_MS) return;
+  globalForSender.__ushabtiLookedAt = now;
+  kickSender();
+}
+
 /** Sends every delivery that is due. Awaited only by the sender's own tests. */
 export async function drainWebhooks(now: () => Date = () => new Date()): Promise<void> {
-  if (globalForSender.__ushabtiDraining) return;
+  if (globalForSender.__ushabtiDraining) {
+    globalForSender.__ushabtiKicked = true;
+    return;
+  }
   globalForSender.__ushabtiDraining = true;
+  let full = false;
   try {
     for (let pass = 0; pass < MAX_PASSES; pass += 1) {
+      /* A kick from here on may have queued a row this read misses, so it
+         is owed one more read. One before it is seen by this read. */
+      globalForSender.__ushabtiKicked = false;
       const due = await db
         .select({
           id: webhookDeliveries.id,
@@ -319,11 +348,15 @@ export async function drainWebhooks(now: () => Date = () => new Date()): Promise
         .orderBy(asc(webhookDeliveries.nextTryAt))
         .limit(BATCH);
 
-      if (due.length === 0) return;
-      await sendBatch(due, now);
+      if (due.length === 0 && !globalForSender.__ushabtiKicked) return;
+      if (due.length > 0) await sendBatch(due, now);
     }
+    full = true;
   } finally {
     globalForSender.__ushabtiDraining = false;
+    /* The passes ran out with a kick still owed: the next drain pays it. A
+       drain that ended on an empty read with no kick owes nothing. */
+    if (full && globalForSender.__ushabtiKicked) kickSender();
   }
 }
 

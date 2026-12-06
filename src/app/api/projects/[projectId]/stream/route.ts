@@ -1,6 +1,7 @@
 import { fail, guard } from "@/lib/api";
 import { markListening } from "@/lib/agents";
 import { kickAskMail } from "@/lib/ask-sender";
+import { lookForWebhooks } from "@/lib/webhooks";
 import { HttpError } from "@/lib/auth";
 import { isPresence, publish, subscribe } from "@/lib/events";
 import { followMemberships, type Following } from "@/lib/following";
@@ -174,8 +175,10 @@ export async function GET(req: Request, ctx: Ctx) {
             /* the next ping tries again */
           });
         /* A watcher holds this open while nobody has the board open, so the
-           ping is what looks for an ask that is owed its email. */
+           ping is what looks for an ask that is owed its email, and for a
+           webhook retry that has fallen due. */
         kickAskMail();
+        lookForWebhooks();
       }, LISTEN_TOUCH_MS);
     },
     cancel() {

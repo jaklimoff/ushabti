@@ -183,6 +183,36 @@ describe("Agents that wait for work", () => {
   });
 });
 
+describe("A claim over a run that is already open", () => {
+  it("closes a run past its lease as lost and opens the new one, with no read before it", async () => {
+    const { owner, project: p, tasks, bot } = await setUp(["Left behind"], "Gone");
+    const next = await agent(owner, p.id, "Next");
+    const dead = await claim(bot, tasks[0].id, "Went quiet");
+    await backdateRun(dead.id, 45);
+
+    // Nothing reads the board between the silence and the claim.
+    const res = await next.api.post(`/api/tasks/${tasks[0].id}/run`, { goal: "Pick it up" });
+    expect(res.status).toBe(201);
+    const fresh = (await res.json()).run as { id: string };
+    expect(fresh.id).not.toBe(dead.id);
+
+    expect((await ok(next.api.get(`/api/runs/${dead.id}`))).run.status).toBe("lost");
+    const { task: detail } = await ok(next.api.get(`/api/tasks/${tasks[0].id}`));
+    expect(detail.run).toMatchObject({ id: fresh.id, agent: { name: "Next" } });
+  });
+
+  it("answers 409 while the run is alive", async () => {
+    const { owner, project: p, tasks, bot } = await setUp(["Still working"], "Busy");
+    const next = await agent(owner, p.id, "Next");
+    const alive = await claim(bot, tasks[0].id, "Working");
+    await backdateRun(alive.id, 2);
+
+    const res = await next.api.post(`/api/tasks/${tasks[0].id}/run`, { goal: "Me too" });
+    expect(res.status).toBe(409);
+    expect((await ok(bot.api.get(`/api/runs/${alive.id}`))).run.status).toBe("running");
+  });
+});
+
 describe("How many tasks wait in each project", () => {
   it("is read by the list, the switcher and the All projects page", async () => {
     const owner = await person("Many Projects");
