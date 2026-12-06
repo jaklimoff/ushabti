@@ -282,6 +282,50 @@ describe("copySetup", () => {
     expect(strings(copy).filter((s) => OLD.has(s))).toEqual([]);
   });
 
+  /* The copy takes no people and no tasks, so a rule keeps only its words. */
+  it("names no person and no task of the source in a rule", () => {
+    const s = source();
+    s.properties.push(
+      { id: "owner", name: "Owner", type: "person", position: "a8", config: {} },
+      { id: "dup", name: "Duplicate of", type: "relation", position: "a9", config: {} },
+    );
+    s.views.push({
+      name: "Mine",
+      kind: "list",
+      groupById: null,
+      position: "a3",
+      isDefault: false,
+      config: {
+        filters: {
+          rules: [
+            { propertyId: "owner", op: "is", values: ["u-ada", "__me__", "__none__"] },
+            { propertyId: "owner", op: "is_not", values: ["u-grace"] },
+            { propertyId: "_parent", op: "is", values: ["t-epic"] },
+            { propertyId: "_parent", op: "is_not", values: ["t-epic", "__none__"] },
+            { propertyId: "dup", op: "is", values: ["t-1", "t-2"] },
+            { propertyId: "status", op: "is", values: ["todo"] },
+          ],
+        },
+      },
+      cardView: null,
+    });
+    const copy = copySetup(s, counter());
+    const id = (name: string) => copy.properties.find((p) => p.name === name)!.id;
+    const option = (name: string) => copy.options.find((o) => o.name === name)!.id;
+    const mine = copy.views.find((v) => v.name === "Mine")!;
+    expect(mine.config).toEqual({
+      filters: {
+        rules: [
+          { propertyId: id("Owner"), op: "is", values: ["__me__", "__none__"] },
+          { propertyId: "_parent", op: "is_not", values: ["__none__"] },
+          { propertyId: id("Status"), op: "is", values: [option("To pick")] },
+        ],
+      },
+    });
+    const foreign = ["u-ada", "u-grace", "t-epic", "t-1", "t-2"];
+    expect(strings(copy).filter((v) => foreign.includes(v) || OLD.has(v))).toEqual([]);
+  });
+
   it("drops a done rule that named only a left-out option", () => {
     const s = source();
     s.project.doneWhen = { propertyId: "version", optionIds: ["v1"] };

@@ -29,6 +29,26 @@ test("a new project starts with another project's setup, and none of its tasks",
     ).ok(),
   ).toBe(true);
 
+  /* The main view asks for a person and a parent of the source. The copy
+     takes neither, so it must not keep them. */
+  const assignee = board.properties.find((p: { name: string }) => p.name === "Assignee");
+  const stays = board.tasks.find((t: { title: string }) => t.title === "A task that stays behind");
+  const main = board.views.find((v: { isDefault: boolean }) => v.isDefault);
+  expect(
+    (
+      await page.request.patch(`/api/views/${main.id}`, {
+        data: {
+          filters: {
+            rules: [
+              { propertyId: assignee.id, op: "is", values: [board.members[0].id] },
+              { propertyId: "_parent", op: "is", values: [stays.id] },
+            ],
+          },
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+
   await page.goto("/projects/new");
   await expect(page.getByRole("radio", { name: "Default set" })).toBeChecked();
   await page.getByRole("textbox", { name: "Project name" }).fill(unique("Copied"));
@@ -50,5 +70,8 @@ test("a new project starts with another project's setup, and none of its tasks",
   await expect(page.getByTestId("view-pill").filter({ hasText: "Everything" })).toBeVisible();
   await expect(card(page, "A task that stays behind")).toHaveCount(0);
   await expect(page.getByTestId("card")).toHaveCount(0);
+  await expect(page.getByTestId("filter-chip")).toHaveCount(0);
+  await addTask(page, "Backlog", "Made in the copy");
+  await expect(card(page, "Made in the copy")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("seen-new-project-copied.png") });
 });

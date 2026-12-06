@@ -917,7 +917,7 @@ export function seedValues(
   groupPropertyId: string | null,
   viewer: string | null,
   today: string,
-  former: FormerDTO[] = [],
+  members: readonly Pick<MemberDTO, "id">[] = [],
   tasks: readonly TaskName[] = [],
 ): Record<string, TaskValue> {
   const byId = new Map(properties.map((p) => [p.id, p]));
@@ -971,9 +971,10 @@ export function seedValues(
         seed[property.id] = keys[0] === "true";
         break;
       case "person":
-        /* A new task is never handed to somebody who left. The server would
-           refuse the value, and the composer would fail on a word it wrote. */
-        if (!former.some((f) => f.id === keys[0])) seed[property.id] = keys[0];
+        /* A new task goes only to a member: not to somebody who left, and
+           not to a user a copied view still names. The server would refuse
+           the value, and the composer would fail on a word it wrote. */
+        if (members.some((m) => m.id === keys[0])) seed[property.id] = keys[0];
         break;
       case "iteration":
       case "select":
@@ -1005,7 +1006,12 @@ export function seedNote(
   for (const [propertyId, value] of Object.entries(seed)) {
     const property = byId.get(propertyId);
     if (!property) continue;
-    const key = Array.isArray(value) ? value[0] : value === true ? "true" : String(value);
+    /* A checkbox's word already names it: "Flaky", "Not flaky". */
+    if (typeof value === "boolean") {
+      said.push(keyName(String(value), property, members));
+      continue;
+    }
+    const key = Array.isArray(value) ? value[0] : String(value);
     said.push(`${property.name} ${keyName(key, property, members, [], tasks)}`);
   }
 

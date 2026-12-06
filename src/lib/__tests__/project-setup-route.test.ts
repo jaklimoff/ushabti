@@ -208,6 +208,57 @@ describe("A new project made from the setup of another", () => {
     ).toEqual([]);
   });
 
+  /* The copy takes no people and no tasks, so its rules may name neither. */
+  it("keeps no person and no task of the source in a view's rules", async () => {
+    const owner = await person("Setup Rules");
+    const other = await person("Somebody Named");
+    const s = await source(owner);
+    const me = api(owner);
+    const made = async (name: string, type: string) =>
+      (
+        await ok<{ property: { id: string } }>(
+          me.post(`/api/projects/${s.from.id}/properties`, { name, type }),
+        )
+      ).property.id;
+    const owns = await made("Owner", "person");
+    const dup = await made("Duplicate of", "relation");
+    const epic = await task(owner, s.from.id, "An epic of the source");
+    await db
+      .update(views)
+      .set({
+        config: {
+          filters: {
+            rules: [
+              { propertyId: owns, op: "is", values: [owner.id, other.id, "__me__"] },
+              { propertyId: "_parent", op: "is", values: [epic.id] },
+              { propertyId: dup, op: "is_not", values: [epic.id, "__none__"] },
+              { propertyId: s.status.id, op: "is", values: [s.later.id] },
+            ],
+          },
+        },
+      })
+      .where(eq(views.id, s.shipping.id));
+
+    const { project: copy } = await ok<{ project: { id: string } }>(
+      me.post("/api/projects", { name: "Setup Rules Copy", from: s.from.id }),
+    );
+    const props = await propsOf(copy.id);
+    const id = (name: string) => props.find((p) => p.name === name)!.id;
+    const [someday] = (await optionsOf([id("Status")])).filter((o) => o.name === "Someday");
+    const shipping = (await db.select().from(views).where(eq(views.projectId, copy.id))).find(
+      (v) => v.name === "Shipping",
+    )!;
+    expect((shipping.config as { filters: unknown }).filters).toEqual({
+      rules: [
+        { propertyId: id("Owner"), op: "is", values: ["__me__"] },
+        { propertyId: id("Duplicate of"), op: "is_not", values: ["__none__"] },
+        { propertyId: id("Status"), op: "is", values: [someday.id] },
+      ],
+    });
+    const text = JSON.stringify(shipping);
+    for (const foreign of [owner.id, other.id, epic.id]) expect(text).not.toContain(foreign);
+  });
+
   it("answers 404 for a project the maker is not in, and writes nothing", async () => {
     const stranger = await person("Stranger");
     const owner = await person("Setup Owner");

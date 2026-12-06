@@ -688,6 +688,7 @@ describe("a task added to a filtered board", () => {
       status.id,
       null,
       TODAY,
+      members,
     );
     expect(seed).toEqual({
       "p-assignee": "u-ada",
@@ -745,6 +746,23 @@ describe("a task added to a filtered board", () => {
     const seed = { "p-assignee": "u-ada", "p-labels": ["o-bug"] };
     expect(seedNote(seed, properties, members)).toBe("sets Assignee Ada, Labels bug");
     expect(seedNote({}, properties, members)).toBe("");
+  });
+
+  /*
+   * A copied view, or one that names somebody who left, names a user who is
+   * not a member. The server refuses such a value, so the composer must not
+   * send it: the task is made without it.
+   */
+  it("hands a new task to nobody who is not a member", () => {
+    const rules = [{ propertyId: assignee.id, op: "is" as const, values: ["u-stranger"] }];
+    expect(seedValues({ rules }, properties, null, null, TODAY, members)).toEqual({});
+    expect(seedValues({ rules }, properties, null, null, TODAY)).toEqual({});
+  });
+
+  /* A ticked checkbox's word is its name, so the note says it once. */
+  it("names a checkbox once", () => {
+    expect(seedNote({ "p-blocked": true }, properties, members)).toBe("sets Blocked");
+    expect(seedNote({ "p-blocked": false }, properties, members)).toBe("sets Not blocked");
   });
 });
 

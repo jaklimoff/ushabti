@@ -481,8 +481,8 @@ export function ListCanvas({
      drag or resize that draws the canvas again. */
   const named = useMemo(() => [...data.tasks, ...data.archived], [data.tasks, data.archived]);
   const seed = useMemo(
-    () => seedValues(filters, data.properties, null, user.id, data.today, data.former, named),
-    [filters, data.properties, user.id, data.today, data.former, named],
+    () => seedValues(filters, data.properties, null, user.id, data.today, data.members, named),
+    [filters, data.properties, user.id, data.today, data.members, named],
   );
   const addNote = useMemo(
     () =>

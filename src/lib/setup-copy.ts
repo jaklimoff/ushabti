@@ -1,4 +1,6 @@
+import { ME_KEY, PARENT_KEY } from "./filters";
 import { carriesDates } from "./option-dates";
+import { NO_VALUE_KEY } from "./types";
 import { readReleaseBy } from "./releases";
 import { readSprintBy } from "./sprints";
 
@@ -91,6 +93,27 @@ function remap(value: Json, ids: Map<string, string>, gone: Set<string>): Json |
   return value;
 }
 
+/**
+ * A rule on a person names users and a rule on a parent or a Tasks property
+ * names tasks, and the copy takes neither. Only the words stay: "me" and
+ * "nothing yet" mean the same thing in the new project. A rule left with no
+ * value is then dropped by `withoutEmptyRules`, as one on left-out options is.
+ */
+function withoutForeignValues(config: Json, people: Set<string>, links: Set<string>): Json {
+  if (!config || typeof config !== "object" || Array.isArray(config)) return config;
+  const filters = (config as { filters?: { rules?: unknown } }).filters;
+  if (!filters || !Array.isArray(filters.rules)) return config;
+  const rules = filters.rules.map((r) => {
+    if (!r || typeof r !== "object" || !Array.isArray(r.values)) return r;
+    const id = (r as { propertyId?: unknown }).propertyId;
+    if (typeof id !== "string") return r;
+    const words = people.has(id) ? [NO_VALUE_KEY, ME_KEY] : links.has(id) ? [NO_VALUE_KEY] : null;
+    if (!words) return r;
+    return { ...r, values: r.values.filter((v: unknown) => words.includes(v as string)) };
+  });
+  return { ...config, filters: { ...filters, rules } };
+}
+
 /** A rule that only named left-out options asks a question nobody answered. */
 function withoutEmptyRules(config: Json): Json {
   if (!config || typeof config !== "object" || Array.isArray(config)) return config;
@@ -110,9 +133,13 @@ export function copySetup(source: Setup, newId: () => string): Setup {
   const ids = new Map<string, string>();
   const gone = new Set<string>();
   const dated = new Set<string>();
+  const people = new Set<string>();
+  const links = new Set<string>([PARENT_KEY]);
 
   for (const p of source.properties) {
     ids.set(p.id, newId());
+    if (p.type === "person") people.add(p.id);
+    if (p.type === "relation") links.add(p.id);
     if (carriesDates({ type: p.type, config: asConfig(p.config) })) dated.add(p.id);
   }
   for (const o of source.options) {
@@ -166,7 +193,7 @@ export function copySetup(source: Setup, newId: () => string): Setup {
       groupById: pointer(v.groupById),
       position: v.position,
       isDefault: v.isDefault,
-      config: withoutEmptyRules(map(v.config) ?? {}),
+      config: withoutEmptyRules(map(withoutForeignValues(v.config, people, links)) ?? {}),
       cardView: map(v.cardView),
     })),
   };

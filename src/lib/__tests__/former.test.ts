@@ -107,9 +107,7 @@ describe("a person who left", () => {
 
   it("is never handed a new task by a filter", () => {
     const rule = { propertyId: ASSIGNEE.id, op: "is" as const, values: [GRACE.id] };
-    expect(seedValues({ rules: [rule] }, [ASSIGNEE], null, null, "2026-10-07", [GRACE])).toEqual(
-      {},
-    );
+    expect(seedValues({ rules: [rule] }, [ASSIGNEE], null, null, "2026-10-07", [ADA])).toEqual({});
   });
 
   it("sorts by the name the chip shows", () => {

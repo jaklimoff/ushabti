@@ -497,8 +497,8 @@ export function BoardCanvas({
   const named = useMemo(() => [...data.tasks, ...data.archived], [data.tasks, data.archived]);
   const groupId = groupProperty?.id ?? null;
   const seed = useMemo(
-    () => seedValues(filters, data.properties, groupId, user.id, data.today, data.former, named),
-    [filters, data.properties, groupId, user.id, data.today, data.former, named],
+    () => seedValues(filters, data.properties, groupId, user.id, data.today, data.members, named),
+    [filters, data.properties, groupId, user.id, data.today, data.members, named],
   );
   /* What a task added to this column carries: the filter's seeds and the
      column's value, which is also how a board grouped by Type names the type. */
