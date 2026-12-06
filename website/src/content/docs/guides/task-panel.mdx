@@ -1,6 +1,6 @@
 ---
 title: The task panel
-description: Everything on a card — title, markdown description, properties, checklist, comments, activity and the Agent tab. All edited in place.
+description: Everything on a card — title, markdown description and its history, files, properties, checklist, comments, activity and the Agent tab. All edited in place.
 sidebar:
   order: 9
 ---
@@ -31,9 +31,25 @@ pixels wide it covers the board instead.
   [When somebody else wrote it first](#when-somebody-else-wrote-it-first)). So a face here says: talk
   before you both edit. Agents do not show here; an
   agent at work shows on the Agent tab.
-- **⋯** holds *Copy link*, *Follow* or *Unfollow*, *Blocked by…*, *Part of…*, *Add a part…*,
-  *Archive task* and *Delete task*. An archived task has no *Archive task*.
+- **⋯** opens [the task menu](#the-task-menu).
 - **✕** closes it, and so does <kbd>Escape</kbd> when you are not typing.
+
+## The task menu
+
+**⋯** in the head holds seven items:
+
+- **Copy link** copies the link to this task, as a click on the key does.
+- **Follow** sends you the new comments on this task in your Inbox. On a task you follow it reads
+  **Unfollow**, which stops them. A mention, a person value set to you and your own comment start
+  a follow again. See [following a task](/api/auth/#post-apitaskstaskidfollow-and-delete-apitaskstaskidfollow).
+- **Blocked by…** asks for the task this one waits on. See
+  [Blocked by, and Blocks](#blocked-by-and-blocks).
+- **Part of…** asks for the task this one is a part of. See
+  [Parent and children](/guides/board/#parent-and-children).
+- **Add a part…** asks for a task to make a part of this one, on the same page.
+- **Archive task** takes the card off the board and keeps the rest. See
+  [Archived, and put back](#archived-and-put-back). An archived task has no **Archive task**.
+- **Delete task** removes it at once, with no question. See the note below.
 
 ## Archived, and put back
 
@@ -94,8 +110,11 @@ a blocker over, and for the circle that is refused.
 
 ## Description
 
-Markdown, rendered. The header carries an `MD` badge and a hint that changes from *click to edit* to
-<kbd>⌘</kbd><kbd>Enter</kbd> *saves* — Ctrl on Windows and Linux, and the hint says which. Clicking away saves too; <kbd>Escape</kbd> reverts.
+Markdown, and the box shows it rendered. Every line reads as the page would draw it, except the
+line the cursor is on, which shows the Markdown you type. What is saved is always plain Markdown,
+which is what agents read and write. The header carries an `MD` badge, and while you are in the box
+a hint says <kbd>⌘</kbd><kbd>Enter</kbd> *saves* — Ctrl on Windows and Linux, and the hint says
+which. Clicking away saves too; <kbd>Escape</kbd> reverts.
 
 A task key of this project, such as `USH-12`, is a link in a description and in a comment. A click
 opens that task in the panel; <kbd>⌘</kbd>-click or a middle click opens its own address in a new
@@ -107,6 +126,58 @@ not change, so the API and agents read what was written.
 The markdown is rendered and then sanitised before it reaches the page, so raw HTML in a description
 cannot run. Before the page has hydrated it shows the plain text, escaped — never a half-sanitised
 middle state.
+</Aside>
+
+### Old versions, and putting one back
+
+Every save of the description keeps the text it replaced. Saves by one person, one after another
+within ten minutes of the first, count as one edit, so a long description written in several saves
+reads as one change.
+
+Each save is a line on the [Activity](#activity) tab, such as *"Ada edited the description"*, with
+**Show changes** after it. That opens the edit under its line: a count such as *"2 lines taken
+away · 3 added"*, then the Markdown line by line, a line that went marked **−** and a line that came
+marked **+**, with the words that changed in a line picked out. A long run of lines that did not
+change folds into one row, such as *"9 lines the same"*; press it to see them. **Hide changes**
+closes it. The lines of one edit open the same changes.
+
+Under the changes sits **Put back what was here before**. It asks in place first, and says what it
+will cost: *"Put the description back as it was before this edit? The 3 lines Ada added go, and the
+2 lines come back. What is there now stays in the history."* On an older edit it says that everything written since goes too. **Yes, put it
+back** writes the old text; **Leave it** or <kbd>Esc</kbd> does nothing. The button is not there
+when the description already reads as it did before that edit.
+
+Nothing is lost by putting a version back. The text it replaces stays in the history, and the put
+back is an edit of its own, with its own line, such as *"Ben put the description back as it was
+before Ada's edit"*, and its own **Show changes**. If somebody changed the
+description while you were asked, nothing is put back and a toast says so.
+
+## Files
+
+**Drop a file on the description, or paste one in.** The comment box and the edit of a comment take
+one the same way. The upload starts at once. A line at the cursor says how far it got —
+*"Uploading shot.png… 40%"* — and becomes the file's Markdown when it is in, such as
+`![shot.png](/api/attachments/…)`. You can keep typing while it runs.
+
+By default a task takes PNG, JPEG, GIF and WebP images and MP4 and WebM video, up to 50 MiB each. A
+server can change both, as [Configuration](/start/configuration/#files-on-a-task-s3_-and-attachment_)
+says. A file it does not take is refused with one line under the box, such as *"This board does not
+take application/pdf files."*, and its upload line goes away.
+
+In the text an image shows itself and a video is a player. Any other kind a server allows is a link
+with its name and size. An SVG is never shown in place, because it can carry script.
+
+**Files** sits under the description, newest first, on a task that has any. Each row is a small
+picture or the letters of the file's kind, the name and the size. A press opens the file in a new
+tab. The **✕** on a row removes it, and first asks in place: *"Remove shot.png? Every link to it in
+this task stops working."* — **Yes, remove**. You can remove a file you added; the owner and admins
+can remove anybody's. The words that named it stay in the text.
+
+<Aside type="note" title="A server with no bucket">
+Files live in an S3-compatible bucket. A server with no `S3_BUCKET` set has files off. A file
+dropped or pasted in is refused, with *"Attachments are off, because this server has no S3 bucket
+set."* under the box, and nothing is added. Settings → Project says *"Set S3_BUCKET and its keys to
+let people attach files."* See [Configuration](/start/configuration/#files-on-a-task-s3_-and-attachment_).
 </Aside>
 
 ## Checklist
@@ -142,6 +213,17 @@ narrow it, the arrow keys move, <kbd>Enter</kbd> or <kbd>Tab</kbd> picks and <kb
 it. Picking writes the whole name — spaces and all, which is what wakes an agent watching for it.
 The same list opens in the title and the description of the panel, and in the box that adds a task
 to a column or a list.
+
+**A picked name reads as a chip:** the member's face and their name, so you can see where a name
+with a space ends and that it will wake somebody. Your own name reads in the accent, and somebody
+who left the project in grey. The same chip is drawn wherever the name is shown: on a card, in a
+list row, in the panel title, the description and a comment. A name that nobody has, or one inside
+code, stays plain.
+
+In the description and the comment boxes a chip counts as one character to the cursor. To take it
+out, press <kbd>Backspace</kbd> beside it once, which selects the whole name, and again, which
+removes it; <kbd>Delete</kbd> does the same from the other side. What is saved is still `@Name`,
+and a copy carries those words.
 
 An unsent note stays in your browser: close the tab, open the task again and the words are back.
 Two tabs on one task share that one draft — each keeps what it typed on screen, and the last to

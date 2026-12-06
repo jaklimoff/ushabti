@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **The task panel guide covers files, history and mentions.** It says how a file is added, shown and removed, and what a server with no bucket shows; how to see what an edit of the description changed and put it back; how a picked name reads as a chip and comes out; and what each of the task menu's seven items does.
 - **The skill page lists every command of `board.mjs`.** It shows the list `node board.mjs help` prints, in its order, with `--project`, `--file` and the watcher's flags. A test now fails when a command of `board.mjs` is not on the page.
 - **The API pages name the fields and the routes of today.** The board, task, view queue and account answers show every field they carry, with a line on each; the value shapes list sprints, and the filter rules list `within`, "current" and the built-in words. The Inbox and following a task are documented for a personal token, and every route the web app alone calls has a row. A test now fails when a route has no mention under the API pages.
 - **A list that could not be read says so, and a refused save keeps the other boxes.** The webhooks, the agents and their tokens, and your personal tokens say when their list could not be read and offer **Try again**, instead of looking empty. A token that was made keeps its secret on the screen when the list after it cannot be read. A refused project name, key or time zone puts back only that box, so what you were typing in the next one stays.
