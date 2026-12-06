@@ -8,10 +8,16 @@ const rows = { current: [] as unknown[] };
 const verified: string[] = [];
 const hashed: string[] = [];
 const resets: string[] = [];
+/** The change's writes and the cookie it sets, in order. */
+const steps: string[] = [];
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }),
+  cookies: async () => ({
+    get: () => undefined,
+    set: (name: string) => void steps.push(`cookie ${name}`),
+    delete: () => {},
+  }),
   headers: async () => new Headers(),
 }));
 vi.mock("@/db", () => {
@@ -25,8 +31,17 @@ vi.mock("@/db", () => {
   return {
     db: {
       select: () => chain,
-      transaction: async (run: (tx: unknown) => Promise<unknown>) =>
-        run({ update: () => chain, delete: () => chain }),
+      transaction: async (run: (tx: unknown) => Promise<unknown>) => {
+        const out = await run({
+          update: () => (steps.push("update"), chain),
+          delete: () => (steps.push("delete sessions"), chain),
+          insert: () => ({
+            values: async (row: { userId: string }) => void steps.push(`insert ${row.userId}`),
+          }),
+        });
+        steps.push("commit");
+        return out;
+      },
     },
   };
 });
@@ -82,6 +97,7 @@ beforeEach(() => {
   verified.length = 0;
   hashed.length = 0;
   resets.length = 0;
+  steps.length = 0;
   limiter.clear("password:user:u-1");
 });
 
@@ -119,6 +135,20 @@ describe("a change of password", () => {
     const res = await call(password.POST, post({ current: "the right one", next: "new password" }));
     expect(res.status).toBe(200);
     expect(hashed).toEqual(["new password"]);
+  });
+
+  it("deletes every session, this one too, and sets a new one after the commit", async () => {
+    rows.current = [{ passwordHash: await hashPassword("the right one") }];
+    const res = await call(password.POST, post({ current: "the right one", next: "new password" }));
+    expect(res.status).toBe(200);
+    // The delete names the person and keeps no session; the new one is written in the same transaction.
+    expect(steps).toEqual([
+      "update",
+      "delete sessions",
+      "insert u-1",
+      "commit",
+      "cookie ushabti_session",
+    ]);
   });
 
   it("refuses a password over 256 characters before hashing either", async () => {

@@ -92,7 +92,7 @@ describe("register", () => {
     expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({
       level: "warn",
       message:
-        "Forgot password is off: mail is on, but USHABTI_URL is not set, so the server does not know the address to put in the link.",
+        "Forgot password is off: mail is on, but USHABTI_URL is not set, so the server does not know the address to put in a link, and invites and reset links are shown on the page instead of emailed.",
     });
   });
 });

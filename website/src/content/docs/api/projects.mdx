@@ -212,14 +212,17 @@ registered.
   "link": "https://ushabti.example.com/invite/<token>", "emailed": true }
 ```
 
-`link` is the invite: `<origin>/invite/<token>`. It works once, for seven days. Whoever opens it
+`link` is the invite: `<origin>/invite/<token>`. With mail on, `<origin>` is
+[`USHABTI_URL`](/start/configuration/#ushabti_url), whatever the request's headers say; with mail
+off it is the address the call arrived at (`x-forwarded-host`, then `host`). It works once, for seven days. Whoever opens it
 joins with the invite's role by signing in as that email and pressing **Join** on the invite page — that is
 [`POST /api/invites/accept`](#post-apiinvitesaccept) — or by signing up with it, which works through
 a closed board too. The email alone opens nothing.
 
 `emailed` says whether the server emailed the link: who invited them, to which project, and the
 link. It is `true` only when the mail server took it. It is `false` when mail is off (no
-[`SMTP_URL` and `MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from)), when the send failed, and when the caller has spent
+[`SMTP_URL` and `MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from), or no
+[`USHABTI_URL`](/start/configuration/#ushabti_url)), when the send failed, and when the caller has spent
 its ten sends in ten minutes. The invite is written before the send, so `false` never means it is
 missing: send the link yourself. The server waits for the send at most 10 seconds.
 
@@ -231,6 +234,7 @@ person value still names somebody.
 | Status | Message |
 | --- | --- |
 | `400` | `A role is owner, admin or member.` · `An invite is for a member or an admin.` · `That email address does not look correct.` |
+| `400` | `The address this request came through is not a web address.` — with nothing mailed, a forwarded scheme that is not `http` or `https`, or a forwarded host that is not a host |
 | `403` | `Only the owner can hand the project over.` — an admin who sends `role: "owner"` |
 | `409` | `That email is already invited.` — while an earlier link still works |
 | `409` | `That person is already a member.` |
@@ -316,7 +320,8 @@ Makes that member a way back into their account, for
 [a forgotten password](/guides/people/#a-forgotten-password). Send no body. A link opens the
 whole account and not one project, so where it goes depends on mail.
 
-With mail on ([`SMTP_URL` and `MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from) set), the
+With mail on ([`SMTP_URL` and `MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from) set, and
+[`USHABTI_URL`](/start/configuration/#ushabti_url)), the
 link goes to the member's own email, with a word that it works once, for 24 hours, and **never into
 the answer**:
 
@@ -342,13 +347,16 @@ and making a new one for the same person puts the older ones out of use. The per
 [`POST /api/auth/reset`](/api/auth/#post-apiauthreset), which ends every session that account
 had and revokes every personal token.
 
-The address in the link is the one the call arrived at (`x-forwarded-host`, then `host`), so behind a
-proxy it is the address the team uses.
+A link that is emailed starts with [`USHABTI_URL`](/start/configuration/#ushabti_url), whatever the
+request's headers say. A link in the answer, with mail off, takes the address the call arrived at
+(`x-forwarded-host`, then `host`), so behind a proxy it is the address the team uses; a forwarded
+scheme that is not `http` or `https`, or a forwarded host that is not a host, answers `400`.
 
 | Status | Message |
 | --- | --- |
 | `400` | `Change your own password on your account page.` — your own row has `/account` |
 | `400` | `An agent has no password. Issue it a token instead.` |
+| `400` | `The address this request came through is not a web address.` — with nothing mailed, a forwarded scheme that is not `http` or `https`, or a forwarded host that is not a host |
 | `403` | `Only the owner or an admin can make a reset link for a member.` |
 | `403` | `Only the owner can make a reset link for an admin.` |
 | `403` | `Nobody can make a reset link for the owner.` |

@@ -6,9 +6,9 @@ import { mailConfig } from "./mail";
  * It is on only when mail is on and `USHABTI_URL` names the board's public
  * address. The link is built from that setting and never from the request:
  * anybody can send a forged `Host`, and the real person would then get a real
- * email whose link carries a live token to somebody else's site. An admin who
- * makes a link is signed in and reads it on the screen, so that route may
- * trust the headers; this one is open to anybody.
+ * email whose link carries a live token to somebody else's site. A reset and
+ * an invite an admin makes are mailed by the same rule, through `linkOrigin`;
+ * only the link an admin reads on the screen is built from the headers.
  *
  * Nothing here reads the database or the clock, so a unit test drives it all.
  */
@@ -34,7 +34,7 @@ export function forgotConfig(env: Env = process.env): ForgotConfig {
   if (!url) {
     return {
       on: false,
-      why: "Forgot password is off: mail is on, but USHABTI_URL is not set, so the server does not know the address to put in the link.",
+      why: "Forgot password is off: mail is on, but USHABTI_URL is not set, so the server does not know the address to put in a link, and invites and reset links are shown on the page instead of emailed.",
     };
   }
   const origin = publicOrigin(url);

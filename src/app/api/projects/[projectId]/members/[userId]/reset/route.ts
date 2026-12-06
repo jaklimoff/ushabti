@@ -4,8 +4,8 @@ import { db } from "@/db";
 import { projectMembers, users } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { adminOnly, guard, json, outranksOnly, readId, route, signedInOnly } from "@/lib/api";
-import { mailIsOn, resetMail, sendMail } from "@/lib/mail";
-import { originOf } from "@/lib/origin";
+import { resetMail, sendMail } from "@/lib/mail";
+import { linkOrigin } from "@/lib/origin";
 import { limiter, spendMail } from "@/lib/rate-limit";
 import { logActivityIn } from "@/lib/activity";
 import { projectName } from "@/lib/queries";
@@ -62,7 +62,10 @@ export const POST = route<Ctx>(async (req, ctx) => {
   }
   outranksOnly(actor, membership, member, "make a reset link for");
 
-  const mailOn = mailIsOn();
+  /* Mail goes out only with the server's own address to build the link from.
+     A link built from the request's headers could carry a live token to a
+     host the caller named, and the member would open it from their own mail. */
+  const { origin, mail: mailOn } = linkOrigin(req);
   if (!mailOn) {
     const places = await db
       .select({ target: projectMembers.role, actor: mine.role })
@@ -101,7 +104,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
   });
   await ring();
 
-  const link = `${originOf(req)}/reset/${token}`;
+  const link = `${origin}/reset/${token}`;
 
   if (!mailOn) return json({ link, emailed: false }, 201);
 

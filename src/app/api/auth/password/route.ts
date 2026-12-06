@@ -1,13 +1,14 @@
-import { and, eq, ne } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";
 import {
-  currentSessionId,
   hashPassword,
   HttpError,
+  insertSession,
   refuseIfLimited,
   refuseLongPassword,
   requireUser,
+  setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
 import { body, json, route } from "@/lib/api";
@@ -16,8 +17,9 @@ import { addressOf, limiter, passwordByAddress, passwordByUser } from "@/lib/rat
 
 /**
  * The way back from a password you think has leaked, and still know. Every
- * other session and every personal token ends with the change: whoever knew
- * the old one is signed out.
+ * session and every personal token ends with the change, this one too: a
+ * stolen copy of this cookie is a session like any other. The caller gets a
+ * new session in the same transaction, so they stay signed in.
  * A password nobody knows is the reset link's job, not this route's.
  *
  * A wrong current password is counted per person and per address, as a dead
@@ -58,19 +60,14 @@ async function change(req: Request, userId: string): Promise<Response> {
   }
 
   const passwordHash = await hashPassword(input.next);
-  const keep = await currentSessionId();
-  await db.transaction(async (tx) => {
+  const fresh = await db.transaction(async (tx) => {
     await tx.update(users).set({ passwordHash }).where(eq(users.id, userId));
-    await tx
-      .delete(sessions)
-      .where(
-        keep
-          ? and(eq(sessions.userId, userId), ne(sessions.id, keep))
-          : eq(sessions.userId, userId),
-      );
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
     // A token made by whoever knew the old password would outlive it.
     await revokeAllPersonalTokens(userId, tx);
+    return insertSession(userId, tx);
   });
+  await setSessionCookie(fresh);
 
   return json({ ok: true });
 }

@@ -68,19 +68,34 @@ describe("A session row", () => {
     expect((await rowsOf(other.id)).map((row) => row.id)).toContain("dead-theirs");
   });
 
-  it("the password change and the sessions list still know which one is this browser", async () => {
-    const { who, signedIn } = await signIn();
+  it("the sessions list still knows which one is this browser", async () => {
+    const { signedIn } = await signIn();
     const here = await signedIn();
     await signedIn();
 
     expect(await ok<{ others: number }>(api(here).get("/api/auth/sessions"))).toEqual({
       others: 2,
     });
+  });
+
+  it("a password change ends every session, this browser's too, and hands it a new one", async () => {
+    const { who, signedIn } = await signIn();
+    const here = await signedIn();
+    const elsewhere = await signedIn();
+
     await ok(
       api(here).post("/api/auth/password", { current: "ushabti-secret", next: "another-one" }),
     );
-    expect((await rowsOf(who.id)).map((row) => row.id)).toEqual([sessionDigest(here.cookie)]);
-    await ok(api(here).get("/api/auth/me"));
+    const fresh = set.at(-1)!;
+    expect(fresh).not.toBe(here.cookie);
+    expect((await rowsOf(who.id)).map((row) => row.id)).toEqual([sessionDigest(fresh)]);
+
+    // A copy of the old cookie, the thief's as much as this browser's, signs nobody in.
+    expect((await api(here).get("/api/auth/me")).status).toBe(401);
+    expect((await api(elsewhere).get("/api/auth/me")).status).toBe(401);
+    const now = { ...here, headers: { cookie: `ushabti_session=${fresh}` } };
+    const answer = await ok<{ user: { id: string } }>(api(now).get("/api/auth/me"));
+    expect(answer.user.id).toBe(who.id);
   });
 });
 

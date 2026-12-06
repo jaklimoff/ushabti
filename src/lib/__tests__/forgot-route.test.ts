@@ -55,6 +55,7 @@ const { limiter, forgotByAddress, forgotByEmail, tooManyMessage, WINDOW_MS } =
   await import("@/lib/rate-limit");
 const { FORGOT_OFF, FORGOT_SENT } = await import("@/lib/reset-link");
 const forgot = await import("@/app/api/auth/forgot/route");
+const { linkOrigin } = await import("@/lib/origin");
 
 const send = vi.mocked(sendMail);
 const token = vi.mocked(makeResetToken);
@@ -159,6 +160,27 @@ describe("POST /api/auth/forgot", () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: FORGOT_OFF });
     expect(fake.later).toHaveLength(0);
+  });
+});
+
+describe("linkOrigin", () => {
+  const forged = () =>
+    new Request("http://10.0.0.5:3000/api/x", {
+      headers: { host: "evil.example.net", "x-forwarded-proto": "javascript" },
+    });
+
+  it("answers the address Forgot password mails, and ignores the request, while it is on", () => {
+    vi.stubEnv("USHABTI_URL", "https://tasks.example.com/");
+    expect(linkOrigin(forged())).toEqual({ origin: "https://tasks.example.com", mail: true });
+  });
+
+  it("mails nothing and reads the request once Forgot password is off", () => {
+    vi.stubEnv("USHABTI_URL", "");
+    expect(() => linkOrigin(forged())).toThrow(/not a web address/);
+    const plain = new Request("http://10.0.0.5:3000/api/x", {
+      headers: { host: "board.example.com", "x-forwarded-proto": "https" },
+    });
+    expect(linkOrigin(plain)).toEqual({ origin: "https://board.example.com", mail: false });
   });
 });
 

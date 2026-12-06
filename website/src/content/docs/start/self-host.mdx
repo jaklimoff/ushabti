@@ -54,7 +54,8 @@ the default binding is deliberately local-only.
    Without them nothing is emailed, and the owner sends the link by hand. See
    [`SMTP_URL` and `MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from).
 
-   Add the board's public address as well, and the sign-in page offers **Forgot password?**, so a
+   Add the board's public address as well. Mail needs it: without it nothing is emailed. With it,
+   invites and reset links are emailed, and the sign-in page offers **Forgot password?**, so a
    person can get a reset link by email without asking anybody:
 
    ```bash
@@ -62,7 +63,7 @@ the default binding is deliberately local-only.
    docker compose -f docker-compose.prod.yml up -d
    ```
 
-   The emailed link is built from this address and never from the request. See
+   Every emailed link is built from this address and never from the request. See
    [`USHABTI_URL`](/start/configuration/#ushabti_url).
 
 </Steps>

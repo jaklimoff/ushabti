@@ -45,11 +45,16 @@ report:
   in production a proxy writes it. Make that proxy replace the header rather
   than add to it, or a caller names its own address and the limit means
   nothing.
-- **The address in a reset link and an invite comes from `x-forwarded-host`.**
-  The same trust, and the same instruction: have the proxy **replace** that
-  header as well. A caller that names the host writes the address the owner
-  copies out of the page — and, with mail on, the address the server itself
-  emails from `MAIL_FROM` — and the token in a reset link is real.
+- **A link the server emails starts with `USHABTI_URL`.** A reset link and an
+  invite go out by mail only when `SMTP_URL`, `MAIL_FROM` and `USHABTI_URL` are
+  all set, and the link is built from `USHABTI_URL` whatever the request's
+  `Host` and `x-forwarded-host` say. So an admin cannot have the server mail a
+  member a live token on a host the admin chose. With mail off, or with no
+  `USHABTI_URL`, nothing is mailed and the link the admin copies off the screen
+  comes from `x-forwarded-host`: have the proxy **replace** that header too, or
+  a caller writes the address on their own screen. A forwarded scheme that is
+  not `http` or `https`, or a host that does not read as one, is refused with
+  `400`.
 - **A password reset is a person, or a form that emails.** With `SMTP_URL`,
   `MAIL_FROM` and `USHABTI_URL` set, **Forgot password?** emails a one-time link
   to the account's own address. The link is built from `USHABTI_URL` and never
@@ -59,12 +64,12 @@ report:
   link, good for 24 hours; the token is stored as a SHA-256 digest and using it
   ends every session and revokes every personal token that account had. A link
   opens the whole account, not one project, so the rule is about every project
-  the member is in. With `SMTP_URL` and `MAIL_FROM` set, the server emails the
-  link to the member's own address and never shows it to the admin, so that
+  the member is in. With `SMTP_URL`, `MAIL_FROM` and `USHABTI_URL` set, the
+  server emails the link to the member's own address and never shows it to the admin, so that
   mailbox is as good as the password until the link is spent. An `smtp://`
   server must offer STARTTLS, or the send fails, so the link and the SMTP
   password never cross the network in clear text; only a relay on localhost is
-  let off. Without them, the admin is shown the link to send by hand, and only
+  let off. Without all three, the admin is shown the link to send by hand, and only
   when they outrank the member in every project the member is in; anybody
   else is refused. Otherwise a role in a project made for the purpose would
   reach every other project the member is in. Whoever can read that link can
@@ -72,6 +77,10 @@ report:
 - **A password change and "sign out everywhere" revoke every personal token.**
   Each says somebody else may hold the account, and a token they made would
   outlive the sessions. Make new tokens after.
+- **A password change ends every session, the caller's too.** The browser that
+  changed it gets a new session in the same transaction and stays signed in, so
+  somebody holding a copy of its old cookie is signed out with the rest.
+  "Sign out everywhere" still keeps the browser that pressed it.
 - **With mail on, an open board lets a stranger make it send email.** Anybody
   who can sign up can make a project and invite any address, and the invite
   carries the project's name and their own, which they chose. Every email the

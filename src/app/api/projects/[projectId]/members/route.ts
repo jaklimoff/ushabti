@@ -13,8 +13,8 @@ import {
   str,
   signedInOnly,
 } from "@/lib/api";
-import { inviteMail, mailIsOn, sendMail } from "@/lib/mail";
-import { originOf } from "@/lib/origin";
+import { inviteMail, sendMail } from "@/lib/mail";
+import { linkOrigin } from "@/lib/origin";
 import { limiter, spendMail } from "@/lib/rate-limit";
 import { projectName } from "@/lib/queries";
 import { mintToken } from "@/lib/agents";
@@ -66,6 +66,10 @@ export const POST = route<Ctx>(async (req, ctx) => {
      the answer never tells whether an email is registered. Whoever opens the
      link joins by signing in as that email, or by signing up with it, even
      through a closed sign-up. The email alone opens nothing. */
+  /* A mailed link starts with the server's own address, whatever the
+     request's headers say; the screen shows the same link. Read before the
+     write, so an address it refuses leaves no invite without a link. */
+  const { origin, mail } = linkOrigin(req);
   const minted = mintToken(INVITE_PREFIX);
   const now = new Date();
   /* A dead invite — old, or made before invites had links — takes the new
@@ -100,12 +104,12 @@ export const POST = route<Ctx>(async (req, ctx) => {
   if (!invite) throw new HttpError(409, "That email is already invited.");
   await broadcast({ projectId, scope: "project", clientId: clientIdOf(req) });
 
-  const link = `${originOf(req)}/invite/${minted.token}`;
+  const link = `${origin}/invite/${minted.token}`;
 
   /* The invite is written before anything is sent, so a send that fails or
      hangs takes nothing back: the owner still has the link on screen. */
   const emailed =
-    mailIsOn() &&
+    mail &&
     spendMail(limiter, req.headers, actor.id) &&
     (await sendMail(
       inviteMail({

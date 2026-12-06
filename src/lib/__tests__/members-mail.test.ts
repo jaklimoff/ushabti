@@ -93,6 +93,8 @@ const resets = await import("@/app/api/projects/[projectId]/members/[userId]/res
 const PROJECT = "7f1d2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b";
 const MEMBER = "1a2b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d";
 let caller = 0;
+/** Headers the next requests add, such as a forwarded host a proxy let through. */
+let extra: Record<string, string> = {};
 
 /** A request from its own address, so the mail limit never joins in. */
 function request(path: string, body?: unknown, address?: string) {
@@ -104,6 +106,7 @@ function request(path: string, body?: unknown, address?: string) {
       host: "board.example.com",
       "x-forwarded-proto": "https",
       "x-forwarded-for": address ?? `192.0.2.${caller}`,
+      ...extra,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -136,6 +139,7 @@ async function reset() {
 const send = vi.mocked(sendMail);
 
 beforeEach(() => {
+  extra = {};
   fake.steps.length = 0;
   send.mockReset();
   send.mockImplementation(async () => {
@@ -145,9 +149,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-function mail(on: boolean) {
+function mail(on: boolean, url = "https://board.example.com/") {
   vi.stubEnv("SMTP_URL", on ? "smtp://127.0.0.1:2525" : "");
   vi.stubEnv("MAIL_FROM", on ? "board@example.com" : "");
+  vi.stubEnv("USHABTI_URL", on ? url : "");
 }
 
 describe("with no SMTP_URL", () => {
@@ -175,8 +180,48 @@ describe("with no SMTP_URL", () => {
   });
 });
 
+describe("with mail off and a forwarded scheme nobody can read", () => {
+  it("refuses the invite before it is written, so a retry is not 'already invited'", async () => {
+    mail(false);
+    extra = { "x-forwarded-proto": "javascript" };
+    const refused = await invite();
+    expect(refused.status).toBe(400);
+    expect(fake.steps).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("with mail on and no USHABTI_URL", () => {
+  it("mails nothing and shows the link built from the request, as with mail off", async () => {
+    mail(true, "");
+    const invited = await invite();
+    expect(invited.body.emailed).toBe(false);
+    expect(invited.body.link).toMatch(/^https:\/\/board\.example\.com\/invite\/ushi_/);
+
+    const made = await reset();
+    expect(made.status).toBe(201);
+    expect(made.body).toEqual({ link: "https://board.example.com/reset/ushr_abc", emailed: false });
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
 describe("with mail on", () => {
-  it("an invite is written, then emailed with the route's own origin", async () => {
+  it("a reset mail and an invite mail carry the configured address, whatever x-forwarded-host says", async () => {
+    mail(true, "https://tasks.example.org");
+    extra = { "x-forwarded-host": "evil.example.net", "x-forwarded-proto": "http" };
+
+    const invited = await invite();
+    expect(invited.body.emailed).toBe(true);
+    expect(invited.body.link).toMatch(/^https:\/\/tasks\.example\.org\/invite\/ushi_/);
+    expect(send.mock.calls[0][0].text).toContain(`\n${invited.body.link}\n`);
+
+    const made = await reset();
+    expect(made.body).toEqual({ emailed: true });
+    expect(send.mock.calls[1][0].text).toContain("\nhttps://tasks.example.org/reset/ushr_abc\n");
+    for (const [letter] of send.mock.calls) expect(letter.text).not.toContain("evil.example");
+  });
+
+  it("an invite is written, then emailed with the configured address", async () => {
     mail(true);
     const answer = await invite();
     expect(answer.body.emailed).toBe(true);

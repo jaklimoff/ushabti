@@ -69,8 +69,9 @@ the page hands you a copyable link, `/invite/<token>`, to send them. It works on
 Opening it, somebody with an account signs in as that email and presses the **Join** button; somebody without
 one signs up with that email. Either way they join with the role you picked.
 
-When the server has mail set up ([`SMTP_URL` and
-`MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from)), it also emails them: who
+When the server has mail set up ([`SMTP_URL`,
+`MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from) and
+[`USHABTI_URL`](/start/configuration/#ushabti_url), all three), it also emails them: who
 invited them, to which project, and the link, with a word to use this same email.
 The page then says *"Emailed to ada@example.com."* — or *"Could not email ada@example.com. Send them
 this link."* when the send failed. The link stays on the page in both cases, because an email can

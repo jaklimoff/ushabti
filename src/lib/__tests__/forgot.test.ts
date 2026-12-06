@@ -16,7 +16,7 @@ describe("forgotConfig", () => {
     const config = forgotConfig({ ...MAIL, USHABTI_URL: " " });
     expect(config.on).toBe(false);
     expect(!config.on && config.why).toBe(
-      "Forgot password is off: mail is on, but USHABTI_URL is not set, so the server does not know the address to put in the link.",
+      "Forgot password is off: mail is on, but USHABTI_URL is not set, so the server does not know the address to put in a link, and invites and reset links are shown on the page instead of emailed.",
     );
   });
 

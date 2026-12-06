@@ -48,7 +48,8 @@ import { PageHead } from "./SettingsShell";
 import styles from "./settings.module.css";
 
 /**
- * `mail` is whether the server sends email at all; off, no screen mentions it.
+ * `mail` is whether the server mails a link, which takes mail and
+ * `USHABTI_URL` both; off, no screen mentions email.
  * `gatewayHeaders` names the headers a gateway in front of the board asks
  * for; none, and Connect has no headers step.
  */

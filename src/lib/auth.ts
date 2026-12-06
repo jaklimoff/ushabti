@@ -70,13 +70,32 @@ export function sessionDigest(cookie: string): string {
 }
 
 export async function createSession(userId: string): Promise<void> {
-  const cookie = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   // Nothing else ever clears a dead session, so a sign-in clears its own.
   await db
     .delete(sessions)
     .where(and(eq(sessions.userId, userId), lte(sessions.expiresAt, new Date())));
-  await db.insert(sessions).values({ id: sessionDigest(cookie), userId, expiresAt });
+  await setSessionCookie(await insertSession(userId));
+}
+
+export type NewSession = { cookie: string; expiresAt: Date };
+
+/**
+ * Writes a session row and answers its cookie, which nobody holds yet. A
+ * caller inside a transaction sets the cookie with `setSessionCookie` after
+ * the commit, so a rollback never hands the browser a session that is not
+ * there.
+ */
+export async function insertSession(
+  userId: string,
+  tx: Pick<typeof db, "insert"> = db,
+): Promise<NewSession> {
+  const cookie = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  await tx.insert(sessions).values({ id: sessionDigest(cookie), userId, expiresAt });
+  return { cookie, expiresAt };
+}
+
+export async function setSessionCookie({ cookie, expiresAt }: NewSession): Promise<void> {
   const jar = await cookies();
   jar.set(SESSION_COOKIE, cookie, {
     httpOnly: true,

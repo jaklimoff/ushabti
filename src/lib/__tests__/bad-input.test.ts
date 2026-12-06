@@ -47,6 +47,25 @@ describe("originOf", () => {
     ).toBe("https://board.example.com");
   });
 
+  it("refuses a forwarded proto that is not http or https", () => {
+    for (const proto of ["javascript", "ftp", "file", "data"]) {
+      expect(() =>
+        originOf(at({ "x-forwarded-host": "board.example.com", "x-forwarded-proto": proto })),
+      ).toThrow(expect.objectContaining({ status: 400 }));
+    }
+    expect(
+      originOf(at({ "x-forwarded-host": "board.example.com", "x-forwarded-proto": "HTTPS" })),
+    ).toBe("https://board.example.com");
+  });
+
+  it("refuses a forwarded host that is not a host", () => {
+    for (const host of ["evil.example/path", "a@evil.example", "evil.example?x", "[bad"]) {
+      expect(() =>
+        originOf(at({ "x-forwarded-host": host, "x-forwarded-proto": "https" })),
+      ).toThrow(expect.objectContaining({ status: 400 }));
+    }
+  });
+
   it("falls back to the host when the forwarded host is empty", () => {
     expect(originOf(at({ host: "board.example.com", "x-forwarded-host": " , x" }))).toBe(
       "http://board.example.com",

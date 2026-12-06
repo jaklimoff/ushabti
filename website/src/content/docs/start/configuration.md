@@ -133,7 +133,8 @@ anything that is not an image or a video always downloads, because SVG carries s
 
 ### `SMTP_URL` and `MAIL_FROM`
 
-Set both to let the server email an [invite](/guides/people/#adding-somebody) and a
+Set both, with [`USHABTI_URL`](#ushabti_url), to let the server email an
+[invite](/guides/people/#adding-somebody) and a
 [reset link](/guides/people/#a-forgotten-password). Leave both unset and nothing is ever
 emailed: every screen and every answer is as it was before there was any mail, and the owner sends
 the link by hand.
@@ -164,20 +165,23 @@ anybody who can sign up can make the server send invites, so close sign-up
 ### `USHABTI_URL`
 
 The address your team opens the board at, with the scheme and no path. With mail on as well, the
-sign-in page offers [**Forgot password?**](/guides/people/#forgot-password), which emails a
-person a link to set a new password.
+server emails invites and reset links, and the sign-in page offers
+[**Forgot password?**](/guides/people/#forgot-password), which emails a person a link to set a new
+password.
 
 ```bash
 USHABTI_URL=https://tasks.example.com
 ```
 
-The link in that email is built from this address and never from the request. Anybody can send a
-request with a forged `Host`, and the real person would then get a real email whose link carries a
-live token to somebody else's site. A link an owner makes on the People page still takes the
-address the owner's browser used.
+Every link the server emails — an invite, a reset link an owner makes and a forgot link — is built
+from this address and never from the request. Anybody can send a request with a forged `Host`, and
+the real person would then get a real email whose link carries a live token to somebody else's
+site. Only a link that is shown on the People page and not emailed takes the address the owner's
+browser used.
 
-With mail on and `USHABTI_URL` unset — or not starting with `http://` or `https://` — the forgot page
-is off, and the server logs one line at start that says so, next to the mail line. It is the same
+With mail on and `USHABTI_URL` unset — or not starting with `http://` or `https://` — nothing is
+emailed: invites and reset links are shown on the page, as with mail off, and the forgot page is
+off. The server logs one line at start that says so, next to the mail line. It is the same
 `USHABTI_URL` an [agent](/agents/connect/) uses to find the board.
 
 ### `USHABTI_GATEWAY_HEADERS`
@@ -213,8 +217,8 @@ Worth stating plainly, so you do not go looking:
 - **Mail carries four things and nothing else**: an invite to an email that is not a member, a reset
   link to the member it was made for, a reset link a person asked for with **Forgot password?**,
   and one email about a question an agent asked that nobody answered for 15 minutes — and only
-  with [`SMTP_URL`](#smtp_url-and-mail_from) set, and for the last two
-  [`USHABTI_URL`](#ushabti_url) as well. A question is emailed once, never again, to the person
+  with [`SMTP_URL`](#smtp_url-and-mail_from), `MAIL_FROM` and [`USHABTI_URL`](#ushabti_url) all
+  set. A question is emailed once, never again, to the person
   the task is assigned to, else the last person who changed it, else the owners and admins. Anybody
   can turn those emails off on their account page. There are no other notifications. See [A
   forgotten password](/guides/people/#a-forgotten-password).

@@ -154,8 +154,10 @@ anything that is not a string; plus the usual length messages for `Name` and `Co
 
 ## `POST /api/auth/password`
 
-Changes your password, **signs every other session out** and **revokes every personal token** of
-the account.
+Changes your password, **ends every session** of the account, this one too, and **revokes every
+personal token** of it. The answer sets a new `ushabti_session` cookie, so the browser that asked
+stays signed in. A client that keeps the old cookie gets `401` on its next call: take the cookie
+from this answer.
 
 ```json title="request"
 { "current": "…", "next": "at-least-eight" }

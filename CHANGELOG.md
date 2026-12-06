@@ -10,6 +10,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **An emailed reset or invite link always starts with `USHABTI_URL`.** It was built from the request's forwarded host, which a proxy that passed the header on let a caller choose. Mail now goes out only when `USHABTI_URL` is set as well as mail; without it, the link is shown on the screen as with mail off. A forwarded scheme other than http or https is refused.
+- **A password change signs out every session, a copy of this one too.** The browser that changed it gets a new session and stays signed in.
 - **The Card and Columns buttons shut their own drawer.** A press on the button while its drawer was open shut it and opened it again. Escape with a drawer open and cards picked now puts the drawer away first and keeps the picks for the next Escape.
 - **Picking another task on a timeline keeps the panel.** A press on another row, name, bar or point opens it in the same panel, and Back walks the tasks one by one. Dragging a bar or a grip leaves the panel open, and closing a task puts the focus back on its row.
 - **A timeline cannot start and end on the same date property.** A view saved that way reads as having no start, and neither end's picker offers the property the other one holds.
