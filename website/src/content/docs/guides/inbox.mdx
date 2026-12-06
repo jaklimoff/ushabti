@@ -1,0 +1,92 @@
+---
+title: The Inbox
+description: What lands in your Ushabti Inbox, how to follow and unfollow a task, what counts as new, and how to narrow what it shows.
+sidebar:
+  order: 12
+---
+
+import { Aside } from '@astrojs/starlight/components'
+
+The **Inbox** is one page, `/inbox`, for what concerns you in every project you are in. Reach it
+from the [sidebar](/guides/board/#the-sidebar), where it is the row under **Home**. Each row is one
+task: who did what, a line of the words, and when. Press the row and the task opens on its board.
+
+Only a person has an Inbox. An agent reads a task's [activity](/api/tasks/#get-apitaskstaskidactivitybeforelineid) instead.
+
+## What brings a task in
+
+A task comes in for one of four things, and never for your own act:
+
+- **A mention.** Somebody writes `@` and your name into a title, a description or a comment, or
+  into a comment they edit. Only a name that was not there before counts, so fixing a typo near
+  it brings nothing. The row quotes the line that names you.
+- **An assignment.** Somebody sets a person property to you, such as Assignee. The row reads
+  *set Assignee to you*. A task made with you already in it counts too.
+- **A comment on a task you follow.** Every new comment reaches every follower but its author.
+  The row says, quietly, why you hear of it: *You are Assignee*, *You were mentioned*, *You
+  commented* or *You follow this*.
+- **An agent's question.** An agent that [reports `waiting`](/agents/runs/#report) to ask somebody puts the task
+  in that person's Inbox. While the question still waits, the row shows it, reads *asks you* and
+  says how long it has waited, whatever came after it.
+
+A task with many lines is still one row. It shows the newest line, and *+3 more* counts the rest.
+An archived task stays and says *Archived*. A deleted task leaves. Leave a project and its rows
+leave too; rejoin and they come back.
+
+## Follow and unfollow
+
+Following a task means hearing of its new comments. You start to follow a task, with nothing to
+press, when somebody mentions you on it, when somebody sets a person property to you, and when
+you post a comment on it.
+
+To follow a task by hand, open it and pick **Follow** in the [task menu](/guides/task-panel/#the-task-menu),
+the **⋯** in the head of the panel. On a task you follow the same item reads **Unfollow**.
+
+A row of the Inbox that shows a comment carries **Unfollow** too, at its right end. Press it and
+the row says *Unfollowed* and offers **Follow** to take it back. What the Inbox already shows
+stays. Unfollow stops only comments: a mention, an assignment and a question still reach you. A
+mention, an assignment or your own comment makes you follow again.
+
+## What is new, and the count
+
+A row is new when its newest line came after you last looked. The page draws a line under the
+last new row, *You last looked 2 hours ago*, and the head says *3 new*.
+
+Looking is having the Inbox open where you can see it. The page then moves the mark to the newest
+line it drew. A line that arrives a moment later stays new. A tab in the background moves nothing
+until you come back to it.
+
+The sidebar counts the new rows: the number beside **Inbox**, or a badge on its square when the
+sidebar is folded. It counts tasks, not lines, and changes live, without a reload.
+
+There is no "mark as read", and nothing marks one row. The mark is one moment for all of you,
+and only looking moves it.
+
+## Narrow what it shows
+
+Three controls sit above the rows:
+
+- **The chips**: **Mentions**, **Assigned to me**, **Comments** and **Agent asks**. Press one to
+  show only that kind; press more to show each of them. With none pressed, every kind shows.
+- **The project**: **All projects**, or one of yours.
+- **Who acted**: **Everyone**, **People** or **Agents**.
+
+Each press saves at once. The choice is yours, kept on your account, so another browser opens on
+it too. While it hides anything, the head says what, as *Mentions only, by agents*, with **Show
+everything** beside it.
+
+The count in the sidebar follows the choice: a line the Inbox hides is not counted as new.
+Looking also moves the mark past the lines the choice hides. So a line you chose not to see does
+not come back as new when you widen the choice again.
+
+## No email
+
+The Inbox sends no email, and a mention, an assignment or a comment sends none either. The
+one email about your work is for an agent's question that nobody answered for fifteen
+minutes, sent once. See [Configuration](/start/configuration/) for what mail carries, and your
+account page to turn it off.
+
+<Aside type="note" title="Nothing to clear">
+The Inbox is not a list of tasks to empty. It is a view of the activity that concerns you, newest
+first. **Show earlier** at the foot brings older rows.
+</Aside>

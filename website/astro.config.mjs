@@ -105,6 +105,8 @@ export default defineConfig({
             { label: "The task panel", link: "/guides/task-panel/" },
             { label: "Settings", link: "/guides/settings/" },
             { label: "People and projects", link: "/guides/people/" },
+            { label: "The Inbox", link: "/guides/inbox/" },
+            { label: "The changelog", link: "/guides/changelog/" },
             { label: "Bring a board from Trello or GitHub", link: "/guides/import/" },
           ],
         },

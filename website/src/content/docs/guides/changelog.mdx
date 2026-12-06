@@ -1,0 +1,87 @@
+---
+title: The changelog
+description: What a shipped release puts in an Ushabti changelog, where to read it, and how to make it public for people with no account.
+sidebar:
+  order: 13
+---
+
+import { Aside } from '@astrojs/starlight/components'
+
+Every project with releases has a **changelog**: each release that shipped, newest first, with its
+note and its tasks. Nobody writes it. A ship does.
+
+## What a ship puts in it
+
+Releases are the options of a dated select, such as **Release**. Turn them on with **Use releases**
+in [Settings → Properties](/guides/properties/#give-the-options-dates-).
+
+On a board grouped by that property, a release's column header offers **Ship**, and so does its
+row on a roadmap. Shipping dates the option with today and archives the tasks in it that are over.
+For the tasks that are not over, it asks what to do: **Move to the next option**, when there is
+one, **Leave them**, or **Clear the value**. That option is then an entry of the changelog:
+
+- **The name** of the release, and the day it shipped.
+- **The note**, if somebody wrote one. It is the **Note** box of the option in Settings →
+  Properties, and it reads as Markdown.
+- **The tasks** that carry the release, in board order. Archived tasks count, since a ship
+  archives what it shipped. A task you chose to **Leave** in the release still carries it, so it is
+  listed too, done or not. A deleted task is not.
+
+A sprint closes and never ships, so a closed sprint writes no entry.
+**Unship** takes the entry away again; it is an admin's.
+
+## Where it is in the app
+
+On the board, **Changelog** sits in the top bar between **Archived** and **Settings**. It is only
+there while releases are on. On a phone the bar is full, so reach it from **Settings → Project**,
+under **Sharing**, with **Open changelog**.
+
+The page opens on the ten newest releases. **Older releases** at the foot brings ten more. Each
+task names its key, and pressing one opens it on the board.
+
+With releases off the page says *Releases are off*. An owner or an admin gets a button to turn them
+on. Turning releases off deletes nothing, so turning them on again brings the same entries back.
+
+An agent reads the same entries from
+[`GET /api/projects/{projectId}/changelog`](/api/board/#get-apiprojectsprojectidchangelog), to
+write release notes.
+
+## Make it public
+
+A changelog is for the members of the project until somebody opens it to the world. The owner or
+an admin does it in **Settings → Project**, under **Sharing**: press **Make it public**. The row
+then shows the public address, with a button to copy it. It is `/changelog/` and the project key
+in small letters, such as `/changelog/ush`.
+
+On the changelog page itself, a public changelog carries a **Public** tag and **Copy address**. A
+private one offers an owner or an admin **Share…**, which leads to that switch.
+
+Only one project may have a public changelog under one key. If another project with the same key
+already has one, the switch says *Another project with the key USH already has a public changelog.*
+The same holds when you rename the key of a public project.
+
+### What a stranger sees
+
+Anyone with the address reads the page, with no account and no sign-in. They see:
+
+- The project's name.
+- Each release that shipped: its name, its day and its note.
+- The titles of its tasks.
+
+They do not see a task key, a person, a link into the board or a task outside a shipped release. The
+foot of the page says it is kept with Ushabti.
+
+<Aside type="caution" title="Titles are public">
+A public changelog shows the title of every task in every shipped release, to anyone who has the
+address. That includes a task left in a release when it shipped. Read your titles before you
+press **Make it public**.
+</Aside>
+
+## Turn it off
+
+Press **Make it private** in the same place. It takes effect at once: the next visit to the
+address finds *This changelog is not public*. That is the same page a stranger gets for a project
+that does not exist, so nobody can tell the two apart. Members still read the changelog in the app.
+
+Turning releases off hides the public page too. The switch stays as it was, so the page comes back
+when releases do.

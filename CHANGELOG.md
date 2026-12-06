@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **The docs site has a guide for the Inbox and one for the changelog.** The Inbox guide says what brings a task in, how to follow and unfollow, what counts as new and how the chips narrow it. The changelog guide says what a ship puts in it, where it is in the app, and how to make it public and private again.
 - **The task panel guide covers files, history and mentions.** It says how a file is added, shown and removed, and what a server with no bucket shows; how to see what an edit of the description changed and put it back; how a picked name reads as a chip and comes out; and what each of the task menu's seven items does.
 - **The skill page lists every command of `board.mjs`.** It shows the list `node board.mjs help` prints, in its order, with `--project`, `--file` and the watcher's flags. A test now fails when a command of `board.mjs` is not on the page.
 - **The API pages name the fields and the routes of today.** The board, task, view queue and account answers show every field they carry, with a line on each; the value shapes list sprints, and the filter rules list `within`, "current" and the built-in words. The Inbox and following a task are documented for a personal token, and every route the web app alone calls has a row. A test now fails when a route has no mention under the API pages.
