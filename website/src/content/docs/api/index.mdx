@@ -76,7 +76,7 @@ token that names another project is answered `403 That token belongs to another 
 
 An owner or an admin can switch an act off for one agent on one board, on the **May** line of the
 agent in **Settings → People**, or with `acts` on
-[`PATCH /api/projects/{projectId}/agents/{agentId}`](/api/projects/#patch-apiprojectsprojectidagentsagentid).
+[`PATCH /api/projects/{projectId}/agents/{agentId}`](/api/projects/#patch-apiprojectsprojectidagentsagentid-).
 They are kept on the agent's membership, `project_members.acts`, which holds only what somebody
 changed. A route behind one asks `mayOnly()`; a person, with a session or a personal token, always
 passes it.

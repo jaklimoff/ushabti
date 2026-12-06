@@ -102,7 +102,7 @@ it without a cookie is a no-op that still succeeds.
 
 Who you are, and how you came: with a session or with a personal token. A person may call it either
 way; an agent token gets `403 Only a person can do this.`, and asks
-[`GET /api/agent/me`](#get-apiagentme) instead.
+[`GET /api/agent/me`](#get-apiagentme-) instead.
 
 ```json title="200"
 {
@@ -195,7 +195,7 @@ back into an account whose password nobody knows — see
 
 | Field | Rules |
 | --- | --- |
-| `token` | the token out of `/reset/<token>`, made by [`POST …/members/{userId}/reset`](/api/projects/#post-apiprojectsprojectidmembersuseridreset) or emailed by [`POST /api/auth/forgot`](#post-apiauthforgot) |
+| `token` | the token out of `/reset/<token>`, made by [`POST …/members/{userId}/reset`](/api/projects/#post-apiprojectsprojectidmembersuseridreset-) or emailed by [`POST /api/auth/forgot`](#post-apiauthforgot) |
 | `password` | required, **at least 8 characters** |
 
 It works once and for 24 hours, and a newer link for the same person puts the older ones out of use.
