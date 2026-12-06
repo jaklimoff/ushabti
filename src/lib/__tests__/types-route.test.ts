@@ -168,3 +168,17 @@ describe("A Starts as box", () => {
     expect(await defaultsOf(points.id)).toBeUndefined();
   });
 });
+
+describe("A checkbox's default", () => {
+  it("an unticked box clears the default, as it always did", async () => {
+    const { as, p, bug, defaultsOf } = await typed();
+    const { property: flaky } = await ok<{ property: Property }>(
+      as.post(`/api/projects/${p.id}/properties`, { name: "Flaky", type: "checkbox" }),
+    );
+    const url = `/api/properties/${flaky.id}`;
+    await ok(as.patch(url, { defaults: { [bug]: true } }));
+    expect(await defaultsOf(flaky.id)).toEqual({ [bug]: true });
+    await ok(as.patch(url, { defaults: { [bug]: null } }));
+    expect(await defaultsOf(flaky.id)).toBeUndefined();
+  });
+});

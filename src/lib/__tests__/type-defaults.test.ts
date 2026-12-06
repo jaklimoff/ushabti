@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { canStartAs, defaultsFor, readDefaults, readWhens, startsWith } from "../when";
+import {
+  canStartAs,
+  carriesValue,
+  defaultsFor,
+  missedWhenHidden,
+  readDefaults,
+  readWhens,
+  startsWith,
+} from "../when";
 import { seedNote } from "../filters";
 import type { PropertyConfig, PropertyDTO, PropertyOptionDTO } from "../types";
 
@@ -190,5 +198,18 @@ describe("what the composer says", () => {
       "sets Type Bug; starts with Points 3",
     );
     expect(seedNote({}, read, [], {})).toBe("");
+  });
+});
+
+describe("an unticked default", () => {
+  it("is sent as nothing and clears, whatever a hidden box asks", () => {
+    // The route clears a default it reads no value in; Settings sends an unticked box as null.
+    expect(carriesValue(null)).toBe(false);
+    // A stored false is still a value to the route, as before.
+    expect(carriesValue(false)).toBe(true);
+    // Only the drop question reads false as nothing.
+    expect(missedWhenHidden(false)).toBe(false);
+    const read = readDefaults(readWhens([type, flaky]), "p-type");
+    expect(defaultsOf(read, "p-flaky")).toEqual({ "o-bug": true });
   });
 });

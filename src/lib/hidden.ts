@@ -4,7 +4,7 @@ import { tasks, taskValues } from "@/db/schema";
 import { logActivityIn, type ActivityEntry, type Ring } from "./activity";
 import { loadProperties, type Tx } from "./queries";
 import type { TaskValue } from "./types";
-import { carriesValue, hidBy, withoutHidden } from "./when";
+import { hidBy, missedWhenHidden, withoutHidden } from "./when";
 
 /** One value a write took away because its property stopped showing. */
 export type Dropped = { taskId: string; propertyId: string; name: string };
@@ -77,7 +77,7 @@ export async function dropHidden(
     await tx
       .delete(taskValues)
       .where(and(eq(taskValues.taskId, taskId), inArray(taskValues.propertyId, gone)));
-    const lost = properties.filter((p) => gone.includes(p.id) && carriesValue(values[p.id]));
+    const lost = properties.filter((p) => gone.includes(p.id) && missedWhenHidden(values[p.id]));
     if (!lost.length) continue;
     for (const p of lost) dropped.push({ taskId, propertyId: p.id, name: p.name });
     entries.push({

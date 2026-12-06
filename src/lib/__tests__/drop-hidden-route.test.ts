@@ -260,6 +260,46 @@ describe("A value its task does not show is dropped", () => {
   });
 });
 
+describe("A hidden checkbox", () => {
+  it("an unticked box goes with no line, and a ticked one is named", async () => {
+    const { mine, projectId, type, bug, story, ids, valuesOf } = await bugs(false);
+    const { property: flaky } = await ok<{ property: Property }>(
+      mine.post(`/api/projects/${projectId}/properties`, { name: "Flaky", type: "checkbox" }),
+    );
+    await ok(
+      mine.patch(`/api/properties/${flaky.id}`, {
+        when: { propertyId: type.id, optionIds: [bug] },
+      }),
+    );
+    const lines = async (id: string) =>
+      (await ok<Detail>(mine.get(`/api/tasks/${id}`))).task.activity.filter(
+        (a) => a.kind === "value" && a.data.dropped,
+      );
+
+    /* Ticked and then unticked: it draws as a box nobody touched. */
+    const first = ids["First bug"];
+    await ok(mine.put(`/api/tasks/${first}/values/${flaky.id}`, { value: true }));
+    await ok(mine.put(`/api/tasks/${first}/values/${flaky.id}`, { value: false }));
+    expect((await valuesOf("First bug"))[flaky.id]).toBe(false);
+    const quiet = await ok<{ dropped: Dropped[] }>(
+      mine.put(`/api/tasks/${first}/values/${type.id}`, { value: story }),
+    );
+    expect(quiet.dropped).toEqual([]);
+    expect(await valuesOf("First bug")).not.toHaveProperty(flaky.id);
+    expect(await lines(first)).toEqual([]);
+
+    /* Ticked: it is named, and the task says so. */
+    const second = ids["Second bug"];
+    await ok(mine.put(`/api/tasks/${second}/values/${flaky.id}`, { value: true }));
+    const loud = await ok<{ dropped: Dropped[] }>(
+      mine.put(`/api/tasks/${second}/values/${type.id}`, { value: story }),
+    );
+    expect(loud.dropped).toEqual([{ taskId: second, propertyId: flaky.id, name: "Flaky" }]);
+    const [line] = await lines(second);
+    expect(line?.data).toMatchObject({ dropped: ["Flaky"], propertyIds: [flaky.id] });
+  });
+});
+
 describe("A rule that closes a circle", () => {
   it("a clear that breaks a circle is counted before it drops", async () => {
     const { mine, type, area, values } = await circle();

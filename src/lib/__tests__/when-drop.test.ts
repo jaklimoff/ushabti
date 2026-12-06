@@ -82,6 +82,32 @@ describe("values a task does not show", () => {
     expect(lost.map((p) => p.name)).toEqual(["Severity"]);
   });
 
+  it("asks nothing for an unticked box, and asks for a ticked one", () => {
+    const flaky: PropertyDTO = {
+      ...severity,
+      id: "p-flaky",
+      name: "Flaky",
+      type: "checkbox",
+      position: "Z",
+    };
+    const boxed = readWhens([type, severity, flaky]);
+    const unticked = { "p-type": "o-bug", "p-flaky": false };
+    expect(droppedBy(unticked, boxed, "p-type", "o-story")).toEqual([]);
+    expect(pickedDrops([{ values: unticked }], boxed, "p-type", "o-story").values).toBe(0);
+    expect(
+      ruleDrops([{ values: { ...unticked, "p-type": "o-story" } }], boxed, "p-flaky", null),
+    ).toEqual({ tasks: 0, names: [] });
+    // The row still goes: it is not shown, it only asks nothing.
+    expect(withoutHidden({ ...unticked, "p-type": "o-story" }, boxed)).toEqual({
+      "p-type": "o-story",
+    });
+
+    const ticked = { "p-type": "o-bug", "p-flaky": true };
+    const lost = droppedBy(ticked, boxed, "p-type", "o-story");
+    expect(lost.map((p) => p.name)).toEqual(["Flaky"]);
+    expect(changeAsked(type, "o-story", lost)).toBe("Change Type to Story? Flaky loses its value.");
+  });
+
   it("takes away every row that does not show, empty or not", () => {
     const story = { ...bug, "p-type": "o-story", "p-repro": null };
     expect(withoutHidden(story, all)).toEqual({ "p-type": "o-story" });

@@ -119,12 +119,23 @@ export function carriesValue(value: TaskValue | undefined): boolean {
   return !Array.isArray(value) || value.length > 0;
 }
 
+/**
+ * True when hiding a value takes something a person would miss. An unticked
+ * box draws as one nobody touched, so its stored `false` goes without a
+ * question or a line. A sort and a filter still read it as a value.
+ */
+export function missedWhenHidden(value: TaskValue | undefined): boolean {
+  return value !== false && carriesValue(value);
+}
+
 /** The properties that hold a value on this task and that it does not show. */
 export function hiddenOf(
   values: Record<string, TaskValue>,
   properties: PropertyDTO[],
 ): PropertyDTO[] {
-  return properties.filter((p) => carriesValue(values[p.id]) && !isShown(p, values, properties));
+  return properties.filter(
+    (p) => missedWhenHidden(values[p.id]) && !isShown(p, values, properties),
+  );
 }
 
 /** The values with every one that does not show taken away, empty or not. */

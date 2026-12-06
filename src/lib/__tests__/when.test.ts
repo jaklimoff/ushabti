@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isShown, readWhen, readWhens, whenSaid } from "../when";
+import { carriesValue, isShown, missedWhenHidden, readWhen, readWhens, whenSaid } from "../when";
 import { NO_VALUE_KEY, type PropertyDTO, type PropertyOptionDTO } from "../types";
 
 function option(id: string, name: string): PropertyOptionDTO {
@@ -227,6 +227,22 @@ describe("whether a property shows for a task", () => {
     expect(isShown(readRepro, { "p-type": "o-bug", "p-level": "o-high" }, chain)).toBe(true);
     expect(isShown(readLevel, { "p-type": "o-story", "p-level": "o-high" }, chain)).toBe(false);
     expect(isShown(readRepro, { "p-type": "o-story", "p-level": "o-high" }, chain)).toBe(false);
+  });
+});
+
+describe("what a hidden value takes away", () => {
+  it("misses a ticked box and anything filled in", () => {
+    for (const value of [true, "High", "o-bug", 0, ["o-a"]])
+      expect(missedWhenHidden(value)).toBe(true);
+  });
+
+  it("misses no unticked box, which draws as one nobody touched", () => {
+    expect(missedWhenHidden(false)).toBe(false);
+    for (const value of [null, undefined, "", []]) expect(missedWhenHidden(value)).toBe(false);
+  });
+
+  it("still reads an unticked box as a value everywhere else", () => {
+    expect(carriesValue(false)).toBe(true);
   });
 });
 
