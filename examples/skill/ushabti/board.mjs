@@ -698,7 +698,10 @@ function valueText(data, property, value) {
     return property.options.find((o) => o.id === value)?.name ?? "?";
   if (property.type === "multi_select")
     return value.map((id) => property.options.find((o) => o.id === id)?.name ?? "?").join(",");
-  if (property.type === "person") return data.members.find((m) => m.id === value)?.name ?? "?";
+  if (property.type === "person") {
+    const left = (data.former ?? []).find((f) => f.id === value);
+    return data.members.find((m) => m.id === value)?.name ?? (left ? `${left.name} (left)` : "?");
+  }
   if (property.type === "checkbox") return value ? property.name : "";
   if (property.type === "link") return value.join(" ");
   if (property.type === "relation") return value.map((id) => taskWord(data, id)).join(", ");
@@ -755,6 +758,41 @@ async function linkWork(method) {
     await call("DELETE", `/api/tasks/${waits.id}/blockers/${blocker.id}`);
     console.log(`${waits.key} no longer waits on ${blocker.key}`);
   }
+}
+
+/**
+ * The groups `list` prints, in the board's order and with the board's names,
+ * as `buildColumns()` in the app makes its columns. A task whose value fits
+ * no group falls to the last one, so no task is ever left out.
+ */
+function listGroups(data, group, tasks) {
+  const groups = [];
+  let key;
+  if (group.type === "checkbox") {
+    groups.push({ id: "true", name: group.name, tasks: [] });
+    groups.push({ id: "false", name: `Not ${group.name.toLowerCase()}`, tasks: [] });
+    key = (value) => (value === true ? "true" : "false");
+  } else {
+    if (group.type === "person") {
+      for (const m of data.members) groups.push({ id: m.id, name: m.name, tasks: [] });
+      for (const f of data.former ?? []) {
+        if (data.members.some((m) => m.id === f.id)) continue;
+        groups.push({ id: f.id, name: `${f.name} (left)`, tasks: [] });
+      }
+      groups.push({ id: null, name: "Unassigned", tasks: [] });
+    } else {
+      for (const o of group.options) groups.push({ id: o.id, name: o.name, tasks: [] });
+      groups.push({ id: null, name: `No ${group.name.toLowerCase()}`, tasks: [] });
+    }
+    key = (value) => {
+      if (Array.isArray(value)) return value.length ? value[0] : null;
+      return value === undefined || value === "" ? null : value;
+    };
+  }
+  const byId = new Map(groups.map((g) => [g.id, g]));
+  const fallback = byId.get(null) ?? groups[groups.length - 1];
+  for (const task of tasks) (byId.get(key(task.values[group.id])) ?? fallback).tasks.push(task);
+  return groups;
 }
 
 function taskLine(data, task) {
@@ -971,10 +1009,12 @@ finish and watch need an agent token.`);
 
   async list() {
     const data = await board();
-    /* A list keeps the property it once grouped by but never reads it, so the
-       columns below come from a board or from nothing. */
-    const boards = data.views.filter((v) => v.kind !== "list");
-    const view = boards.find((v) => v.isDefault) ?? boards[0];
+    /* Only a board and a roadmap group. A list and a timeline keep the
+       property they once grouped by but never read it, so the groups below
+       come from the main view when it groups, else from the first view that
+       does, else from nothing. */
+    const grouped = data.views.filter((v) => v.kind === "board" || v.kind === "roadmap");
+    const view = grouped.find((v) => v.isDefault) ?? grouped[0];
     const group = data.properties.find((p) => p.id === view?.groupById) ?? null;
     const held = new Set(data.runs.map((r) => r.taskId));
 
@@ -987,11 +1027,10 @@ finish and watch need an agent token.`);
       return;
     }
 
-    for (const option of [...group.options, { id: null, name: `No ${group.name}` }]) {
-      const inColumn = tasks.filter((t) => (t.values[group.id] ?? null) === option.id);
-      if (!inColumn.length) continue;
-      console.log(`${option.name.toUpperCase()} (${inColumn.length})`);
-      for (const task of inColumn) console.log(taskLine(data, task));
+    for (const column of listGroups(data, group, tasks)) {
+      if (!column.tasks.length) continue;
+      console.log(`${column.name.toUpperCase()} (${column.tasks.length})`);
+      for (const task of column.tasks) console.log(taskLine(data, task));
     }
   },
 

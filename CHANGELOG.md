@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **The agent skill's `list` shows every task on a board grouped by a person or a checkbox.** It printed only the unassigned or unticked tasks before. Now it prints a group for each member who holds a task, then for each former member, then Unassigned; a checkbox board prints its ticked and not ticked tasks. A task that fits no group prints in the last one. The grouping comes from the main view when it is a board or a roadmap, else from the first one, and never from a list or a timeline. Run `board.mjs update` to get it.
 - **A far-off date no longer hangs the roadmap or the timeline.** A date of a task, and a start, target or shipped day of an option, has to fall between 1900-01-01 and 2200-12-31, and a date outside it is refused with a sentence that says so. A day already stored outside the range, or brought in by an import, stays as it is: the axis reaches at most ten years each side of today and cuts a bar or a point at its edge. A sprint that follows one dated past 9999 no longer fails to close.
 
 ## 0.68.0 — 2026-12-05
