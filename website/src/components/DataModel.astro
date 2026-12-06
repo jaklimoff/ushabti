@@ -1,32 +1,55 @@
 ---
 // The schema, drawn. Colours come from the page's tokens, so it reads in both
 // themes and stays sharp at any size.
-const B = { w: 132, h: 44 }
+const B = { w: 160, h: 44 }
+
+// Six columns, one for each group: who signs in and what is theirs alone, the
+// project's doors, its structure, its views, its tasks, and what hangs off a task.
+const X = [24, 204, 384, 564, 744, 924]
+const W = X[5] + B.w + 24
+const H = 544
 
 type Box = { id: string; x: number; y: number; label: string; sub: string; accent?: boolean }
 
 const boxes: Box[] = [
-  { id: 'users', x: 24, y: 24, label: 'users', sub: 'human or agent', accent: true },
-  { id: 'members', x: 190, y: 24, label: 'project_members', sub: 'owner, admin or member' },
-  { id: 'projects', x: 356, y: 24, label: 'projects', sub: 'one board' },
+  { id: 'users', x: X[0], y: 24, label: 'users', sub: 'human or agent', accent: true },
+  { id: 'members', x: X[1], y: 24, label: 'project_members', sub: 'owner, admin or member' },
+  { id: 'projects', x: X[2], y: 24, label: 'projects', sub: 'one board' },
 
-  { id: 'tokens', x: 24, y: 112, label: 'agent_tokens', sub: 'sha-256, one project' },
-  { id: 'sessions', x: 24, y: 186, label: 'sessions', sub: '30 days' },
+  { id: 'tokens', x: X[0], y: 112, label: 'agent_tokens', sub: 'sha-256, one project' },
+  { id: 'personal', x: X[0], y: 180, label: 'personal_tokens', sub: "a person's, every project" },
+  { id: 'sessions', x: X[0], y: 248, label: 'sessions', sub: '30 days' },
+  { id: 'resets', x: X[0], y: 316, label: 'password_resets', sub: 'one link, used once' },
+  { id: 'lists', x: X[0], y: 404, label: 'lists', sub: "one person's, many projects" },
+  { id: 'charts', x: X[0], y: 472, label: 'charts', sub: "one person's, on Home" },
+  { id: 'listSources', x: X[1], y: 404, label: 'list_sources', sub: 'project + rules' },
+  { id: 'chartSources', x: X[1], y: 472, label: 'chart_sources', sub: 'project + option' },
 
-  { id: 'properties', x: 356, y: 112, label: 'properties', sub: 'name + type' },
-  { id: 'views', x: 522, y: 112, label: 'views', sub: 'name + grouping' },
-  { id: 'tasks', x: 688, y: 112, label: 'tasks', sub: 'title + rank' },
+  { id: 'invites', x: X[1], y: 112, label: 'project_invites', sub: 'email + role' },
+  { id: 'webhooks', x: X[1], y: 200, label: 'webhooks', sub: 'url + secret' },
+  { id: 'deliveries', x: X[1], y: 268, label: 'webhook_deliveries', sub: 'one try and its answer' },
 
-  { id: 'options', x: 356, y: 200, label: 'property_options', sub: 'name + colour' },
-  { id: 'values', x: 522, y: 200, label: 'task_values', sub: 'task × property → JSON', accent: true },
+  { id: 'properties', x: X[2], y: 112, label: 'properties', sub: 'name + type' },
+  { id: 'options', x: X[2], y: 200, label: 'property_options', sub: 'name + colour' },
 
-  { id: 'checklist', x: 688, y: 200, label: 'checklist_items', sub: 'text + done' },
-  { id: 'comments', x: 688, y: 268, label: 'comments', sub: 'author → users' },
-  { id: 'activity', x: 688, y: 336, label: 'activity', sub: 'actor → users' },
-  { id: 'runs', x: 688, y: 404, label: 'agent_runs', sub: 'one open per task' },
+  { id: 'lenses', x: X[3], y: 24, label: 'view_lenses', sub: "one person's rules" },
+  { id: 'views', x: X[3], y: 112, label: 'views', sub: 'name + grouping' },
+  { id: 'values', x: X[3], y: 200, label: 'task_values', sub: 'task × property → JSON', accent: true },
+  { id: 'concerns', x: X[3], y: 336, label: 'activity_concerns', sub: 'who a line concerns' },
 
-  { id: 'steps', x: 522, y: 476, label: 'agent_run_steps', sub: 'the plan' },
-  { id: 'log', x: 688, y: 476, label: 'agent_run_log', sub: 'append only' },
+  { id: 'tasks', x: X[4], y: 112, label: 'tasks', sub: 'title + rank' },
+  { id: 'checklist', x: X[4], y: 200, label: 'checklist_items', sub: 'text + done' },
+  { id: 'comments', x: X[4], y: 268, label: 'comments', sub: 'author → users' },
+  { id: 'activity', x: X[4], y: 336, label: 'activity', sub: 'actor → users' },
+  { id: 'runs', x: X[4], y: 404, label: 'agent_runs', sub: 'one open per task' },
+
+  { id: 'steps', x: X[3], y: 476, label: 'agent_run_steps', sub: 'the plan' },
+  { id: 'log', x: X[4], y: 476, label: 'agent_run_log', sub: 'append only' },
+
+  { id: 'links', x: X[5], y: 112, label: 'task_links', sub: 'blocks or parent' },
+  { id: 'versions', x: X[5], y: 200, label: 'description_versions', sub: 'before + after' },
+  { id: 'attachments', x: X[5], y: 268, label: 'attachments', sub: 'a key in the bucket' },
+  { id: 'followers', x: X[5], y: 336, label: 'task_followers', sub: 'who follows, and why' },
 ]
 
 const byId = new Map(boxes.map((b) => [b.id, b]))
@@ -40,22 +63,36 @@ const right = (id: string) => at(id).x + B.w
 const bottom = (id: string) => at(id).y + B.h
 const mid = (id: string) => at(id).y + B.h / 2
 
+// Two spines run between columns rather than behind a box, so a branch never
+// reads as a join between two boxes that are only stacked.
+const doors = X[2] - 12
+const parts = X[5] - 12
+
 // Straight and elbowed connectors, written as paths so nothing overlaps a box.
 const lines = [
   `M${right('users')} ${mid('users')} H${at('members').x}`,
   `M${right('members')} ${mid('members')} H${at('projects').x}`,
-  `M${cx('users')} ${bottom('users')} V${mid('tokens')} H${at('tokens').x}`,
-  `M${cx('users')} ${bottom('users')} V${mid('sessions')} H${at('sessions').x}`,
+  `M${cx('users')} ${bottom('users')} V${mid('charts')}`,
+  `M${right('lists')} ${mid('lists')} H${at('listSources').x}`,
+  `M${right('charts')} ${mid('charts')} H${at('chartSources').x}`,
+  `M${cx('projects')} ${bottom('projects')} V90 H${doors} V${mid('webhooks')} H${right('webhooks')}`,
+  `M${doors} ${mid('invites')} H${right('invites')}`,
+  `M${cx('webhooks')} ${bottom('webhooks')} V${at('deliveries').y}`,
   `M${cx('projects')} ${bottom('projects')} V${at('properties').y}`,
   `M${cx('projects')} ${bottom('projects')} V90 H${cx('views')} V${at('views').y}`,
   `M${cx('projects')} ${bottom('projects')} V90 H${cx('tasks')} V${at('tasks').y}`,
+  `M${cx('lenses')} ${bottom('lenses')} V${at('views').y}`,
   `M${cx('properties')} ${bottom('properties')} V${at('options').y}`,
   `M${cx('tasks')} ${bottom('tasks')} V${at('checklist').y}`,
   `M${cx('tasks')} ${bottom('tasks')} V${mid('comments')} H${right('comments')} `,
   `M${cx('tasks')} ${bottom('tasks')} V${mid('activity')} H${right('activity')}`,
   `M${cx('tasks')} ${bottom('tasks')} V${mid('runs')} H${right('runs')}`,
+  `M${at('activity').x} ${mid('activity')} H${right('concerns')}`,
   `M${cx('runs')} ${bottom('runs')} V${at('log').y}`,
   `M${cx('runs')} ${bottom('runs')} V454 H${cx('steps')} V${at('steps').y}`,
+  `M${right('tasks')} ${mid('tasks')} H${at('links').x}`,
+  `M${parts} ${mid('tasks')} V${mid('followers')}`,
+  ...['versions', 'attachments', 'followers'].map((id) => `M${parts} ${mid(id)} H${at(id).x}`),
 ]
 
 // task_values is the interesting one: it points at both sides. Routed clear of
@@ -68,15 +105,19 @@ const joins = [
 
 <figure class="erd not-content">
   <div class="erd-scroll">
-    <svg viewBox="0 0 852 544" role="img" aria-labelledby="erd-title erd-desc">
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="erd-title erd-desc">
       <title id="erd-title">The Ushabti data model</title>
       <desc id="erd-desc">
-        Users join projects through project_members and may be humans or agents. A project holds
-        properties, views and tasks. A property holds options. Every task value is one row in
-        task_values, keyed by task and property. A task also holds checklist items, comments,
-        activity and agent runs, and a run holds its plan and its log. The dashed lines are the two
-        halves of a value: every row in task_values names a task and a property, and a select value
-        holds the id of one of that property's options.
+        Users join projects through project_members and may be humans or agents. A user holds
+        agent tokens, personal tokens, sessions and password resets, and a person's own lists and
+        charts, each with its sources. A project holds invites, webhooks with their deliveries,
+        properties, views and tasks. A property holds options, and a view holds each person's lens.
+        Every task value is one row in task_values, keyed by task and property. A task also holds
+        links to other tasks, checklist items, comments, description versions, attachments,
+        followers, activity and agent runs. A line of activity holds who it concerns, and a run
+        holds its plan and its log. The dashed lines are the two halves of a value: every row in
+        task_values names a task and a property, and a select value holds the id of one of that
+        property's options.
       </desc>
 
       {lines.map((d) => <path d={d} class="wire" fill="none" />)}
@@ -120,7 +161,7 @@ const joins = [
 
   svg {
     display: block;
-    min-width: 620px;
+    min-width: 860px;
     width: 100%;
     height: auto;
   }

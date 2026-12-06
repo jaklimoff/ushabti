@@ -156,3 +156,36 @@ describe("the API pages hold together", () => {
     expect(block).toBe(read("examples/agent.mjs"));
   });
 });
+
+/* Every table the schema makes, by the name Postgres knows it by. */
+function tables(): string[] {
+  const source = read("src/db/schema.ts");
+  return [...source.matchAll(/pgTable\(\s*"(\w+)"/g)].map((m) => m[1]);
+}
+
+describe("the data model follows the schema", () => {
+  const all = tables();
+
+  it("reads the tables of the schema", () => {
+    expect(all.length).toBeGreaterThanOrEqual(31);
+    expect(all).toContain("chart_sources");
+  });
+
+  it("names every table on the page, in the drawing and in the README", () => {
+    const page = read("website/src/content/docs/internals/data-model.mdx");
+    const drawing = read("website/src/components/DataModel.astro");
+    const readme = read("README.md");
+    expect(
+      all.filter((t) => !page.includes(`| \`${t}\` |`)),
+      "data-model.mdx",
+    ).toEqual([]);
+    expect(
+      all.filter((t) => !drawing.includes(`label: '${t}'`)),
+      "DataModel.astro",
+    ).toEqual([]);
+    expect(
+      all.filter((t) => !new RegExp(`\\b${t}\\b`).test(readme)),
+      "README.md",
+    ).toEqual([]);
+  });
+});

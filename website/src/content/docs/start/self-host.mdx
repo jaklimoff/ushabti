@@ -129,14 +129,15 @@ commit by the same workflow. Pick either.
 | Tag        | What it is                                       | Use it for                     |
 | ---------- | ------------------------------------------------ | ------------------------------ |
 | `:latest`  | The newest release                               | Production. The default.       |
-| `0.26.0`   | One release                                      | Production, pinned.            |
+| `x.y.z`    | One release, by its number                       | Production, pinned.            |
 | `:edge`    | `main`, rebuilt each night                        | Trying things. **Not** production. |
 
 `docker-compose.prod.yml` pulls `:latest` unless `USHABTI_VERSION` says otherwise, so every
-`pull` takes the newest release. Pin one in `.env` to choose when you move:
+`pull` takes the newest release. Pin one in `.env` to choose when you move. Put the number of a
+release from the [changelog](/releases/changelog/) in place of `x.y.z`:
 
 ```bash
-USHABTI_VERSION=0.26.0
+USHABTI_VERSION=x.y.z
 ```
 
 Add `--build` to the compose command to build the image from your own checkout instead of pulling.
@@ -148,8 +149,10 @@ docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-The container's command is `node scripts/migrate.mjs && node server.js`, so **every start applies
+The container's command is `node scripts/migrate.mjs && exec node server.js`, so **every start applies
 any migration the database has not seen**. There is no separate migration step to remember.
+`exec` makes the server PID 1 once the migration is done, so it hears `SIGTERM` and a deploy stops it
+at once.
 
 Check the [changelog](/releases/changelog/) before a jump: some releases carry a note. The
 0.3.0 upgrade, for example, closes any open run whose agent last reported over thirty minutes ago
@@ -162,7 +165,7 @@ It needs no session and no token, and the answer names no project, user or count
 Uptime Kuma, a load balancer or a Kubernetes probe at it:
 
 ```json title="200"
-{ "ok": true, "listening": true, "version": "0.64.0" }
+{ "ok": true, "listening": true, "version": "x.y.z" }
 ```
 
 `version` is the release the process runs. `listening` says whether this process hears changes to

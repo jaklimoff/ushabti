@@ -81,7 +81,7 @@ seed a database you care about.
   <TabItem label="VS Code dev container">
 
 `.devcontainer/devcontainer.json` points at the same compose file. **Reopen in Container** puts your
-editor inside the `app` service, with ports 3050 and 5432 forwarded.
+editor inside the `app` service, with ports 3050 (the app) and 9050 (RustFS, the file bucket) forwarded.
 
   </TabItem>
   <TabItem label="Without Docker">
@@ -115,8 +115,11 @@ you already run.
 ## What the dev setup is doing
 
 - `postgres:18`, published on `127.0.0.1:5435` and health-checked with `pg_isready`.
-- The app from `Dockerfile.dev` (`node:24-bookworm-slim`), running
-  `npm install && npm run db:push -- --force && npm run dev`.
+- The app from `Dockerfile.dev` (`node:24-bookworm-slim`). It runs `npm install`, then
+  `npm run db:push -- --force`, then `npm run dev` under `scripts/dev-server.mjs`, which starts it
+  again when it crashes. Beside it runs `scripts/dev-route-watch.mjs`, which restarts the dev server
+  when a route file comes or goes, because Docker Desktop does not pass that event through the bind
+  mount.
 - Your source is bind-mounted at `/workspace`; `node_modules` and `.next` are named volumes, so they
   do not fight your host.
 - File-watch polling is on, so hot reload works on macOS and Windows.

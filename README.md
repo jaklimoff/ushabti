@@ -210,8 +210,8 @@ docker compose -f docker-compose.prod.yml up -d
 This pulls [`jaklimoff/ushabti:latest`](https://hub.docker.com/r/jaklimoff/ushabti),
 the newest release, applies the migrations and serves the app on
 `127.0.0.1:3000`. Add `--build` to build the image here instead, or pin a
-release in `.env`, such as `USHABTI_VERSION=0.26.0`, so that a `pull` moves you
-only when you say so.
+release in `.env`, as `USHABTI_VERSION=x.y.z` with a number from the
+[changelog](CHANGELOG.md), so that a `pull` moves you only when you say so.
 
 It needs Docker and little else: one Node image and one PostgreSQL 18
 container, built for amd64 and arm64.
@@ -230,7 +230,7 @@ docker compose -f docker-compose.prod.yml exec -T db \
   pg_dump -U ushabti -Fc ushabti > ushabti-$(date +%F).dump
 ```
 
-Then pin the release you want in `.env`, as `USHABTI_VERSION=0.22.0`, rather
+Then pin the release you want in `.env`, as `USHABTI_VERSION=x.y.z`, rather
 than follow `latest`, so a restart never brings a release you did not choose.
 Then pull and start it:
 
@@ -324,9 +324,14 @@ Container" puts your editor inside the `app` service.
 npm run lint       # ESLint
 npm run format     # Prettier
 npm run typecheck  # the app and the specs
-npm test           # unit tests for the rank and grouping logic
-npm run test:e2e   # Playwright, against the dev server
+npm test           # Vitest: node and Chromium
+npm run test:e2e   # Playwright: the production build when CI is set
 ```
+
+`npm test` runs two Vitest projects. The node project runs the unit tests and
+the route tests, each route against an in-memory PostgreSQL (PGlite) with every
+migration applied. The browser project draws the components in Chromium, so it
+needs the browser Playwright installs.
 
 Every one of them runs on each pull request, together with the production build.
 A CodeQL scan runs on every push to main, once a week, and by hand.
@@ -352,14 +357,23 @@ that takes a token, opens a run and is taken over.
 ```
 users ── project_members ── projects
   │ (human or agent)            ├── properties ── property_options
-  │                             ├── views          (name + grouping property)
-  └── agent_tokens              └── tasks ── task_values   (task × property → JSON)
-                                         ├── checklist_items
+  ├── agent_tokens              ├── project_invites
+  ├── personal_tokens           ├── views ── view_lenses
+  ├── sessions                  ├── webhooks ── webhook_deliveries
+  ├── password_resets           └── tasks ── task_values   (task × property → JSON)
+  ├── lists ── list_sources              ├── task_links
+  └── charts ── chart_sources            ├── checklist_items
                                          ├── comments
-                                         ├── activity
+                                         ├── description_versions
+                                         ├── attachments
+                                         ├── task_followers
+                                         ├── activity ── activity_concerns
                                          └── agent_runs ── agent_run_steps
                                                         └── agent_run_log
 ```
+
+[The data model](https://ushabti.dev/internals/data-model/) says what each
+table holds.
 
 An agent is a row in `users`, so everything that points at a person — an
 assignee, a comment author, an activity actor — points at an agent just as

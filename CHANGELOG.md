@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **The start pages and the data model match the repo.** The dev container page names ports 3050 and 9050 and the dev server's own scripts, the self-host page shows the image's `exec node server.js`, and the configuration page names `HOST`. A version in an example reads `x.y.z`, so it does not go stale. The data model page and its drawing show all 31 tables in groups, and a test now fails when a table of the schema is not on them.
 - **An unticked box loses nothing when its rule hides it.** A checkbox that was ticked and unticked again now behaves like one nobody touched: changing the select that hides it asks nothing and writes no line in the activity. A ticked box still asks first and is named in the line.
 - **Moving a card an agent holds says "You took it over" only once it worked.** A take-over that failed shows only why. The card preview of a project with no tasks draws a chip for a Tasks property, the hint under a new task's box is set in the board's own font, and a link value with too many entries is refused at once.
 - **On a phone the board keeps its heading, and a crashed page keeps its bar.** The project's name is the board's heading again, beside the button that opens the sidebar rather than inside it, and a screen reader reads it where the name has no room. A page that broke on a phone shows the bar with the mark that opens the sidebar, so **Try again** is no longer the only way off.

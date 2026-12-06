@@ -97,6 +97,7 @@ receiver is on their own machine. `docker-compose.prod.yml` deliberately does no
 | `USHABTI_VERSION`         | `latest`             | The image tag `docker-compose.prod.yml` pulls. Pin a release here.     |
 | `NODE_ENV`                | set by the image     | `production` marks the session cookie `secure`, so plain HTTP breaks sign-in. |
 | `PORT` / `HOSTNAME`       | `3000` / `0.0.0.0`   | Baked into the production image.                                       |
+| `HOST`                    | `0.0.0.0`            | The address `npm run start` binds, on a checkout. It sets `HOSTNAME` for the server, because a shell that exports `HOSTNAME` would hand the server the machine's own name. |
 | `NEXT_TELEMETRY_DISABLED` | `1` in both images   | Next.js telemetry is off.                                              |
 | `CI`                      | unset                | When set, Playwright serves the **production build** instead of the dev server. |
 | `NEXT_PHASE` / `NEXT_RUNTIME` | set by Next.js   | Never set these. The build reads no `DATABASE_URL`; instrumentation runs only in Node. |

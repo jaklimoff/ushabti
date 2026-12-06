@@ -16,7 +16,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components'
 | Live | Server-sent events fed by Postgres `LISTEN`/`NOTIFY` |
 | Auth | scrypt password hashes, a session cookie whose SHA-256 digest is in the database |
 | Styling | CSS modules. No framework |
-| Tests | Vitest for the rules, Playwright for the screens |
+| Tests | `npm test` runs Vitest in two projects: node, for the rules and the routes against an in-memory PostgreSQL (PGlite), and Chromium, for the components. `npm run test:e2e` runs Playwright for the screens |
 
 ## The layout of the source
 

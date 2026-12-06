@@ -169,6 +169,8 @@ CHANGELOG says which.
   state, no sub-issues and no option order, and its values carry no types, so
   every other field is named on the preview and left behind. A file cut short
   of `totalCount` says so first: gh stops at 30 items without a word.
+  The GraphQL export in `docs/import.md` is the fuller way in: it brings every
+  single select, sub-issues and closed issues, which the item list cannot.
 
 - **A date rule can name a window of days.** A rule named one day, so "due this
   week" had to be rewritten every week — and the view a small team opens every
