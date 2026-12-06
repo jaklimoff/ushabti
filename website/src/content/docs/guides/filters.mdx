@@ -51,13 +51,21 @@ nobody's name is saved in the rule.
 Me sits beside the other values like any of them, so `Me, or Unassigned` is one rule. An agent reads
 Me as itself.
 
+## 5. "Current" is whichever option holds today
+
+A select whose options carry dates, such as a sprint or a release, offers **Current** among its
+values. It is the option whose start and target hold today, in the project's time zone. A sprint
+past its end stays current until somebody ships it, so a sprint board moves on at a press of
+**Ship** and never on a clock. Like Me, it is a value, so `Sprint is current, or nothing yet` is one
+rule, and nobody edits the rule when the next sprint begins.
+
 ## The operators
 
 <div class="ops">
 
 | Property type                     | Operators, in menu order (the first is the default) |
 | --------------------------------- | ---------------------------------------------------- |
-| select · multi-select · person    | `is` · `is not`                                       |
+| select · sprint · multi-select · person | `is` · `is not`                            |
 | checkbox                          | `is`                                                  |
 | text                              | `contains` · `does not contain` · `is empty` · `is not empty` |
 | link                              | `contains` · `does not contain` · `is empty` · `is not empty` — `contains` matches any link of the list |

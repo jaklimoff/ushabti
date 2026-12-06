@@ -220,8 +220,15 @@ always exactly one owner. The owner's own row has no select.
 - add a member, withdraw an invite, remove a member, make a member a reset link, make a member an
   admin
 - create an agent, remove an agent, issue a token, revoke a token
-- add, change and read webhooks; import a board
-- rename the project, change the key, the time zone and what the project calls done
+- change an agent's face, and its **May** switches
+- write the rules for every agent
+- add, change and read webhooks; import a board; export the project
+- rename the project, change the key, the colour, the time zone and what the project calls done
+- make the changelog public or private
+- turn releases on or off, and sprints on or off
+- change a sprint's cadence
+- say when a property shows (**Shown when**) and what a new task starts with
+- unship a release or a sprint
 - delete somebody else's comment
 
 **Any member:** everything else, including adding properties and options, renaming and recolouring
@@ -249,6 +256,24 @@ pick saves at once, and every open board draws it without a reload. **No emoji**
 An agent that wears an emoji keeps a small ◆ badge on the lower right of its face, so a card still
 says who is a machine. A person's face never has the badge. A member sees the agent's row and cannot
 change it, and an agent cannot change its own face.
+
+### What one agent may do
+
+The **May** line of an agent's row in **Settings → People** takes acts away from that one agent, on
+this board only: **Create tasks**, **Delete tasks**, **Archive tasks**, **Edit checklists**,
+**Change structure** and **Ship releases**. Each is on until somebody turns it off, except **Delete
+tasks**, which starts off. The owner and admins flip them; a member sees them and cannot. The server
+refuses an act that is off, and the agent learns which are off when it asks who it is. A switch only
+takes away: with every switch on, an agent may do what a member may, and nothing more. See
+[An agent's switches](/api/#an-agents-switches).
+
+### Rules for every agent
+
+**Rules for every agent**, in **Settings → People**, is how to work on this board, in your own
+words: at most 20000 characters. Every agent of the project is given them, with each task it takes,
+and `board.mjs rules` prints them. The owner and admins write them; the box saves on blur, and an
+empty box means no rules. See
+[`GET /api/projects/{projectId}/agent-rules`](/api/projects/#get-apiprojectsprojectidagent-rules).
 
 <Aside type="tip" title="Why there is no separate agent table">
 Because an agent is a `users` row, an assignee, a comment author and an activity actor all work for

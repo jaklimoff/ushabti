@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **The settings and people guides name every control of the account and of an agent.** The account part names your face, personal tokens and the email when an agent waits; the project page names its colour. The people guide has a part on an agent's **May** switches and one on the rules for every agent, and its list of what only an admin may do is complete. The filters guide names a sprint and "is current".
 - **The docs site has a guide for the Inbox and one for the changelog.** The Inbox guide says what brings a task in, how to follow and unfollow, what counts as new and how the chips narrow it. The changelog guide says what a ship puts in it, where it is in the app, and how to make it public and private again.
 - **The task panel guide covers files, history and mentions.** It says how a file is added, shown and removed, and what a server with no bucket shows; how to see what an edit of the description changed and put it back; how a picked name reads as a chip and comes out; and what each of the task menu's seven items does.
 - **The skill page lists every command of `board.mjs`.** It shows the list `node board.mjs help` prints, in its order, with `--project`, `--file` and the watcher's flags. A test now fails when a command of `board.mjs` is not on the page.

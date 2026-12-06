@@ -85,6 +85,9 @@ option and the setting falls back to archived by itself; nothing has to be tidie
 **Pick** on the Done when tile asks for the property. Its row then carries the options as pills
 under **Counts as done**, and each press saves at once. The last pill off turns Done when off.
 
+**Colour**, owner and admins, is the colour of the project's square on Home and in the sidebar.
+Each swatch carries the key, so you see the square people will know. A click saves at once.
+
 **Time zone**, owner and admins, saving on blur, is the zone this project's day is worked out in — an
 IANA name such as `Europe/Berlin`, `America/New_York` or `UTC`, which is where every project starts.
 The note under the box says which day it is there right now.
@@ -122,11 +125,21 @@ Behind your avatar, not in project settings: **`/account`**.
 - **Name** — what cards, comments and the activity log call you.
 - **Colour** — eleven swatches, each wearing your initials so you can see how it will look on a card.
   *"Pick one nobody else on your team is using."*
+- **Face** — **Initials**, or one emoji from a grid. A click saves at once. See
+  [Accounts](/guides/people/#accounts).
 - **Email** — read only. It is how you sign in and it cannot be changed yet.
 - **Password** — the one you use now, the new one, at least eight characters. Changing it **signs
   every session out**, this one too, and signs this browser back in at once, so a copy of its old
   cookie stops working.
 - **Other sessions** — *"2 other sessions are signed in"*, and **Sign out everywhere**.
+- **Personal tokens** — a token that is you, for a script. It opens every project you are a member
+  of, until it expires or you revoke it. Name it, pick when it expires, and press **Make token**;
+  the token is shown once. A new password and **Sign out everywhere** revoke every one of them. See
+  [Personal tokens](/api/auth/#personal-tokens).
+- **Notifications** — *Email me when an agent asks me something and nobody answers for 15
+  minutes*. One email per question; the board shows the question either way. It is there only when
+  the server has [mail set up](/start/configuration/#smtp_url-and-mail_from) and
+  [`USHABTI_URL`](/start/configuration/#ushabti_url) set.
 
 <Aside type="caution" title="This page needs the password you have">
 This page asks for the password you use now. If you cannot sign in at all, press **Forgot
