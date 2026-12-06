@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Button } from "./Button";
 import styles from "./ui.module.css";
 
 export function Section({
@@ -200,6 +201,24 @@ export function Meter({
 
 export function Note({ children }: { children: React.ReactNode }) {
   return <span className={styles.note}>{children}</span>;
+}
+
+/**
+ * A list that could not be read. It stands where the list would, so a failed
+ * read never looks like an empty list: "none yet" is an answer, and a read
+ * that failed has none.
+ */
+export function ReadFailed({ children, retry }: { children: React.ReactNode; retry: () => void }) {
+  return (
+    <Row>
+      <span role="alert" className={styles.readFailedSaid}>
+        {children}
+      </span>
+      <Button variant="ghost" onClick={retry}>
+        Try again
+      </Button>
+    </Row>
+  );
 }
 
 /**

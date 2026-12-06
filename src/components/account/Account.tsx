@@ -10,14 +10,12 @@ import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { Checkbox, ColorSwatches, FaceSwatches, Field, Input, Label } from "@/components/ui/Form";
 import { PasswordRow, RevealButton } from "@/components/ui/RevealButton";
 import { Card, Foot, PageHead, PageShell, Row, Section, Spacer } from "@/components/ui/Layout";
-import { Toasts, type Toast } from "@/components/ui/Toasts";
+import { Toasts, useToasts, type Notify } from "@/components/ui/Toasts";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import { AppBar, AppCrumb } from "@/components/ui/AppBar";
 import styles from "./account.module.css";
 import { PersonalTokens } from "./PersonalTokens";
-
-type Notify = (text: string, kind?: Toast["kind"]) => void;
 
 export function Account({
   user,
@@ -33,18 +31,11 @@ export function Account({
   gatewayHeaders?: readonly string[];
 }) {
   const router = useRouter();
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  /* A toast is for what failed. A save that worked shows itself: the
+     preview, the bar and the box already wear the new value. */
+  const { toasts, notify } = useToasts();
   /** How many times this page revoked every personal token. */
   const [revoked, setRevoked] = useState(0);
-  const seq = useRef(0);
-
-  // A toast is for what failed. A save that worked shows itself: the
-  // preview, the bar and the box already wear the new value.
-  const notify = useCallback<Notify>((text, kind = "error") => {
-    const id = (seq.current += 1);
-    setToasts((list) => [...list, { id, text, kind }]);
-    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 5200);
-  }, []);
 
   const [name, setName] = useState(user.name);
   const [color, setColor] = useState(user.color);

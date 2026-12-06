@@ -2,7 +2,8 @@ import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { planImport, previewOf } from "@/lib/import/plan";
 import { readTrello } from "@/lib/import/trello";
-import type { ImportPreviewDTO } from "@/lib/types";
+import type { BoardData, ImportPreviewDTO } from "@/lib/types";
+import { useBoard } from "@/components/board/store";
 import { ME, newProject, renderWithBoard } from "@/test/board";
 import trello from "@/test/fixtures/trello-small.json";
 import { ImportPanel } from "./ImportPanel";
@@ -103,4 +104,59 @@ test("an admin is offered the download before the import, and a member sees no r
     .toBeVisible();
   expect(page.getByText("Export", { exact: true }).elements()).toHaveLength(0);
   expect(download.elements()).toHaveLength(0);
+});
+
+/* The import writes past the store, so the store has to count it: a board
+   read that crossed it answers with the board from before it, and drawing that
+   would put the old board back on the screen. */
+function ProjectName() {
+  const { data } = useBoard();
+  return <span data-testid="project-name">{data.project.name}</span>;
+}
+
+test("a board read that crosses the import is not drawn", async () => {
+  const data = newProject();
+  const preview = previewFor(data);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let board: BoardData = data;
+  const { sent, ring } = await renderWithBoard(
+    <>
+      <ProjectName />
+      <ImportPanel />
+    </>,
+    data,
+    ({ method, path }) => {
+      if (method === "POST" && path.endsWith("/import/preview")) return { body: { preview } };
+      if (method === "POST" && path.endsWith("/import"))
+        return { body: { made: { importId: "i", tasks: 4, options: 1, already: 0 } } };
+      if (method === "GET" && path.endsWith("/board")) return { body: board };
+    },
+    {
+      hold: ({ method, path }) =>
+        method === "POST" && path.endsWith("/import") ? held : undefined,
+    },
+  );
+  const box = page.getByLabelText("The export to bring in");
+  await expect.element(box).toBeEnabled();
+  await userEvent.upload(
+    box,
+    new File([JSON.stringify(trello)], "trello.json", { type: "application/json" }),
+  );
+  await page.getByRole("button", { name: "Import 4 tasks" }).click();
+  await expect.poll(() => sent("POST", /\/import$/).length).toBe(1);
+
+  // A read goes out and is answered while the import is still out.
+  board = { ...data, project: { ...data.project, name: "From before the import" } };
+  const before = sent("GET", /\/board$/).length;
+  ring();
+  await expect.poll(() => sent("GET", /\/board$/).length).toBeGreaterThan(before);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await expect.element(page.getByTestId("project-name")).toHaveTextContent(data.project.name);
+
+  // Once the import is answered the board is read again, and that read lands.
+  board = { ...data, project: { ...data.project, name: "After the import" } };
+  release();
+  await expect.element(page.getByText("4 tasks and 1 option are on the board.")).toBeVisible();
+  await expect.element(page.getByTestId("project-name")).toHaveTextContent("After the import");
 });

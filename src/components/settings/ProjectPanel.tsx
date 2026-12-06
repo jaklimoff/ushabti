@@ -115,9 +115,11 @@ export function ProjectPanel({ files }: { files: boolean }) {
       /* The server is the one place that knows which zone names this
          runtime has, so its sentence is the one the row says. */
       notify(err instanceof Error ? err.message : "Could not save.");
-      setName(data.project.name);
-      setKey(data.project.key);
-      setZone(data.project.timeZone);
+      /* Only what this request carried goes back. A refused name must not
+         take away a zone somebody is still typing in the next box. */
+      if (patch.name !== undefined) setName(data.project.name);
+      if (patch.key !== undefined) setKey(data.project.key);
+      if (patch.timeZone !== undefined) setZone(data.project.timeZone);
     }
   }
 

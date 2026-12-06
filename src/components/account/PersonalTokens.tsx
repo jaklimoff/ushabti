@@ -8,7 +8,15 @@ import type { PersonalTokenDTO } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
 import { CopyField } from "@/components/ui/CopyField";
 import { Field, Input, Label, Select } from "@/components/ui/Form";
-import { Card, EmptyState, Foot, FootNote, Note, Section } from "@/components/ui/Layout";
+import {
+  Card,
+  EmptyState,
+  Foot,
+  FootNote,
+  Note,
+  ReadFailed,
+  Section,
+} from "@/components/ui/Layout";
 import type { Toast } from "@/components/ui/Toasts";
 import { TokenRow } from "@/components/ui/TokenRow";
 import styles from "./account.module.css";
@@ -46,10 +54,21 @@ export function PersonalTokens({
   const nameBox = useRef<HTMLInputElement>(null);
   const [made, setMade] = useState<{ id: string; secret: string } | null>(null);
 
+  /* Whether the last read of the list failed. A failed read is said as one,
+     never drawn as "no tokens yet". */
+  const [failed, setFailed] = useState(false);
+
+  /* Never throws: a failed read is said beside the list, not as a failure of
+     the make or the revoke that came before it. */
   const load = useCallback(async () => {
-    const res = await api.get<{ tokens: PersonalTokenDTO[] }>("/api/auth/tokens");
-    setTokens(res.tokens);
-    setNow(Date.now());
+    try {
+      const res = await api.get<{ tokens: PersonalTokenDTO[] }>("/api/auth/tokens");
+      setTokens(res.tokens);
+      setNow(Date.now());
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -60,10 +79,11 @@ export function PersonalTokens({
         if (!alive) return;
         setTokens(res.tokens);
         setNow(Date.now());
+        setFailed(false);
         // A secret just made is dead too once every token is revoked.
         if (revoked > 0) setMade(null);
       })
-      .catch(() => alive && setTokens([]));
+      .catch(() => alive && setFailed(true));
     return () => {
       alive = false;
     };
@@ -80,29 +100,39 @@ export function PersonalTokens({
       return;
     }
     setBusy(true);
+    let res: { token: PersonalTokenDTO; secret: string };
     try {
-      const res = await api.post<{ token: PersonalTokenDTO; secret: string }>("/api/auth/tokens", {
+      res = await api.post<{ token: PersonalTokenDTO; secret: string }>("/api/auth/tokens", {
         name: trimmed,
         days: expiresIn === "never" ? null : Number(expiresIn),
       });
-      setName("");
-      setMade({ id: res.token.id, secret: res.secret });
-      await load();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Could not make the token.");
-    } finally {
       setBusy(false);
+      return;
     }
+    /* The token is made. It goes on the list from the answer, newest first as
+       the list reads, so its secret is on screen even if the read after it
+       fails: the secret is never shown again. */
+    const token = res.token;
+    setName("");
+    setMade({ id: token.id, secret: res.secret });
+    setTokens((current) => [token, ...(current ?? []).filter((t) => t.id !== token.id)]);
+    setNow(Date.now());
+    await load();
+    setBusy(false);
   }
 
   async function revoke(token: PersonalTokenDTO) {
     try {
       await api.del(`/api/auth/tokens/${token.id}`);
-      if (made?.id === token.id) setMade(null);
-      await load();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Could not revoke the token.");
+      return;
     }
+    if (made?.id === token.id) setMade(null);
+    setTokens((current) => current && current.filter((t) => t.id !== token.id));
+    await load();
   }
 
   return (
@@ -122,7 +152,8 @@ export function PersonalTokens({
             ))}
           </div>
         )}
-        {tokens?.length === 0 && (
+        {failed && <ReadFailed retry={() => void load()}>Could not read your tokens.</ReadFailed>}
+        {tokens?.length === 0 && !failed && (
           <EmptyState title="No personal tokens yet.">
             Make one below for a script or an agent that should act as you.
           </EmptyState>

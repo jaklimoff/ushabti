@@ -198,3 +198,59 @@ test("a GitHub project export brings its sub-issues under their parents", async 
   );
   await expect(page.getByText("72 tasks and", { exact: false })).toBeVisible();
 });
+
+/*
+ * The import writes the board past the store, so the store counts it as a
+ * write of this tab: a board read that crossed it answers with the board from
+ * before it, and must not land. The read here is doctored so that landing
+ * would show.
+ */
+test("a board read that crosses the import is not drawn", async ({ page }, testInfo) => {
+  await register(page, "Ada Lovelace");
+  const name = unique("Crossed");
+  const projectId = await createProject(page, name);
+  await openImport(page, projectId);
+  await pick(page);
+
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/import$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  /* Only a read that goes out after the import does is doctored: one from
+     before it, as the stream's own read on connecting, may land. */
+  let crossing = false;
+  let crossed = 0;
+  await page.route(/\/api\/projects\/[0-9a-f-]+\/(board|settings)(\?.*)?$/, async (route) => {
+    if (!crossing || route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const body = (await response.json()) as { project: { name: string } };
+    body.project.name = "From before the import";
+    crossed += 1;
+    await route.fulfill({ response, json: body });
+  });
+
+  const sent = page.waitForRequest((r) => r.method() === "POST" && /\/import$/.test(r.url()));
+  await page.getByRole("button", { name: "Import 4 tasks" }).click();
+  await sent;
+  crossing = true;
+
+  // Somebody else writes, so the stream rings and the store reads the board.
+  await expect(async () => {
+    const made = await page.request.post(`/api/projects/${projectId}/tasks`, {
+      data: { title: unique("Rings the board") },
+    });
+    expect(made.ok()).toBe(true);
+    await expect.poll(() => crossed, { timeout: 2000 }).toBeGreaterThan(0);
+  }).toPass();
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId("project-crumb")).toHaveText(name);
+  await expect(page.getByText("From before the import")).toHaveCount(0);
+
+  crossing = false;
+  release();
+  await expect(page.getByText("4 tasks and", { exact: false })).toBeVisible();
+  await expect(page.getByTestId("project-crumb")).toHaveText(name);
+  await page.screenshot({ path: testInfo.outputPath("seen-import-crossed.png") });
+});

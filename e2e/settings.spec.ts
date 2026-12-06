@@ -128,4 +128,65 @@ test.describe("Settings", () => {
     await page.goto(`/p/${projectId}`);
     await expect(card(page, "Named after the key").first()).toContainText(`${next}-`);
   });
+
+  test("a refused project name leaves a half-typed time zone in its box", async ({
+    page,
+  }, testInfo) => {
+    await register(page);
+    const projectId = await createProject(page, unique("Refused"));
+    await gotoSettings(page, projectId, "project");
+    const nameBox = page.getByLabel("Project name", { exact: true });
+    const zoneBox = page.getByLabel("The time zone this project's day is worked out in");
+    await hydrated(nameBox);
+    const oldName = await nameBox.inputValue();
+
+    /* The server refuses the name, but only once the zone is being typed:
+       a slow refusal lands while the person is already in the next box. */
+    let answer: () => void = () => {};
+    const typing = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(/\/api\/projects\/[0-9a-f-]+$/, async (route) => {
+      if (route.request().method() !== "PATCH") return route.continue();
+      await typing;
+      await route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "That name is not allowed." }),
+      });
+    });
+
+    await nameBox.fill("A name the server refuses");
+    await zoneBox.click();
+    await zoneBox.fill("Europe/Ams");
+    answer();
+
+    await expect(page.getByText("That name is not allowed.")).toBeVisible();
+    await expect(nameBox).toHaveValue(oldName);
+    await expect(zoneBox).toHaveValue("Europe/Ams");
+    await expect(zoneBox).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath("seen-refused-name.png"), fullPage: true });
+  });
+
+  test("a failed read of the agents says so and reads again on a press", async ({
+    page,
+  }, testInfo) => {
+    await register(page);
+    const projectId = await createProject(page, unique("AgentsRead"));
+    await page.route(/\/api\/projects\/[0-9a-f-]+\/agents$/, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
+        : route.continue(),
+    );
+    await gotoSettings(page, projectId, "people");
+    await expect(page.getByText("Could not read the agents and their tokens.")).toBeVisible();
+    await expect(page.getByText("No agents yet.")).toHaveCount(0);
+    await page.screenshot({
+      path: testInfo.outputPath("seen-agents-read-failed.png"),
+      fullPage: true,
+    });
+
+    await page.unroute(/\/api\/projects\/[0-9a-f-]+\/agents$/);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText("No agents yet.")).toBeVisible();
+    await expect(page.getByText("Could not read the agents and their tokens.")).toHaveCount(0);
+  });
 });

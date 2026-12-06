@@ -39,7 +39,17 @@ import {
   TextArea,
 } from "@/components/ui/Form";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
-import { Card, EmptyState, Foot, FootNote, Note, Row, Section, Tag } from "@/components/ui/Layout";
+import {
+  Card,
+  EmptyState,
+  Foot,
+  FootNote,
+  Note,
+  ReadFailed,
+  Row,
+  Section,
+  Tag,
+} from "@/components/ui/Layout";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { TokenRow } from "@/components/ui/TokenRow";
 import { headerFileLines } from "@/lib/gateway";
@@ -62,14 +72,18 @@ export function PeoplePanel({
 }) {
   const { data } = useBoard();
   const [agents, setAgents] = useState<AgentDTO[] | null>(null);
+  /* Whether the last read failed. A list kept from a read before it stays on
+     screen under the sentence; none at all is never drawn as "no agents". */
+  const [failed, setFailed] = useState(false);
   const projectId = data.project.id;
 
   const loadAgents = useCallback(async () => {
     try {
       const res = await api.get<{ agents: AgentDTO[] }>(`/api/projects/${projectId}/agents`);
       setAgents(res.agents);
+      setFailed(false);
     } catch {
-      setAgents([]);
+      setFailed(true);
     }
   }, [projectId]);
 
@@ -79,8 +93,12 @@ export function PeoplePanel({
     let alive = true;
     void api
       .get<{ agents: AgentDTO[] }>(`/api/projects/${projectId}/agents`)
-      .then((res) => alive && setAgents(res.agents))
-      .catch(() => alive && setAgents([]));
+      .then((res) => {
+        if (!alive) return;
+        setAgents(res.agents);
+        setFailed(false);
+      })
+      .catch(() => alive && setFailed(true));
     return () => {
       alive = false;
     };
@@ -93,7 +111,7 @@ export function PeoplePanel({
         note="Who works on this board, people and agents, and what each may do."
       />
       <Members mail={mail} />
-      <Agents agents={agents} reload={loadAgents} gateway={gatewayHeaders} />
+      <Agents agents={agents} failed={failed} reload={loadAgents} gateway={gatewayHeaders} />
       <AgentRules />
     </>
   );
@@ -528,10 +546,12 @@ function InviteRow({
  */
 function Agents({
   agents,
+  failed,
   reload,
   gateway,
 }: {
   agents: AgentDTO[] | null;
+  failed: boolean;
   reload: () => Promise<void>;
   gateway: readonly string[];
 }) {
@@ -652,13 +672,19 @@ function Agents({
   return (
     <Section title="Agents">
       <Card>
-        {agents === null && (
+        {failed && (
+          <ReadFailed retry={() => void reload()}>
+            Could not read the agents and their tokens.
+          </ReadFailed>
+        )}
+
+        {agents === null && !failed && (
           <Row>
             <Note>Loading…</Note>
           </Row>
         )}
 
-        {agents !== null && agents.length === 0 && (
+        {agents !== null && agents.length === 0 && !failed && (
           <EmptyState title="No agents yet.">
             An agent is a machine member. It signs in with a token, holds a card, and says on that
             card what it is doing while it works. Name it after the job it does.

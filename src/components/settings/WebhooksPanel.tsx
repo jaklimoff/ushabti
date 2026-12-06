@@ -9,7 +9,17 @@ import { Button, IconButton, Pill } from "@/components/ui/Button";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { CopyField } from "@/components/ui/CopyField";
 import { Input } from "@/components/ui/Form";
-import { Card, EmptyState, Foot, FootNote, Note, Row, Section, Tag } from "@/components/ui/Layout";
+import {
+  Card,
+  EmptyState,
+  Foot,
+  FootNote,
+  Note,
+  ReadFailed,
+  Row,
+  Section,
+  Tag,
+} from "@/components/ui/Layout";
 import { KeyPrefix } from "@/components/ui/TokenRow";
 import { useElapsed } from "@/components/ui/useElapsed";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
@@ -29,13 +39,17 @@ export function WebhooksPanel() {
   const projectId = data.project.id;
   const canEdit = canManage(data.project.role);
   const [hooks, setHooks] = useState<WebhookDTO[] | null>(null);
+  /* Whether the last read failed. A list kept from a read before it stays on
+     screen under the sentence; none at all is never drawn as "none yet". */
+  const [failed, setFailed] = useState(false);
 
   const reload = useCallback(async () => {
     try {
       const res = await api.get<{ webhooks: WebhookDTO[] }>(`/api/projects/${projectId}/webhooks`);
       setHooks(res.webhooks);
+      setFailed(false);
     } catch {
-      setHooks([]);
+      setFailed(true);
     }
   }, [projectId]);
 
@@ -44,8 +58,12 @@ export function WebhooksPanel() {
     let alive = true;
     void api
       .get<{ webhooks: WebhookDTO[] }>(`/api/projects/${projectId}/webhooks`)
-      .then((res) => alive && setHooks(res.webhooks))
-      .catch(() => alive && setHooks([]));
+      .then((res) => {
+        if (!alive) return;
+        setHooks(res.webhooks);
+        setFailed(false);
+      })
+      .catch(() => alive && setFailed(true));
     return () => {
       alive = false;
     };
@@ -67,7 +85,7 @@ export function WebhooksPanel() {
         note="Ushabti posts to a URL when the board changes. The receiver reads the rest."
       />
       {canEdit ? (
-        <Hooks hooks={hooks} reload={reload} projectId={projectId} />
+        <Hooks hooks={hooks} failed={failed} reload={reload} projectId={projectId} />
       ) : (
         <Section title="Webhooks">
           <Card>
@@ -85,10 +103,12 @@ export function WebhooksPanel() {
 
 function Hooks({
   hooks,
+  failed,
   reload,
   projectId,
 }: {
   hooks: WebhookDTO[] | null;
+  failed: boolean;
   reload: () => Promise<void>;
   projectId: string;
 }) {
@@ -133,13 +153,17 @@ function Hooks({
   return (
     <Section title="Endpoints">
       <Card>
-        {hooks === null && (
+        {failed && (
+          <ReadFailed retry={() => void reload()}>Could not read the webhooks.</ReadFailed>
+        )}
+
+        {hooks === null && !failed && (
           <Row>
             <Note>Loading…</Note>
           </Row>
         )}
 
-        {hooks !== null && hooks.length === 0 && (
+        {hooks !== null && hooks.length === 0 && !failed && (
           <EmptyState title="No webhooks yet.">Add a URL below.</EmptyState>
         )}
 

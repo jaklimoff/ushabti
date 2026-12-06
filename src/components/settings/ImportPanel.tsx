@@ -46,7 +46,7 @@ import styles from "./settings.module.css";
  * thing that will do it.
  */
 export function ImportPanel() {
-  const { data, refresh } = useBoard();
+  const { data, refresh, wrote } = useBoard();
   const router = useRouter();
   const projectId = data.project.id;
   const canEdit = canManage(data.project.role);
@@ -89,12 +89,15 @@ export function ImportPanel() {
     if (!picked || busy) return;
     setBusy(true);
     setError(null);
+    /* The import writes the board past the store, so the store counts it as
+       out until it is answered: a read that crossed it is dropped. */
+    const answered = wrote();
     try {
       const res = await post<{ made: ImportMadeDTO }>(
         `/api/projects/${projectId}/import`,
         picked,
         ask,
-      );
+      ).finally(answered);
       setMade(res.made);
       setPreview(null);
       await refresh();

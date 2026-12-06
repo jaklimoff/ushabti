@@ -277,4 +277,27 @@ test.describe("Webhooks", () => {
       await hook.stop();
     }
   });
+
+  test("a failed read of the webhooks says so and reads again on a press", async ({
+    page,
+  }, testInfo) => {
+    await register(page, "Owner Person");
+    const projectId = await createProject(page, unique("HooksRead"));
+    const list = /\/api\/projects\/[0-9a-f-]+\/webhooks$/;
+    await page.route(list, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
+        : route.continue(),
+    );
+    await page.goto(`/p/${projectId}/settings/webhooks`);
+
+    await expect(page.getByText("Could not read the webhooks.")).toBeVisible();
+    await expect(page.getByText("No webhooks yet.")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath("seen-webhooks-read-failed.png") });
+
+    await page.unroute(list);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText("No webhooks yet.")).toBeVisible();
+    await expect(page.getByText("Could not read the webhooks.")).toHaveCount(0);
+  });
 });

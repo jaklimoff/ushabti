@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Route } from "@playwright/test";
 import { card, confirmDelete, createProject, register, unique } from "./helpers";
 
 /*
@@ -65,5 +65,44 @@ test.describe("Personal tokens", () => {
     await page.getByRole("tab", { name: /^Activity/ }).click();
     await expect(page.getByText("via Laptop script").first()).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("seen-personal-token-via.png") });
+  });
+
+  test("a failed read of the tokens says so, and a made token keeps its secret", async ({
+    page,
+  }, testInfo) => {
+    await register(page, "Script Owner");
+    const failing = (route: Route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
+        : route.continue();
+
+    // The first read fails: the page says so, and not "none yet".
+    await page.route("**/api/auth/tokens", failing);
+    await page.goto("/account");
+    await expect(page.getByText("Could not read your tokens.")).toBeVisible();
+    await expect(page.getByText("No personal tokens yet.")).toHaveCount(0);
+
+    await page.unroute("**/api/auth/tokens", failing);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText("No personal tokens yet.")).toBeVisible();
+    await expect(page.getByText("Could not read your tokens.")).toHaveCount(0);
+
+    // The token is made, and the read after it fails: the secret stays.
+    await page.route("**/api/auth/tokens", failing);
+    await page.getByLabel("Token name").fill("Laptop script");
+    await page.getByRole("button", { name: "Make token" }).click();
+    const secret = page.getByTestId("personal-secret");
+    await expect(secret).toBeVisible();
+    await expect(secret.locator("code").first()).toHaveText(/^ushp_/);
+    await expect(page.getByText("Could not read your tokens.")).toBeVisible();
+    await expect(page.getByText(/Could not make the token|Request failed/)).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath("seen-token-made-read-failed.png") });
+
+    // It was made: the next good read lists it.
+    await page.unroute("**/api/auth/tokens", failing);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText("Could not read your tokens.")).toHaveCount(0);
+    await expect(page.getByTestId("personal-token-row")).toHaveCount(1);
+    await expect(secret).toBeVisible();
   });
 });
