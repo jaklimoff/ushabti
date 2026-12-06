@@ -21,8 +21,8 @@ pixels wide it covers the board instead.
 - **The task key** — `USH-14` — is a button. Click it to copy a link straight to this card
   (`…/p/{project}?task={id}`) and a toast confirms. The link is built from the address in your
   browser, so behind a reverse proxy it points at the proxy.
-- **The lead pill** beside it shows the lead select property's option, in its colour. A coloured
-  band runs down the left edge of the panel in the same colour.
+- **A coloured band** runs down the left edge of the panel. It is the colour of the card's
+  [edge](/guides/card-view/#the-edge-stripe), so the panel and the card read alike.
 - **Faces** show who else has this task open, one face for each person, however many tabs they
   use. Point at a face, or reach it with <kbd>Tab</kbd>, to read the name. Your own face is never
   shown. A face comes within a second or two of somebody opening the task, and goes when they close
@@ -31,7 +31,8 @@ pixels wide it covers the board instead.
   [When somebody else wrote it first](#when-somebody-else-wrote-it-first)). So a face here says: talk
   before you both edit. Agents do not show here; an
   agent at work shows on the Agent tab.
-- **⋯** holds *Copy link*, *Archive task* and *Delete task*.
+- **⋯** holds *Copy link*, *Follow* or *Unfollow*, *Blocked by…*, *Part of…*, *Add a part…*,
+  *Archive task* and *Delete task*. An archived task has no *Archive task*.
 - **✕** closes it, and so does <kbd>Escape</kbd> when you are not typing.
 
 ## Archived, and put back
@@ -120,10 +121,11 @@ text, and a ✕.
 
 ## Comments
 
-Avatar, name, relative time, body. You can delete your own; the project owner can delete anybody's.
+Avatar, name, relative time, body. You can delete your own; the owner and admins can delete anybody's.
 
-You can edit your own, and only your own. **Edit** opens the words as a box in place. It saves when
-you leave it and on <kbd>⌘</kbd><kbd>Enter</kbd>; <kbd>Esc</kbd> puts the old words back. The comment
+You can edit your own, and only your own. **Edit** opens the words as a box in place. It saves with
+**Update** or <kbd>⌘</kbd><kbd>Enter</kbd>, and nothing on a blur or a closed tab, so a misclick
+cannot rewrite what you signed. <kbd>Esc</kbd> puts the old words back. The comment
 keeps its place in the thread, and *edited* appears beside its time — point at it or tab to it to see
 when. If the words changed in another tab while you typed, the box asks in place: **Keep mine** or
 **Take theirs**, as the description does. The feed says *"Ada edited a comment"*, and no old words are
@@ -187,8 +189,9 @@ See [Pause, stop, take over](/agents/control/) for what each one actually does.
 ## The save model, in one line
 
 Title, description, values, checklist text, view names, property names, option names, the project
-name and the project key **all save when you leave the field**. Comments and new checklist items take
-<kbd>Enter</kbd> or <kbd>⌘</kbd><kbd>Enter</kbd>. Nothing anywhere has a Save button.
+name and the project key **all save when you leave the field**. New checklist items take
+<kbd>Enter</kbd>. A comment is the one exception: it posts with **Comment** and an edit saves with
+**Update**, both also on <kbd>⌘</kbd><kbd>Enter</kbd>, and a blur saves neither.
 
 ## When somebody else wrote it first
 
@@ -219,7 +222,7 @@ and the last one wins.
 <LinkCard
   title="Settings"
   href="/guides/settings/"
-  description="Four pages behind a rail, and how a destructive action asks."
+  description="Seven pages behind a rail, and how a destructive action asks."
 />
 
 <style>{`

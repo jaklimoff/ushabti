@@ -34,8 +34,8 @@ pointer* first, and *which rectangles overlap* second. Corner distance only sett
 Each column header carries a six-dot grip. Drag it and you **reorder the options of the grouping
 property** — for everybody, and in every view that groups by it. Three conditions:
 
-- Only when the grouping property is a **select**. Person and checkbox columns have no order to
-  change.
+- Only when the grouping property is a **select** or a **sprint**. Person and checkbox columns
+  have no order to change.
 - The `No status` column never moves; it is always last.
 - **Not while a filter names the grouping property.** A drop can only say which column it landed
   after, and through a partial view you would be ranking an option after a column somebody else
@@ -240,8 +240,9 @@ read it as a count, or take it off in [the card view](/guides/card-view/), as th
 
 <Aside type="note" title="Two link kinds, on one board">
 `blocks` and `parent` are the only kinds of link there are, and both ends have to be tasks on the
-same board. There is no graph, no Gantt and no dates — see
-[the roadmap](https://github.com/jaklimoff/ushabti/blob/main/ROADMAP.md).
+same board. A link carries no dates and draws no graph: a blocker does not move a bar on the
+[roadmap](/guides/views/#the-roadmap) or the [timeline](/guides/views/#the-timeline). See
+[what Ushabti will not do](https://github.com/jaklimoff/ushabti/blob/main/ROADMAP.md).
 </Aside>
 
 ## Selecting several cards

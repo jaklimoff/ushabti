@@ -32,7 +32,7 @@ Three things a board cannot do.
 ## Where the columns come from
 
 **The card view.** A list row is the card read across instead of down: the same rows, in the same
-order, drawn by the same chips. Arrange it in **Settings → Card view** and both drawings follow.
+order, drawn by the same chips. Arrange it in **Settings → Card** and both drawings follow.
 
 - A row that is **off the card** is off the list.
 - The **edge stripe** stays a stripe down the side of the row. It is not a column.
@@ -197,7 +197,10 @@ The list has exactly **one tab stop**, and it is the row the cursor is on.
 
 </div>
 
-`←` and `→` do nothing, so a wide list still scrolls sideways with them.
+In a flat list `←` and `→` do nothing, so a wide list still scrolls sideways with them. In a
+list that shows the parts under each parent, `→` opens a folded parent and steps from an open one
+to its first part; `←` folds an open parent and steps from a part to its parent. Anywhere else they
+still scroll.
 
 ## An agent working on a row
 

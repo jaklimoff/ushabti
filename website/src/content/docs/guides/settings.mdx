@@ -13,7 +13,7 @@ address, so a document can link to one. The owner and admins see two more than a
 | Page                                         | What lives there                                                           |
 | -------------------------------------------- | -------------------------------------------------------------------------- |
 | [Properties](/guides/properties/) `…/settings/properties` | Every field on a task. Create, rename, recolour, reorder, delete. The roles a property plays for the board: Types, Done when, Releases and Sprints. |
-| [Card view](/guides/card-view/) `…/settings/card`         | What a card on the board carries, where each row sits and how it reads. |
+| [Card](/guides/card-view/) `…/settings/card`              | What a card on the board carries, where each row sits and how it reads. |
 | [Views](/guides/views/) `…/settings/views`                | Rename, regroup, reorder and delete views, and name the main one.   |
 | [People](/guides/people/) `…/settings/people`             | Members and their roles, agents, and the tokens that connect them. |
 | [Webhooks](/api/webhooks/) `…/settings/webhooks`          | A call out of the board when something changes. Owner and admins. |
@@ -73,7 +73,8 @@ prefix. So changing it renames every task at once, and the page warns the moment
 
 **Done when** is on **Settings → Properties** now, as one of the roles in the strip at the top. It
 is what this project calls over: a select property, then the options of it that count as done. Owner
-and admins set it. It has one job — a task that blocks another stops blocking when it reaches this.
+and admins set it. It decides three things: what Ship archives, when a task stops blocking another, and which parts
+count as done.
 
 A new project starts with **Status, Done**, the last option of the Status it is made with, so
 Ship, blockers and parts work from the first day. Archived always counts whatever else is set, and
@@ -126,7 +127,7 @@ Behind your avatar, not in project settings: **`/account`**.
 This page asks for the password you use now. If you cannot sign in at all, press **Forgot
 password?** on the sign-in page, which emails you a one-time link when the server has [mail set
 up](/start/configuration/#smtp_url-and-mail_from) and
-[`USHABTI_URL`](/start/configuration/#ushabti_url) set. Without them, the owner of a project
+[`USHABTI_URL`](/start/configuration/#ushabti_url) set. Without them, the owner or an admin of a project
 you are in makes you the link instead, which the server also emails to you when it has mail: [A
 forgotten password](/guides/people/#a-forgotten-password).
 </Aside>
