@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **A deleted task is out of an agent's reach.** A read, a report or a Pause or Stop on a run of a deleted task answers 404, so the agent stops and writes no more lines for a task nobody can see; putting the task back gives the run back as it was. A blocker link from a task deleted a moment before is refused, and somebody who left and is named only on deleted tasks is no longer offered as a filter choice. An archived task still names them.
 - **The agent skill refuses a word it cannot read, and writes nothing.** `set` or `new --set` with a number property and a word used to clear the value; `beat --every abc` sent a beat every millisecond for an hour; `set --remove <url>` wrote that one link over all the others; and a flag a command does not take, such as `new --description`, was dropped in silence. Each now fails with a sentence that names the word or the flag. Run `board.mjs update` to get it.
 - **An emailed reset or invite link always starts with `USHABTI_URL`.** It was built from the request's forwarded host, which a proxy that passed the header on let a caller choose. Mail now goes out only when `USHABTI_URL` is set as well as mail; without it, the link is shown on the screen as with mail off. A forwarded scheme other than http or https is refused.
 - **A password change signs out every session, a copy of this one too.** The browser that changed it gets a new session and stays signed in.

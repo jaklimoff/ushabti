@@ -87,6 +87,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 const { PATCH } = await import("@/app/api/runs/[runId]/route");
 const { logActivityIn } = await import("@/lib/activity");
+const { runContext } = await import("@/lib/runs");
+const { HttpError } = await import("@/lib/auth");
 
 /** One report, as the agent's client sends it. */
 async function report(body: unknown) {
@@ -167,5 +169,22 @@ describe("the moment a run begins to wait", () => {
     fake.sets.length = 0;
     await report({ status: "running", step: "Reading the answer" });
     expect(fake.sets[0]).not.toHaveProperty("askedAt");
+  });
+});
+
+/* `runContext` answers 404 for a run whose task is deleted. The report then
+   ends before it writes: no row, no line, no ring. */
+describe("a report on a run whose task is deleted", () => {
+  it("answers 404 and writes nothing", async () => {
+    vi.mocked(runContext).mockRejectedValueOnce(new HttpError(404, "Run not found."));
+    vi.mocked(logActivityIn).mockClear();
+    fake.ring.mockClear();
+    fake.sets.length = 0;
+    const res = await report({ status: "done", step: "Finished", log: "opened PR #125" });
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("Run not found.");
+    expect(fake.sets).toEqual([]);
+    expect(logActivityIn).not.toHaveBeenCalled();
+    expect(fake.ring).not.toHaveBeenCalled();
   });
 });

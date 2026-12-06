@@ -746,6 +746,7 @@ function formerOf(propertyIds: string[]) {
     })
     .from(taskValues)
     .innerJoin(properties, eq(properties.id, taskValues.propertyId))
+    .innerJoin(tasks, and(eq(tasks.id, taskValues.taskId), isNull(tasks.deletedAt)))
     .innerJoin(
       users,
       sql`${users.id} = case when jsonb_typeof(${taskValues.value}) = 'string'
@@ -1736,6 +1737,9 @@ function formerRows(projectId: string) {
       })
       .from(taskValues)
       .innerJoin(properties, eq(properties.id, taskValues.propertyId))
+      /* A deleted task reaches no screen, so a name only it holds is offered
+       nowhere. An archived task still counts: its work was done. */
+      .innerJoin(tasks, and(eq(tasks.id, taskValues.taskId), isNull(tasks.deletedAt)))
       /* The value is read as a uuid so the join can use the users key. A
        string that is not one reads as null and joins nothing, as before. */
       .innerJoin(

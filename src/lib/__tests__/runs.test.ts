@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { activity, agentRunLog } from "@/db/schema";
@@ -11,10 +11,10 @@ import { activity, agentRunLog } from "@/db/schema";
  */
 const fake = vi.hoisted(() => {
   type Values = Record<string, unknown>;
-  type Asked = { order: unknown[]; limit: number | null };
+  type Asked = { order: unknown[]; limit: number | null; where?: unknown };
   type Builder = {
     set: () => Builder;
-    where: () => Builder;
+    where: (where?: unknown) => Builder;
     returning: () => Builder;
     values: (values: Values) => Builder;
     from: () => Builder;
@@ -36,7 +36,10 @@ const fake = vi.hoisted(() => {
   ): Builder => {
     const node: Builder = {
       set: () => node,
-      where: () => node,
+      where: (where) => {
+        if (reads) reads.where = where;
+        return node;
+      },
       returning: () => node,
       values: (values) => {
         note?.(values);
@@ -121,7 +124,7 @@ vi.mock("../activity", async (importOriginal) => {
 });
 
 const { logActivityIn } = await import("../activity");
-const { loadOpenRuns, loadTaskRuns, ON_A_TASK_YOU_CAN_SEE } = await import("../runs");
+const { loadOpenRuns, loadTaskRuns, ON_A_TASK_YOU_CAN_SEE, runContext } = await import("../runs");
 
 /** The ORDER BY of one read, in the words Postgres is handed. */
 function orderOf(reads: { order: unknown[] }): string {
@@ -298,5 +301,29 @@ describe("the runs the board reads", () => {
     // Joined to the run rather than to any task: a row of its own, per run.
     expect(said).toContain('"agent_runs"."task_id"');
     expect(said.startsWith("exists (select 1 from")).toBe(true);
+  });
+});
+
+/*
+ * The run routes read a run through `runContext`. A run on a deleted task is
+ * kept for a put back, but nothing may read it, report to it or steer it in
+ * the meantime: the read asks the same rule the board does, and finding
+ * nothing is a 404, which `board.mjs` reads as "stop work".
+ */
+describe("the run a route reads", () => {
+  beforeEach(() => fake.forget());
+
+  it("asks for a task that is still there", async () => {
+    fake.holds([{ id: "run-1", projectId: "project-1", taskId: "task-1" }]);
+    await runContext("00000000-0000-4000-8000-000000000001");
+    const said = new PgDialect().sqlToQuery(fake.asked[0].where as SQL).sql;
+    expect(said).toContain(new PgDialect().sqlToQuery(ON_A_TASK_YOU_CAN_SEE).sql);
+  });
+
+  it("answers 404 when the task is gone, and writes nothing", async () => {
+    await expect(runContext("00000000-0000-4000-8000-000000000001")).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(fake.writes).toEqual([]);
   });
 });

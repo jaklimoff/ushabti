@@ -42,7 +42,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
     /* A link across two boards is out of this version: a key from another
        project says nothing on this one. A deleted task is out for the same
        reason a board never draws one. */
-    if (!mine || !blocker || blocker.gone || blocker.projectId !== projectId) {
+    if (!mine || mine.gone || !blocker || blocker.gone || blocker.projectId !== projectId) {
       throw new HttpError(404, "That task is not on this board.");
     }
 

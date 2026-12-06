@@ -522,7 +522,13 @@ async function withDetail(row: RunRow): Promise<AgentRunDetailDTO> {
   return { ...shape(row, steps, log.at(-1)?.text ?? null), steps, log, logMore };
 }
 
-/** The project and the open run of a task, or 404. */
+/**
+ * The project and the open run of a task, or 404.
+ *
+ * A run on a deleted task answers 404 too, so nothing reads, reports to or
+ * steers work on a task nobody can see. The row stays as it is, so a put back
+ * gives the run back.
+ */
 export async function runContext(runId: string) {
   readId(runId, "run");
   const [row] = await db
@@ -536,7 +542,7 @@ export async function runContext(runId: string) {
       endedAt: agentRuns.endedAt,
     })
     .from(agentRuns)
-    .where(eq(agentRuns.id, runId))
+    .where(and(eq(agentRuns.id, runId), ON_A_TASK_YOU_CAN_SEE))
     .limit(1);
   if (!row) throw new HttpError(404, "Run not found.");
   return row;

@@ -128,7 +128,7 @@ type Read = {
   properties: { id: string; name: string }[];
   members: { id: string }[];
   former: { id: string; name: string }[];
-  tasks: { title: string; values: Record<string, unknown> }[];
+  tasks: { id: string; title: string; values: Record<string, unknown> }[];
 };
 
 /** Grace joins, takes a task, and leaves through the same route People uses. */
@@ -166,5 +166,26 @@ describe("Somebody who left", () => {
     const read = (await board(ada, p.id)) as Read;
     expect(read.former).toEqual([]);
     expect(read.members.map((m) => m.id)).toContain(grace.id);
+  });
+});
+
+/* A deleted task reaches no screen, so a name only it holds offers nobody.
+   An archived task is still work that was done, and still names them. */
+describe("Somebody who left, named on a task that is gone", () => {
+  it("is not former when only a deleted task names them, and is again when it is put back", async () => {
+    const { ada, grace, project: p } = await graceLeft();
+    const work = ((await board(ada, p.id)) as Read).tasks.find((t) => t.title === "Grace's work")!;
+    await ok(api(ada).del(`/api/tasks/${work.id}`));
+    expect(((await board(ada, p.id)) as Read).former).toEqual([]);
+
+    await ok(api(ada).post(`/api/tasks/${work.id}/restore`));
+    expect(((await board(ada, p.id)) as Read).former.map((f) => f.id)).toEqual([grace.id]);
+  });
+
+  it("is still former when an archived task names them", async () => {
+    const { ada, grace, project: p } = await graceLeft();
+    const work = ((await board(ada, p.id)) as Read).tasks.find((t) => t.title === "Grace's work")!;
+    await ok(api(ada).post(`/api/tasks/${work.id}/archive`));
+    expect(((await board(ada, p.id)) as Read).former.map((f) => f.id)).toEqual([grace.id]);
   });
 });

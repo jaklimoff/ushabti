@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => import("@/test/db"));
 vi.mock("next/headers", () => import("@/test/headers"));
 
-const { api, person, project, task } = await import("@/test/route");
+const { agent, api, ok, person, project, task } = await import("@/test/route");
 
 /*
  * Every id on the board is a UUID. Postgres refuses to cast anything else, and
@@ -101,5 +101,55 @@ describe("An id that is not a UUID", () => {
         }),
       ),
     ).toEqual([400, "That is not a property id."]);
+  });
+});
+
+/*
+ * A deleted task is out of reach as a bad id is: an agent's run on it, and a
+ * link to or from it, answer 404. The run row is only hidden, so a put back
+ * gives it back as it was.
+ */
+describe("A task that is deleted", () => {
+  it("hides its run from a read, a report and a control word, until it is put back", async () => {
+    const owner = await person();
+    const p = await project(owner);
+    const bot = await agent(owner, p.id);
+    const made = await task(owner, p.id, "Deleted under the agent");
+    const { run } = await ok<{ run: { id: string } }>(
+      bot.api.post(`/api/tasks/${made.id}/run`, { goal: "Work on it" }),
+    );
+    await ok(bot.api.patch(`/api/runs/${run.id}`, { step: "Halfway" }));
+
+    await ok(api(owner).del(`/api/tasks/${made.id}`));
+    const gone: [number, string] = [404, "Run not found."];
+    expect(await said(bot.api.get(`/api/runs/${run.id}`))).toEqual(gone);
+    expect(await said(api(owner).get(`/api/runs/${run.id}`))).toEqual(gone);
+    expect(await said(bot.api.patch(`/api/runs/${run.id}`, { step: "Still here" }))).toEqual(gone);
+    expect(await said(bot.api.patch(`/api/runs/${run.id}`, { beat: true }))).toEqual(gone);
+    expect(
+      await said(api(owner).post(`/api/runs/${run.id}/control`, { control: "pause" })),
+    ).toEqual(gone);
+
+    await ok(api(owner).post(`/api/tasks/${made.id}/restore`));
+    const back = (await ok(bot.api.get(`/api/runs/${run.id}`))).run;
+    expect(back).toMatchObject({ id: run.id, step: "Halfway", control: null, endedAt: null });
+    expect(back.status).toBe("running");
+  });
+
+  it("takes no blocker link, from it or to it", async () => {
+    const owner = await person();
+    const p = await project(owner);
+    const r = api(owner);
+    const gone = await task(owner, p.id, "Deleted");
+    const here = await task(owner, p.id, "Still here");
+    await ok(r.del(`/api/tasks/${gone.id}`));
+
+    expect((await r.post(`/api/tasks/${gone.id}/blockers`, { blockerId: here.id })).status).toBe(
+      404,
+    );
+    expect(await said(r.post(`/api/tasks/${here.id}/blockers`, { blockerId: gone.id }))).toEqual([
+      404,
+      "That task is not on this board.",
+    ]);
   });
 });
