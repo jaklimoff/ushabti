@@ -616,6 +616,38 @@ describe("On a phone", () => {
     await gone(sheet);
   });
 
+  /* The name is the board's heading, so it stands beside the button and not in
+     it; the button keeps its name, and a press on the heading still opens it. */
+  test("the board keeps its heading outside the button that opens the sheet", async () => {
+    const made = twoProjects();
+    await page.viewport(540, 820);
+    await draw(made);
+
+    const heading = page.getByRole("heading", { level: 1, name: "Lantern" });
+    const open = page.getByRole("button", { name: "Projects" });
+    await expect.element(heading).toBeVisible();
+    await expect.element(open).toHaveAttribute("data-testid", "sidebar-sheet-open");
+    expect(heading.element().closest("button, a")).toBeNull();
+    expect(open.element().contains(heading.element())).toBe(false);
+    /* The bar reads as it did: the name right of the mark, on one line. */
+    const mark = byTestId("board-mark").element().getBoundingClientRect();
+    const name = heading.element().getBoundingClientRect();
+    expect(name.x).toBeGreaterThanOrEqual(mark.x + mark.width);
+    expect(Math.abs(name.y + name.height / 2 - (mark.y + mark.height / 2))).toBeLessThan(2);
+    /* A press on the name still opens the sheet, as it did inside the button. */
+    const hit = document.elementFromPoint(name.x + name.width / 2, name.y + name.height / 2);
+    expect(hit).toBe(open.element());
+    await open.click();
+    await expect.element(page.getByRole("menu", { name: "Projects" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+
+    /* Narrower the name gives up its room, and stays the board's heading. */
+    await page.viewport(390, 780);
+    await expect.element(heading).toBeInTheDocument();
+    expect(heading.element().closest("button, a")).toBeNull();
+    expect(heading.element().getBoundingClientRect().width).toBeLessThanOrEqual(1);
+  });
+
   /* A question from the pick bar takes the last of a small tablet's bar,
      the mark included, and nothing is pushed off it. */
   test("the mark makes room for the pick bar's question", async () => {

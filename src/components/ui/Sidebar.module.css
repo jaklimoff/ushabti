@@ -417,6 +417,25 @@
   cursor: pointer;
 }
 
+/* The name stands beside the button, so the button reaches over the whole
+   wrap: a press on the name still opens the sheet, and the ring goes round
+   the mark and the name as it did when both were inside. */
+.markButton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-sm);
+}
+
+.markButton:focus-visible {
+  outline: none;
+}
+
+.markButton:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .sheet {
   position: absolute;
   top: 32px;

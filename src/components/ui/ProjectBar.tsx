@@ -48,11 +48,16 @@ export function ProjectBar({
       home={useHomeInBar()}
       word={false}
       trail={[
-        <SidebarMark key="project" href={board}>
+        <SidebarMark
+          key="project"
+          href={board}
+          name={
+            <span className={styles.projCrumb} data-testid="project-crumb">
+              {project.name}
+            </span>
+          }
+        >
           <ProjectMark projectKey={project.key} color={project.color ?? "var(--accent)"} />
-          <span className={styles.projCrumb} data-testid="project-crumb">
-            {project.name}
-          </span>
         </SidebarMark>,
         <AppCrumb key="here">{here}</AppCrumb>,
       ]}

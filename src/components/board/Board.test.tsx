@@ -757,9 +757,13 @@ describe("The top bar on a small tablet", () => {
     whole(person);
     expect(overflow()).toBe(0);
 
-    /* And gives them up on a phone, where there is no room for them. */
+    /* And gives them up on a phone, where there is no room for them. The name
+       stays the board's heading for a screen reader, and takes no room. */
     await page.viewport(390, 820);
-    await expect.element(byTestId("board-crumb")).not.toBeVisible();
+    await expect
+      .poll(() => byTestId("board-crumb").element().getBoundingClientRect().width)
+      .toBeLessThanOrEqual(1);
+    expect(byTestId("board-crumb").element().tagName).toBe("H1");
     await expect.element(byTestId("user-name")).not.toBeVisible();
     expect(overflow()).toBe(0);
   });

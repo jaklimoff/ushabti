@@ -295,6 +295,12 @@ test.describe("The sidebar", () => {
     await page.goto(`/p/${open}`);
     await expect(page.getByTestId("top-bar")).toBeVisible();
     await expect(sidebar(page)).toBeHidden();
+    /* The board names its project in a heading that no button holds. */
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toHaveCount(1);
+    await expect(heading).toHaveText(/\S/);
+    expect(await heading.evaluate((h) => h.closest("button, a") === null)).toBe(true);
+    await expect(page.getByRole("button", { name: "Projects" })).toBeVisible();
 
     await page.getByTestId("sidebar-sheet-open").click();
     const sheet = page.getByTestId("sidebar-sheet");

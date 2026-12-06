@@ -299,15 +299,19 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
               <AppSep />
             </>
           )}
-          <SidebarMark className={styles.barMark}>
+          <SidebarMark
+            className={styles.barMark}
+            name={
+              <h1 className={styles.crumbName} data-testid="board-crumb">
+                {data.project.name}
+              </h1>
+            }
+          >
             <ProjectMark
               projectKey={data.project.key}
               color={data.project.color}
               data-testid="board-mark"
             />
-            <h1 className={styles.crumbName} data-testid="board-crumb">
-              {data.project.name}
-            </h1>
           </SidebarMark>
           {/* The view is not named here: the strip under the bar already
               names it, on the pill that is lit. */}

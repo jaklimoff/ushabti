@@ -1891,10 +1891,16 @@ button.cardParent:hover .cardParentTitle {
 /* A phone, and a window as narrow as one. The last of the room has gone by
    here: the name would be a letter and an ellipsis, and the mark beside it
    already says which project this is. The box that finds a task and the two
-   links off the board are worth the room it was taking. */
+   links off the board are worth the room it was taking. It is still the
+   board's heading, so a screen reader keeps it while the eye does not. */
 @media (max-width: 520px) {
   .crumbName {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 

@@ -484,13 +484,20 @@ function Open() {
  * not in the page, so the mark opens it as a sheet: a menu, as the switcher
  * was, because the board has no dialogs. Wider, it is a plain mark, or a
  * link when `href` names where it leads.
+ *
+ * The name stands beside the button and never in it: the board's name is its
+ * heading, a heading may not sit in a button, and the button's label would
+ * hide it. The button still reaches over the name, so a press on either opens
+ * the sheet as it always did.
  */
 export function SidebarMark({
   children,
+  name,
   className,
   href,
 }: {
   children: React.ReactNode;
+  name?: React.ReactNode;
   className?: string;
   href?: string;
 }) {
@@ -501,15 +508,31 @@ export function SidebarMark({
     return href ? (
       <Link href={href} className={`${wrap} ${styles.markLink}`}>
         {children}
+        {name}
       </Link>
     ) : (
-      <span className={wrap}>{children}</span>
+      <span className={wrap}>
+        {children}
+        {name}
+      </span>
     );
   }
-  return <Sheet className={className}>{children}</Sheet>;
+  return (
+    <Sheet className={className} name={name}>
+      {children}
+    </Sheet>
+  );
 }
 
-function Sheet({ children, className }: { children: React.ReactNode; className?: string }) {
+function Sheet({
+  children,
+  name,
+  className,
+}: {
+  children: React.ReactNode;
+  name?: React.ReactNode;
+  className?: string;
+}) {
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const { trigger, menu, wrap, walk } = useMenu(open, setOpen);
@@ -535,6 +558,7 @@ function Sheet({ children, className }: { children: React.ReactNode; className?:
       >
         {children}
       </button>
+      {name}
       {open && (
         <div
           ref={menu}
