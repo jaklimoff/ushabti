@@ -46,10 +46,10 @@ order, drawn by the same chips. Arrange it in **Settings → Card** and both dra
   picked — `USH-3, USH-7` — where a card says only the first and `+1`. A deleted task is left out;
   an archived one keeps its key.
 
-One deliberate difference: a property the card draws as a **bare colour** gets its name back in a
-list. On a card the title above it says what it belongs to and space is scarce; a column's heading
-names the property, never the value, so a row of unlabelled squares under `PRIORITY` would only tell
-you that the task has one.
+One deliberate difference: a property the card draws as a **bare colour** or a **face** gets its
+name back in a list. On a card the title above it says what it belongs to and space is scarce; a
+column's heading names the property, never the value, so a row of unlabelled squares under
+`PRIORITY` would only tell you that the task has one, and two initials under Assignee name nobody.
 
 <Aside type="note" title="A list has the board's grouping property">
 The card a project starts with leaves out the property its main board groups by — usually Status —
@@ -57,6 +57,70 @@ because the columns already say it. A list has no columns, so a list that follow
 card puts that property back as a column of its own. A timeline does the same. Nothing is written
 for it; the first change in **Columns** gives the list a copy of what it drew, Status included.
 </Aside>
+
+## The Columns drawer
+
+**Columns** in the view strip opens a drawer beside the list. It counts what is on — *7 of 12
+shown* — and a sample row at its top draws the column you are changing.
+
+- **Tick** a row to show its column, or untick it to hide it.
+- **Pick a look** from the menu beside a row. Only the looks a row can draw are offered, so there is
+  no bare colour and no face alone. Pointing at a look draws it in the sample before you pick it.
+- The **title** can show its description beside it, or the title only.
+- The **key** and the **title** are always shown.
+- Drag a row by its grip to move its column. *A move here moves it on every view*: it is the one
+  order of [Settings → Properties](/guides/properties/#reorder-properties). Somebody who may not
+  change the structure sees *The order is set in Settings* and no grips.
+
+What you change here is the list's, for everyone on it. The first change gives the list a copy of
+the card it drew, as a board's **Card** drawer does. See [The card view](/guides/card-view/).
+
+## Parts under their parent
+
+**Parts under their parent**, the switch at the top of the Columns drawer, turns the list into a
+tree. Each parent carries a fold by its title. Every parent starts folded. Open one and its parts
+sit under it.
+
+The filter picks the **top rows**:
+
+- A task that passes the filter is a top row, unless its parent passes too.
+- An open parent shows **all** of its parts, whether they pass the filter or not.
+- A part whose parent does not pass is a top row of its own, and names its parent by its title.
+
+So a view filtered to the epics shows each epic with everything in it. The task count still counts
+only what passes.
+
+What is open is yours, in this browser, as a folded column is. The switch is the view's, for
+everybody. In a tree the **Parent** and **Children** columns are not drawn: a parent says how many
+of its parts are done by its title, and a part under its parent needs no name.
+
+In a tree a drag keeps to its own level. A top row moves among the top rows and carries its open
+parts with it. A part moves among its own parent's parts. No drag changes a parent; **Part of…** in
+the task panel does. A sorted tree holds still, as a sorted list does.
+
+## Column widths
+
+Drag the right edge of a heading to make a column wider or narrower. The row keeps its width: a
+column that grows takes room from the empty space at the end first, then from the columns to its
+right, and stops when those are as narrow as they can be read. The key column keeps its own width.
+
+The edge of a heading takes the keyboard too. `Tab` reaches it, `←` and `→` step its width, and
+`Shift` makes the step bigger. `Delete` or `Backspace` gives the column its own width back, and so
+does a double-click on the edge.
+
+**The widths are yours.** They are kept for you on this list, and nobody else sees them. They are
+kept as a share of the list, so a list sized on a wide screen still fits a narrow one, or the list
+beside an open task. **Reset my widths**, at the foot of the Columns drawer, gives the list its own
+widths back. **Save for everyone** does not share them.
+
+## Moving a column
+
+Drag a heading onto another to move its column. A bar runs down the list where it will land, and
+nothing slides until you let go. It is the same move as a grip in the Columns drawer, so the
+column moves on every view, and the property moves in Settings and in the task panel.
+
+The key and the title do not move, because they open every row. The drag needs a mouse: a finger on
+a heading scrolls a wide list. Somebody who may not change the structure cannot move a heading.
 
 ## Order, and dragging a row
 
@@ -84,12 +148,14 @@ words:
 | ------------------------------ | ---------------- | --------------- |
 | Title, text, person, link      | A→Z              | Z→A             |
 | Date                           | Earliest first   | Latest first    |
-| Select, multi-select           | Option order     | Reverse order   |
+| Select, multi-select, sprint   | Option order     | Reverse order   |
 | Number                         | Smallest first   | Largest first   |
-| Key                            | Oldest first     | Newest first    |
+| Key, Created, Updated          | Oldest first     | Newest first    |
 | Checklist                      | Least done first | Most done first |
 | Comments                       | Fewest first     | Most first      |
 | Checkbox                       | Ticked first     | Not ticked first |
+
+The Parent, Children and Tasks columns cannot be ordered, so their headings do not press.
 
 A select runs in the order its options stand in Settings, so Urgent comes before Low. An empty
 value goes last both ways. A checkbox has no empty value: a box nobody ticked is not ticked.
@@ -110,6 +176,7 @@ How each kind of column orders:
 | Column | Orders by |
 | ------ | --------- |
 | **select** | its own option order — Urgent above Low, not alphabetically between High and Medium |
+| **sprint** | its own option order, as a select — the sprints in the order they stand in Settings |
 | **multi-select** | its highest option, so a task labelled `bug` and `docs` sorts with the bugs |
 | **person** | the member's name |
 | **date** | the day it names |
@@ -118,6 +185,8 @@ How each kind of column orders:
 | **link** | the words of its first link, as the chip reads — `acme/shop#12` |
 | **checkbox** | ticked before not ticked; a box nobody ticked is not ticked, so it never holds nothing |
 | **Task ID** | the number |
+| **Created** | the moment the task was made |
+| **Updated** | the moment somebody last changed it |
 | **Checklist** | how far along it is — three of four is further than three of ten |
 | **Comments** | how many |
 

@@ -12,9 +12,39 @@ import { Aside, LinkCard } from '@astrojs/starlight/components'
 A card is small on purpose, and what belongs on it is not the same for two teams. One board needs a
 due date on every card; another needs the label colours and nothing else. This page says which it is.
 
-It belongs to the **project**, not to you and not to a view, so everybody looking at that board sees
-the same card. It **saves as you click** — there is no Save button, and the card on the right redraws
-as you go, because it is the board's own card drawing your project's own tasks.
+A card is shared, never yours: everybody looking at a view sees the same card. It **saves as you
+click** — there is no Save button, and the card on the right redraws as you go, because it is the
+board's own card drawing your project's own tasks.
+
+## The default card and a view's own
+
+The project has one **default card**. Every view draws it until somebody changes that view's card.
+The first change gives the view a card of its own: a whole copy of what it drew, with your change on
+top. From then on a change to the default does not reach that view, and a change to the view does
+not reach the default.
+
+The links at the top of the page say whose card you are changing: **Default**, or one view by name.
+A list follows the default card too, read across as columns. See [The list](/guides/list/).
+
+A view that follows the default reads it for what it is. A board leaves off the property its own
+columns are grouped by, and a list puts the main board's grouping property back as a column. Nothing
+is written for that. The first change copies what the view drew, so the copy keeps it.
+
+## The Card drawer
+
+On a board, **Card** in the view strip opens a drawer beside the board. It holds the same editor as
+this page, for the view you are looking at, and the board behind it redraws as you click. It says
+whose card it is:
+
+- *Backlog follows the default card. Your first change here gives Backlog a card of its own.* Press
+  **Change the default instead** to work on the default card for every view that follows it.
+- *Backlog has a card of its own. A change to the default does not reach it.* Press **Use the
+  default**, and then **Yes, use the default**, to throw the view's own card away. The view draws
+  the default again.
+
+On a list the same button reads **Columns** and opens the list's own drawer. See
+[The list](/guides/list/#the-columns-drawer). A roadmap and a timeline draw no card, so they have no
+button.
 
 ## What a row is
 
@@ -116,6 +146,39 @@ moves:
 > **Reset the card view for everyone?** 3 rows go back to the default. — *Yes, reset* · *Cancel*
 
 When the card is already the default there is nothing to reset, and the button is off.
+
+## Copy from… and Apply to…
+
+With **Default** picked, **Other projects** sits at the foot of the page. There a look can go from one of your projects to
+another. It is a copy, never a link: a later change in one project reaches no other until somebody
+copies again.
+
+- **Copy from…** takes another project's look into this one. Pick the project to copy from.
+- **Apply to…** puts this project's look on the projects you tick. Every ticked project is written
+  at once, or none is.
+
+Both ask what to copy, with two ticks:
+
+- **Card layout** — the default card: which rows are on it, where they sit and how they read.
+- **Icons and colours** — the icon and colour of each option of a select and of each checkbox.
+
+Properties match **by name** and by what they draw, and options match by name inside a matched
+property. Each project in the list says how many properties match. Apply to… also names what does
+not match there: *No Estimate there*, or *Estimate is a number there*.
+
+The question names the cost before anything is written:
+
+> **Copy the look of Shop?** This project's default card is replaced, and 4 options and checkboxes
+> take its icon and colour. Tasks do not change. — *Yes, copy* · *Cancel*
+
+What a copy never touches:
+
+- **Tasks.** No value changes.
+- **A view's own card.** Only the default card is written; a view with a card of its own keeps it.
+- **The properties and the options.** Nothing is made, renamed, moved or removed. A property with
+  no match keeps the row it has.
+
+You can only copy between projects you are a member of.
 
 <LinkCard
   title="Settings"
