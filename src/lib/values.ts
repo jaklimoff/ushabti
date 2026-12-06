@@ -96,6 +96,7 @@ export async function coerceValue(
       return raw.slice(0, 2000);
     }
     case "link": {
+      if (Array.isArray(raw)) tooMany(prop, raw);
       try {
         return readLinks(raw);
       } catch (error) {

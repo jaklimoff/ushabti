@@ -15,6 +15,7 @@ import {
   paintFace,
   type MentionPeople,
 } from "@/lib/mention-chips";
+import { personOf } from "@/lib/people";
 import type { FileFacts } from "@/lib/uploads";
 import styles from "./panel.module.css";
 
@@ -124,7 +125,7 @@ export function Markdown({
     if (!html || !people) return;
     for (const el of box.current?.querySelectorAll<HTMLElement>("[data-mention]") ?? []) {
       const id = el.getAttribute("data-mention");
-      const who = people.members.find((m) => m.id === id) ?? people.former.find((f) => f.id === id);
+      const who = personOf(id, people.members, people.former);
       if (!who) continue;
       el.style.setProperty("--mention-c", who.color);
       const face = el.querySelector<HTMLElement>("[data-mention-face]");

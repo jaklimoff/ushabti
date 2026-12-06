@@ -202,6 +202,12 @@ describe("who the email goes to", () => {
     expect(ids(to)).toEqual(["ann", "bob"]);
   });
 
+  it("asks the role rule, so a role word it does not know reads as a member's", () => {
+    const odd = [...members, person("eve", { role: "superuser" })];
+    const to = addresseesOf({ properties: props, values: {}, members: odd, touchers: [] });
+    expect(ids(to)).toEqual(["ann", "bob"]);
+  });
+
   it("goes to nobody when the person it is for turned these emails off", () => {
     const off = members.map((m) => (m.id === "cy" ? { ...m, askMail: false } : m));
     const to = addresseesOf({

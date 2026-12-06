@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addListView, card, createProject, listRow, register, settles, unique } from "./helpers";
+import {
+  addListView,
+  card,
+  createProject,
+  gotoSettings,
+  listRow,
+  register,
+  settles,
+  unique,
+} from "./helpers";
 
 /*
  * A Tasks property on a card, in a list and in Set…. The words a chip and a
@@ -122,4 +131,18 @@ test("Set… puts a Tasks value on every picked card, and clears it", async ({ p
   await expect(card(page, "Aardvark")).toBeVisible();
   await expect(chipOf("Aardvark")).toHaveCount(0);
   await expect(chipOf("Beetle")).toHaveCount(0);
+});
+
+test("Settings → Card on a project with no tasks shows a Tasks chip in the preview", async ({
+  page,
+}, testInfo) => {
+  const { projectId, dup } = await project(page);
+  await gotoSettings(page, projectId, "card");
+  const preview = page.getByRole("complementary", { name: "What a card looks like" });
+  // The stand-in card names the stand-in parent, the one other task it has a key for.
+  await expect(preview.locator(`[data-testid="card-chip"][data-item="${dup}"]`)).toHaveText(
+    /^[A-Z0-9]+-2$/,
+  );
+  await expect(preview.getByText("The bigger piece this is a part of")).toBeVisible();
+  await preview.screenshot({ path: testInfo.outputPath("seen-card-preview.png") });
 });

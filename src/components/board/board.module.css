@@ -1819,9 +1819,7 @@ button.cardParent:hover .cardParentTitle {
 }
 
 .composerHint {
-  font-family: var(--font-mono);
   font-size: var(--t-chip);
-  letter-spacing: 0.03em;
   color: var(--text-meta);
 }
 

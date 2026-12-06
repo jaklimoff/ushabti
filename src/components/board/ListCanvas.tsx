@@ -725,8 +725,8 @@ export function ListCanvas({
     const run = runOf(activeId);
     if (run) {
       const task = data.tasks.find((t) => t.id === activeId);
-      notify(`You took ${task?.key ?? "the task"} over from ${run.agent.name}.`, "info");
-      void controlRun(run.id, "take_over");
+      const said = `You took ${task?.key ?? "the task"} over from ${run.agent.name}.`;
+      void controlRun(run.id, "take_over").then((heard) => heard && notify(said, "info"));
     }
 
     void moveTask({ taskId: activeId, beforeId, afterId });

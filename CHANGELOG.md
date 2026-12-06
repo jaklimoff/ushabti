@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **Moving a card an agent holds says "You took it over" only once it worked.** A take-over that failed shows only why. The card preview of a project with no tasks draws a chip for a Tasks property, the hint under a new task's box is set in the board's own font, and a link value with too many entries is refused at once.
 - **On a phone the board keeps its heading, and a crashed page keeps its bar.** The project's name is the board's heading again, beside the button that opens the sidebar rather than inside it, and a screen reader reads it where the name has no room. A page that broke on a phone shows the bar with the mark that opens the sidebar, so **Try again** is no longer the only way off.
 - **A screen reader finds more of the app.** Each settings page has a main landmark. A checklist item opens for an edit on Space as on Enter, and its boxes and the column's new task box say what they are for. The open saved list is marked as the current page in the sidebar, and the user menu holds only menu items, a separator and a group.
 - **The settings and people guides name every control of the account and of an agent.** The account part names your face, personal tokens and the email when an agent waits; the project page names its colour. The people guide has a part on an agent's **May** switches and one on the rules for every agent, and its list of what only an admin may do is complete. The filters guide names a sprint and "is current".

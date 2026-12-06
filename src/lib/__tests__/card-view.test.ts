@@ -14,6 +14,7 @@ import {
   ownCardView,
   previewTasks,
   readCardView,
+  sampleParent,
   setCardMode,
   setCardPlace,
   taskKeys,
@@ -1136,6 +1137,20 @@ describe("a Tasks property", () => {
     expect(defaultCardView(WITH, "p-status").rows["p-dup"]).toEqual({ place: "off", mode: "text" });
     expect(itemsOf("boxed").find((i) => i.id === "p-dup")?.mode).toBe("boxed");
     expect(itemsOf("both").find((i) => i.id === "p-dup")?.mode).toBe("text");
+  });
+
+  it("draws a chip on the stand-in card of a project with no tasks", () => {
+    const [sample] = previewTasks([], WITH, [ADA], "SHOP");
+    const card = buildCard(
+      itemsOf("text"),
+      sample,
+      [ADA],
+      [],
+      "UTC",
+      taskKeys([]),
+      sampleParent("SHOP"),
+    );
+    expect(card.footerR.map((c) => c.text)).toEqual(["SHOP-2"]);
   });
 
   it("shows the first key and +N on a card, as words and not a link", () => {

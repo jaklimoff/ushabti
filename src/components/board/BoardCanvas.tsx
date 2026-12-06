@@ -667,13 +667,14 @@ export function BoardCanvas({
   }
 
   /* Moving a card an agent holds takes it over. The run ends, the agent reads
-     that on its next report, and the person owns the card again. */
+     that on its next report, and the person owns the card again. The toast
+     waits for the answer, so a take-over that failed is never announced. */
   function takeOver(taskId: string) {
     const run = runOf(taskId);
     if (!run) return;
     const task = data.tasks.find((t) => t.id === taskId);
-    notify(`You took ${task?.key ?? "the task"} over from ${run.agent.name}.`, "info");
-    void controlRun(run.id, "take_over");
+    const said = `You took ${task?.key ?? "the task"} over from ${run.agent.name}.`;
+    void controlRun(run.id, "take_over").then((heard) => heard && notify(said, "info"));
   }
 
   async function addTask(column: BoardColumn, title: string, atTop: boolean) {

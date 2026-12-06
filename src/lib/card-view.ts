@@ -650,6 +650,15 @@ export function taskKeys(
   return keys;
 }
 
+/**
+ * The key a Tasks value names. The parent the card is handed counts too: it
+ * is on the board, so its key is already in `keys`, except on the stand-in
+ * card of the preview, whose parent is on no board.
+ */
+function keyOf(id: string, keys: TaskKeys, parent: TaskName | null): string | undefined {
+  return keys.get(id) ?? (parent?.id === id ? parent.key : undefined);
+}
+
 /** Whether two answers of `taskKeys` name the same key for every task. */
 export function sameKeys(a: TaskKeys, b: TaskKeys): boolean {
   if (a.size !== b.size) return false;
@@ -854,7 +863,7 @@ function chipsFor(
          than a link, so a click on it opens the card's own task. A list cell
          has the room, so it says every key. */
       const named = (Array.isArray(value) ? value : [])
-        .map((id) => (typeof id === "string" ? keys.get(id) : undefined))
+        .map((id) => (typeof id === "string" ? keyOf(id, keys, parent) : undefined))
         .filter((key): key is string => Boolean(key));
       if (!named.length) return [];
       const all = named.join(", ");
@@ -1165,6 +1174,10 @@ export function sampleTask(properties: PropertyDTO[], members: MemberDTO[], key:
         break;
       case "link":
         values[property.id] = ["https://github.com/acme/shop/pull/12"];
+        break;
+      case "relation":
+        /* The one other task the preview has a key for. */
+        values[property.id] = [SAMPLE_PARENT_ID];
         break;
       default:
         values[property.id] = "Some text";

@@ -177,8 +177,9 @@ type Store = {
   runOf: (taskId: string) => AgentRunDTO | null;
   /** The run of a task the lease closed and nobody has answered, or null. */
   stoppedOf: (taskId: string) => StoppedRunDTO | null;
-  /** Pause, resume or stop is a request. Take over ends the run at once. */
-  controlRun: (runId: string, control: RunControl | "take_over") => Promise<void>;
+  /** Pause, resume or stop is a request. Take over ends the run at once.
+      True once the server took the word; a failure has its own toast. */
+  controlRun: (runId: string, control: RunControl | "take_over") => Promise<boolean>;
   live: boolean;
   setViewId: (id: string) => void;
   notify: Notify;
@@ -1632,12 +1633,15 @@ export function BoardProvider({
 
   const controlRun = useCallback<Store["controlRun"]>(
     async (runId, control) => {
+      let heard = false;
       try {
         await tracked.post(`/api/runs/${runId}/control`, { control });
+        heard = true;
         await refresh();
       } catch (err) {
         notify(err instanceof Error ? err.message : "The agent did not hear that.");
       }
+      return heard;
     },
     [notify, refresh, tracked],
   );

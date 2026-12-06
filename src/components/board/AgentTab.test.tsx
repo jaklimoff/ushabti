@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { page, type Locator } from "vitest/browser";
+import { page, userEvent, type Locator } from "vitest/browser";
 import type {
   AgentRunDetailDTO,
   AgentRunDTO,
@@ -423,6 +423,54 @@ describe("The Agent tab", () => {
     await gone(byTestId("panel-run"));
     await gone(held.getByTestId("card-run"));
   });
+
+  /** Lifts a card with Space, carries it one place down, and lets it go. */
+  async function carryDown(title: string) {
+    (card(title).element() as HTMLElement).focus();
+    await userEvent.keyboard(" ");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await userEvent.keyboard("{ArrowDown}");
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    await userEvent.keyboard(" ");
+  }
+
+  for (const worked of [true, false]) {
+    test(`moving a held card says it was taken over only ${worked ? "once it was" : "never, when the take-over failed"}`, async () => {
+      const data = newProject();
+      const task = withTask(data, "Make the queue retry", { Status: "Todo" });
+      withTask(data, "Below it", { Status: "Todo" });
+      const run = withRun(data, task, agentIn(data, "Builder"), { goal: "Open the pull request" });
+      const control = new RegExp(`^/api/runs/${run.id}/control$`);
+      let answer: (() => void) | null = null;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+      const { sent } = await renderWithBoard(
+        <BoardShell initialTask={null} />,
+        data,
+        (req) => {
+          if (req.method !== "POST" || !control.test(req.path)) return;
+          if (!worked) return { status: 409, body: { error: "The run is already over." } };
+          data.runs = [];
+          return { body: {} };
+        },
+        // The server is slow: nothing may be said before it answers.
+        { hold: (req) => (control.test(req.path) ? answered : undefined) },
+      );
+
+      await carryDown("Make the queue retry");
+      await expect.poll(() => sent("POST", control).length).toBe(1);
+      expect(sent("POST", control)[0].body).toEqual({ control: "take_over" });
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      await gone(page.getByText(/You took .* over from Builder/));
+
+      answer!();
+      if (worked) {
+        await expect.element(page.getByText("You took TST-1 over from Builder.")).toBeVisible();
+      } else {
+        await expect.element(byTestId("toast")).toHaveTextContent("The run is already over.");
+        await gone(page.getByText(/You took .* over/));
+      }
+    });
+  }
 
   /* Was e2e/listening.spec.ts, whole. */
   test("a comment stays a comment, and offers no way to become the description", async () => {

@@ -1,5 +1,6 @@
 import { cardOrder } from "./card-view";
 import type { Mail } from "./mail";
+import { canManage } from "./roles";
 
 /**
  * A question an agent asked, by email, once.
@@ -91,9 +92,7 @@ export function askedOf(input: AskInputs): AskMember[] {
     if (toucher) return [toucher];
   }
 
-  return input.members.filter(
-    (m) => m.kind === "human" && (m.role === "owner" || m.role === "admin"),
-  );
+  return input.members.filter((m) => m.kind === "human" && canManage(m.role));
 }
 
 /**

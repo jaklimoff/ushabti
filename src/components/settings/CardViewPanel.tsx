@@ -619,6 +619,11 @@ function Preview({ items, lit }: { items: CardItem[]; lit: string | null }) {
     [data.members, data.project.key, data.properties, data.tasks],
   );
 
+  /* The stand-in task of an empty project names a stand-in parent, which is
+     on no board, so the board's lookup cannot name it. */
+  const stand = data.tasks.length ? null : sampleParent(data.project.key);
+  const parentOf = (id: string) => nameOf(id) ?? (stand?.id === id ? stand : null);
+
   useLit(cards, items, lit, tasks);
 
   return (
@@ -633,8 +638,8 @@ function Preview({ items, lit }: { items: CardItem[]; lit: string | null }) {
             key={task.id}
             task={task}
             items={items}
-            parentKey={task.parentId ? (nameOf(task.parentId)?.key ?? null) : null}
-            parentTitle={task.parentId ? (nameOf(task.parentId)?.title ?? null) : null}
+            parentKey={task.parentId ? (parentOf(task.parentId)?.key ?? null) : null}
+            parentTitle={task.parentId ? (parentOf(task.parentId)?.title ?? null) : null}
             run={runOf(task.id)}
             stopped={stoppedOf(task.id)}
           />

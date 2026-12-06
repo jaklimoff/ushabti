@@ -115,3 +115,33 @@ test("words are three readable greys at 11px or more, and fit at 1280px", async 
   expect(words.lines).toBe(1);
   await page.screenshot({ path: testInfo.outputPath("seen-settings.png") });
 });
+
+test("the composer's hint is a sentence, so it is set in the sans", async ({ page }, testInfo) => {
+  await register(page);
+  await createProject(page, unique("Hint"));
+  await page.getByRole("button", { name: "Add a task to Todo" }).first().click();
+  const hint = page.getByText(/^Enter to add/);
+  await expect(hint).toBeVisible();
+
+  const look = await hint.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const probe = (name: string) => {
+      const span = document.createElement("span");
+      span.style.fontFamily = `var(${name})`;
+      document.body.append(span);
+      const family = getComputedStyle(span).fontFamily;
+      span.remove();
+      return family;
+    };
+    return {
+      family: style.fontFamily,
+      spacing: style.letterSpacing,
+      sans: probe("--font-sans"),
+      mono: probe("--font-mono"),
+    };
+  });
+  expect(look.family).toContain(look.sans.split(",")[0]);
+  expect(look.family).not.toContain(look.mono.split(",")[0]);
+  expect(look.spacing).toBe("normal");
+  await page.screenshot({ path: testInfo.outputPath("seen-composer-hint.png") });
+});

@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => ({}));
 
 const { body, crossSite } = await import("../api");
-const { tooMany, VALUE_LIST_MAX } = await import("../values");
+const { coerceValue, tooMany, VALUE_LIST_MAX } = await import("../values");
 
 const post = (text: string) =>
   new Request("http://localhost/api/x", { method: "POST", body: text });
@@ -154,5 +154,16 @@ describe("value lists", () => {
     expect(() => tooMany({ name: "Tags" }, new Array(VALUE_LIST_MAX + 1).fill("a"))).toThrow(
       /Tags holds at most 200 entries/,
     );
+  });
+
+  it("refuse a long link value before reading one entry of it", async () => {
+    const prop = { id: "p", name: "Pull requests", type: "link" } as Parameters<
+      typeof coerceValue
+    >[0];
+    // Not one entry is a link, so a list that was read would fail on the first.
+    await expect(coerceValue(prop, new Array(VALUE_LIST_MAX + 1).fill(7))).rejects.toMatchObject({
+      status: 400,
+      message: "Pull requests holds at most 200 entries.",
+    });
   });
 });
