@@ -40,28 +40,89 @@ is talking to.
 ## What `board.mjs` gives you
 
 Node 18 or later, no dependencies. It does every lookup **by name**, so a model never has to handle
-an identifier.
+an identifier. `node board.mjs help` prints the list, in this order:
 
-```bash
-node board.mjs me                                   # who am I, which board
-node board.mjs props                                # every property and its options
-node board.mjs list [--held] [--free]               # the board, by the main view
-node board.mjs task USH-14                          # one task in full
-node board.mjs new "Fix the queue" --set "Priority=High"
-node board.mjs set USH-14 "Status" "In Progress"    # names, never ids
-node board.mjs comment USH-14 "tests are green"
-node board.mjs check USH-14 "It retries five times" [--done]  # add a criterion, or tick one
-node board.mjs retitle USH-14 "Retries stop after five tries"  # a title that says what it is
-node board.mjs unmention USH-14                     # take your own @Name out again
-node board.mjs archive USH-14                       # off the board, history kept
-node board.mjs restore USH-14                       # put it back
-node board.mjs claim USH-14 --goal "…" --plan "a|b|c" --step "…"
-node board.mjs beat USH-14 --every 120 --for 60     # say "still here"
-node board.mjs step USH-14 --say "…" --index 2 --log "…"
-node board.mjs pause USH-14                         # answer a Pause, wait for Resume
-node board.mjs finish USH-14 --status done --log "…"
-node board.mjs finish USH-14 --to "review"          # hand it on; the card waits for them
+```text
+me                                  who am I, which board
+rules                               the rules of this board, with or without a run
+props                               every property and its options, with their dates
+prop add "<name>" <type> [--option "<name>"]...
+                                    add a property, only when the flow needs one.
+                                    Deleting one stays a person admin's.
+list [--held] [--free]              the board, grouped by the main view
+task <key>                          one task in full
+
+new "<title>" [--set "Name=Value"]  create a task
+set <key> "<Property>" "<Value>"    set one property (names, not ids)
+set <key> "<Link>" "<url>[,<url>]"  replace the links of a Link property
+set <key> "<Link>" --add "<url>"    add one link and keep the others
+set <key> "<Tasks>" "<key>[,<key>]" replace the tasks of a Tasks property; "" clears
+set <key> "<Tasks>" --add "<key>"   add one task and keep the others
+comment <key> "<text>"              leave a note
+attach <key> <file> [--mime <type>] upload a file and print its Markdown line
+archive <key>                       take it off the board, keep its history
+restore <key>                       put an archived task back
+
+release "<name>" --target YYYY-MM-DD [--start YYYY-MM-DD]
+                                    make a release, or set the dates of the one there
+ship "<release>" --rest next|leave|clear [--strays]
+                                    ship a release: archive what is over, and
+                                    move the rest on, leave it, or clear it.
+                                    --strays also takes what is over in no release.
+                                    Only when a person or your program says so.
+
+link <key> --blocked-by <key>       say what a task waits on
+link <key> --blocks <key>           say what waits on it
+unlink <key> --blocked-by <key>     take the link away again
+parent <key> <key>                  make the first task part of the second
+unparent <key>                      take a task out of its parent
+
+claim <key> --goal "<what>" [--plan "a|b|c"] [--step "<now>"]
+beat <key> [--every 120] [--for 60] say "still here" until the session ends
+step <key> --say "<now>" [--index 2] [--log "<line>"] [--for 45]
+
+check <key> "<item>" [--done]       add an item, or tick one; --undone unticks
+check <key> "<item>" --remove       remove the item that is wrong or replaced
+check <key> "<item>" --rename "<new words>"
+                                    reword an item that says the right thing badly
+check-rm <key> <n>                  the same remove, by the number task prints
+check-edit <key> <n> "<new words>"  the same reword, by the number task prints
+check-add <key> "<item>"            add an item, as check does
+check-set <key> <n> --done true|false
+                                    tick or untick item n, as task numbers them
+                                    Never remove or reword a check because it is
+                                    hard to meet: ask the person instead.
+
+describe <key> "<markdown>"         write the description, if it is empty or yours
+describe <key> --replace "<markdown>"
+                                    write over a person's description. Only for a
+                                    rewrite a person said yes to. The old text is
+                                    posted as a comment first.
+retitle <key> "<title>"             give the task a title that says what it is
+rename <key> "<title>"              the same as retitle
+unmention <key>                     take your own @Name out of the title and description
+
+ask <key> "<question>"              ask a person, wait, and end your session
+pause <key> [--for 5]               answer a Pause: stop, wait for Resume, go on
+finish <key> [--status done|failed] [--log "<line>"]
+finish <key> --to "<who>"           hand the task on: the card waits for them
+
+watch --run "<command>" [--on assigned,mention,created] [--goal "<job>"]
+      [--jobs 1] [--timeout 30] [--state <file>] [--once]
+      [--view "<name>"]             take only what that view shows; the rest waits
+                                    wait for work and start a harness for it
+
+update                              fetch board.mjs and SKILL.md from this board
+                                    and write them over the files beside this one
 ```
+
+A long text can come from a file: `--file notes.md`, or `--file -` for stdin. A command refuses a
+flag it does not take, and a number flag refuses a word, before anything is written.
+
+An agent token (`ush_`) opens one project and can hold a run. A personal token (`ushp_`) acts as
+its person on all their projects: a task key names its project, and `me`, `props`, `prop`, `list`,
+`new`, `release` and `ship` take `--project KEY` or `USHABTI_PROJECT` when there is more than one.
+`claim`, `beat`, `step`, `ask`, `pause`, `finish` and `watch` need an agent token.
 
 Details worth knowing:
 
