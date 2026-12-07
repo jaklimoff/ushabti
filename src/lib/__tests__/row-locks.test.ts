@@ -1,6 +1,11 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { describe, expect, it, vi } from "vitest";
+import type { Tx } from "@/lib/queries";
+
+vi.mock("server-only", () => ({}));
 
 /*
  * The strong row lock conflicts with the key share a foreign key check takes,
@@ -31,5 +36,17 @@ describe("row locks", () => {
     expect(STRONG.some((re) => re.test("select 1 from x for update"))).toBe(true);
     expect(STRONG.some((re) => re.test('.for("update")'))).toBe(true);
     expect(STRONG.some((re) => re.test("for no key update"))).toBe(false);
+  });
+
+  /* A ship, a rank rewrite and a bulk edit can hold some of the same tasks.
+     They queue rather than deadlock only if each takes them in one order, so
+     the one lock every such write calls asks for them by id, in one statement. */
+  it("takes several tasks by id, in one statement", async () => {
+    const { lockTasks } = await import("@/lib/task-locks");
+    const seen: string[] = [];
+    const tx = drizzle(new PGlite(), { logger: { logQuery: (q) => seen.push(q) } });
+    await lockTasks(tx as unknown as Tx, ["b", "a", "b"]).catch(() => undefined);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatch(/order by "tasks"\."id" asc for no key update$/);
   });
 });

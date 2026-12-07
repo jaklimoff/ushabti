@@ -4,7 +4,8 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { projects, properties, propertyOptions, tasks, taskValues } from "@/db/schema";
 import { byPos } from "@/lib/order";
 import type { ActivityEntry, Ring } from "./activity";
-import { dropHidden, lockTasks } from "./hidden";
+import { dropHidden } from "./hidden";
+import { lockTasks } from "./task-locks";
 import { HttpError } from "./auth";
 import { readCadence, sprintAfter } from "./cadence";
 import { nextPaletteColor } from "./colors";
@@ -191,9 +192,12 @@ export async function shipOptionIn(
       and ${inColumn})`;
   const now = new Date();
   const asked = rest === "leave" ? [] : split.rest;
-  /* The tasks that move are locked before their values change, as every
-     write that drops what it hides does. */
-  await lockTasks(tx, [...asked, ...split.strays]);
+  /* Every task this ship writes is locked in one call before the first
+     write: the ones that move, the strays and the ones that are over. An
+     over task taken later by the archive itself would be locked in whatever
+     order the update met it, and a bulk edit holding it could meet this
+     ship the other way round. */
+  await lockTasks(tx, [...asked, ...split.strays, ...(closes(option) ? [] : split.over)]);
   /* A stray is given the option first, and only while it is still in no
      release, so it is archived with the rest and the changelog lists it. */
   const taken = split.strays.length

@@ -5,6 +5,29 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => import("@/test/db"));
 vi.mock("next/headers", () => import("@/test/headers"));
 
+/* Each lock is written down with whether its tasks were archived yet, so a
+   test can tell a lock that came first from one that came after the write. */
+const { locked } = vi.hoisted(() => ({
+  locked: [] as { ids: string[]; archived: string[] }[],
+}));
+vi.mock("@/lib/task-locks", async (load) => {
+  const real = await load<typeof import("@/lib/task-locks")>();
+  const { tasks } = await import("@/db/schema");
+  const { and, inArray, isNotNull } = await import("drizzle-orm");
+  return {
+    lockTasks: async (tx: Parameters<typeof real.lockTasks>[0], ids: string[]) => {
+      const archived = ids.length
+        ? await tx
+            .select({ id: tasks.id })
+            .from(tasks)
+            .where(and(inArray(tasks.id, ids), isNotNull(tasks.archivedAt)))
+        : [];
+      locked.push({ ids: [...ids], archived: archived.map((r) => r.id) });
+      return real.lockTasks(tx, ids);
+    },
+  };
+});
+
 const { db } = await import("@/db");
 const { agent, api, board, ok, person, project } = await import("@/test/route");
 
@@ -230,6 +253,28 @@ describe("A value its task does not show is dropped", () => {
     await ok(mine.patch(`/api/options/${bug}`, { targetAt: "2026-10-14" }));
     await ok(mine.post(`/api/options/${bug}/ship`, { rest: "clear" }));
     expect(await valuesOf("Second bug")).not.toHaveProperty(priority.id);
+  });
+
+  it("a ship locks the tasks that are over with the rest, before it writes", async () => {
+    const { mine, type, status, bug, ids } = await bugs(false);
+    const done = status.options.find((o) => o.name === "Done")!.id;
+    await ok(mine.put(`/api/tasks/${ids["First bug"]}/values/${status.id}`, { value: done }));
+    await ok(mine.patch(`/api/properties/${type.id}`, { dated: true }));
+    await ok(mine.patch(`/api/options/${bug}`, { targetAt: "2026-10-14" }));
+
+    locked.length = 0;
+    await ok(mine.post(`/api/options/${bug}/ship`, { rest: "clear" }));
+
+    /* The over bug is archived by the ship and the other one cleared. Both
+       are in the one lock, taken while neither was archived yet. */
+    const rows = await db.execute<{ archived: boolean }>(
+      sql`select archived_at is not null as archived from tasks where id = ${ids["First bug"]}`,
+    );
+    expect(rows.rows[0].archived).toBe(true);
+    const ship = locked.find((l) => l.ids.includes(ids["First bug"]));
+    expect(ship?.ids).toEqual(expect.arrayContaining([ids["First bug"], ids["Second bug"]]));
+    expect(ship?.archived).toEqual([]);
+    expect(locked.indexOf(ship!)).toBe(0);
   });
 
   it("a rule written beside a create leaves the new task no hidden value", async () => {

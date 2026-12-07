@@ -1,10 +1,15 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { tasks, taskValues } from "@/db/schema";
 import { logActivityIn, type ActivityEntry, type Ring } from "./activity";
 import { loadProperties, type Tx } from "./queries";
+import { lockTasks } from "./task-locks";
 import type { TaskValue } from "./types";
 import { hidBy, missedWhenHidden, withoutHidden } from "./when";
+
+/* Every caller that drops what it hides locks first, so the lock is reached
+   from here too. */
+export { lockTasks };
 
 /** One value a write took away because its property stopped showing. */
 export type Dropped = { taskId: string; propertyId: string; name: string };
@@ -95,24 +100,6 @@ export async function dropHidden(
     });
   }
   return { dropped, ring: await logActivityIn(tx, [...before, ...entries]) };
-}
-
-/**
- * Locks these tasks for the rest of the transaction, in one order, so two
- * writers over the same tasks queue rather than deadlock. Every write that
- * calls `dropHidden` calls this first, before it writes a value. The lock is
- * the no-key kind: it still queues every other locker and writer of the row,
- * and lets a comment or a feed line check its foreign key without waiting.
- */
-export async function lockTasks(tx: Tx, taskIds: string[]): Promise<void> {
-  const ids = [...new Set(taskIds)];
-  if (!ids.length) return;
-  await tx
-    .select({ id: tasks.id })
-    .from(tasks)
-    .where(inArray(tasks.id, ids))
-    .orderBy(asc(tasks.id))
-    .for("no key update");
 }
 
 /**

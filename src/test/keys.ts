@@ -25,3 +25,26 @@ export async function keysOn(element: HTMLElement, keys: string) {
   await focusForKeys(element);
   await userEvent.keyboard(keys);
 }
+
+/**
+ * Sends the keys until `landed` says they did, at most three times. Under the
+ * full suite's load the page's focus can still leave the frame between the
+ * check above and the key, and the key is lost with nothing to say so. A key
+ * is sent again only while `landed` is false after a whole second, so a key
+ * that did land and is slow to show is not sent twice in the usual case;
+ * pass a `landed` that a second key could not fool where that matters.
+ */
+export async function keysUntil(
+  element: HTMLElement,
+  keys: string,
+  landed: () => boolean,
+): Promise<void> {
+  for (let tries = 0; tries < 3; tries += 1) {
+    await keysOn(element, keys);
+    const until = Date.now() + 1000;
+    while (Date.now() < until) {
+      if (landed()) return;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }
+}

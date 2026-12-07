@@ -46,6 +46,7 @@ import { HttpError } from "./auth";
 import { inviteIsLive } from "./invite-link";
 import { mainBoardGroupById, ownCardView, PREVIEW_COUNT, readCardView } from "./card-view";
 import { readRowRanks } from "./row-order";
+import { lockTasks } from "./task-locks";
 import { goesAt, sweepCutoff } from "./deleted";
 import { DEFAULT_PROPERTIES, DEFAULT_VIEWS, defaultViewConfig } from "./defaults";
 import { HANDED, readFilters, WAITS } from "./filters";
@@ -321,6 +322,13 @@ export async function rankOnTheEnd(
      a rank belongs to the one list it was worked out in. */
   const ranks = plan.ranks;
   const rows = ordered.slice(plan.from).map((row, i) => ({ id: row.id, position: ranks[i] }));
+  /* The rows are locked by id before the rewrite, as every write over several
+     tasks locks them: the update would take them in whatever order it met
+     them, and a bulk edit holding some of them could meet it the other way. */
+  await lockTasks(
+    tx,
+    rows.map((r) => r.id),
+  );
   await tx.execute(sql`
     update ${tasks} set position = fresh.position
     from json_to_recordset(${JSON.stringify(rows)}::json) as fresh(id uuid, position text)

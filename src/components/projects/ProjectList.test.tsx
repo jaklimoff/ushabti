@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { ME, newProject, renderWithBoard } from "@/test/board";
-import { keysOn } from "@/test/keys";
+import { keysUntil } from "@/test/keys";
 import { keyTint } from "@/lib/colors";
 import type { ListSummary } from "@/lib/lists";
 import type { ChartChoice, ChartDTO } from "@/lib/charts";
@@ -64,7 +64,7 @@ const names = () =>
    frame after the lift, which nothing on the page says. */
 async function keyboardDrag(grip: Locator, arrow: string) {
   const el = grip.element() as HTMLElement;
-  await keysOn(el, " ");
+  await keysUntil(el, " ", () => el.getAttribute("aria-pressed") === "true");
   await expect.element(grip).toHaveAttribute("aria-pressed", "true");
   await pause(50);
   const before = (grip.element() as HTMLElement).getBoundingClientRect();
@@ -137,7 +137,11 @@ describe("The projects on Home", () => {
     await userEvent.unhover(page.getByText("Task 1"));
     await expect.poll(() => getComputedStyle(keyOf(1)).color).toBe("rgb(166, 171, 179)");
 
-    await keysOn(keyOf(1).closest("a") as HTMLElement, "{Tab}");
+    await keysUntil(
+      keyOf(1).closest("a") as HTMLElement,
+      "{Tab}",
+      () => document.activeElement === keyOf(2).closest("a"),
+    );
     await expect.poll(() => document.activeElement).toBe(keyOf(2).closest("a"));
     await expect
       .poll(() => getComputedStyle(keyOf(2)).backgroundColor)
