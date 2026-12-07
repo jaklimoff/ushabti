@@ -237,8 +237,10 @@ migrations that never ran.
 A self-hosted install runs one copy of the app, and that rule shapes every
 migration. The migration runs as the new version starts, while the old one may
 still be serving. So a release may drop a column only once no running version
-reads it: stop reading it in one release, drop it in a later one. Migrations
-are not safe under two replicas, which would both migrate at once.
+reads it: stop reading it in one release, drop it in a later one. Two
+containers that start together migrate once: `scripts/migrate.mjs` holds a
+transaction lock for the whole run, and `scripts/standalone-check.sh` starts
+two runs at once to prove it.
 
 Drizzle applies a file only when its `when` in `drizzle/meta/_journal.json`
 is newer than the newest one a database has applied. A branch rebased on a

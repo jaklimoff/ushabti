@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **Two containers that start together migrate once.** The second waits for the first and then finds nothing to do, so a release that only changes data is never applied twice.
 - **The animations play again.** The live dots pulse, a running card's bar scans, the task panel slides in and the small fade-ins show, as they did before the move to the new CSS build. Under reduced motion they still stand still.
 
 ## 0.69.0 — 2026-12-07

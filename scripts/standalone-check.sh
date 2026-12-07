@@ -10,8 +10,8 @@
 # the repo, where Node can find nothing the trace left out, and runs the
 # migration and the server from there, against DATABASE_URL.
 #
-# It migrates the database as production does, so a caller needs no second
-# `npm run db:migrate`. Run it from the root of a checkout after `npm run build`.
+# It migrates the database as production does, from two runs at once, so a
+# caller needs no second `npm run db:migrate`. Run it from the root of a checkout after `npm run build`.
 set -eu
 
 [ -f .next/standalone/server.js ] || { echo "standalone-check: no .next/standalone/server.js. Run npm run build first." >&2; exit 1; }
@@ -38,8 +38,33 @@ cp -R .next/static "$dir/.next/static"
 if [ -d public ]; then cp -R public "$dir/public"; fi
 
 cd "$dir"
-echo "standalone-check: migrating from $dir"
-node scripts/migrate.mjs
+echo "standalone-check: migrating from $dir, twice at once"
+# Two containers of a new version may start together (USH-600). Both runs
+# must pass, and each migration must be applied once. On a fresh database a
+# run that took no lock fails on the first table the other one made.
+node scripts/migrate.mjs >migrate-1.log 2>&1 &
+first=$!
+node scripts/migrate.mjs >migrate-2.log 2>&1 &
+second=$!
+status=0
+wait "$first" || status=1
+wait "$second" || status=1
+cat migrate-1.log migrate-2.log
+[ "$status" = 0 ] || { echo "standalone-check: a migration that ran beside another one failed" >&2; exit 1; }
+node --input-type=module -e "
+import { readFileSync } from 'node:fs';
+import pg from 'pg';
+const client = new pg.Client({ connectionString: process.env.DATABASE_DIRECT_URL || process.env.DATABASE_URL });
+await client.connect();
+const { rows } = await client.query('select hash, count(*)::int as n from drizzle.__drizzle_migrations group by hash having count(*) > 1');
+await client.end();
+if (rows.length) {
+  console.error('standalone-check: applied twice:', rows.map((r) => r.hash).join(', '));
+  process.exit(1);
+}
+const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'));
+console.log('standalone-check: ' + journal.entries.length + ' migrations, none applied twice');
+"
 
 NODE_ENV=production PORT="$port" HOSTNAME=127.0.0.1 node server.js >server.log 2>&1 &
 pid=$!

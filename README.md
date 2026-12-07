@@ -243,7 +243,9 @@ New migrations are applied when the container starts. A release with a
 migration has no rollback: some migrations drop a column, so the older image
 cannot read the database any more. The way back is to restore the dump with
 `pg_restore --clean --if-exists` and start the version you had pinned before. Run one copy
-of the app at a time; two would migrate the same database at once.
+of the app at a time: the webhook sender and the rate limit live in one
+process. Two copies that start together still migrate once, because the second
+waits for the first and then finds nothing to do.
 
 To check it is up, point a monitor at `GET /api/health`. It answers 200 while
 the app can reach the database and 503 when it cannot, and needs no sign-in.
