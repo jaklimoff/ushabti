@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { ME, newProject, renderWithBoard } from "@/test/board";
+import { keysOn } from "@/test/keys";
 import { keyTint } from "@/lib/colors";
 import type { ListSummary } from "@/lib/lists";
 import type { ChartChoice, ChartDTO } from "@/lib/charts";
@@ -62,8 +63,8 @@ const names = () =>
 /* The lift is waited for, then the move: dnd-kit measures the cards in the
    frame after the lift, which nothing on the page says. */
 async function keyboardDrag(grip: Locator, arrow: string) {
-  (grip.element() as HTMLElement).focus();
-  await userEvent.keyboard(" ");
+  const el = grip.element() as HTMLElement;
+  await keysOn(el, " ");
   await expect.element(grip).toHaveAttribute("aria-pressed", "true");
   await pause(50);
   const before = (grip.element() as HTMLElement).getBoundingClientRect();
@@ -136,11 +137,7 @@ describe("The projects on Home", () => {
     await userEvent.unhover(page.getByText("Task 1"));
     await expect.poll(() => getComputedStyle(keyOf(1)).color).toBe("rgb(166, 171, 179)");
 
-    (keyOf(1).closest("a") as HTMLElement).focus();
-    // Under load a Tab sent before the focus lands moves nothing.
-    await expect.poll(() => document.activeElement).toBe(keyOf(1).closest("a"));
-    await userEvent.keyboard("{Tab}");
-    // A real key: under load its focus move can land after a fixed pause.
+    await keysOn(keyOf(1).closest("a") as HTMLElement, "{Tab}");
     await expect.poll(() => document.activeElement).toBe(keyOf(2).closest("a"));
     await expect
       .poll(() => getComputedStyle(keyOf(2)).backgroundColor)

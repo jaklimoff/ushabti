@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { defaultCardView } from "@/lib/card-view";
 import { rankBetween } from "@/lib/rank";
@@ -17,6 +17,7 @@ import {
 import { controlsInsideButtons } from "@/test/a11y";
 import { ViewsPanel } from "@/components/settings/ViewsPanel";
 import { BoardShell } from "./BoardApp";
+import { loadColumnsPanel } from "./warm";
 
 /*
  * What a list draws, and what a press, a key or a heading sends. Each test
@@ -764,6 +765,12 @@ describe("A list of parts under their parents", () => {
   afterEach(() => {
     window.localStorage.clear();
   });
+
+  /* The Columns drawer is a lazy chunk, and only the last test here opens
+     it. Its first fetch is a cold one, which under the full suite's load ate
+     the whole of that test's time before the switch was drawn. The hook
+     waits for the chunk on a clock of its own. */
+  beforeAll(() => loadColumnsPanel());
 
   test("a row holds no button inside a button, and a reader reaches what it holds", async () => {
     const data = newProject();
