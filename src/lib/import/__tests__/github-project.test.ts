@@ -126,6 +126,51 @@ describe("The GraphQL export of a GitHub project", () => {
     ]);
   });
 
+  it("folds two single-select fields of one name into one select, the first value first", () => {
+    const one = page([
+      {
+        ...issue(1, null),
+        fieldValues: {
+          nodes: [
+            { optionId: "A1", field: { id: "FA" } },
+            { optionId: "B2", field: { id: "FB" } },
+          ],
+        },
+      },
+      {
+        ...issue(2, null),
+        fieldValues: { nodes: [{ optionId: "B2", field: { id: "FB" } }] },
+      },
+    ]);
+    one.data.user.projectV2.fields.nodes.push(
+      { id: "FA", name: "Team", dataType: "SINGLE_SELECT", options: [{ id: "A1", name: "Web" }] },
+      {
+        id: "FB",
+        name: "team",
+        dataType: "SINGLE_SELECT",
+        options: [{ id: "B2", name: "Api" }],
+      },
+    );
+    const board = read(JSON.stringify(one));
+    expect(board.selects).toEqual([
+      {
+        id: "field:FA",
+        name: "Team",
+        options: [
+          { id: "option:A1", name: "Web" },
+          { id: "option:B2", name: "Api" },
+        ],
+      },
+    ]);
+    expect(board.cards.map((c) => c.selects)).toEqual([
+      { "field:FA": "option:A1" },
+      { "field:FA": "option:B2" },
+    ]);
+    const plan = planImport(board, empty());
+    expect(plan.selects).toHaveLength(1);
+    expect(plan.selects[0].cards).toBe(2);
+  });
+
   it("names a custom text field as left behind, and never the Title", () => {
     const one = page([
       {

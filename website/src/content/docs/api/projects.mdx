@@ -161,9 +161,9 @@ filename="ushabti-{KEY}-{YYYY-MM-DD}.json"`, the day being the project's time zo
   "format": "ushabti-export",
   "version": 1,
   "exportedAt": "2026-09-29T10:00:00.000Z",
-  "project": { "name": "Ushabti", "key": "USH", "timeZone": "Europe/Berlin", "cardView": { "rows": {} }, "doneWhen": null, "progressBy": null, "typeBy": null },
+  "project": { "name": "Ushabti", "key": "USH", "timeZone": "Europe/Berlin", "cardView": { "rows": {} }, "rowRanks": {}, "doneWhen": null, "progressBy": null, "typeBy": null, "releaseBy": null, "sprintBy": null, "agentRules": "" },
   "properties": [{ "id": "…", "name": "Status", "type": "select", "position": "a0", "config": {}, "options": [{ "id": "…", "name": "Todo", "color": "#8a8f98", "position": "a0" }] }],
-  "views": [{ "id": "…", "name": "Board", "kind": "board", "groupById": "…", "position": "a0", "isDefault": true, "filters": { "rules": [] }, "sort": null }],
+  "views": [{ "id": "…", "name": "Board", "kind": "board", "groupById": "…", "position": "a0", "isDefault": true, "filters": { "rules": [] }, "sort": null, "cardView": null, "startFolded": [], "nested": false, "dates": { "startBy": null, "endBy": null } }],
   "members": [{ "id": "…", "name": "Ada", "email": "ada@example.com", "kind": "human", "role": "owner", "color": "#6d5bd0" }],
   "invites": [{ "email": "new@example.com" }],
   "tasks": [{
@@ -172,18 +172,27 @@ filename="ushabti-{KEY}-{YYYY-MM-DD}.json"`, the day being the project's time zo
     "values": { "<propertyId>": "<optionId>" },
     "checklist": [{ "text": "…", "done": false }],
     "comments": [{ "authorId": "…", "body": "…", "createdAt": "…", "editedAt": null }],
-    "blockedBy": ["USH-9"]
+    "blockedBy": ["USH-9"],
+    "parent": null
   }]
 }
 ```
 
 - A value, an author and a `createdBy` name the ids the file lists under `properties` and
   `members`. An id that is not listed is a person who has left the project.
-- Every live and archived task is in it. A deleted task is not.
-- A view carries the team's filters and sort. Nobody's own filter is in it.
+- Every live and archived task is in it. A deleted task is not, and nothing names one: not a
+  blocker, not a parent, not a Tasks value.
+- **Included:** the project's name, key, time zone, card view, row order, the done, progress,
+  type, release and sprint settings and the agent rules; every property with its options; every
+  view with its kind, grouping, place, the team's filters and sort, its own card view (or `null`
+  where it draws the project's), the columns it starts folded, whether a list nests its parts, and
+  a timeline's two dates; the members and the open invites; every task with its values, checklist,
+  comments, blockers and parent.
+- Nobody's own filter, order or column widths is in it: those are one person's.
 - **Not included:** the activity feed and the runs (the feed has no limit; read it with
-  [`/activity`](#get-apiprojectsprojectidactivity)), passwords, sessions, tokens, reset links and
-  webhooks.
+  [`/activity`](#get-apiprojectsprojectidactivity)), people who left the project, the public
+  changelog switch, the project's colour, faces, an agent's switches, passwords, sessions, tokens,
+  reset links and webhooks.
 
 `403` for a member, and for a token: the file holds every member's email.
 

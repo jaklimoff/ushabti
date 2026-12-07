@@ -109,6 +109,7 @@ function fill(count: number) {
       cardView: null,
       doneWhen: { propertyId: STATUS, optionIds: [DONE] },
       timeZone: "Europe/Berlin",
+      agentRules: "Run the tests first.",
       createdAt: AT,
       webhookSecret: HOOK_SECRET,
     },
@@ -267,6 +268,87 @@ describe("the export", () => {
     });
     expect(file.views[0].filters.rules).toHaveLength(1);
     expect(file.views[0]).not.toHaveProperty("lens");
+  });
+
+  it("carries a view's starting fold, and that it is no nest or timeline", async () => {
+    const views0 = fake.rows.get(views) as { config: Record<string, unknown> }[];
+    views0[0].config.startFolded = [DONE, "gone"];
+    const file = await loadExport(PROJECT, AT);
+    expect(file.views[0]).toMatchObject({
+      startFolded: [DONE],
+      nested: false,
+      dates: { startBy: null, endBy: null },
+    });
+  });
+
+  it("carries a timeline's two dates and a nested list", async () => {
+    const START = "88888888-8888-4888-8888-888888888888";
+    const END = "99999999-9999-4999-8999-999999999999";
+    const LIST = "77777777-7777-4777-8777-777777777778";
+    const TIMELINE = "77777777-7777-4777-8777-777777777779";
+    const props = fake.rows.get(properties) as unknown[];
+    for (const [id, name, position] of [
+      [START, "Starts", "a1"],
+      [END, "Due", "a2"],
+    ])
+      props.push({
+        id,
+        projectId: PROJECT,
+        name,
+        type: "date",
+        position,
+        config: {},
+        createdAt: AT,
+      });
+    const view = (id: string, kind: string, config: object) => ({
+      id,
+      projectId: PROJECT,
+      name: kind,
+      kind,
+      groupById: null,
+      position: `b-${kind}`,
+      isDefault: false,
+      config,
+      cardView: null,
+    });
+    (fake.rows.get(views) as unknown[]).push(
+      view(LIST, "list", { nested: true }),
+      view(TIMELINE, "timeline", { dates: { startBy: START, endBy: END } }),
+    );
+    const file = await loadExport(PROJECT, AT);
+    expect(file.views.find((v) => v.id === LIST)?.nested).toBe(true);
+    expect(file.views.find((v) => v.id === TIMELINE)?.dates).toEqual({
+      startBy: START,
+      endBy: END,
+    });
+  });
+
+  it("carries the project's agent rules", async () => {
+    const file = await loadExport(PROJECT, AT);
+    expect(file.project.agentRules).toBe("Run the tests first.");
+  });
+
+  it("names no deleted task in a Tasks value", async () => {
+    const DUPES = "88888888-8888-4888-8888-888888888889";
+    (fake.rows.get(properties) as unknown[]).push({
+      id: DUPES,
+      projectId: PROJECT,
+      name: "Duplicates",
+      type: "relation",
+      position: "a3",
+      config: {},
+      createdAt: AT,
+    });
+    /* The read leaves a deleted task out, so the one named here is not among
+       the tasks the file holds. */
+    const deleted = taskId(99);
+    (fake.rows.get(taskValues) as unknown[]).push(
+      { taskId: taskId(1), propertyId: DUPES, value: [taskId(3), deleted] },
+      { taskId: taskId(3), propertyId: DUPES, value: [deleted] },
+    );
+    const file = await loadExport(PROJECT, AT);
+    expect(file.tasks[0].values[DUPES]).toEqual([taskId(3)]);
+    expect(file.tasks[2].values).not.toHaveProperty(DUPES);
   });
 
   it("holds a view's own card view, read as the board reads it", async () => {

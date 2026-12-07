@@ -309,4 +309,63 @@ describe("Bringing a GitHub project in with its sub-issues", () => {
     const held = new Set(read.tasks.map((t) => t.values[after.id]).filter(Boolean));
     expect([...held].every((id) => targets.some((o) => o.id === id))).toBe(true);
   });
+
+  it("folds two fields of one name into one property, and the import does not fail", async () => {
+    const owner = await person("Ada Lovelace");
+    const p = await project(owner);
+    const me = api(owner);
+    const field = (id: string, options: string[]) => ({
+      id,
+      name: "Priority",
+      dataType: "SINGLE_SELECT",
+      options: options.map((name) => ({ id: `${id}-${name}`, name })),
+    });
+    const file = {
+      data: {
+        user: {
+          projectV2: {
+            title: "Twins",
+            fields: { nodes: [field("FA", ["P0", "P1"]), field("FB", ["P1", "P9"])] },
+            items: {
+              totalCount: 1,
+              nodes: [
+                {
+                  id: "I1",
+                  isArchived: false,
+                  fieldValues: {
+                    nodes: [
+                      { optionId: "FA-P0", field: { id: "FA" } },
+                      { optionId: "FB-P9", field: { id: "FB" } },
+                    ],
+                  },
+                  content: {
+                    __typename: "Issue",
+                    url: "https://github.com/acme/web/issues/1",
+                    number: 1,
+                    title: "Both at once",
+                    body: "",
+                    state: "OPEN",
+                    repository: { nameWithOwner: "acme/web" },
+                    labels: { nodes: [] },
+                    assignees: { nodes: [] },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const sent = new FormData();
+    sent.set("file", new File([JSON.stringify(file)], "project.json"));
+    sent.set("mapping", JSON.stringify({ lists: {}, labels: {}, archived: false }));
+
+    const made = await ok(me.post(`/api/projects/${p.id}/import`, sent));
+    expect(made.made.tasks).toBe(1);
+    const read = (await board(owner, p.id)) as Board;
+    const priority = read.properties.filter((x) => x.name === "Priority");
+    expect(priority).toHaveLength(1);
+    const task = read.tasks.find((t) => t.title === "Both at once")!;
+    expect(priority[0].options.find((o) => o.id === task.values[priority[0].id])?.name).toBe("P0");
+  });
 });

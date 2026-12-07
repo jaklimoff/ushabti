@@ -14,8 +14,12 @@ const { agent, api, join, ok, person, project, task } = await import("@/test/rou
 
 type ExportFile = {
   format: string;
+  project: { agentRules: string };
+  views: { id: string; nested: boolean; dates: { startBy: string | null; endBy: string | null } }[];
   tasks: {
+    id: string;
     title: string;
+    values: Record<string, unknown>;
     archivedAt: string | null;
     checklist: { text: string }[];
     comments: { body: string }[];
@@ -68,5 +72,44 @@ describe("Export", () => {
     expect((await api(member).get(`/api/projects/${p.id}/export`)).status).toBe(403);
     const bot = await agent(owner, p.id, "Helper");
     expect((await bot.api.get(`/api/projects/${p.id}/export`)).status).toBe(403);
+  });
+
+  it("carries the views as they were set up, and no deleted task in a Tasks value", async () => {
+    const owner = await person("Tess Timeline");
+    const p = await project(owner);
+    const as = api(owner);
+    const made = (body: object) =>
+      ok<{ property: { id: string } }>(as.post(`/api/projects/${p.id}/properties`, body));
+    const start = (await made({ name: "Start", type: "date" })).property.id;
+    const due = (await made({ name: "Due", type: "date" })).property.id;
+    const dupes = (await made({ name: "Duplicate of", type: "relation" })).property.id;
+
+    const { view: timeline } = await ok<{ view: { id: string } }>(
+      as.post(`/api/projects/${p.id}/views`, {
+        name: "When",
+        kind: "timeline",
+        dates: { startBy: start, endBy: due },
+      }),
+    );
+    const { view: list } = await ok<{ view: { id: string } }>(
+      as.post(`/api/projects/${p.id}/views`, { name: "Tree", kind: "list" }),
+    );
+    await ok(as.patch(`/api/views/${list.id}`, { nested: true }));
+
+    const kept = await task(owner, p.id, "Login breaks");
+    const twin = await task(owner, p.id, "Login fails");
+    const gone = await task(owner, p.id, "Cannot sign in");
+    await ok(as.put(`/api/tasks/${kept.id}/values/${dupes}`, { value: [twin.id, gone.id] }));
+    await ok(as.del(`/api/tasks/${gone.id}`));
+
+    const file = (await (await as.get(`/api/projects/${p.id}/export`)).json()) as ExportFile;
+    expect(file.views.find((v) => v.id === timeline.id)?.dates).toEqual({
+      startBy: start,
+      endBy: due,
+    });
+    expect(file.views.find((v) => v.id === list.id)?.nested).toBe(true);
+    expect(file.tasks.find((t) => t.id === kept.id)?.values[dupes]).toEqual([twin.id]);
+    expect(JSON.stringify(file)).not.toContain(gone.id);
+    expect(file.project.agentRules).toBe("");
   });
 });

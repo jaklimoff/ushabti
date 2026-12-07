@@ -15,6 +15,7 @@ import {
 } from "@/lib/api";
 import { logActivityIn, type Ring } from "@/lib/activity";
 import { checklistTaskId, taskProjectId, touchTasks } from "@/lib/queries";
+import { MAX_CHECKLIST_ITEM } from "@/lib/limits";
 
 type Ctx = { params: Promise<{ itemId: string }> };
 
@@ -43,7 +44,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   // A tick stays open; only the words are behind the switch.
   if (input.text !== undefined) mayOnly(user, membership, "checklist");
   const patch: Record<string, unknown> = {};
-  if (input.text !== undefined) patch.text = str(input.text, "Checklist item", { max: 400 });
+  if (input.text !== undefined)
+    patch.text = str(input.text, "Checklist item", { max: MAX_CHECKLIST_ITEM });
   if (input.done !== undefined) patch.done = !!input.done;
   if (Object.keys(patch).length === 0) return json({ ok: true });
 

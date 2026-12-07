@@ -19,6 +19,7 @@ import { deletedLine, goesAt } from "@/lib/deleted";
 import { keepVersion } from "@/lib/description-versions";
 import { lockTasks } from "@/lib/hidden";
 import { followsTask, loadTaskDetail, sweepDeleted, taskProjectId } from "@/lib/queries";
+import { MAX_TITLE } from "@/lib/limits";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -64,7 +65,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   }>(req);
   const patch: Record<string, unknown> = { updatedAt: new Date() };
 
-  if (input.title !== undefined) patch.title = str(input.title, "Title", { max: 400 });
+  if (input.title !== undefined) patch.title = str(input.title, "Title", { max: MAX_TITLE });
   if (input.description !== undefined)
     patch.description = optionalStr(input.description, "Description") ?? "";
 

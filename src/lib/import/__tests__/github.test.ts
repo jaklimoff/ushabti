@@ -163,6 +163,17 @@ describe("planning a GitHub project", () => {
     expect(previewOf(plan).properties).toContainEqual({ name: "Link", making: true });
   });
 
+  it("takes an address as a link only when a Link property would keep it", () => {
+    const file = JSON.parse(raw()) as { items: { content: { url?: string } }[] };
+    /* Past the length a Link keeps, though it starts like a web address. */
+    file.items[0].content.url = `https://github.com/acme/web/issues/12?${"x".repeat(2000)}`;
+    file.items[1].content.url = "https://";
+    const plan = planImport(read(JSON.stringify(file)), shape());
+    expect(plan.tasks[0].link).toBeNull();
+    expect(plan.tasks[1].link).toBeNull();
+    expect(plan.tasks[3].link).toBe("https://github.com/acme/api/issues/3");
+  });
+
   it("makes nothing twice, and an issue from another project of the same repo comes once", () => {
     const first = planImport(read(), shape());
     const lines = first.tasks.map((t) => ({ data: { source: "github", sourceId: t.sourceId } }));

@@ -18,6 +18,7 @@ import { originOf } from "./origin";
 import { log } from "./log";
 import { inRequest, requestId } from "./via";
 import { classifyDbError } from "@/db/timeouts";
+import { MAX_DESCRIPTION } from "./limits";
 
 export { HttpError };
 
@@ -148,7 +149,11 @@ export function str(
   return trimmed;
 }
 
-export function optionalStr(value: unknown, field: string, max = 20_000): string | undefined {
+export function optionalStr(
+  value: unknown,
+  field: string,
+  max = MAX_DESCRIPTION,
+): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "string") throw new HttpError(400, `${field} must be text.`);
   if (value.length > max) throw new HttpError(400, `${field} is too long.`);

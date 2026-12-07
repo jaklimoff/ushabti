@@ -1,5 +1,12 @@
 import { isSelect, type ImportPreviewDTO, type ImportRowDTO } from "@/lib/types";
 import type { Dropped, Source, SourceBoard, SourceCard } from "./source";
+import {
+  MAX_CHECKLIST_ITEM,
+  MAX_COMMENT,
+  MAX_DESCRIPTION,
+  MAX_OPTION_NAME,
+  MAX_TITLE,
+} from "../limits";
 
 /**
  * What an import will do, worked out before anything is written.
@@ -21,10 +28,6 @@ export const LABELS_PROPERTY = "Labels";
 export const DUE_PROPERTY = "Due";
 export const ASSIGNEE_PROPERTY = "Assignee";
 export const LINK_PROPERTY = "Link";
-
-/** How long a title and a body may be, as every other route holds them. */
-const MAX_TITLE = 400;
-const MAX_BODY = 20_000;
 
 export type ShapeProperty = {
   id: string;
@@ -229,7 +232,7 @@ export function dueDate(raw: string | null): string | null {
 
 /** One comment of the source, written as the importer with its author named. */
 export function commentBody(source: Source, author: string, body: string): string {
-  return `${source.wrote(author)}\n\n${body}`.slice(0, MAX_BODY);
+  return `${source.wrote(author)}\n\n${body}`.slice(0, MAX_COMMENT);
 }
 
 /** A card with nothing in the name box is still a card. */
@@ -355,7 +358,7 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
        the last line of the description, where a reader will find it. */
     const description = (
       who && !assigneeId ? `${card.desc}\n\n${board.source.assigned(who)}`.trim() : card.desc
-    ).slice(0, MAX_BODY);
+    ).slice(0, MAX_DESCRIPTION);
 
     return {
       sourceId: card.id,
@@ -368,7 +371,11 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
       assigneeId,
       link: card.link,
       archived: card.closed,
-      checklist: card.checklist,
+      /* Cut where the routes cut, so no item is one the panel refuses to save. */
+      checklist: card.checklist.map((item) => ({
+        ...item,
+        text: item.text.slice(0, MAX_CHECKLIST_ITEM),
+      })),
       comments: card.comments.map((c) => ({ body: commentBody(board.source, c.author, c.text) })),
       selects: card.selects,
       parent: parents.of.get(card.id) ?? null,
@@ -383,8 +390,10 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
     of: { id: string; name: string },
     cards: number,
   ): PlanOption => {
-    const at = landing(property, shape, of.name, asked, of.id);
-    return { sourceId: of.id, name: of.name, cards, ...at, making: at.optionId === null };
+    /* Cut before the match, so a long name finds the option it was cut to. */
+    const name = of.name.slice(0, MAX_OPTION_NAME);
+    const at = landing(property, shape, name, asked, of.id);
+    return { sourceId: of.id, name, cards, ...at, making: at.optionId === null };
   };
 
   const lists = board.lists.map((list) =>

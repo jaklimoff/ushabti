@@ -15,6 +15,7 @@
  * Nothing here touches the database or the clock.
  */
 
+import { isLink } from "../web-links";
 import { GITHUB, leftField } from "./github";
 import {
   MAX_CARDS,
@@ -115,14 +116,29 @@ export function readGitHubProject(file: ExportFile): SourceRead {
     name: o.name,
     pos: at,
   }));
-  const selects: SourceSelect[] = singles
-    .filter((f) => f !== status)
-    .map((f) => ({
-      id: `field:${f.id}`,
-      name: f.name,
-      options: f.options.map((o) => ({ id: `option:${o.id}`, name: o.name })),
-    }));
-  const selectOf = new Map(singles.filter((f) => f !== status).map((f) => [f.id, f]));
+  /* Two fields of one name would land on one property, and a task holding
+     both would carry two values of it. So they fold into one select, under
+     the first one's id, with the options of both; the first value a task
+     holds wins. */
+  const selects: SourceSelect[] = [];
+  const selectOf = new Map<string, { selectId: string; options: Set<string> }>();
+  const byName = new Map<string, { select: SourceSelect; options: Set<string> }>();
+  for (const f of singles) {
+    if (f === status) continue;
+    const word = f.name.toLowerCase();
+    let held = byName.get(word);
+    if (!held) {
+      held = { select: { id: `field:${f.id}`, name: f.name, options: [] }, options: new Set() };
+      byName.set(word, held);
+      selects.push(held.select);
+    }
+    for (const o of f.options) {
+      if (held.options.has(o.id)) continue;
+      held.options.add(o.id);
+      held.select.options.push({ id: `option:${o.id}`, name: o.name });
+    }
+    selectOf.set(f.id, { selectId: held.select.id, options: held.options });
+  }
 
   const labels: SourceLabel[] = [];
   const members: SourceMember[] = [];
@@ -139,7 +155,7 @@ export function readGitHubProject(file: ExportFile): SourceRead {
       continue;
     }
     const itemId = text(item.id);
-    const url = /^https?:\/\//i.test(text(c.url)) ? text(c.url) : "";
+    const url = isLink(text(c.url)) ? text(c.url) : "";
     const isDraft = kind === "DraftIssue" || !url;
     /* As the item-list reader names it, so a card taken by either file is
        the same card to the next import. */
@@ -158,8 +174,11 @@ export function readGitHubProject(file: ExportFile): SourceRead {
           if (status.options.some((o) => o.id === value.optionId)) {
             listId = `status:${value.optionId}`;
           }
-        } else if (selectOf.get(fieldId)?.options.some((o) => o.id === value.optionId)) {
-          values[`field:${fieldId}`] = `option:${value.optionId}`;
+        } else {
+          const select = selectOf.get(fieldId);
+          if (select?.options.has(value.optionId) && !values[select.selectId]) {
+            values[select.selectId] = `option:${value.optionId}`;
+          }
         }
       } else if (titles.has(fieldId)) {
         continue;

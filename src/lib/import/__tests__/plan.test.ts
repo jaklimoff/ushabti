@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { alreadyOf, droppedSaid, planImport, previewOf, type ProjectShape } from "../plan";
 import { fixture } from "./fixture";
+import { MAX_CHECKLIST_ITEM, MAX_COMMENT, MAX_OPTION_NAME } from "../../limits";
 
 /**
  * What the file becomes on this board.
@@ -344,5 +345,44 @@ describe("the source's own words", () => {
     expect(droppedSaid(plan)[0]).toBe("Some things stay elsewhere.");
     expect(droppedSaid(plan).join(" ")).not.toContain("Trello");
     expect(previewOf(plan).source).toBe("elsewhere");
+  });
+});
+
+/* What an import writes is what the edit screens would save: a row the
+   routes refuse is a row nobody can change afterwards. */
+describe("the limits the routes hold", () => {
+  const long = {
+    ...fixture(),
+    lists: [{ ...fixture().lists[0], name: "L".repeat(60) }],
+    cards: [
+      {
+        ...fixture().cards[0],
+        listId: fixture().lists[0].id,
+        checklist: [{ text: "C".repeat(500), done: false }],
+        comments: [
+          { author: "Ada Lovelace", text: "W".repeat(9000), at: "2026-03-01T10:00:00.000Z" },
+        ],
+      },
+    ],
+  };
+
+  it("cuts a checklist item of 500 characters to the API's limit", () => {
+    const [task] = planImport(long, board()).tasks;
+    expect(task.checklist[0].text).toBe("C".repeat(MAX_CHECKLIST_ITEM));
+  });
+
+  it("cuts an option's name and a comment to the API's limits", () => {
+    const plan = planImport(long, board());
+    expect(plan.lists[0].name).toBe("L".repeat(MAX_OPTION_NAME));
+    expect(plan.tasks[0].comments[0].body).toHaveLength(MAX_COMMENT);
+  });
+
+  it("matches a long name to the option it was cut to", () => {
+    const shape = board();
+    shape.properties[0].options.push({ id: "opt-long", name: "L".repeat(MAX_OPTION_NAME) });
+    expect(planImport(long, shape).lists[0]).toMatchObject({
+      optionId: "opt-long",
+      making: false,
+    });
   });
 });

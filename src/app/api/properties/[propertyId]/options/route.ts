@@ -21,6 +21,7 @@ import { takenBy, takenSaid } from "@/lib/option-name";
 import { datesClash, namesOptionDates, ONLY_SELECT, readOptionDates } from "@/lib/option-dates";
 import { isSelect, hasOptions } from "@/lib/types";
 import { readIconInput } from "@/lib/option-icons";
+import { MAX_OPTION_NAME } from "@/lib/limits";
 
 type Ctx = { params: Promise<{ propertyId: string }> };
 
@@ -43,7 +44,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const input = await body<Record<string, unknown>>(req);
   // An option born shipped is a ship, so it is an admin's, as on the PATCH.
   if (input.shippedAt !== undefined) adminOnly(user, membership, "ship or unship an option");
-  const name = str(input.name, "Option name", { max: 40 });
+  const name = str(input.name, "Option name", { max: MAX_OPTION_NAME });
   const dates = readOptionDates(input);
   if ("error" in dates) throw new HttpError(400, dates.error);
   if (namesOptionDates(input) && !isSelect(prop.type)) throw new HttpError(400, ONLY_SELECT);

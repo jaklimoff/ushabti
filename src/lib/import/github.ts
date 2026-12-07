@@ -10,6 +10,7 @@
  * Nothing here touches the database or the clock.
  */
 
+import { isLink } from "../web-links";
 import {
   MAX_CARDS,
   SOURCE_NAMES,
@@ -163,7 +164,7 @@ export function readGitHubFile(file: Raw): SourceRead {
     const c = content as Raw;
     const itemId = text(item.id);
     /* Only a web address becomes a link; anything else is not one to follow. */
-    const url = /^https?:\/\//i.test(text(c.url)) ? text(c.url) : "";
+    const url = isLink(text(c.url)) ? text(c.url) : "";
     const isDraft = text(c.type) === "DraftIssue" || !url;
     /* An issue is the same issue in every project that holds it, so its
        address is its id here; a draft lives in one project only. */

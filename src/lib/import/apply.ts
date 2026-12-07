@@ -341,10 +341,16 @@ export async function applyImport(input: {
         values.push({ taskId, propertyId: assigneeId, value: task.assigneeId });
       }
       if (linkId && task.link) values.push({ taskId, propertyId: linkId, value: [task.link] });
+      /* Two selects of one name share a property, and a task holds one
+         value of it: the first wins. */
+      const held = new Set<string>();
       for (const [selectId, optionSourceId] of Object.entries(task.selects)) {
         const select = selectIds.get(selectId);
         const option = select?.optionOf.get(optionSourceId);
-        if (select && option) values.push({ taskId, propertyId: select.propertyId, value: option });
+        if (select && option && !held.has(select.propertyId)) {
+          held.add(select.propertyId);
+          values.push({ taskId, propertyId: select.propertyId, value: option });
+        }
       }
 
       const itemRanks = rankSpread(null, task.checklist.length);

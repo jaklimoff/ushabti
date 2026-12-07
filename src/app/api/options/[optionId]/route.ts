@@ -20,6 +20,7 @@ import { takenBy, takenSaid } from "@/lib/option-name";
 import { datesClash, namesOptionDates, ONLY_SELECT, readOptionDates } from "@/lib/option-dates";
 import { isSelect } from "@/lib/types";
 import { readIconInput } from "@/lib/option-icons";
+import { MAX_OPTION_NAME } from "@/lib/limits";
 
 type Ctx = { params: Promise<{ optionId: string }> };
 
@@ -39,7 +40,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   if ("error" in dates) throw new HttpError(400, dates.error);
   Object.assign(patch, dates.patch);
 
-  if (input.name !== undefined) patch.name = str(input.name, "Option name", { max: 40 });
+  if (input.name !== undefined)
+    patch.name = str(input.name, "Option name", { max: MAX_OPTION_NAME });
   if (input.color !== undefined) {
     if (typeof input.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(input.color)) {
       throw new HttpError(400, "The colour must look like #3fb0c8.");

@@ -9,6 +9,7 @@ import { hasOptions, PROPERTY_TYPES, type PropertyOptionDTO, type PropertyType }
 import { PALETTE } from "@/lib/colors";
 import { OPTIONS_MAX, takenBy, takenSaid, tooManySaid } from "@/lib/option-name";
 import { newPropertyRank } from "@/lib/row-order-write";
+import { MAX_OPTION_NAME } from "@/lib/limits";
 
 type Ctx = { params: Promise<{ projectId: string }> };
 
@@ -29,7 +30,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
       ? input.options
           .map((o) => (typeof o === "string" ? o.trim() : ""))
           .filter(Boolean)
-          .map((o) => str(o, "Option name", { max: 40 }))
+          .map((o) => str(o, "Option name", { max: MAX_OPTION_NAME }))
       : [];
   // Refused whole: a list cut short loses the rest without a word.
   if (names.length > OPTIONS_MAX) throw new HttpError(400, tooManySaid(names.length));

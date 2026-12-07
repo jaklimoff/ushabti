@@ -27,6 +27,7 @@ import { rankBefore, rankBetween } from "@/lib/rank";
 import type { TaskValue } from "@/lib/types";
 import { coerceValue, loadProperty, optionsOf } from "@/lib/values";
 import { readDefaults, readTypeBy, startsWith, withoutHidden } from "@/lib/when";
+import { MAX_TITLE } from "@/lib/limits";
 
 type Ctx = { params: Promise<{ projectId: string }> };
 
@@ -51,7 +52,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
     parentId?: string | null;
   }>(req);
 
-  const title = str(input.title, "Title", { max: 400 });
+  const title = str(input.title, "Title", { max: MAX_TITLE });
   const askedParent =
     input.parentId === undefined || input.parentId === null ? null : readId(input.parentId, "task");
   const description = optionalStr(input.description, "Description") ?? "";

@@ -38,6 +38,8 @@ import type {
   ViewSort,
 } from "./types";
 import { readRowRanks, type RowRanks } from "./row-order";
+import { readNested, readStartFolded } from "./fold";
+import { readTimelineDates, type TimelineDates } from "./timeline";
 
 /**
  * The whole project as one file, for a team that wants its work out.
@@ -65,6 +67,8 @@ export type ProjectExport = {
     typeBy: string | null;
     releaseBy: string | null;
     sprintBy: string | null;
+    /** What the project tells every agent, as written in Settings. */
+    agentRules: string;
   };
   properties: PropertyDTO[];
   views: {
@@ -78,6 +82,12 @@ export type ProjectExport = {
     sort: ViewSort | null;
     /** The view's own card view, or null where it draws the project's. */
     cardView: CardView | null;
+    /** The columns a browser starts with folded. */
+    startFolded: string[];
+    /** Whether a list draws each parent's parts under it. */
+    nested: boolean;
+    /** The two date properties a timeline reads. */
+    dates: TimelineDates;
   }[];
   members: {
     id: string;
@@ -249,10 +259,13 @@ export async function loadExport(
   const key = (n: number) => `${projectRow.key}-${n}`;
   const numberOf = new Map(taskRows.map((t) => [t.id, t.number]));
 
+  const relations = new Set(propertyList.filter((p) => p.type === "relation").map((p) => p.id));
   const valuesOf = new Map<string, Record<string, TaskValue>>();
   for (const v of valueRows) {
+    const value = relations.has(v.propertyId) ? keptTasks(v.value, numberOf) : v.value;
+    if (value === null) continue;
     const bag = valuesOf.get(v.taskId) ?? {};
-    bag[v.propertyId] = v.value as TaskValue;
+    bag[v.propertyId] = value as TaskValue;
     valuesOf.set(v.taskId, bag);
   }
   const checklistOf = groupBy(checklistRows, (c) => ({ text: c.text, done: c.done }));
@@ -290,11 +303,18 @@ export async function loadExport(
       typeBy: readTypeBy(projectRow.typeBy, propertyList),
       releaseBy: readReleaseBy(projectRow.releaseBy, propertyList),
       sprintBy: readSprintBy(projectRow.sprintBy, propertyList),
+      agentRules: projectRow.agentRules,
     },
     properties: propertyList,
     /* The team's rules and order only. A lens is one person's, and stays. */
     views: viewRows.map((v) => {
-      const config = (v.config ?? {}) as { filters?: unknown; sort?: unknown };
+      const config = (v.config ?? {}) as {
+        filters?: unknown;
+        sort?: unknown;
+        startFolded?: unknown;
+        nested?: unknown;
+        dates?: unknown;
+      };
       return {
         id: v.id,
         name: v.name,
@@ -305,6 +325,9 @@ export async function loadExport(
         filters: readFilters(config.filters, propertyList),
         sort: readSort(config.sort, propertyList),
         cardView: ownCardView(v.cardView, propertyList),
+        startFolded: readStartFolded(config.startFolded, v.groupById, propertyList),
+        nested: readNested(config.nested),
+        dates: readTimelineDates(config.dates, propertyList),
       };
     }),
     members: memberRows.map((m) => ({
@@ -334,6 +357,16 @@ export async function loadExport(
       parent: parentOf.has(t.id) ? key(parentOf.get(t.id)!) : null,
     })),
   };
+}
+
+/**
+ * A Tasks value with only the tasks this file holds. A deleted task is not in
+ * the file, so naming it would point at nothing; a value left empty is no value.
+ */
+function keptTasks(value: unknown, kept: Map<string, number>): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const ids = value.filter((id): id is string => typeof id === "string" && kept.has(id));
+  return ids.length ? ids : null;
 }
 
 function groupBy<R extends { taskId: string }, T>(rows: R[], pick: (row: R) => T) {

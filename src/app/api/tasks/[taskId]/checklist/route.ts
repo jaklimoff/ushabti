@@ -6,6 +6,7 @@ import { body, broadcast, clientIdOf, guard, json, route, str } from "@/lib/api"
 import { logActivityIn } from "@/lib/activity";
 import { taskProjectId, touchTasks, withProjectLock } from "@/lib/queries";
 import { rankAfter } from "@/lib/rank";
+import { MAX_CHECKLIST_ITEM } from "@/lib/limits";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -16,7 +17,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const { user } = await guard(projectId);
 
   const input = await body<{ text?: string }>(req);
-  const text = str(input.text, "Checklist item", { max: 400 });
+  const text = str(input.text, "Checklist item", { max: MAX_CHECKLIST_ITEM });
 
   const { item, ring } = await withProjectLock(projectId, async (tx) => {
     const siblings = await tx

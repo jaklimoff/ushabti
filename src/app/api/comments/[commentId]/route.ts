@@ -6,6 +6,7 @@ import { body, broadcast, clientIdOf, guard, json, optionalStr, route, str } fro
 import { logActivityIn } from "@/lib/activity";
 import { commentRow, taskProjectId, touchTasks } from "@/lib/queries";
 import { canManage } from "@/lib/roles";
+import { MAX_COMMENT } from "@/lib/limits";
 
 type Ctx = { params: Promise<{ commentId: string }> };
 
@@ -30,7 +31,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   const input = await body<{ body?: string; baseBody?: string }>(req);
   if (typeof input.body === "string" && input.body.trim() === "")
     throw new HttpError(400, "A comment cannot be empty. Delete it instead.");
-  const text = str(input.body, "Comment", { max: 8000 });
+  const text = str(input.body, "Comment", { max: MAX_COMMENT });
   const baseBody = optionalStr(input.baseBody, "The base body");
   if (text === row.body) return json({ comment: row });
 
