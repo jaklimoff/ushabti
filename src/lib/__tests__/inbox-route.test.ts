@@ -356,6 +356,111 @@ describe("The Inbox's choice", () => {
     expect(await count(val)).toEqual({ count: 0, any: true });
   });
 
+  /* The count as it was read before USH-598: the cursor in an aggregate
+     FILTER over every pointer. Kept here only to hold the new one to it. */
+  async function oldCount(userId: string, choice: Choice) {
+    const parts = [sql`true`];
+    if (choice.kinds.length) {
+      parts.push(
+        sql`c.reason in (${sql.join(
+          choice.kinds.map((k) => sql`${k}`),
+          sql`, `,
+        )})`,
+      );
+    }
+    if (choice.project) parts.push(sql`a.project_id = ${choice.project}::uuid`);
+    if (choice.who !== "all") {
+      parts.push(sql`(select kind from users wu where wu.id = a.actor_id) = ${choice.who}`);
+    }
+    const result = await db.execute(sql`
+      select count(distinct a.task_id) filter (
+               where a.created_at > coalesce(
+                 (select inbox_seen_at from users where id = ${userId}), '-infinity'::timestamptz)
+                 and ${sql.join(parts, sql` and `)}
+             )::int as n,
+             count(*) > 0 as "any"
+      from activity_concerns c
+      join activity a on a.id = c.activity_id
+      join project_members m on m.project_id = a.project_id and m.user_id = ${userId}
+      join tasks t on t.id = a.task_id and t.deleted_at is null
+      where c.user_id = ${userId}`);
+    const [row] = result.rows as { n: number | string; any: boolean }[];
+    return { count: Number(row.n), any: Boolean(row.any) };
+  }
+
+  it("reads the cursor in the WHERE and asks for anything at all with an exists", async () => {
+    const { val } = await spread();
+    const { PgDialect } = await import("drizzle-orm/pg-core");
+    const seen: string[] = [];
+    const { inboxCount } = await import("@/lib/inbox-read");
+    const real = db.execute.bind(db);
+    const watch = vi.spyOn(db, "execute").mockImplementation(((query: never) => {
+      seen.push(new PgDialect().sqlToQuery(query).sql);
+      return real(query);
+    }) as never);
+    try {
+      expect(await inboxCount(val.id)).toEqual({ count: 5, any: true });
+    } finally {
+      watch.mockRestore();
+    }
+    const counted = seen.find((q) => q.includes("count(distinct a.task_id)"))!;
+    const flat = counted.replace(/\s+/g, " ");
+    expect(flat).not.toMatch(/filter \(/);
+    expect(flat).toMatch(/where c\.user_id = \$\d+ and a\.created_at > coalesce\(/);
+    expect(flat).toMatch(/exists \(select 1 from activity_concerns c/);
+    expect(flat).not.toMatch(/count\(\*\)/);
+  });
+
+  it("counts and pages as it did before, for every choice and cursor", async () => {
+    const { owner, val, p, other, ids } = await spread();
+    // A deleted task keeps pointers the Inbox must not count.
+    await ok(api(owner).del(`/api/tasks/${ids.set.id}`));
+    // Each part of the choice alone, and a few together: the whole product
+    // is too slow for a unit test and adds no case the parts do not cover.
+    const all = { kinds: [], project: null, who: "all" };
+    const choices: Choice[] = [
+      all,
+      ...["mention", "comment", "ask", "assigned"].map((k) => ({ ...all, kinds: [k] })),
+      { ...all, kinds: ["mention", "ask"] },
+      { ...all, project: p.id },
+      { ...all, project: other.id },
+      { ...all, who: "human" },
+      { ...all, who: "agent" },
+      { kinds: ["mention"], project: other.id, who: "human" },
+      { kinds: ["comment", "ask"], project: p.id, who: "agent" },
+    ];
+    const rows = (await inbox(val)).rows;
+    const moments = [
+      null,
+      rows[Math.floor(rows.length / 2)].at,
+      new Date(Date.now() + 60_000).toISOString(),
+    ];
+    for (const at of moments) {
+      await db.execute(
+        sql`update users set inbox_seen_at = ${at}::timestamptz where id = ${val.id}`,
+      );
+      for (const choice of choices) {
+        const page = await choose(val, choice);
+        const now = await count(val);
+        expect(now, JSON.stringify({ at, choice })).toEqual(await oldCount(val.id, page.choice));
+        const fresh = page.rows.filter((r) => !page.seenAt || r.at > page.seenAt).length;
+        expect(now.count, JSON.stringify({ at, choice })).toBe(fresh);
+      }
+    }
+    // With no pointer left at all, both say there is nothing.
+    await db.execute(
+      sql`delete from project_members where user_id = ${val.id} and project_id = ${other.id}`,
+    );
+    await db.execute(
+      sql`delete from project_members where user_id = ${val.id} and project_id = ${p.id}`,
+    );
+    expect(await count(val)).toEqual({ count: 0, any: false });
+    expect(await oldCount(val.id, { kinds: [], project: null, who: "all" })).toEqual({
+      count: 0,
+      any: false,
+    });
+  }, 20_000);
+
   it("drops a kind it does not know and a project the person left, on the write and the read", async () => {
     const { owner, val, p, other } = await spread();
     const written = await choose(val, {

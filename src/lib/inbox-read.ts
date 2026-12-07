@@ -117,17 +117,22 @@ export async function inboxSeenAt(userId: string): Promise<string | null> {
  * sidebar on a page for somebody with one project, whatever the choice. Only
  * the lines the choice shows count as new. Two statements, the choice and
  * the count, so the sidebar's read keeps its fixed count.
+ *
+ * The cursor sits in the WHERE and "anything at all" is an `exists`, so a
+ * person with a year of pointers reads only the lines after their cursor and
+ * stops at the first pointer, instead of joining their whole history.
  */
 export async function inboxCount(userId: string): Promise<InboxCount> {
   const { choice } = await inboxChoiceOf(userId);
   const result = await db.execute(sql`
-    select count(distinct a.task_id) filter (
-             where a.created_at > coalesce(
-               (select inbox_seen_at from users where id = ${userId}), '-infinity'::timestamptz)
+    select (
+             select count(distinct a.task_id)::int
+             ${mine(userId)}
+               and a.created_at > coalesce(
+                 (select inbox_seen_at from users where id = ${userId}), '-infinity'::timestamptz)
                and ${passes(choice)}
-           )::int as n,
-           count(*) > 0 as "any"
-    ${mine(userId)}`);
+           ) as n,
+           exists (select 1 ${mine(userId)}) as "any"`);
   const [row] = result.rows as { n: number | string; any: boolean }[];
   return { count: Number(row?.n ?? 0), any: Boolean(row?.any) };
 }
