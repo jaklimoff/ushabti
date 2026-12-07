@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.69.0 — 2026-12-07
+
 ### Fixed
 
 - **Escape no longer shuts a task while it asks which words to keep.** When a title, a description, a checklist item or a comment's edit changed while you typed, Escape on the question now does nothing: the panel stays open and both texts stay until you press **Keep mine** or **Take theirs**.
