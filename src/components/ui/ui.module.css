@@ -1061,7 +1061,7 @@
   padding: 11px 13px;
   background: color-mix(in srgb, var(--danger) 6%, transparent);
   box-shadow: inset 2px 0 0 var(--danger-line);
-  animation: ushabti-fade-in 140ms var(--ease);
+  animation: var(--fade-in-keyframes) 140ms var(--ease);
 }
 
 .confirmText {
@@ -1240,7 +1240,7 @@
   line-height: 1.5;
   color: var(--text);
   text-wrap: pretty;
-  animation: ushabti-fade-in 160ms var(--ease);
+  animation: var(--fade-in-keyframes) 160ms var(--ease);
 }
 
 .toastError {

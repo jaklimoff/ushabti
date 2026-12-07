@@ -324,6 +324,13 @@ describe("A roadmap", () => {
     await bars().first().click();
     await expect.element(panel()).toBeVisible();
     await says(panel(), "No task is under Beta.");
+    /* The panel slides in from the right, so it is measured where it lands. */
+    await Promise.all(
+      panel()
+        .element()
+        .getAnimations()
+        .map((a) => a.finished),
+    );
     const box = panel().element().getBoundingClientRect();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);

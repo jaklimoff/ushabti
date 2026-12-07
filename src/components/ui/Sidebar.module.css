@@ -176,7 +176,7 @@
   border-radius: 50%;
   background: var(--live);
   box-shadow: 0 0 0 2px var(--bg-top);
-  animation: ushabti-pulse 2.2s ease-in-out infinite;
+  animation: var(--pulse-keyframes) 2.2s ease-in-out infinite;
 }
 
 .count {
@@ -212,7 +212,7 @@
   height: 6px;
   border-radius: 50%;
   background: var(--live);
-  animation: ushabti-pulse 2.2s ease-in-out infinite;
+  animation: var(--pulse-keyframes) 2.2s ease-in-out infinite;
 }
 
 .rowCount {

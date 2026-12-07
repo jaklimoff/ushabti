@@ -91,7 +91,7 @@
   flex: 0 0 5px;
   border-radius: 50%;
   background: var(--accent);
-  animation: ushabti-pulse 2.2s ease-in-out infinite;
+  animation: var(--pulse-keyframes) 2.2s ease-in-out infinite;
 }
 
 .listening {
@@ -2127,7 +2127,7 @@ button.cardParent:hover .cardParentTitle {
   height: 1.5px;
   opacity: 0.7;
   background: var(--run-bar);
-  animation: ushabti-scan 2.8s linear infinite;
+  animation: var(--scan-keyframes) 2.8s linear infinite;
 }
 
 /* A paused run is alive but still. The bar says so by not moving. */
@@ -2859,7 +2859,7 @@ button.listHeadCell:focus-visible .listHeadHint {
   width: 22%;
   height: 1px;
   background: var(--accent);
-  animation: ushabti-scan 1.9s linear infinite;
+  animation: var(--scan-keyframes) 1.9s linear infinite;
 }
 
 /* ---- adding, and nothing to show ------------------------------------ */

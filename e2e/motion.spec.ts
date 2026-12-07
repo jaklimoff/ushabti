@@ -120,6 +120,46 @@ test.describe("Motion", () => {
     await expect(menu).toHaveCount(0, { timeout: 50 });
   });
 
+  test("the task panel slides in and the live dot pulses", async ({ page }, testInfo) => {
+    const { task } = await project(page);
+    await task("Opens with a slide");
+    await page.reload();
+
+    /* A module that named these bare would report a hashed name with no
+       keyframes behind it, and nothing would move. */
+    const dot = page.getByTestId("live-dot");
+    await expect(dot).toHaveCSS("animation-name", "ushabti-pulse");
+    await expect(dot).toHaveCSS("animation-duration", "2.2s");
+    await expect(dot).toHaveCSS("animation-iteration-count", "infinite");
+    expect(await dot.evaluate((el) => el.getAnimations().length)).toBe(1);
+
+    await card(page, "Opens with a slide").click();
+    const panel = page.getByTestId("task-panel");
+    await expect(panel).toHaveCSS("animation-name", "ushabti-panel-in");
+    await expect(panel).toHaveCSS("animation-duration", "0.18s");
+    await expect(panel).toHaveCSS("animation-timing-function", "cubic-bezier(0.2, 0, 0, 1)");
+    await page.screenshot({ path: testInfo.outputPath("seen-panel-open.png") });
+  });
+
+  test("under reduced motion the panel and the pulse stand still", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const { task } = await project(page);
+    await task("Opens quietly");
+    await page.reload();
+
+    const dot = page.getByTestId("live-dot");
+    await expect(dot).toHaveCSS("animation-name", "ushabti-pulse");
+    const pulse = await dot.evaluate((el) => getComputedStyle(el).animationDuration);
+    expect(parseFloat(pulse)).toBeLessThan(0.001);
+
+    await card(page, "Opens quietly").click();
+    const panel = page.getByTestId("task-panel");
+    await expect(panel).toHaveCSS("animation-name", "ushabti-panel-in");
+    const slide = await panel.evaluate((el) => getComputedStyle(el).animationDuration);
+    expect(parseFloat(slide)).toBeLessThan(0.001);
+    await expect(panel).toHaveCSS("opacity", "1");
+  });
+
   test("under reduced motion neither a card nor a menu moves", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const { task } = await project(page);

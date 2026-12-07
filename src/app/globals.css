@@ -192,6 +192,13 @@
      so a module reaches these two through a variable, which it leaves alone. */
   --card-in: ushabti-card-in 320ms var(--ease-spring);
   --menu-in: ushabti-menu-in 140ms var(--ease-out);
+  /* These hold only a name, because each use keeps its own timing:
+     `animation: var(--pulse-keyframes) 2.2s ease-in-out infinite`. Name one
+     bare in a module and it plays nothing; `keyframe-names.test.ts` says so. */
+  --pulse-keyframes: ushabti-pulse;
+  --fade-in-keyframes: ushabti-fade-in;
+  --panel-in-keyframes: ushabti-panel-in;
+  --scan-keyframes: ushabti-scan;
 
   /* The stacking levels. Nothing outside one component stacks by a literal
      above 5, so the next overlap is a choice. */

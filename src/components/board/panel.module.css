@@ -16,7 +16,7 @@
   border-left: 1px solid var(--line);
   min-height: 0;
   box-shadow: var(--shadow-drawer);
-  animation: ushabti-panel-in 180ms var(--ease);
+  animation: var(--panel-in-keyframes) 180ms var(--ease);
 }
 
 /* The left edge is the handle. It lies over the border, a few pixels either
@@ -446,7 +446,7 @@
   line-height: 1.4;
   color: var(--text-meta);
   overflow-wrap: anywhere;
-  animation: ushabti-fade-in 140ms var(--ease);
+  animation: var(--fade-in-keyframes) 140ms var(--ease);
 }
 
 /* Under a checklist item, it starts where the item's words start. */
@@ -466,7 +466,7 @@
   padding: 10px 12px;
   border-radius: var(--r-md);
   background: var(--danger-wash);
-  animation: ushabti-fade-in 140ms var(--ease);
+  animation: var(--fade-in-keyframes) 140ms var(--ease);
 }
 
 .changedSay {
@@ -1035,7 +1035,7 @@
 
 .tabDotLive {
   opacity: 1;
-  animation: ushabti-pulse 1.4s ease-in-out infinite;
+  animation: var(--pulse-keyframes) 1.4s ease-in-out infinite;
 }
 
 .feed {
@@ -1454,7 +1454,7 @@
   background: var(--bg-card);
   border: 1px solid var(--accent-line);
   border-radius: var(--r-lg);
-  animation: ushabti-fade-in 180ms var(--ease);
+  animation: var(--fade-in-keyframes) 180ms var(--ease);
 }
 
 .runHead {
@@ -1510,7 +1510,7 @@
   height: 7px;
   flex: 0 0 7px;
   border-radius: 50%;
-  animation: ushabti-pulse 1.4s ease-in-out infinite;
+  animation: var(--pulse-keyframes) 1.4s ease-in-out infinite;
 }
 
 .runNowDotPaused {
@@ -1579,7 +1579,7 @@
 .runStepActive {
   border-color: var(--accent-ring);
   background: var(--accent-bg);
-  animation: ushabti-pulse 1.6s ease-in-out infinite;
+  animation: var(--pulse-keyframes) 1.6s ease-in-out infinite;
 }
 
 .runStepText {
@@ -1730,7 +1730,7 @@
   flex-direction: column;
   gap: 9px;
   padding: 2px 0 12px;
-  animation: ushabti-fade-in 180ms var(--ease);
+  animation: var(--fade-in-keyframes) 180ms var(--ease);
 }
 
 /* ------------------------------------------------------------------ */
