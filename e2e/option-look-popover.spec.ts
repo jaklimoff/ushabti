@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { animationsEnd, createProject, register, unique } from "./helpers";
 
 /*
  * The colour and icon popover of an option hangs below its chip. On the last
@@ -32,9 +32,7 @@ async function hits(target: Locator) {
 /** Waits for the popover's opening scale to end, so its box is measured whole. */
 async function opened(pop: Locator) {
   await expect(pop).toBeVisible();
-  await pop.evaluate((el) =>
-    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
-  );
+  await animationsEnd(pop);
 }
 
 test.describe("The option popover in Properties", () => {

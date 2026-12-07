@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
+  animationsEnd,
   addTask,
   card,
   createProject,
@@ -56,7 +57,7 @@ async function oneComment(browser: Browser) {
 /* Typing and a pick take less than a button's 140 ms fade, so a shot taken
    at once draws Update halfway from grey. It waits for the fades to end. */
 async function stillScreen(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await animationsEnd(page);
 }
 
 /** Runs `action` and answers the status of the comment save it sends. */

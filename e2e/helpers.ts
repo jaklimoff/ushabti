@@ -644,3 +644,17 @@ export async function addMember(
   });
   expect(accepted.status()).toBe(200);
 }
+
+/** Waits for the animations of the page, or under one element, that end. A
+    pulse is infinite, so its `finished` never settles and is left out, and a
+    cancelled animation rejects its `finished`, which is no failure here. */
+export async function animationsEnd(target: Page | Locator) {
+  const under = (el: Element | null) =>
+    Promise.all(
+      (el ? el.getAnimations({ subtree: true }) : document.getAnimations())
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ).then(() => undefined);
+  if ("goto" in target) await target.evaluate(under, null);
+  else await target.evaluate(under);
+}
