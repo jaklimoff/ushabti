@@ -129,12 +129,21 @@ test.describe("The design foundation", () => {
     const seen = new Set<string>();
     for (let i = 0; i < 12; i++) {
       await page.keyboard.press("Tab");
-      // A box eases its border in over 140 ms.
-      await page.waitForTimeout(250);
-      const focus = await page.evaluate(() => {
+      const focus = await page.evaluate(async () => {
         const el = document.activeElement as HTMLElement | null;
         if (!el || el === document.body) return null;
         const style = getComputedStyle(el);
+        /* A box eases its border in over 140 ms, and a read mid-flight sees
+           the colour halfway, so the read waits for every fade to end. Reading
+           a style first starts the transitions the focus asked for; a pulse
+           that never ends is left out, or the wait would never end either. */
+        void style.borderColor;
+        await Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+            .map((a) => a.finished.catch(() => undefined)),
+        );
         return {
           tag: el.tagName,
           type: el.getAttribute("type"),

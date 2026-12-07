@@ -4,6 +4,7 @@ import {
   createProject,
   expectBoxValue,
   fillBox,
+  hydrated,
   inDatabase,
   register,
   unique,
@@ -206,7 +207,12 @@ test("a description line from before versions has no Show changes", async ({ pag
     ]),
   );
   await page.reload();
-  await page.getByRole("tab", { name: /^Activity/ }).click();
+  /* The panel is drawn on the server, so the tab is on screen before React
+     owns it, and a click that lands first does nothing: the Comments tab
+     stays and the line never shows. */
+  const activity = page.getByRole("tab", { name: /^Activity/ });
+  await hydrated(activity);
+  await activity.click();
   const line = page.getByTestId("activity-line").filter({ hasText: "edited the description" });
   await expect(line).toHaveCount(1);
   await expect(line.getByRole("button", { name: /changes/ })).toHaveCount(0);
