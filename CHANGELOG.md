@@ -10,6 +10,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **The GitHub step finds a key next to an underscore.** A branch such as `feat_ush-12` or `USH-12_fix` now links the pull request to USH-12. Copy the step again to get it.
+- **The sample agent claims nothing on a board it cannot move.** When Status has no option to move a task to, `examples/agent.mjs` says so and stops before it opens a run.
 - **An export keeps every view setting.** A timeline carries its two dates, a list says whether it nests its parts, a board names the columns it starts folded, and the project carries its agent rules. A Tasks value no longer names a deleted task.
 - **An import makes nothing the edit screens refuse.** An option's name, a checklist item and a comment are cut to the lengths the app takes, an address comes in as a link only when a Link would keep it, and a GitHub project with two fields of one name no longer fails: they become one property.
 - **Two containers that start together migrate once.** The second waits for the first and then finds nothing to do, so a release that only changes data is never applied twice.

@@ -737,8 +737,9 @@ name next to Blocked by and Blocks. Setting a value is a member's act, so no age
 workflow. Copy it as it is to `.github/workflows/` in your repository. When a pull request is
 opened, edited or reopened, it finds the task keys in the **title** and the **branch name**, and
 for each key it runs `board.mjs set KEY "Pull requests" --add <url>`. It does not read the body:
-"see USH-12" is not "does USH-12". A key is a word of its own, so `USH-123` is never `USH-12`; a
-`-` may stand on either side, because a branch such as `feature-ush-12-cart` joins its words so.
+"see USH-12" is not "does USH-12". A key stands apart from letters and digits, so `USH-123` is never
+`USH-12` and `xUSH-12` is no key. A branch joins its words with `-` or `_`, so
+`feature-ush-12-cart` and `feat_ush-12` name USH-12.
 
 It needs a board that the GitHub runner can reach, and an agent token from **Settings → People**.
 Put the token in the repository secret `USHABTI_TOKEN`, the board address in the variable
@@ -803,10 +804,10 @@ jobs:
             exit 1
           fi
           # The title and the branch only: a body says "see USH-12" as often as "does USH-12".
-          # A key is a word of its own, so USH-123 is never USH-12. A branch joins its
-          # words with "-", so feature-ush-12-cart names USH-12.
+          # A key stands apart from letters and digits, so USH-123 is never USH-12. A branch
+          # joins its words with "-" or "_", so feature-ush-12-cart and feat_ush-12 name USH-12.
           keys=$(node -e '
-            const pattern = new RegExp(`(?<!\\w)${process.env.PROJECT_KEY}-\\d+(?!\\w)`, "gi");
+            const pattern = new RegExp(`(?<![A-Za-z0-9])${process.env.PROJECT_KEY}-\\d+(?![A-Za-z0-9])`, "gi");
             const text = `${process.env.PR_TITLE}\n${process.env.PR_BRANCH}`;
             const found = (text.match(pattern) ?? []).map((key) => key.toUpperCase());
             console.log([...new Set(found)].join("\n"));

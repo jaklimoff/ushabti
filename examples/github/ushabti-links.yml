@@ -48,10 +48,10 @@ jobs:
             exit 1
           fi
           # The title and the branch only: a body says "see USH-12" as often as "does USH-12".
-          # A key is a word of its own, so USH-123 is never USH-12. A branch joins its
-          # words with "-", so feature-ush-12-cart names USH-12.
+          # A key stands apart from letters and digits, so USH-123 is never USH-12. A branch
+          # joins its words with "-" or "_", so feature-ush-12-cart and feat_ush-12 name USH-12.
           keys=$(node -e '
-            const pattern = new RegExp(`(?<!\\w)${process.env.PROJECT_KEY}-\\d+(?!\\w)`, "gi");
+            const pattern = new RegExp(`(?<![A-Za-z0-9])${process.env.PROJECT_KEY}-\\d+(?![A-Za-z0-9])`, "gi");
             const text = `${process.env.PR_TITLE}\n${process.env.PR_BRANCH}`;
             const found = (text.match(pattern) ?? []).map((key) => key.toUpperCase());
             console.log([...new Set(found)].join("\n"));

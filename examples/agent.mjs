@@ -50,6 +50,11 @@ const status = board.properties.find((p) => p.name.toLowerCase() === "status");
 if (!status) throw new Error("This board has no property called Status. Pick another one.");
 
 const inProgress = status.options.find((o) => /progress/i.test(o.name)) ?? status.options[1];
+// Ask before the claim: a run opened here and left would hold the card until its lease ends.
+if (!inProgress) {
+  console.error("Status has no option to move a task to. Add one, such as In progress.");
+  process.exit(1);
+}
 
 /* ---- pick a task nobody else is working on -------------------------- */
 

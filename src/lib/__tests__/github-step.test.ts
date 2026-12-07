@@ -98,6 +98,22 @@ describe("The GitHub Actions step", { timeout: 30_000 }, () => {
     expect(puts).toEqual([{ task: "t123", value: [PR] }]);
   });
 
+  it("finds a key next to an underscore, in the branch and in the title", async () => {
+    const branch = await fakeBoard();
+    await runStep({ ...base, url: branch.url, title: "Fix the cart", branch: "feat_ush-12" });
+    expect(branch.puts).toEqual([{ task: "t12", value: [PR] }]);
+    server?.close();
+    const title = await fakeBoard();
+    await runStep({ ...base, url: title.url, title: "USH-12_fix", branch: "main" });
+    expect(title.puts).toEqual([{ task: "t12", value: [PR] }]);
+  });
+
+  it("still reads no key inside a word joined by an underscore", async () => {
+    const { url, puts } = await fakeBoard();
+    await runStep({ ...base, url, title: "xUSH-12_fix USH-12a_b", branch: "feat_ush-123_x" });
+    expect(puts).toEqual([{ task: "t123", value: [PR] }]);
+  });
+
   it("names the same task once when the title and the branch both carry it", async () => {
     const { url, puts } = await fakeBoard();
     await runStep({ ...base, url, title: "USH-7: fix", branch: "ush-7-fix" });
