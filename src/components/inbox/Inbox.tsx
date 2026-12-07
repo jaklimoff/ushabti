@@ -30,10 +30,10 @@ import { AppBar, AppCrumb } from "@/components/ui/AppBar";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button, Pill } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Form";
+import { Segmented } from "@/components/ui/Segmented";
 import { Card, EmptyState, PageHead, PageShell } from "@/components/ui/Layout";
 import { useSidebar, useTabRings } from "@/components/ui/SidebarProvider";
 import type { SessionUser } from "@/components/ui/UserMenu";
-import controlStyles from "@/components/board/controls/controls.module.css";
 import styles from "./inbox.module.css";
 
 /** Where the cursor moves from when nothing was drawn and nothing was seen. */
@@ -274,30 +274,13 @@ export function Inbox({ user, first }: { user: SessionUser; first: InboxPage }) 
               ...projects.map((p) => ({ value: p.id, label: p.name })),
             ]}
           />
-          <div
-            className={controlStyles.seg}
-            role="group"
+          <Segmented
             aria-label="Who acted"
             data-testid="inbox-who"
-          >
-            {INBOX_WHO.map((option) => {
-              const on = choice.who === option.id;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={`${controlStyles.segItem} ${
-                    on ? `${controlStyles.segItemOn} ${controlStyles.picked}` : ""
-                  }`}
-                  style={{ "--c": "var(--accent)" } as React.CSSProperties}
-                  aria-pressed={on}
-                  onClick={() => choose({ ...choice, who: option.id })}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
+            options={INBOX_WHO}
+            value={choice.who}
+            onChange={(who) => choose({ ...choice, who })}
+          />
         </div>
 
         {rows.length === 0 && narrowed ? (

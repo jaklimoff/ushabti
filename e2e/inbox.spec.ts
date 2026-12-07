@@ -292,6 +292,17 @@ test.describe("The Inbox", () => {
       "false",
     );
     await guest.mouse.move(0, 0);
+    /* The control is the shared one, and it reads as it did on the board's CSS. */
+    await expect(who.getByRole("button", { name: "People" })).toHaveCSS(
+      "background-color",
+      "rgba(255, 255, 255, 0.055)",
+    );
+    await expect(who.getByRole("button", { name: "Everyone" })).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
+    await expect(who.getByRole("button", { name: "Everyone" })).toHaveCSS("height", "24px");
+    await who.screenshot({ path: testInfo.outputPath("seen-inbox-who.png") });
     await guest.screenshot({ path: testInfo.outputPath("seen-inbox-choice.png") });
 
     /* It survives a reload, and a second browser signed in as the same person. */

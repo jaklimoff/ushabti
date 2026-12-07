@@ -1690,3 +1690,50 @@ p.outsidePitch {
   flex: 0 0 6px;
   border-radius: 50%;
 }
+
+/* A segmented row, as Segmented draws it. No tray: the picked word sits on
+   the chip ground and the others read in the meta grey. */
+.seg {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.segItem {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  gap: 6px;
+  padding: 0 9px;
+  border-radius: calc(var(--r-sm) - 1px);
+  font-size: var(--t-small);
+  color: var(--text-meta);
+  white-space: nowrap;
+  transition:
+    background 140ms var(--ease),
+    color 140ms var(--ease);
+}
+
+.segItem:hover {
+  color: var(--text);
+  background: var(--bg-menu-hover);
+}
+
+/* The ring sits inside the button, so it never covers the word beside it. */
+.segItem:focus-visible {
+  outline-offset: -2px;
+}
+
+.segItemOn,
+.segItemOn:hover {
+  color: var(--text);
+  background: var(--bg-chip);
+  font-weight: 500;
+}
+
+/* A finger needs more than a pointer does. */
+@media (hover: none) {
+  .segItem {
+    height: 32px;
+  }
+}
