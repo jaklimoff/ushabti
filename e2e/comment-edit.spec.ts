@@ -189,7 +189,9 @@ test.describe("The author of a comment can edit it", () => {
     await close();
   });
 
-  test("a save that crossed a newer one asks Keep mine or Take theirs", async ({ browser }) => {
+  test("a save that crossed a newer one asks Keep mine or Take theirs", async ({
+    browser,
+  }, testInfo) => {
     const { anna, projectId, close } = await oneComment(browser);
     // A second tab of the same author, as the only other writer a comment has.
     const other = await anna.context().newPage();
@@ -215,9 +217,17 @@ test.describe("The author of a comment can edit it", () => {
     await expect(question.getByTestId("changed-mine")).toHaveText("Second tab");
     expect((await savedComment(projectId))[0].body).toBe("First tab");
 
-    expect(
-      await statusOf(other, () => question.getByRole("button", { name: "Keep mine" }).click()),
-    ).toBe(200);
+    // Escape answers nothing and closes nothing: either answer throws words away.
+    const keep = question.getByRole("button", { name: "Keep mine" });
+    await expect(keep).toBeFocused();
+    await other.keyboard.press("Escape");
+    await expect(other.getByTestId("task-panel")).toBeVisible();
+    await expect(question.getByTestId("changed-theirs")).toHaveText("First tab");
+    await expect(question.getByTestId("changed-mine")).toHaveText("Second tab");
+    await expect(keep).toBeFocused();
+    await other.screenshot({ path: testInfo.outputPath("seen-escape-changed.png") });
+
+    expect(await statusOf(other, () => keep.click())).toBe(200);
     await expect(question).toHaveCount(0);
     await expect(other.getByTestId("comment-markdown")).toHaveText("Second tab");
     expect((await savedComment(projectId))[0].body).toBe("Second tab");

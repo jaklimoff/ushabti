@@ -20,6 +20,22 @@ const ITEM = /^\/api\/checklist\/[0-9a-f-]+$/;
 const byTestId = (id: string) => page.getByTestId(id);
 const mod = (key: string) => userEvent.keyboard(`{ControlOrMeta>}${key}{/ControlOrMeta}`);
 
+/**
+ * Escape on the question answers nothing and closes nothing: either answer
+ * throws somebody's words away, and the panel would take the unsaved words
+ * with it. Both texts stay, and the focus stays in the question.
+ */
+async function escapeHolds(theirs: string, mine: string) {
+  const question = byTestId("changed-while-typing");
+  await expect.element(question.getByRole("button", { name: "Keep mine" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(byTestId("task-panel")).toBeVisible();
+  await expect.element(question.getByTestId("changed-theirs")).toHaveTextContent(theirs);
+  await expect.element(question.getByTestId("changed-mine")).toHaveTextContent(mine);
+  expect(question.element().contains(document.activeElement)).toBe(true);
+}
+
 /** Anna owns the project, Ben is a member, and Ben has the task open. */
 async function twoPeople() {
   const data = newProject();
@@ -56,6 +72,8 @@ describe("A text save does not overwrite a change it did not see", () => {
     expect(page.getByRole("dialog").elements()).toHaveLength(0);
     expect(page.getByRole("alertdialog").elements()).toHaveLength(0);
     expect(taskOf(task.id)!.description).toBe("Anna wrote this.");
+    await escapeHolds("Anna wrote this.", "Ben wrote this.");
+    expect(sent("PATCH", TASK)).toHaveLength(1);
 
     await question.getByRole("button", { name: "Keep mine" }).click();
     await expect.element(question).not.toBeInTheDocument();
@@ -83,12 +101,18 @@ describe("A text save does not overwrite a change it did not see", () => {
     await expect.element(question).toMatchTextContent("This changed while you typed");
     await expect.element(question.getByTestId("changed-theirs")).toHaveTextContent("Anna's title");
     await expect.element(question.getByTestId("changed-mine")).toHaveTextContent("Ben's title");
+    await escapeHolds("Anna's title", "Ben's title");
 
     await question.getByRole("button", { name: "Take theirs" }).click();
     await expect.element(question).not.toBeInTheDocument();
     await expect.element(byTestId("task-title")).toHaveTextContent("Anna's title");
     expect(taskOf(task.id)!.title).toBe("Anna's title");
     expect(sent("PATCH", TASK)).toHaveLength(1);
+
+    // With the question answered, Escape closes the panel as it did.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(byTestId("task-panel")).not.toBeInTheDocument();
   });
 
   test("a checklist item's words ask in place, and name nobody", async () => {
@@ -107,6 +131,8 @@ describe("A text save does not overwrite a change it did not see", () => {
     await expect.element(question).toMatchTextContent(/This changed while you typed\./);
     await expect.element(question).not.toMatchTextContent("saved it first");
     await expect.element(question.getByTestId("changed-theirs")).toHaveTextContent("Anna's step");
+    await escapeHolds("Anna's step", "Ben's step");
+    expect(sent("PATCH", ITEM)).toHaveLength(1);
 
     await question.getByRole("button", { name: "Keep mine" }).click();
     await expect.element(question).not.toBeInTheDocument();

@@ -2670,12 +2670,22 @@ function ChangedWhileTyping({
   onKeep: () => void;
   onTake: () => void;
 }) {
+  /* Escape answers nothing here: either answer throws somebody's words away,
+     and the panel would close on the key and take the unsaved words with it.
+     So the key stops at the question, as it does in a `ConfirmRow`. */
+  function holdEscape(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   return (
     <div
       className={styles.changed}
       role="group"
       aria-label="This changed while you typed"
       data-testid="changed-while-typing"
+      onKeyDown={holdEscape}
     >
       <span className={styles.changedSay}>
         This changed while you typed{by ? `. ${by} saved it first` : ""}.

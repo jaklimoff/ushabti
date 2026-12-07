@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **Escape no longer shuts a task while it asks which words to keep.** When a title, a description, a checklist item or a comment's edit changed while you typed, Escape on the question now does nothing: the panel stays open and both texts stay until you press **Keep mine** or **Take theirs**.
 - **The start pages and the data model match the repo.** The dev container page names ports 3050 and 9050 and the dev server's own scripts, the self-host page shows the image's `exec node server.js`, and the configuration page names `HOST`. A version in an example reads `x.y.z`, so it does not go stale. The data model page and its drawing show all 31 tables in groups, and a test now fails when a table of the schema is not on them.
 - **An unticked box loses nothing when its rule hides it.** A checkbox that was ticked and unticked again now behaves like one nobody touched: changing the select that hides it asks nothing and writes no line in the activity. A ticked box still asks first and is named in the line.
 - **Moving a card an agent holds says "You took it over" only once it worked.** A take-over that failed shows only why. The card preview of a project with no tasks draws a chip for a Tasks property, the hint under a new task's box is set in the board's own font, and a link value with too many entries is refused at once.
