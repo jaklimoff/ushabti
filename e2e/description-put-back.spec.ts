@@ -9,6 +9,7 @@ import {
   register,
   unique,
 } from "./helpers";
+import { openTab } from "./tabs";
 
 /* USH-471: a description line opens to what changed, and puts it back. */
 
@@ -79,7 +80,7 @@ async function twoEdits(page: Page, title: string) {
     ),
   );
   await writeDescription(page, SECOND);
-  await page.getByRole("tab", { name: /^Activity/ }).click();
+  await openTab(page, /^Activity/);
   return id;
 }
 
@@ -151,7 +152,7 @@ test("a description edit opens to its changes and puts back what was there", asy
 
   await page.reload();
   await expectBoxValue(page.getByTestId("live-editor"), FIRST);
-  await page.getByRole("tab", { name: /^Activity/ }).click();
+  await openTab(page, /^Activity/);
   const back = page
     .getByTestId("activity-line")
     .filter({ hasText: "put the description back" })

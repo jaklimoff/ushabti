@@ -1,5 +1,6 @@
 import { expect, test, type Route } from "@playwright/test";
-import { card, confirmDelete, createProject, register, unique } from "./helpers";
+import { card, confirmDelete, createProject, hydrated, register, unique } from "./helpers";
+import { openTab } from "./tabs";
 
 /*
  * One walk: the account page makes a token, a script acts with it, the board
@@ -59,10 +60,11 @@ test.describe("Personal tokens", () => {
 
     // What it wrote stays signed, also after the revoke.
     await page.goto(`/p/${projectId}`);
+    await hydrated(card(page, "Filed by a script"));
     await card(page, "Filed by a script").click();
     const comment = page.getByTestId("comment").filter({ hasText: "Written from the laptop" });
     await expect(comment).toContainText("via Laptop script");
-    await page.getByRole("tab", { name: /^Activity/ }).click();
+    await openTab(page, /^Activity/);
     await expect(page.getByText("via Laptop script").first()).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("seen-personal-token-via.png") });
   });

@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **A link to a task opens on a styled panel.** The panel used to show as plain text down the right edge for a moment, until the page's scripts came.
 - **The GitHub step finds a key next to an underscore.** A branch such as `feat_ush-12` or `USH-12_fix` now links the pull request to USH-12. Copy the step again to get it.
 - **The sample agent claims nothing on a board it cannot move.** When Status has no option to move a task to, `examples/agent.mjs` says so and stops before it opens a run.
 - **An export keeps every view setting.** A timeline carries its two dates, a list says whether it nests its parts, a board names the columns it starts folded, and the project carries its agent rules. A Tasks value no longer names a deleted task.

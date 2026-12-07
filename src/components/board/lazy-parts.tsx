@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { lazy, Suspense, type ComponentProps } from "react";
 import { ready } from "./ready";
-import { loaded, loadCardPanel, loadColumnsPanel, loadRoadmapPanel, loadTaskPanel } from "./warm";
+import { loaded, loadCardPanel, loadColumnsPanel, loadRoadmapPanel } from "./warm";
 
 /* The parts of a board that its first paint may not draw: the canvases of the
    other view kinds and the three drawers. Each comes in its own chunk, so a
@@ -51,9 +51,14 @@ const LazyRoadmapPanel = lazy(() =>
 
 /* The task panel is the largest part of a board, and a board opens without
    it unless the address names a task. The server still draws it for such a
-   link, so the panel arrives drawn and comes alive once its chunk is here. */
-const LazyTaskPanel = lazy(() =>
-  loaded.taskPanel ? ready({ default: loaded.taskPanel }) : loadTaskPanel(),
+   link, so the panel arrives drawn and comes alive once its chunk is here.
+   It is `dynamic()` and not `lazy`, for the canvases' reason: only
+   `dynamic()` puts the chunk's stylesheet in the page the server sends, so a
+   `lazy` panel was painted with no CSS until its chunk came (USH-612). */
+const LazyTaskPanel = dynamic(() =>
+  loaded.taskPanel
+    ? ready(loaded.taskPanel)
+    : import("./TaskPanel").then((m) => (loaded.taskPanel = m.TaskPanel)),
 );
 
 export function CardPanel(props: CardPanelProps) {

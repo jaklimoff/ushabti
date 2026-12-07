@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { addTask, createProject, gotoSettings, inDatabase, register, unique } from "./helpers";
+import { openTab } from "./tabs";
 
 /** Makes an agent in Settings -> People and reads its token off the page. */
 async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
@@ -54,7 +55,7 @@ test("the Activity tab marks agents, narrows to them, and shows older lines", as
   expect(renamed.ok()).toBeTruthy();
 
   await page.goto(`/p/${projectId}?task=${task.key}`);
-  await page.getByRole("tab", { name: /^Activity/ }).click();
+  await openTab(page, /^Activity/);
   const lines = page.getByTestId("activity-line");
   await expect(lines).toHaveCount(60);
 
