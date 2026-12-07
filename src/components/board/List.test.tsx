@@ -1029,7 +1029,17 @@ describe("A list of parts under their parents", () => {
     epics(data);
     const { sent } = await draw(data);
 
-    await byTestId("card-button").click();
+    /* Under the full suite's load the one press, 11 ms after the render, once
+       left the button shut with nothing else on the page, and it never came
+       back here alone. The switch is what this test is about, so it presses
+       again while the button says it is shut, which never shuts it. */
+    const button = byTestId("card-button");
+    await expect
+      .poll(async () => {
+        if (button.element().getAttribute("aria-expanded") !== "true") await button.click();
+        return button.element().getAttribute("aria-expanded");
+      })
+      .toBe("true");
     const switched = page.getByRole("switch", { name: "Parts under their parent" });
     await expect.element(switched).toBeChecked();
     await switched.click();

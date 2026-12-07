@@ -13,14 +13,29 @@ const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs"
 const AGENT = "u-agent";
 const VIEW = { id: "v-queue", name: "Agent queue" };
 
-let server: Server | null = null;
-let child: ReturnType<typeof spawn> | null = null;
+/* Each start owns its board and its watcher, and only `afterEach` sweeps
+   them all. A test that ran out of time goes on in the background, and once
+   it reached the next test's board through a shared variable: it closed it,
+   and that test failed too. */
+type Live = { server: Server; child?: ReturnType<typeof spawn> };
+const live = new Set<Live>();
 afterEach(() => {
-  child?.kill("SIGKILL");
-  child = null;
-  server?.close();
-  server = null;
+  for (const one of live) {
+    one.child?.kill("SIGKILL");
+    one.server.close();
+  }
+  live.clear();
 });
+
+/** Stops one watcher and its board, as a machine going down would. */
+async function halt(one: Live, signal: NodeJS.Signals = "SIGKILL") {
+  const c = one.child!;
+  const gone = new Promise((done) => c.once("exit", done));
+  c.kill(signal);
+  await gone;
+  await new Promise((done) => one.server.close(done));
+  live.delete(one);
+}
 
 type World = {
   /** Who the task's assignee is, or no task at all: archived or deleted. */
@@ -47,7 +62,7 @@ async function restart(world: World) {
   let passes = 0;
   let passed: () => void = () => {};
   const done = new Promise<void>((resolve) => (passed = resolve));
-  server = createServer((req, res) => {
+  const server = createServer((req, res) => {
     req.resume();
     req.on("end", () => {
       const url = req.url ?? "";
@@ -87,13 +102,15 @@ async function restart(world: World) {
       res.end(JSON.stringify(body));
     });
   });
-  await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
+  const one: Live = { server };
+  live.add(one);
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   const { port } = server.address() as AddressInfo;
-  child = spawn(
+  const child = (one.child = spawn(
     process.execPath,
     [BOARD_MJS, "watch", "--run", "exit 0", "--view", "agent queue", "--state", state],
     { env: { ...process.env, USHABTI_URL: `http://127.0.0.1:${port}`, USHABTI_TOKEN: "ush_test" } },
-  );
+  ));
   let out = "";
   child.stdout!.on("data", (chunk) => (out += chunk));
   child.stderr!.on("data", (chunk) => (out += chunk));
@@ -178,7 +195,7 @@ async function fake(world: Board, args: string[] = [], env: Record<string, strin
   let feed = 0;
   const task = (id: string) => world.tasks.find((t) => t.id === id);
 
-  server = createServer((req, res) => {
+  const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
@@ -289,9 +306,11 @@ async function fake(world: Board, args: string[] = [], env: Record<string, strin
       json(404, { error: "Not here." });
     });
   });
-  await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
+  const one: Live = { server };
+  live.add(one);
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   const { port } = server.address() as AddressInfo;
-  child = spawn(
+  const child = (one.child = spawn(
     process.execPath,
     [
       BOARD_MJS,
@@ -309,7 +328,7 @@ async function fake(world: Board, args: string[] = [], env: Record<string, strin
         ...env,
       },
     },
-  );
+  ));
   const seen = { out: "" };
   child.stdout!.on("data", (chunk) => (seen.out += chunk));
   child.stderr!.on("data", (chunk) => (seen.out += chunk));
@@ -322,6 +341,7 @@ async function fake(world: Board, args: string[] = [], env: Record<string, strin
     ring,
     ends,
     reads: () => ({ board: boardReads, queue: queueReads }),
+    halt: (signal?: NodeJS.Signals) => halt(one, signal),
   };
 }
 
@@ -504,16 +524,14 @@ describe("board.mjs watch --view takes what the view shows", () => {
 
 /* --- across a restart ------------------------------------------------- */
 
-/** Stops the watcher and the board, as a machine going down would. */
-async function halt(signal: NodeJS.Signals = "SIGKILL") {
-  const c = child!;
-  const gone = new Promise((done) => c.once("exit", done));
-  c.kill(signal);
-  await gone;
-  child = null;
-  await new Promise((done) => server!.close(done));
-  server = null;
-}
+/* A start of board.mjs is a new Node process that compiles a script of three
+   thousand lines, then waits 250 ms after the stream's ready for its first
+   pass. That is about 0.4 s on an idle machine and seconds on a busy CI
+   runner. The tests below start the watcher twice and stop it once between,
+   which did not fit vitest's 5 s. So each wait for a start gets START_MS, and
+   each test two of them and room for the rest. */
+const START_MS = 8_000;
+const TWO_STARTS = 2 * START_MS + 4_000;
 
 const stateFile = () =>
   path.join(mkdtempSync(path.join(os.tmpdir(), "ushabti-aside-")), "watch.json");
@@ -526,109 +544,113 @@ const asideIn = (file: string): Aside[] => {
   }
 };
 
-describe("board.mjs watch --view --state remembers what it worked on", () => {
-  /** A first watcher takes T-1, its run ends, it says once that the task
+describe(
+  "board.mjs watch --view --state remembers what it worked on",
+  { timeout: TWO_STARTS },
+  () => {
+    /** A first watcher takes T-1, its run ends, it says once that the task
       stays, and a later pass stamps the task as it is after that comment. */
-  async function workedOnce(state: string) {
-    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
-    const b = await fake(world, ["--state", state]);
-    await until(() => b.comments.length === 1);
-    b.ring();
-    await until(() => asideIn(state)[0]?.updatedAt === "2026-12-05T10:01:00.000Z");
-    expect(asideIn(state)).toMatchObject([{ taskId: "t1", key: "T-1", noted: true }]);
-    await halt();
-    return world;
-  }
-
-  it("does not run a task again after a restart when nobody changed it, and says nothing twice", async () => {
-    const state = stateFile();
-    const world = await workedOnce(state);
-    const b = await fake(world, ["--state", state]);
-    await until(() => b.reads().queue >= 1);
-    for (let i = 0; i < 3; i++) {
+    async function workedOnce(state: string) {
+      const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
+      const b = await fake(world, ["--state", state]);
+      await until(() => b.comments.length === 1, START_MS);
       b.ring();
-      await pause(350);
+      await until(() => asideIn(state)[0]?.updatedAt === "2026-12-05T10:01:00.000Z");
+      expect(asideIn(state)).toMatchObject([{ taskId: "t1", key: "T-1", noted: true }]);
+      await b.halt();
+      return world;
     }
-    expect(b.claims).toEqual([]);
-    expect(b.comments).toEqual([]);
-  });
 
-  it("runs a task again once after a restart when somebody changed it while the watcher was down", async () => {
-    const state = stateFile();
-    const world = await workedOnce(state);
-    world.tasks[0].updatedAt = "2026-12-05T12:00:00.000Z";
-    const b = await fake(world, ["--state", state]);
-    await until(() => b.claims.length === 1);
-    expect(b.seen.out).toContain("T-1: changed while I was away");
-    for (let i = 0; i < 3; i++) {
+    it("does not run a task again after a restart when nobody changed it, and says nothing twice", async () => {
+      const state = stateFile();
+      const world = await workedOnce(state);
+      const b = await fake(world, ["--state", state]);
+      await until(() => b.reads().queue >= 1, START_MS);
+      for (let i = 0; i < 3; i++) {
+        b.ring();
+        await pause(350);
+      }
+      expect(b.claims).toEqual([]);
+      expect(b.comments).toEqual([]);
+    });
+
+    it("runs a task again once after a restart when somebody changed it while the watcher was down", async () => {
+      const state = stateFile();
+      const world = await workedOnce(state);
+      world.tasks[0].updatedAt = "2026-12-05T12:00:00.000Z";
+      const b = await fake(world, ["--state", state]);
+      await until(() => b.claims.length === 1, START_MS);
+      expect(b.seen.out).toContain("T-1: changed while I was away");
+      for (let i = 0; i < 3; i++) {
+        b.ring();
+        await pause(350);
+      }
+      expect(b.claims).toEqual(["t1"]);
+    });
+
+    it("keeps a task claimed a moment before a kill, and stamps it on the first pass", async () => {
+      const state = stateFile();
+      const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
+      const a = await fake(world, ["--state", state, "--run", "sleep 30"]);
+      await until(() => asideIn(state).length === 1, START_MS);
+      expect(asideIn(state)[0].updatedAt).toBeNull();
+      await a.halt();
+      // The killed watcher's run is still open; then the lease closes it.
+      world.tasks[0].run = null;
+      world.tasks[0].updatedAt = "2026-12-05T12:00:00.000Z";
+      const b = await fake(world, ["--state", state]);
+      // Its run ended meanwhile, so it says once that the task stays, and the
+      // next pass stamps the task as that comment left it.
+      await until(() => b.comments.length === 1, START_MS);
       b.ring();
-      await pause(350);
-    }
-    expect(b.claims).toEqual(["t1"]);
-  });
+      await until(() => asideIn(state)[0]?.updatedAt === "2026-12-05T12:01:00.000Z");
+      b.ring();
+      await pause(400);
+      expect(b.claims).toEqual([]);
+    });
 
-  it("keeps a task claimed a moment before a kill, and stamps it on the first pass", async () => {
-    const state = stateFile();
-    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
-    await fake(world, ["--state", state, "--run", "sleep 30"]);
-    await until(() => asideIn(state).length === 1);
-    expect(asideIn(state)[0].updatedAt).toBeNull();
-    await halt();
-    // The killed watcher's run is still open; then the lease closes it.
-    world.tasks[0].run = null;
-    world.tasks[0].updatedAt = "2026-12-05T12:00:00.000Z";
-    const b = await fake(world, ["--state", state]);
-    // Its run ended meanwhile, so it says once that the task stays, and the
-    // next pass stamps the task as that comment left it.
-    await until(() => b.comments.length === 1);
-    b.ring();
-    await until(() => asideIn(state)[0]?.updatedAt === "2026-12-05T12:01:00.000Z");
-    b.ring();
-    await pause(400);
-    expect(b.claims).toEqual([]);
-  });
+    it("frees on a SIGTERM what it was running, so the next start takes it again", async () => {
+      const state = stateFile();
+      const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
+      const a = await fake(world, ["--state", state, "--run", "sleep 30"]);
+      await until(() => asideIn(state).length === 1, START_MS);
+      await a.halt("SIGTERM");
+      expect(a.ends.get("r1")).toBe("lost");
+      expect(asideIn(state)).toEqual([]);
+      const b = await fake(world, ["--state", state]);
+      await until(() => b.claims.length === 1, START_MS);
+      expect(b.claims).toEqual(["t1"]);
+    });
 
-  it("frees on a SIGTERM what it was running, so the next start takes it again", async () => {
-    const state = stateFile();
-    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
-    const a = await fake(world, ["--state", state, "--run", "sleep 30"]);
-    await until(() => asideIn(state).length === 1);
-    await halt("SIGTERM");
-    expect(a.ends.get("r1")).toBe("lost");
-    expect(asideIn(state)).toEqual([]);
-    const b = await fake(world, ["--state", state]);
-    await until(() => b.claims.length === 1);
-    expect(b.claims).toEqual(["t1"]);
-  });
+    it("loads a state file of the shape before the set was kept, and takes what the view shows", async () => {
+      const state = stateFile();
+      writeFileSync(
+        state,
+        JSON.stringify({
+          projectId: "p1",
+          cursor: "2026-12-05T09:00:00.000Z",
+          seen: [],
+          viewId: VIEW.id,
+          held: [],
+        }),
+      );
+      const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
+      const b = await fake(world, ["--state", state]);
+      await until(() => b.claims.length === 1, START_MS);
+      expect(b.claims).toEqual(["t1"]);
+      await until(() => asideIn(state).length === 1);
+    });
 
-  it("loads a state file of the shape before the set was kept, and takes what the view shows", async () => {
-    const state = stateFile();
-    writeFileSync(
-      state,
-      JSON.stringify({
-        projectId: "p1",
-        cursor: "2026-12-05T09:00:00.000Z",
-        seen: [],
-        viewId: VIEW.id,
-        held: [],
-      }),
-    );
-    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
-    const b = await fake(world, ["--state", state]);
-    await until(() => b.claims.length === 1);
-    expect(b.claims).toEqual(["t1"]);
-    await until(() => asideIn(state).length === 1);
-  });
-
-  it("keeps nothing without --state: a start takes again a task whose last run failed", async () => {
-    const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
-    await fake(world, ["--run", "exit 1"]);
-    await until(() => world.tasks[0].run === null);
-    await halt();
-    const b = await fake(world);
-    await until(() => b.claims.length === 1);
-  });
-});
+    it("keeps nothing without --state: a start takes again a task whose last run failed", async () => {
+      const world: Board = { tasks: [{ id: "t1", key: "T-1", assignee: AGENT }], view: ["t1"] };
+      const a = await fake(world, ["--run", "exit 1"]);
+      await until(() => world.tasks[0].run === null, START_MS);
+      await a.halt();
+      const b = await fake(world);
+      await until(() => b.claims.length === 1, START_MS);
+    });
+  },
+);
 
 /* --- a command that ignores SIGTERM ------------------------------------- */
 
@@ -682,7 +704,7 @@ describe("board.mjs watch stops a command that ignores SIGTERM", () => {
     await until(() => pidsIn(pids).length === 1);
     const [pid] = pidsIn(pids);
     const asked = Date.now();
-    await halt("SIGTERM");
+    await b.halt("SIGTERM");
     expect(Date.now() - asked).toBeGreaterThanOrEqual(1_000);
     expect(b.ends.get("r1")).toBe("lost");
     expect(alive(pid)).toBe(false);

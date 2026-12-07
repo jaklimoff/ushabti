@@ -175,6 +175,10 @@ describe("The task panel", () => {
     const first = await draw(data, task);
 
     await expect.element(byTestId("task-panel")).toBeVisible();
+    // The panel slides in from 14px to the right. A grip measured before
+    // that ends is pressed inside the panel, which selects words instead.
+    const panel = byTestId("task-panel").element();
+    await Promise.all(panel.getAnimations().map((a) => a.finished));
     const was = panelWidth();
     const edge = byTestId("panel-grip").element().getBoundingClientRect();
 
