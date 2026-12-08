@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.71.0 — 2026-12-08
+
 ### Changed
 
 - **A comment holds up to 20,000 characters, as a description does.** It was 8,000, so an agent that posted its whole report as one comment stopped on a 400. An edit of a comment and an import follow the same cap.
