@@ -63,6 +63,7 @@ async function openPanel() {
     width: null,
     height: null,
     createdAt: new Date().toISOString(),
+    removedAt: null,
     url: `/api/attachments/${FILE}`,
   };
   const drawn = await renderWithBoard(<BoardShell initialTask={task.key} />, data, (sent) => {

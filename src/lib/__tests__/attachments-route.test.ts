@@ -157,6 +157,7 @@ function seed(over: Record<string, unknown> = {}) {
     height: null,
     createdAt: new Date(),
     readyAt: null,
+    removedAt: null,
     ...over,
   };
   fake.rows.set(row.id, row);
@@ -348,6 +349,16 @@ describe("GET /api/attachments/{id}", () => {
     seed();
     expect((await read()).status).toBe(404);
   });
+
+  it("answers 410 for a file the board removed, and signs nothing", async () => {
+    seed({ readyAt: new Date(), removedAt: new Date("2027-01-12T11:00:00Z") });
+    const res = await read();
+    expect(res.status).toBe(410);
+    expect(res.headers.get("location")).toBeNull();
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "shot.png was removed from this board.",
+    );
+  });
 });
 
 describe("DELETE /api/attachments/{id}", () => {
@@ -383,6 +394,20 @@ describe("GET /api/tasks/{taskId}/attachments", () => {
     const answer = (await res.json()) as { attachments: Array<{ id: string; url: string }> };
     expect(answer.attachments.map((a) => a.id)).toEqual([ID]);
     expect(answer.attachments[0].url).toBe(`/api/attachments/${ID}`);
+  });
+
+  it("carries when the board removed a file, and null for one that is there", async () => {
+    const gone = "55555555-5555-4555-8555-555555555555";
+    seed({ readyAt: new Date() });
+    seed({ id: gone, readyAt: new Date(), removedAt: new Date("2027-01-12T11:00:00Z") });
+    const res = await taskRoute.GET(new Request(`http://x/api/tasks/${TASK}/attachments`), taskCtx);
+    const answer = (await res.json()) as {
+      attachments: Array<{ id: string; removedAt: string | null }>;
+    };
+    expect(Object.fromEntries(answer.attachments.map((a) => [a.id, a.removedAt]))).toEqual({
+      [ID]: null,
+      [gone]: "2027-01-12T11:00:00.000Z",
+    });
   });
 });
 

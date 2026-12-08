@@ -93,11 +93,19 @@ export function Markdown({
   const keys = useMemo(() => links?.tasks.map((t) => t.key).join(" ") ?? null, [links?.tasks]);
 
   /* The same for the files: a read brings a new list, and what a file looks
-     like changes only when one comes or goes. */
+     like changes only when one comes, goes or is removed. */
   const shown = useMemo(
     () =>
       files
-        ? JSON.stringify(files.map(({ id, name, mime, size }) => [id, name, mime, size]))
+        ? JSON.stringify(
+            files.map(({ id, name, mime, size, removed }) => [
+              id,
+              name,
+              mime,
+              size,
+              removed ?? null,
+            ]),
+          )
         : null,
     [files],
   );
@@ -109,12 +117,9 @@ export function Markdown({
         ? { projectId, projectKey, keys: keys ? keys.split(" ") : [] }
         : null;
     const list = shown
-      ? (JSON.parse(shown) as [string, string, string, number][]).map(([id, name, mime, size]) => ({
-          id,
-          name,
-          mime,
-          size,
-        }))
+      ? (JSON.parse(shown) as [string, string, string, number, string | null][]).map(
+          ([id, name, mime, size, removed]) => ({ id, name, mime, size, removed }),
+        )
       : null;
     return draw(text, known, list, people ? (words) => mentionChips(words, people) : null);
   }, [draw, text, projectId, projectKey, keys, shown, people]);

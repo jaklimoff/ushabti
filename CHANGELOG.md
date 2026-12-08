@@ -10,6 +10,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Added
 
+- **A file the board removed reads as one quiet line.** In the description, a comment and the files strip it is its name and when it went, as in `▶ bug-repro.mov — removed 30 days after archive (12 Jan)`, never a broken image or a black player. Its link answers 410 Gone, and the file list carries `removedAt`. Nothing removes a file this way yet.
+
 - **A comment has a link that opens the task at it.** Hover a comment, anybody's, and press the link button in its head: the link copies. Opening it opens the task on Comments, even while an agent works, scrolls to that comment and marks it in the accent for a moment. A link to a comment that was deleted opens the task on Comments and says so. The `comment` part leaves the address when the panel closes or another task opens.
 
 ## 0.71.0 — 2026-12-08

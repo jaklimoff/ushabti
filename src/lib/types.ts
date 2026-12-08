@@ -699,6 +699,12 @@ export type AttachmentDTO = {
   width: number | null;
   height: number | null;
   createdAt: string;
+  /**
+   * When the board took the bytes away, or null while the file is there. The
+   * row stays, so the markdown that names it reads as a quiet line, and
+   * `url` answers 410.
+   */
+  removedAt: string | null;
   url: string;
 };
 

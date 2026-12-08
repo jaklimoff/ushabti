@@ -23,6 +23,7 @@ export function toAttachmentDTO(row: AttachmentRow): AttachmentDTO {
     width: row.width,
     height: row.height,
     createdAt: row.createdAt.toISOString(),
+    removedAt: row.removedAt?.toISOString() ?? null,
     url: `/api/attachments/${row.id}`,
   };
 }

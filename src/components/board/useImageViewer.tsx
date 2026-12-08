@@ -28,7 +28,8 @@ export function useImageViewer(
       viewerImages(
         description,
         (comments ?? []).map((c) => c.body),
-        files ?? [],
+        // A removed file has nothing to show.
+        (files ?? []).filter((f) => !f.removedAt),
       ),
     [description, comments, files],
   );

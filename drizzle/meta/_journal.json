@@ -337,6 +337,13 @@
       "when": 1796322384009,
       "tag": "0047_blue_jackpot",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796740061321,
+      "tag": "0048_attachment_removed_at",
+      "breakpoints": true
     }
   ]
 }

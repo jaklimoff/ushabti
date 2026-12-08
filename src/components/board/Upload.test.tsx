@@ -64,6 +64,7 @@ describe("Uploads", () => {
           width: 1,
           height: 1,
           createdAt: new Date().toISOString(),
+          removedAt: null,
           url: `/api/attachments/${UPLOAD}`,
         } as AttachmentDTO;
         return { body: { attachment: ready } };

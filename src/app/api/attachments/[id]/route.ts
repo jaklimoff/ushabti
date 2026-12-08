@@ -26,6 +26,7 @@ export const GET = route<Ctx>(async (_req, ctx) => {
   if (!row) throw new HttpError(404, "File not found.");
   await guard(row.projectId);
   if (!row.readyAt) throw new HttpError(404, "File not found.");
+  if (row.removedAt) throw new HttpError(410, `${row.name} was removed from this board.`);
 
   const res = NextResponse.redirect(await presignGet(row), 302);
   // The signed URL is the caller's for five minutes, and nobody else's.

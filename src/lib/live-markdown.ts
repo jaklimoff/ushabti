@@ -56,6 +56,8 @@ export type Piece =
     }
   | { kind: "video"; from: number; to: number; src: string; name: string }
   | { kind: "download"; from: number; to: number; src: string; words: string }
+  /** A file the board took away: one quiet line, and nothing to open. */
+  | { kind: "removed"; from: number; to: number; words: string }
   | { kind: "key"; from: number; to: number; key: string; href: string }
   | { kind: "mention"; from: number; to: number; chip: MentionChip }
   | { kind: "task"; from: number; to: number; done: boolean }
@@ -292,6 +294,7 @@ export function pieces(state: EditorState): Piece[] {
         if (look?.kind === "video") out.push({ kind: "video", from, to, src, name: look.name });
         if (look?.kind === "download")
           out.push({ kind: "download", from, to, src, words: look.words });
+        if (look?.kind === "removed") out.push({ kind: "removed", from, to, words: look.words });
         return false;
       }
       if (name === "HTMLTag" || name === "HTMLBlock") {
@@ -300,7 +303,13 @@ export function pieces(state: EditorState): Piece[] {
         for (const tag of imageTagsIn(doc.sliceString(from, to))) {
           const at = from + tag.index;
           const end = at + tag.written.length;
-          if (!quiet(at, end) || context.fileAt(tag.src)?.kind !== "image") continue;
+          if (!quiet(at, end)) continue;
+          const look = context.fileAt(tag.src);
+          if (look?.kind === "removed") {
+            out.push({ kind: "removed", from: at, to: end, words: look.words });
+            continue;
+          }
+          if (look?.kind !== "image") continue;
           const piece: Piece = { kind: "image", from: at, to: end, src: tag.src, alt: tag.alt };
           if (tag.width !== null) piece.width = tag.width;
           out.push(piece);
@@ -628,6 +637,23 @@ class DownloadWidget extends WidgetType {
   }
 }
 
+class RemovedWidget extends WidgetType {
+  constructor(readonly words: string) {
+    super();
+  }
+  eq(other: RemovedWidget) {
+    return other.words === this.words;
+  }
+  toDOM() {
+    // Plain words: there is nothing left to open.
+    const span = document.createElement("span");
+    span.textContent = this.words;
+    span.className = "cm-lp-removed";
+    span.setAttribute("data-file-removed", "");
+    return span;
+  }
+}
+
 class MentionWidget extends WidgetType {
   constructor(
     readonly chip: MentionChip,
@@ -720,6 +746,8 @@ function decoration(p: Piece): { from: number; to: number; deco: Decoration } {
       return { ...p, deco: Decoration.replace({ widget: new VideoWidget(p.src, p.name) }) };
     case "download":
       return { ...p, deco: Decoration.replace({ widget: new DownloadWidget(p.src, p.words) }) };
+    case "removed":
+      return { ...p, deco: Decoration.replace({ widget: new RemovedWidget(p.words) }) };
     case "task":
       return { ...p, deco: Decoration.replace({ widget: new TaskWidget(p.from, p.done) }) };
     case "mention":

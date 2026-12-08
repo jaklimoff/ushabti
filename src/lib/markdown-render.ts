@@ -8,7 +8,8 @@
  */
 
 import { Marked, type Token, type Tokens } from "marked";
-import { attachmentIdOf, fileHtml, type FileFacts } from "./uploads";
+import { attachmentIdOf, fileHtml, lookOf, type FileFacts } from "./uploads";
+import { imageTagsIn } from "./image-size";
 import { keyLinksIn, type TaskLinks } from "./task-keys";
 import { faceOf, LEFT_TIP, type MentionChip } from "./mention-chips";
 
@@ -145,6 +146,10 @@ function drawFiles(tokens: Token[], files: Iterable<FileFacts>) {
   const byId = new Map<string, FileFacts>();
   for (const f of files) byId.set(f.id.toLowerCase(), f);
   markdown.walkTokens(tokens, (token) => {
+    if (token.type === "html") {
+      quietRemovedTags(token as Tokens.HTML, byId);
+      return;
+    }
     if (token.type !== "image") return;
     const id = attachmentIdOf((token as Tokens.Image).href);
     const file = id ? byId.get(id.toLowerCase()) : undefined;
@@ -160,6 +165,19 @@ function drawFiles(tokens: Token[], files: Iterable<FileFacts>) {
     for (const key of Object.keys(token)) delete (token as unknown as Record<string, unknown>)[key];
     Object.assign(token, drawn);
   });
+}
+
+/* A sized image is an `<img>` written as html. One whose file the board
+   removed reads as the same quiet line `![]()` does, as the box draws it. */
+function quietRemovedTags(token: Tokens.HTML, byId: Map<string, FileFacts>) {
+  let text = token.text;
+  for (const tag of imageTagsIn(token.text).reverse()) {
+    const id = attachmentIdOf(tag.src);
+    const file = id ? byId.get(id.toLowerCase()) : undefined;
+    if (!file || lookOf(file).kind !== "removed") continue;
+    text = text.slice(0, tag.index) + fileHtml(file)! + text.slice(tag.index + tag.written.length);
+  }
+  token.text = text;
 }
 
 function split(

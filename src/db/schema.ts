@@ -540,6 +540,9 @@ export const attachments = pgTable(
     height: integer("height"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     readyAt: timestamp("ready_at", { withTimezone: true }),
+    /* When the board took the bytes away. The row stays, so the markdown that
+       names the file still reads as a quiet line with its name. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (t) => [
     index("attachments_task_idx").on(t.taskId),

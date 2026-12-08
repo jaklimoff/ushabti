@@ -49,7 +49,6 @@ import type {
   ChecklistItemDTO,
   RunControl,
   TaskDTO,
-  AttachmentDTO,
   TaskDetailDTO,
   TaskLinkDTO,
   TaskValue,
@@ -70,7 +69,8 @@ import { isTyping } from "./keys";
 import { Markdown, type TaskKeyLinks } from "./Markdown";
 import { FilesStrip } from "./FilesStrip";
 import { loadLiveEditor, MarkdownBox } from "./MarkdownBox";
-import { withoutUploadLines } from "@/lib/uploads";
+import { withoutUploadLines, type FileFacts } from "@/lib/uploads";
+import { withRemoved } from "@/lib/removed-file";
 import { previewContextFor } from "@/lib/live-context";
 import { useImageViewer } from "./useImageViewer";
 import type { TextBox } from "./Mentions";
@@ -295,6 +295,13 @@ export function TaskPanel({
       archivedAt: row.archivedAt ?? null,
     };
   }, [archivedRow, boardTask, detail, liveTask]);
+
+  /* The task's files, each with the line it reads as once the board removed
+     it. The box, the page and the strip all read this one list. */
+  const files = useMemo(
+    () => withRemoved(detail?.attachments ?? [], shown?.archivedAt ?? null, data.project.timeZone),
+    [detail?.attachments, shown?.archivedAt, data.project.timeZone],
+  );
 
   /* An image of this task opens over the page, in the order the panel draws them. */
   const viewer = useImageViewer(
@@ -1169,13 +1176,13 @@ export function TaskPanel({
                 inField={inField}
                 links={links}
                 counted={counted}
-                files={detail?.attachments ?? []}
+                files={files}
                 reload={reload}
                 onCommit={(description, base) => patch({ description }, { description: base })}
               />
 
               <FilesStrip
-                files={detail?.attachments ?? []}
+                files={files}
                 meId={user.id}
                 send={counted}
                 reload={reload}
@@ -1228,6 +1235,7 @@ export function TaskPanel({
                 <Comments
                   taskId={taskId}
                   detail={detail}
+                  files={files}
                   me={user}
                   links={links}
                   reload={reload}
@@ -3008,7 +3016,7 @@ function Description({
   inField: (field: string | null) => void;
   links: TaskKeyLinks;
   counted: Counted;
-  files: AttachmentDTO[];
+  files: FileFacts[];
   reload: () => Promise<void>;
   onCommit: (text: string, base: string) => Promise<Saved>;
 }) {
@@ -3505,7 +3513,7 @@ function Checklist({
 
 /* The page draws files and keys from these, so a live box does too. Both
    lists change with a board read, not with a key pressed in the box. */
-function usePreview(files: AttachmentDTO[], links: TaskKeyLinks) {
+function usePreview(files: FileFacts[], links: TaskKeyLinks) {
   const { projectId, projectKey, tasks, open } = links;
   const { people } = useCardLook();
   return useMemo(
@@ -3526,6 +3534,7 @@ function usePreview(files: AttachmentDTO[], links: TaskKeyLinks) {
 function Comments({
   taskId,
   detail,
+  files,
   me,
   links,
   reload,
@@ -3538,6 +3547,7 @@ function Comments({
 }: {
   taskId: string;
   detail: TaskDetailDTO;
+  files: FileFacts[];
   me: { id: string; name: string; color: string; emoji: string | null };
   links: TaskKeyLinks;
   reload: () => Promise<void>;
@@ -3557,7 +3567,7 @@ function Comments({
   const [draft, setDraft] = useDraft(commentDraftKey(data.project.id, taskId));
   const [busy, setBusy] = useState(false);
   const box = useRef<TextBox>(null);
-  const preview = usePreview(detail.attachments, links);
+  const preview = usePreview(files, links);
   /* Files still on their way. The draft holds a line for each until it is
      ready, and a note sent with that line would point at nothing. */
   const [uploading, setUploading] = useState(0);
@@ -3602,7 +3612,7 @@ function Comments({
           comment={comment}
           mine={comment.author?.id === me.id}
           links={links}
-          files={detail.attachments}
+          files={files}
           reload={reload}
           counted={counted}
           onError={onError}
@@ -3694,7 +3704,7 @@ function CommentItem({
   comment: TaskDetailDTO["comments"][number];
   mine: boolean;
   links: TaskKeyLinks;
-  files: AttachmentDTO[];
+  files: FileFacts[];
   reload: () => Promise<void>;
   counted: Counted;
   onError: (message: string) => void;

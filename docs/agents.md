@@ -894,7 +894,8 @@ type and exactly that many bytes. Then say they are there:
 ```http
 POST /api/attachments/{id}/ready
 → 200 { "attachment": { "id": "…", "name": "login.png", "mime": "image/png",
-        "size": 48213, "width": 1280, "height": 800, "url": "/api/attachments/…" } }
+        "size": 48213, "width": 1280, "height": 800, "removedAt": null,
+        "url": "/api/attachments/…" } }
 ```
 
 The board checks the object before it believes you: the size, the type, and
@@ -916,6 +917,15 @@ newest first, and `GET /api/tasks/{taskId}` carries the same list as
 image in place, a video as a player, anything else as a link with its size. `DELETE /api/attachments/{id}` removes one: the uploader's own,
 or anybody's for the owner or an admin. An upload and a delete each write a
 line of kind `attachment` to the feed, with `action` `added` or `removed`.
+
+A file can also be removed by the board itself: the bytes go and the row
+stays, so the markdown that names it is not touched. Such a file carries
+`removedAt`, the moment it went, in every list; a file that is there carries
+`null`. `GET /api/attachments/{id}` answers **`410 Gone`** for it, with
+`{ "error": "bug-repro.mov was removed from this board." }`, so do not try to
+fetch it. The board draws it as one quiet line in place of the image or the
+player: its name and when it went, as in
+`▶ bug-repro.mov — removed 30 days after archive (12 Jan)`.
 
 With no bucket on the server, every one of these answers `503`.
 

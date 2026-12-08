@@ -5,15 +5,25 @@
  * which is what an agent pastes too. The route says nothing about what the
  * file is, so the drawing asks the task's own file list: an image stays an
  * image, a video becomes a player, anything else a link with its size.
- * A file the list does not hold is drawn as it was written.
+ * A file the list does not hold is drawn as it was written. A file the board
+ * removed is one quiet line, whatever it was.
  *
  * Everything here is pure, so the browser and a test read the same answers.
  */
 
 import { formatBytes, isImage, isInline } from "./attachments";
 
-/** What the markdown needs to know of a file to draw it. */
-export type FileFacts = { id: string; name: string; mime: string; size: number };
+/**
+ * What the markdown needs to know of a file to draw it. `removed` is the line
+ * a file the board took away reads as, from `removedLine()`.
+ */
+export type FileFacts = {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  removed?: string | null;
+};
 
 const ROUTE =
   /^\/api\/attachments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
@@ -37,10 +47,14 @@ const escapeHtml = (s: string) =>
 
 /** How a file is drawn: as an image, as a player, or as its name and size. */
 export type FileLook =
-  { kind: "image" } | { kind: "video"; name: string } | { kind: "download"; words: string };
+  | { kind: "image" }
+  | { kind: "video"; name: string }
+  | { kind: "download"; words: string }
+  | { kind: "removed"; words: string };
 
 /** The page and the live box both draw a file by this, so it reads one way. */
 export function lookOf(file: FileFacts): FileLook {
+  if (file.removed) return { kind: "removed", words: file.removed };
   if (isImage(file.mime)) return { kind: "image" };
   if (isInline(file.mime)) return { kind: "video", name: file.name };
   return { kind: "download", words: `${file.name} (${formatBytes(file.size)})` };
@@ -54,6 +68,7 @@ export function fileHtml(file: FileFacts): string | null {
   const look = lookOf(file);
   const src = `/api/attachments/${file.id}`;
   if (look.kind === "image") return null;
+  if (look.kind === "removed") return `<span data-file-removed="">${escapeHtml(look.words)}</span>`;
   if (look.kind === "video")
     return `<video controls preload="metadata" src="${src}" title="${escapeHtml(look.name)}"></video>`;
   return `<a href="${src}">${escapeHtml(look.words)}</a>`;

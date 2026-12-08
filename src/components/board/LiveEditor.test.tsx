@@ -367,6 +367,7 @@ async function stubbedUploads() {
             width: 1,
             height: 1,
             createdAt: new Date().toISOString(),
+            removedAt: null,
             url: `/api/attachments/${UPLOAD}`,
           },
         },

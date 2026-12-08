@@ -26,7 +26,7 @@ export function FilesStrip({
   reload,
   onError,
 }: {
-  files: AttachmentDTO[];
+  files: Array<AttachmentDTO & { removed: string | null }>;
   meId: string;
   send: Send;
   reload: () => Promise<void>;
@@ -61,7 +61,12 @@ export function FilesStrip({
       </div>
       <ul className={styles.files}>
         {files.map((file) =>
-          asking === file.id ? (
+          file.removed ? (
+            // Nothing to open and nothing to remove: the bytes are gone.
+            <li key={file.id} className={styles.file} data-testid="file" data-file-removed="">
+              <span className={styles.fileRemoved}>{file.removed}</span>
+            </li>
+          ) : asking === file.id ? (
             <li key={file.id} className={styles.fileAsk}>
               <ConfirmRow
                 question={`Remove ${file.name}? Every link to it in this task stops working.`}
