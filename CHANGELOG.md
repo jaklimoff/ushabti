@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.72.0 — 2026-12-08
+
 ### Added
 
 - **A retention change that removes files asks first, and an archived task says when its files go.** In Settings → Project → Files, days that would remove files now turn the row into a question with real numbers, as in `This removes 14 files (820 MiB) from 6 archived tasks now.` **Yes, apply** saves and removes them at once; **Put it back** leaves the rule and the files alone. A change that removes nothing saves on blur as before, and a closed tab sends only days longer than the saved ones. An archived task's panel says above its files when they go, as in `Videos on this task are removed on 7 Jan.` The count is `GET /api/projects/{id}/files/due?video=7`, and the project PATCH takes `apply: true` to sweep at once.
