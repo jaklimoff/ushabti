@@ -49,7 +49,7 @@ import { readRowRanks } from "./row-order";
 import { lockTasks } from "./task-locks";
 import { goesAt, sweepCutoff } from "./deleted";
 import { DEFAULT_PROPERTIES, DEFAULT_VIEWS, defaultViewConfig } from "./defaults";
-import { HANDED, readFilters, WAITS } from "./filters";
+import { HANDED, readFilters, WAITS, type TaskName } from "./filters";
 import { readNested, readStartFolded } from "./fold";
 import { readTimelineDates } from "./timeline";
 import { readTimeZone, todayIn } from "./day";
@@ -451,11 +451,40 @@ export async function listProjectsWithPulse(
  * for the people who left, once the grouping properties are known.
  * `viewerId` is the person on Home, so each view carries their lens.
  */
-export async function pulseBoards(
+export function pulseBoards(
   projectIds: string[],
   viewerId: string,
 ): Promise<Map<string, PulseBoard>> {
-  const out = new Map<string, PulseBoard>();
+  return readParts(projectIds, viewerId, false);
+}
+
+/**
+ * What a list on Home reads of each of these boards, by project: the live
+ * tasks with their words and values, the open runs and the project's shape,
+ * read as `pulseBoards` reads them and through the same readers, so a list
+ * on Home shows what its own page shows. It leaves out the views, the
+ * invites and the stopped runs. The archived tasks come only as the keys a
+ * chip may name, and the people who left of every person property, as the
+ * board names them.
+ *
+ * A fixed number of statements, however many projects there are.
+ */
+export function listBoards(projectIds: string[]): Promise<Map<string, ListBoard>> {
+  return readParts(projectIds, null, true);
+}
+
+/** A board as a list on Home reads it. */
+export type ListBoard = Omit<PulseBoard, "project"> & {
+  project: PulseBoard["project"] & { color: string };
+  archived: TaskName[];
+};
+
+async function readParts(
+  projectIds: string[],
+  viewerId: string | null,
+  forList: boolean,
+): Promise<Map<string, ListBoard>> {
+  const out = new Map<string, ListBoard>();
   if (projectIds.length === 0) return out;
   const live = and(
     inArray(tasks.projectId, projectIds),
@@ -489,6 +518,27 @@ export async function pulseBoards(
       .orderBy(asc(agentRuns.startedAt)),
   );
 
+  /* A chip names a task by its key, and the task may be archived. Only the
+     key is read, never the words, so this stays small however long the
+     archive is. */
+  const archived = forList
+    ? db
+        .select({
+          id: tasks.id,
+          projectId: tasks.projectId,
+          number: tasks.number,
+          archivedAt: tasks.archivedAt,
+        })
+        .from(tasks)
+        .where(
+          and(
+            inArray(tasks.projectId, projectIds),
+            isNotNull(tasks.archivedAt),
+            isNull(tasks.deletedAt),
+          ),
+        )
+    : [];
+
   const [
     projectRows,
     propRows,
@@ -500,6 +550,7 @@ export async function pulseBoards(
     valueRows,
     blockRows,
     runRows,
+    archivedRows,
   ] = await Promise.all([
     db.select().from(projects).where(inArray(projects.id, projectIds)),
     db
@@ -513,16 +564,21 @@ export async function pulseBoards(
       .innerJoin(properties, eq(properties.id, propertyOptions.propertyId))
       .where(inArray(properties.projectId, projectIds))
       .orderBy(byPos(propertyOptions.position)),
-    db
-      .select()
-      .from(views)
-      .where(inArray(views.projectId, projectIds))
-      .orderBy(byPos(views.position)),
-    db
-      .select({ viewId: viewLenses.viewId, filters: viewLenses.filters })
-      .from(viewLenses)
-      .innerJoin(views, eq(views.id, viewLenses.viewId))
-      .where(and(eq(viewLenses.userId, viewerId), inArray(views.projectId, projectIds))),
+    /* A list reads no view. */
+    forList
+      ? []
+      : db
+          .select()
+          .from(views)
+          .where(inArray(views.projectId, projectIds))
+          .orderBy(byPos(views.position)),
+    forList || !viewerId
+      ? []
+      : db
+          .select({ viewId: viewLenses.viewId, filters: viewLenses.filters })
+          .from(viewLenses)
+          .innerJoin(views, eq(views.id, viewLenses.viewId))
+          .where(and(eq(viewLenses.userId, viewerId), inArray(views.projectId, projectIds))),
     db
       .select({
         projectId: projectMembers.projectId,
@@ -543,6 +599,8 @@ export async function pulseBoards(
         id: tasks.id,
         projectId: tasks.projectId,
         number: tasks.number,
+        /* A pulse draws no title, so it reads none. */
+        title: forList ? tasks.title : sql<string>`''`,
         position: tasks.position,
         createdAt: tasks.createdAt,
         updatedAt: tasks.updatedAt,
@@ -571,8 +629,8 @@ export async function pulseBoards(
       .innerJoin(tasks, eq(tasks.id, taskLinks.toId))
       .where(and(live, inArray(taskLinks.kind, [BLOCKS, PARENT]))),
     runs,
+    archived,
   ]);
-
   const valuesByTask = new Map<string, Record<string, TaskValue>>();
   for (const v of valueRows) {
     const bag = valuesByTask.get(v.taskId) ?? {};
@@ -605,6 +663,9 @@ export async function pulseBoards(
     return { row, propertyList, viewList };
   });
   const personGroups = shaped.flatMap(({ propertyList, viewList }) => {
+    /* A list's chip may name anybody a person property holds, as the board
+       does, so a list asks about every one. */
+    if (forList) return propertyList.filter((p) => p.type === "person").map((p) => p.id);
     const main = viewList.find((v) => v.isDefault) ?? viewList[0];
     const by = main?.kind === "board" ? propertyList.find((p) => p.id === main.groupById) : null;
     return by?.type === "person" ? [by.id] : [];
@@ -639,6 +700,7 @@ export async function pulseBoards(
         id: row.id,
         key: row.key,
         name: row.name,
+        color: row.color,
         timeZone,
         doneWhen,
         progressBy: readProgressBy(row.progressBy, propertyList),
@@ -663,7 +725,7 @@ export async function pulseBoards(
         id: t.id,
         number: t.number,
         key: key(t.number),
-        title: "",
+        title: t.title,
         description: "",
         position: t.position,
         createdAt: t.createdAt.toISOString(),
@@ -683,6 +745,12 @@ export async function pulseBoards(
         updatedAt: r.updatedAt.toISOString(),
         beatAt: r.beatAt.toISOString(),
         agent: { id: r.agentId, name: r.agentName, color: r.agentColor, emoji: r.agentEmoji },
+      })),
+      archived: inProject(archivedRows, row.id).map((t) => ({
+        id: t.id,
+        key: key(t.number),
+        title: "",
+        archivedAt: t.archivedAt!.toISOString(),
       })),
     });
   }

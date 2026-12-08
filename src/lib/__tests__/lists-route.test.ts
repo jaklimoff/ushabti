@@ -2,12 +2,47 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/db", () => import("@/test/db"));
+/* Every statement counted, so a test can say Home's cost does not grow with
+   the projects its lists read. */
+const statements = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@/db", async () => {
+  const real = await import("@/test/db");
+  const counted = new Set(["select", "selectDistinct", "update", "insert", "delete", "execute"]);
+  const db = new Proxy(real.db, {
+    get(target, key) {
+      const value = Reflect.get(target, key);
+      if (typeof key !== "string" || !counted.has(key) || typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        statements.count += 1;
+        return value(...args);
+      };
+    },
+  });
+  return { ...real, db };
+});
 vi.mock("next/headers", () => import("@/test/headers"));
+/* A whole board reads its runs through `loadOpenRuns` and nothing else does,
+   so a call here is a board read. */
+const boards = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@/lib/runs", async (original) => {
+  const real = await original<typeof import("@/lib/runs")>();
+  return {
+    ...real,
+    loadOpenRuns: (projectId: string) => {
+      boards.count += 1;
+      return real.loadOpenRuns(projectId);
+    },
+  };
+});
 
 const { db } = await import("@/db");
-const { listSources, tasks } = await import("@/db/schema");
+const { listSources, projectMembers, tasks } = await import("@/db/schema");
 const { agent, api, board, join, ok, person, project, task } = await import("@/test/route");
+const { listProjects } = await import("@/lib/queries");
+const { boardsFor, boardsOnce, listSummaries, listsOf, sourcesOf } =
+  await import("@/lib/lists-load");
+const { listGroups, summaryOf } = await import("@/lib/lists");
+const { AGENT_WAITING_KEY, BLOCKED_KEY, PARENT_KEY } = await import("@/lib/filters");
 
 /*
  * What the list routes keep, read and refuse. A list is one person's, so
@@ -449,5 +484,124 @@ describe("A list's preview", () => {
     expect((await api(me).post("/api/lists/preview", { projectId: theirs.id })).status).toBe(404);
     const bot = await agent(me, p.id);
     expect((await bot.api.post("/api/lists/preview", { projectId: p.id })).status).toBe(403);
+  });
+});
+
+describe("A list on Home", () => {
+  /* What the list page reads, from whole boards: what Home drew before it
+     read a light one. */
+  async function fromWholeBoards(who: Awaited<ReturnType<typeof person>>) {
+    const projects = await listProjects(who.id);
+    const rows = await listsOf(who.id);
+    const sources = await sourcesOf(rows.map((l) => l.id));
+    const read = await boardsFor(sources, projects, boardsOnce(who.id));
+    return rows.map((list) =>
+      summaryOf(
+        list,
+        listGroups(
+          sources.filter((s) => s.listId === list.id),
+          read,
+          who.id,
+        ),
+      ),
+    );
+  }
+
+  it("shows the rows, chips and agents the list page shows", async () => {
+    const me = await person("Home Lister");
+    const one = await project(me);
+    const two = await project(me);
+    const { property, option } = await shape(me, one.id);
+
+    const gone = await person("Left The Board");
+    await join(one.id, gone, "member");
+    const epic = await task(me, one.id, "Epic, archived later");
+    const part = await task(me, one.id, "Part of an archived epic");
+    const blocker = await task(me, one.id, "Blocker");
+    const blocked = await task(me, one.id, "Blocked");
+    const theirs = await task(me, one.id, "Held by somebody who left");
+    const worked = await task(me, one.id, "An agent at work");
+    const asked = await task(me, one.id, "An agent asks");
+    await ok(api(me).put(`/api/tasks/${part.id}/parent`, { parentId: epic.id }));
+    await ok(api(me).post(`/api/tasks/${blocked.id}/blockers`, { blockerId: blocker.id }));
+    await ok(
+      api(me).put(`/api/tasks/${theirs.id}/values/${property("Assignee").id}`, { value: gone.id }),
+    );
+    await ok(
+      api(me).put(`/api/tasks/${worked.id}/values/${property("Priority").id}`, {
+        value: option("Priority", "Urgent"),
+      }),
+    );
+    await ok(api(me).post(`/api/tasks/${epic.id}/archive`));
+    await db.delete(projectMembers).where(eq(projectMembers.userId, gone.id));
+    const bot = await agent(me, one.id, "Builder");
+    await ok(bot.api.post(`/api/tasks/${worked.id}/run`, { goal: "Go" }));
+    const asker = await agent(me, one.id, "Asker");
+    const run = await ok<{ run: { id: string } }>(
+      asker.api.post(`/api/tasks/${asked.id}/run`, { goal: "Ask" }),
+    );
+    await ok(asker.api.patch(`/api/runs/${run.run.id}`, { status: "waiting", step: "Which?" }));
+    for (let i = 0; i < 3; i++) await task(me, two.id, `Other board ${i}`);
+
+    /* One list per kind of chip, so each one's first rule is read. */
+    const rules = [
+      [{ propertyId: PARENT_KEY, op: "not_empty" }],
+      [{ propertyId: property("Assignee").id, op: "is", values: [gone.id] }],
+      [{ propertyId: BLOCKED_KEY, op: "is", values: ["true"] }],
+      [{ propertyId: AGENT_WAITING_KEY, op: "is", values: ["true"] }],
+      [{ propertyId: property("Priority").id, op: "is_not", values: [option("Priority", "Low")] }],
+      [],
+    ];
+    for (const [i, r] of rules.entries()) {
+      const list = await newList(me, one.id);
+      /* The last list spans both boards; the rest keep their five rows for one. */
+      if (i === rules.length - 1) await addSource(me, list.id, two.id);
+      await ok(
+        api(me).patch(`/api/lists/${list.id}/sources/${list.source.id}`, {
+          filters: { rules: r },
+        }),
+      );
+    }
+
+    const home = await listSummaries(me.id, await listProjects(me.id));
+    expect(home).toEqual(await fromWholeBoards(me));
+    const chips = home.flatMap((l) => l.rows.map((r) => r.chip?.text));
+    expect(chips).toContain(`Parent is ${epic.key}`);
+    expect(chips).toContain("Left The Board (left)");
+    const rows = home.flatMap((l) => l.rows);
+    expect(rows.find((r) => r.key === worked.key)?.agent).toBe("Builder");
+    expect(rows.find((r) => r.key === asked.key)?.waiting).toBe(true);
+    expect(rows.find((r) => r.key === worked.key)?.title).toBe("An agent at work");
+  });
+
+  it("takes as many statements over five projects as over one, and reads no board", async () => {
+    const few = await person("Lists Over One");
+    const many = await person("Lists Over Five");
+    const seed = async (who: typeof few, count: number) => {
+      const made = [];
+      for (let i = 0; i < count; i++) {
+        const p = await project(who);
+        await task(who, p.id, "Something to list");
+        made.push(p);
+      }
+      const list = await newList(who, made[0].id);
+      for (const p of made.slice(1)) await addSource(who, list.id, p.id);
+    };
+    await seed(few, 1);
+    await seed(many, 5);
+
+    const cost = async (who: typeof few) => {
+      const projects = await listProjects(who.id);
+      statements.count = 0;
+      boards.count = 0;
+      const lists = await listSummaries(who.id, projects);
+      return { lists, statements: statements.count, boards: boards.count };
+    };
+    const one = await cost(few);
+    const five = await cost(many);
+    expect(one.lists[0].count).toBe(1);
+    expect(five.lists[0].count).toBe(5);
+    expect(five.statements).toBe(one.statements);
+    expect(one.boards + five.boards).toBe(0);
   });
 });

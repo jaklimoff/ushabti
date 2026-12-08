@@ -14,7 +14,15 @@ import {
 } from "./filters";
 import { heardFrom } from "./pulse";
 import { isWaiting } from "./run-state";
-import type { BoardData, FilterRule, PropertyDTO, TaskDTO, ViewFilters } from "./types";
+import type {
+  AgentRunRowDTO,
+  BoardData,
+  FilterRule,
+  ProjectDTO,
+  PropertyDTO,
+  TaskDTO,
+  ViewFilters,
+} from "./types";
 
 /**
  * A list: one person's tasks from several projects, picked by rules.
@@ -30,9 +38,13 @@ import type { BoardData, FilterRule, PropertyDTO, TaskDTO, ViewFilters } from ".
 /** What a list needs of one project: what the board itself reads. */
 export type SourceBoard = Pick<
   BoardData,
-  "project" | "today" | "members" | "former" | "properties" | "tasks" | "runs"
-> &
-  Partial<Pick<BoardData, "archived">>;
+  "today" | "members" | "former" | "properties" | "tasks"
+> & {
+  project: Pick<ProjectDTO, "id" | "key" | "name" | "color" | "timeZone">;
+  runs: (Pick<AgentRunRowDTO, "status" | "updatedAt" | "beatAt" | "agent"> &
+    Pick<AgentRunRowDTO, "taskId">)[];
+  archived?: readonly TaskName[];
+};
 
 /** Every task a Tasks rule may name, live and archived. */
 function named(board: SourceBoard): TaskName[] {

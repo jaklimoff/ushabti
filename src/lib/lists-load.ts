@@ -7,7 +7,7 @@ import { HttpError, requireActor } from "./auth";
 import { listGroups, sourceRules, summaryOf, type ListSummary, type StoredSource } from "./lists";
 import { isId } from "./ids";
 import { byPos } from "./order";
-import { listProjects, loadBoard } from "./queries";
+import { listBoards, listProjects, loadBoard } from "./queries";
 import type { BoardData, ViewFilters } from "./types";
 
 /**
@@ -89,15 +89,22 @@ export async function boardsFor(
   return Promise.all(projects.filter((p) => named.has(p.id)).map(boardOf));
 }
 
-/** Every list of the person, as the cards on Home read them. */
+/**
+ * Every list of the person, as the cards on Home read them. Home reads again
+ * on every ring, so it reads the light board of `listBoards`, every project
+ * at once, and never a whole one. The rows are the list page's, through the
+ * same `listGroups`.
+ */
 export async function listSummaries(
   userId: string,
   projects: ProjectRow[],
-  boardOf: BoardOf = boardsOnce(userId),
 ): Promise<ListSummary[]> {
   const rows = await listsOf(userId);
   const sources = await sourcesOf(rows.map((l) => l.id));
-  const boards = await boardsFor(sources, projects, boardOf);
+  const named = new Set(sources.map((s) => s.projectId));
+  const read = await listBoards(projects.filter((p) => named.has(p.id)).map((p) => p.id));
+  /* In the person's project order; a project deleted between the reads is gone. */
+  const boards = projects.flatMap((p) => read.get(p.id) ?? []);
   return rows.map((list) =>
     summaryOf(
       list,
