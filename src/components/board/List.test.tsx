@@ -1024,22 +1024,27 @@ describe("A list of parts under their parents", () => {
     expect(sent("PUT", /\/parent$/)).toEqual([]);
   });
 
+  /* dnd-kit swallows every click for 50 ms after a drop, on the document
+     each test of this file shares. A drag that returned inside that time
+     handed the trap to whatever pressed next, often the next test's first
+     press. The press here comes at once, from the page, so it lands inside
+     the trap unless the drag waited it out. */
+  test("a press right after a drop reaches its button", async () => {
+    const data = newProject();
+    epics(data);
+    await draw(data);
+    await expect.element(listRow("Import from GitHub")).toBeVisible();
+    await commands.drag(middle(listRow("Import from GitHub")), middle(listRow("Dark scrollbars")));
+    html(byTestId("card-button")).click();
+    await expect.element(byTestId("card-button")).toHaveAttribute("aria-expanded", "true");
+  });
+
   test("the switch in Columns turns it off, and the list is flat again", async () => {
     const data = newProject();
     epics(data);
     const { sent } = await draw(data);
 
-    /* Under the full suite's load the one press, 11 ms after the render, once
-       left the button shut with nothing else on the page, and it never came
-       back here alone. The switch is what this test is about, so it presses
-       again while the button says it is shut, which never shuts it. */
-    const button = byTestId("card-button");
-    await expect
-      .poll(async () => {
-        if (button.element().getAttribute("aria-expanded") !== "true") await button.click();
-        return button.element().getAttribute("aria-expanded");
-      })
-      .toBe("true");
+    await byTestId("card-button").click();
     const switched = page.getByRole("switch", { name: "Parts under their parent" });
     await expect.element(switched).toBeChecked();
     await switched.click();

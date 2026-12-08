@@ -10,11 +10,28 @@ import type { BrowserCommand } from "vitest/node";
 
 type Point = { x: number; y: number };
 
+/**
+ * Lets go of the mouse, and comes back only once a press can land again.
+ * dnd-kit swallows the click that follows a drop: its pointer sensor puts a
+ * `click` listener on the document that stops every click, and takes it off
+ * on a timer of 50 ms. Every test of a file shares that document, so a test
+ * that ended on a drop left the trap to the next one, whose first press was
+ * lost with nothing on the page to say so (USH-608). A timer set after
+ * dnd-kit's, and longer, fires after it however late both are.
+ */
+async function release(context: Parameters<BrowserCommand<[]>>[0]) {
+  const { page, frame } = context as unknown as {
+    page: import("playwright").Page;
+    frame: () => Promise<import("playwright").Frame>;
+  };
+  await page.mouse.up();
+  await (await frame()).evaluate(() => new Promise((done) => setTimeout(done, 60)));
+}
+
 /** Presses at `from`, walks to `to` in small steps and lets go there. */
 const drag: BrowserCommand<[from: Point, to: Point]> = async (context, from, to) => {
   await hold(context, from, to);
-  const { page } = context as unknown as { page: import("playwright").Page };
-  await page.mouse.up();
+  await release(context);
 };
 
 /**
@@ -49,10 +66,7 @@ const hold: BrowserCommand<[from: Point, to: Point]> = async (context, from, to)
 };
 
 /** Lets go of the button `hold` kept down, where the mouse is. */
-const letGo: BrowserCommand<[]> = async (context) => {
-  const { page } = context as unknown as { page: import("playwright").Page };
-  await page.mouse.up();
-};
+const letGo: BrowserCommand<[]> = async (context) => release(context);
 
 /** Moves the mouse to `to` with no button down, in small steps: a hover. */
 const glide: BrowserCommand<[from: Point, to: Point]> = async (context, from, to) => {
