@@ -12,8 +12,9 @@ export type ViewerImage = { id: string; name: string; url: string };
 
 type File = { id: string; name: string; mime: string; url: string };
 
-/* `![words](address)`, the address possibly in angle brackets. */
-const IMAGE = /!\[[^\]]*\]\(\s*<?([^\s)>]+)/g;
+/* `![words](address)`, the address possibly in angle brackets, or the
+   `<img src>` a sized image is written as. */
+const IMAGE = /!\[[^\]]*\]\(\s*<?([^\s)>]+)|<img\b[^>]*?\ssrc\s*=\s*["']?([^"'\s>]+)/gi;
 
 export function viewerImages(
   description: string,
@@ -32,7 +33,7 @@ export function viewerImages(
   };
   for (const text of [description, ...comments])
     for (const m of text.matchAll(IMAGE)) {
-      const id = attachmentIdOf(m[1]);
+      const id = attachmentIdOf(m[1] ?? m[2]);
       if (id) take(id);
     }
   for (const f of files) take(f.id);

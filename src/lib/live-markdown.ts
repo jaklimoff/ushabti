@@ -7,6 +7,7 @@ import {
 } from "@codemirror/language";
 import { GFM, parser, type MarkdownConfig } from "@lezer/markdown";
 import {
+  Annotation,
   EditorState,
   Facet,
   Prec,
@@ -22,6 +23,7 @@ import type { MentionChip } from "./mention-chips";
 import type { KeyLink } from "./task-keys";
 import type { FileLook } from "./uploads";
 import { watchVideo } from "./video-fallback";
+import { imageTagsIn, MIN_WIDTH, sizedSource, widthFor } from "./image-size";
 
 /**
  * Obsidian's Live Preview, on our own: the source is always the markdown, and
@@ -43,7 +45,15 @@ export type Piece =
   | { kind: "hide"; from: number; to: number }
   | { kind: "style"; from: number; to: number; style: Style }
   | { kind: "line"; at: number; style: LineStyle }
-  | { kind: "image"; from: number; to: number; src: string; alt: string }
+  | {
+      kind: "image";
+      from: number;
+      to: number;
+      src: string;
+      alt: string;
+      /** Set by an `<img width>`, the one way Markdown carries a size. */
+      width?: number;
+    }
   | { kind: "video"; from: number; to: number; src: string; name: string }
   | { kind: "download"; from: number; to: number; src: string; words: string }
   | { kind: "key"; from: number; to: number; key: string; href: string }
@@ -84,6 +94,8 @@ export type PreviewContext = {
   mentionsIn?: (text: string) => MentionChip[];
   /** A chip as the page draws it. */
   drawMention?: (chip: MentionChip) => HTMLElement;
+  /** An image of this board wears a corner that sizes it: the description's box only. */
+  sizes?: boolean;
 };
 
 /* With nothing said, no file is drawn and no key is a link: the box fetches
@@ -109,6 +121,9 @@ const QUIET_KEYS = new Set([
   "Image",
   "Autolink",
   "URL",
+  /* Raw HTML is drawn as written on the page, and holds no key. */
+  "HTMLTag",
+  "HTMLBlock",
 ]);
 
 const PUNCTUATION = /[\p{S}\p{P}]/u;
@@ -147,6 +162,13 @@ const SingleTilde: MarkdownConfig = {
 
 /** The editor's parser, which the parser comparison test reads too. */
 export const markdownParser = parser.configure([GFM, SingleTilde]);
+
+/**
+ * A write the drawn words made themselves: a corner dragged, a width keyed in.
+ * Made while nobody is in the box, it is a whole edit at once, so the box
+ * hands it over as it would on a blur.
+ */
+export const drawnWrite = Annotation.define<boolean>();
 
 /** The box took the focus, or lost it. */
 export const focusIs = StateEffect.define<boolean>();
@@ -272,6 +294,19 @@ export function pieces(state: EditorState): Piece[] {
           out.push({ kind: "download", from, to, src, words: look.words });
         return false;
       }
+      if (name === "HTMLTag" || name === "HTMLBlock") {
+        /* A sized image is the one tag the box draws, and only for a file of
+           this board, as `![]()` is. */
+        for (const tag of imageTagsIn(doc.sliceString(from, to))) {
+          const at = from + tag.index;
+          const end = at + tag.written.length;
+          if (!quiet(at, end) || context.fileAt(tag.src)?.kind !== "image") continue;
+          const piece: Piece = { kind: "image", from: at, to: end, src: tag.src, alt: tag.alt };
+          if (tag.width !== null) piece.width = tag.width;
+          out.push(piece);
+        }
+        return false;
+      }
       if (name === "URL") {
         // A bare address is a link on the page, as GFM makes it.
         const parent = node.node.parent?.name;
@@ -354,17 +389,22 @@ class ImageWidget extends WidgetType {
   constructor(
     readonly src: string,
     readonly alt: string,
+    readonly width: number | null,
+    readonly sizes: boolean,
   ) {
     super();
   }
   eq(other: ImageWidget) {
-    return other.src === this.src && other.alt === this.alt;
+    return (
+      other.src === this.src &&
+      other.alt === this.alt &&
+      other.width === this.width &&
+      other.sizes === this.sizes
+    );
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const img = document.createElement("img");
     img.src = this.src;
-    img.alt = this.alt;
-    img.className = "cm-lp-image";
     /* A plain press is a look at the image: the panel opens the viewer on
        the click, and the caret stays where it was, so the line does not turn
        into its source. The keyboard, or a press past the line's end, still
@@ -372,8 +412,169 @@ class ImageWidget extends WidgetType {
     img.addEventListener("mousedown", (e) => {
       if (e.button === 0 && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) e.preventDefault();
     });
-    return img;
+    if (!this.sizes) {
+      this.paint(img, img);
+      return img;
+    }
+    const frame = document.createElement("span");
+    frame.className = "cm-lp-frame";
+    const handle = document.createElement("span");
+    handle.className = "cm-lp-handle";
+    handle.setAttribute("aria-hidden", "true");
+    handle.setAttribute("data-testid", "image-handle");
+    frame.append(img, handle);
+    this.paint(frame, img);
+    sizer(view, frame, img, handle);
+    return frame;
   }
+  /* A new width on the same image keeps its node, and so the focus a key
+     left on it. */
+  updateDOM(dom: HTMLElement) {
+    const framed = dom.classList.contains("cm-lp-frame");
+    if (framed !== this.sizes) return false;
+    const img = framed ? dom.querySelector("img") : dom;
+    if (!(img instanceof HTMLImageElement) || img.getAttribute("src") !== this.src) return false;
+    this.paint(dom, img);
+    return true;
+  }
+  private paint(dom: HTMLElement, img: HTMLImageElement) {
+    img.alt = this.alt;
+    showWidth(img, this.width);
+    if (dom === img) return;
+    dom.dataset.width = this.width === null ? "" : String(this.width);
+    dom.tabIndex = 0;
+    dom.setAttribute("role", "slider");
+    dom.setAttribute("aria-label", this.alt ? `Width of ${this.alt}` : "Width of the image");
+    dom.setAttribute("aria-valuemin", String(MIN_WIDTH));
+    sayWidth(dom, img, this.width);
+  }
+}
+
+/** Draws an image at a width, or as an unsized image for null. */
+function showWidth(img: HTMLImageElement, width: number | null) {
+  img.className = width === null ? "cm-lp-image" : "cm-lp-image cm-lp-sized";
+  if (width === null) img.removeAttribute("width");
+  else img.setAttribute("width", String(width));
+}
+
+/**
+ * Tells a screen reader the width on screen: the one a key or a drag shows,
+ * or else the one the image is drawn at, and its own width as the most.
+ */
+function sayWidth(frame: HTMLElement, img: HTMLImageElement, width: number | null) {
+  const own = img.naturalWidth;
+  const drawn = Math.round(img.getBoundingClientRect().width);
+  const now = width ?? (drawn || own);
+  if (own) frame.setAttribute("aria-valuemax", String(Math.max(own, MIN_WIDTH)));
+  if (now) frame.setAttribute("aria-valuenow", String(now));
+  else frame.removeAttribute("aria-valuenow");
+  frame.setAttribute(
+    "aria-valuetext",
+    width === null ? (now ? `Its own width, ${now} px` : "Its own width") : `${width} px`,
+  );
+}
+
+/** How far one arrow moves a width, and one with Shift. */
+const STEP = 10;
+const BIG_STEP = 50;
+
+/**
+ * The corner of an image of the description: a drag or the arrows show a
+ * width, and only a release or Enter writes it. Escape, or leaving with the
+ * keys, puts the written width back.
+ */
+function sizer(view: EditorView, frame: HTMLElement, img: HTMLImageElement, handle: HTMLElement) {
+  const written = () => (frame.dataset.width ? Number(frame.dataset.width) : null);
+  let shown: number | null | undefined;
+  /* The image's own width: nothing is sized before it has loaded. */
+  const own = () => img.naturalWidth;
+  const show = (width: number | null) => {
+    shown = width;
+    // Past its own width it is drawn at that width until it is written.
+    showWidth(img, width ?? own());
+    sayWidth(frame, img, width);
+  };
+  const putBack = () => {
+    shown = undefined;
+    showWidth(img, written());
+    sayWidth(frame, img, written());
+  };
+  // The widths are known once the image has loaded and been laid out.
+  img.addEventListener("load", () =>
+    requestAnimationFrame(() => sayWidth(frame, img, shown === undefined ? written() : shown)),
+  );
+  const write = () => {
+    const width = shown;
+    putBack();
+    if (width === undefined || width === written()) return;
+    const refocus = document.activeElement === frame;
+    const at = view.posAtDOM(frame);
+    const image = pieces(view.state).find((p) => p.kind === "image" && p.from === at);
+    if (!image || image.kind !== "image") return;
+    const source = view.state.sliceDoc(image.from, image.to);
+    const insert = sizedSource(source, image, width);
+    view.dispatch({
+      changes: { from: image.from, to: image.to, insert },
+      annotations: drawnWrite.of(true),
+    });
+    if (!refocus) return;
+    /* The first width turns `![]()` into a tag, which may draw a new node. */
+    for (const el of view.contentDOM.querySelectorAll<HTMLElement>(".cm-lp-frame"))
+      if (view.posAtDOM(el) === image.from) el.focus({ preventScroll: true });
+  };
+
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !own()) return;
+    // The press is the corner's: no caret moves, no viewer opens.
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const start = img.getBoundingClientRect().width;
+    handle.setPointerCapture(e.pointerId);
+    frame.classList.add("cm-lp-sizing");
+    const move = (m: PointerEvent) => show(widthFor(start + m.clientX - startX, own()));
+    const up = (u: PointerEvent) => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      frame.classList.remove("cm-lp-sizing");
+      if (u.type === "pointercancel") putBack();
+      else write();
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  });
+  // The drag is the pointer's; the mouse events it raises are nobody's.
+  handle.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  handle.addEventListener("click", (e) => e.stopPropagation());
+
+  frame.addEventListener("keydown", (e) => {
+    if (e.target !== frame || e.metaKey || e.ctrlKey || e.altKey) return;
+    const sign = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+    if (sign !== undefined) {
+      if (!own()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const from = shown !== undefined ? (shown ?? own()) : img.getBoundingClientRect().width;
+      show(widthFor(Math.round(from) + sign * (e.shiftKey ? BIG_STEP : STEP), own()));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      e.stopPropagation();
+      write();
+    } else if (e.key === "Escape" && shown !== undefined) {
+      // Escape puts this width back; the box's own Escape is for the next one.
+      e.preventDefault();
+      e.stopPropagation();
+      putBack();
+    }
+  });
+  frame.addEventListener("blur", () => {
+    if (shown !== undefined) putBack();
+  });
 }
 
 class VideoWidget extends WidgetType {
@@ -509,7 +710,12 @@ function decoration(p: Piece): { from: number; to: number; deco: Decoration } {
         deco: Decoration.mark({ attributes: { "data-lp-open": "" } }),
       };
     case "image":
-      return { ...p, deco: Decoration.replace({ widget: new ImageWidget(p.src, p.alt) }) };
+      return {
+        ...p,
+        deco: Decoration.replace({
+          widget: new ImageWidget(p.src, p.alt, p.width ?? null, !!sizing),
+        }),
+      };
     case "video":
       return { ...p, deco: Decoration.replace({ widget: new VideoWidget(p.src, p.name) }) };
     case "download":
@@ -521,12 +727,15 @@ function decoration(p: Piece): { from: number; to: number; deco: Decoration } {
   }
 }
 
-/* The page's drawing of a chip, read while one pass decorates. */
+/* The page's drawing of a chip, and whether an image sizes, read while one
+   pass decorates. */
 let drawing: ((chip: MentionChip) => HTMLElement) | undefined;
+let sizing: boolean | undefined;
 
 function decorate(state: EditorState): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   drawing = state.facet(previewContext).drawMention;
+  sizing = state.facet(previewContext).sizes;
   const all = pieces(state).map(decoration);
   /* The builder wants them in order, and a line before a mark at one place. */
   all.sort((a, b) => a.from - b.from || a.deco.startSide - b.deco.startSide || a.to - b.to);

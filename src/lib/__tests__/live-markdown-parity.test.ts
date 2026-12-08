@@ -1,6 +1,9 @@
 import { Marked, type Token, type Tokens } from "marked";
 import { describe, expect, it } from "vitest";
-import { markdownParser } from "../live-markdown";
+import { EditorState } from "@codemirror/state";
+import { previewContextFor } from "../live-context";
+import { imageTagsIn } from "../image-size";
+import { livePreview, markdownParser, pieces, previewContext } from "../live-markdown";
 import { renderMarkdown, taskBox } from "../markdown-render";
 
 /* marked as the page sets it up. The first test holds this to
@@ -23,6 +26,10 @@ A snake_case_word stays words, and so does 2*3*4.
 
 A [link](https://example.com/a) and [another *one*](/p/x?task=USH-1).
 ![a picture](/api/attachments/0a1b2c3d-0000-4000-8000-00000000000f)
+
+A small <img src="/api/attachments/0a1b2c3d-0000-4000-8000-00000000000e" alt="inline" width="120"> one.
+
+<img src="/api/attachments/0a1b2c3d-0000-4000-8000-00000000000d" alt="alone" width="320">
 
 - [ ] open item
 - [x] done item
@@ -47,6 +54,13 @@ function fromMarked(text: string): string[] {
       if (t.type === "link") out.push(`link:${t.text}->${(t as Tokens.Link).href}`);
       if (t.type === "image") out.push(`image:${t.text}->${(t as Tokens.Image).href}`);
       if (t.type === "codespan") out.push(`code:${t.text}`);
+      // A sized image is raw html to marked, as it is to the browser.
+      if (t.type === "html")
+        for (const m of t.text.matchAll(/<img\b[^>]*>/gi)) {
+          const src = /\ssrc="([^"]*)"/.exec(m[0])?.[1];
+          const width = /\swidth="(\d+)"/.exec(m[0])?.[1] ?? "own";
+          if (src) out.push(`sized:${src}@${width}`);
+        }
       if (t.type === "code") out.push(`fence:${t.text}`);
       if (t.type === "list_item" && (t as Tokens.ListItem).task)
         out.push(`task:${(t as Tokens.ListItem).checked ? "x" : " "}`);
@@ -90,6 +104,9 @@ function fromLezer(text: string): string[] {
         out.push(`fence:${code ? slice(code.from, code.to) : ""}`);
         return false;
       }
+      if (node.name === "HTMLTag" || node.name === "HTMLBlock")
+        for (const tag of imageTagsIn(slice(node.from, node.to)))
+          out.push(`sized:${tag.src}@${tag.width ?? "own"}`);
       if (node.name === "TaskMarker")
         out.push(`task:${/x/i.test(slice(node.from, node.to)) ? "x" : " "}`);
     },
@@ -114,6 +131,7 @@ describe("the editor's parser and marked", () => {
       "strike",
       "link",
       "image",
+      "sized",
       "task",
       "code",
       "fence",
@@ -124,5 +142,34 @@ describe("the editor's parser and marked", () => {
   it("strike a single tilde, as marked with gfm does", () => {
     expect(fromLezer("~one~")).toEqual(["strike:one"]);
     expect(fromMarked("~one~")).toEqual(["strike:one"]);
+  });
+});
+
+describe("a sized image", () => {
+  const SRC = "/api/attachments/0a1b2c3d-0000-4000-8000-00000000000d";
+  const TAG = `<img src="${SRC}" alt="alone" width="320">`;
+
+  it("reaches the page as the tag, its width with it", () => {
+    expect(renderMarkdown(`${TAG}\n`)).toContain(TAG);
+    expect(renderMarkdown(`A ${TAG} b`)).toContain(TAG);
+  });
+
+  it("is drawn by the box at the width the page draws it at", () => {
+    for (const doc of [`${TAG}\n\n`, `A ${TAG} b\n\n`]) {
+      const state = EditorState.create({
+        doc,
+        selection: { anchor: doc.length },
+        extensions: [livePreview(), previewContext.of(previewContextFor([], null))],
+      });
+      const image = pieces(state).find((p) => p.kind === "image");
+      expect(image).toMatchObject({ src: SRC, alt: "alone", width: 320 });
+    }
+  });
+
+  it("takes the words under it into its html block on both sides", () => {
+    // Raw html runs to a blank line, so the bold below is words on both.
+    const text = `${TAG}\n**not bold**\n\n**bold**`;
+    expect(fromLezer(text)).toEqual(fromMarked(text));
+    expect(fromMarked(text)).toEqual(["sized:" + SRC + "@320", "strong:bold"]);
   });
 });

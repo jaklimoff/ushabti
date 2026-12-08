@@ -3007,7 +3007,9 @@ function Description({
     void loadLiveEditor();
   }, []);
 
-  const preview = usePreview(files, links);
+  const filesAndKeys = usePreview(files, links);
+  /* Only the description sizes an image: a comment keeps its images as they came. */
+  const preview = useMemo(() => ({ ...filesAndKeys, sizes: true }), [filesAndKeys]);
   const { people } = useCardLook();
 
   function startTyping() {

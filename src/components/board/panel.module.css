@@ -640,6 +640,45 @@
 .descEditor :global(.cm-lp-player) {
   display: block;
 }
+/* A width somebody chose is the width, as on the page: no cap on its height. */
+.descEditor :global(.cm-lp-image.cm-lp-sized) {
+  max-height: none;
+  height: auto;
+}
+/* The image and the corner that sizes it, as wide as the image. */
+.descEditor :global(.cm-lp-frame) {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: var(--r-sm);
+  outline: none;
+}
+.descEditor :global(.cm-lp-frame:focus-visible) {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.descEditor :global(.cm-lp-handle) {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--bg-card);
+  border-radius: 3px;
+  background: var(--accent-soft);
+  cursor: nwse-resize;
+  touch-action: none;
+  opacity: 0;
+}
+.descEditor :global(.cm-lp-frame:hover .cm-lp-handle),
+.descEditor :global(.cm-lp-frame:focus-visible .cm-lp-handle),
+.descEditor :global(.cm-lp-frame.cm-lp-sizing .cm-lp-handle) {
+  opacity: 1;
+}
+.markdown img {
+  max-width: 100%;
+  height: auto;
+}
 .markdown video {
   display: block;
   max-width: 100%;

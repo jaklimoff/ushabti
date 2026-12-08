@@ -4,7 +4,13 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { Annotation, Compartment, EditorState, Prec, Transaction } from "@codemirror/state";
 import { EditorView, keymap, placeholder as hint } from "@codemirror/view";
-import { liveLine, livePreview, previewContext, type PreviewContext } from "@/lib/live-markdown";
+import {
+  drawnWrite,
+  liveLine,
+  livePreview,
+  previewContext,
+  type PreviewContext,
+} from "@/lib/live-markdown";
 import type { TextBox } from "./Mentions";
 
 /**
@@ -51,6 +57,9 @@ export default function LiveEditor(props: LiveEditorProps) {
      props of the latest render. */
   const latest = useRef(props);
   latest.current = props;
+  /* A write the drawn words made while nobody was in the box, owed the
+     blur that a write in the box gets when somebody leaves it. */
+  const owesLeave = useRef(false);
 
   /* A layout effect, so its cleanup runs before React takes the node off the
      page. A focused node that goes sends a blur on its way out, and the blur
@@ -92,6 +101,12 @@ export default function LiveEditor(props: LiveEditorProps) {
                fires nothing for a value React sets, so neither does this. */
             const typed = !u.transactions.some((t) => t.annotation(fromOutside));
             if (u.docChanged && typed) latest.current.onChange(u.state.doc.toString());
+            if (
+              u.docChanged &&
+              !u.view.hasFocus &&
+              u.transactions.some((t) => t.annotation(drawnWrite))
+            )
+              owesLeave.current = true;
             if (u.docChanged || u.selectionSet) latest.current.onSelect();
           }),
         ],
@@ -168,6 +183,15 @@ export default function LiveEditor(props: LiveEditorProps) {
       },
     });
   }, [props.value]);
+
+  /* The blur waits for the render that holds the new words, because the
+     caller saves what its own render holds. */
+  useLayoutEffect(() => {
+    const v = view.current;
+    if (!owesLeave.current || !v || v.state.doc.toString() !== props.value) return;
+    owesLeave.current = false;
+    if (!v.hasFocus) latest.current.onBlur?.();
+  });
 
   return <div ref={host} className={props.className} />;
 }

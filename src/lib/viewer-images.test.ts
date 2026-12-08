@@ -35,4 +35,13 @@ describe("viewerImages", () => {
     const got = viewerImages(`![a](</api/attachments/${A.toUpperCase()}>)`, [], [file(B), file(A)]);
     expect(got.map((i) => i.id)).toEqual([A, B]);
   });
+
+  it("reads a sized image where it stands among the rest", () => {
+    const got = viewerImages(
+      `![b](/api/attachments/${B})\n<img src="/api/attachments/${A}" alt="a" width="200">`,
+      [],
+      [file(A), file(B)],
+    );
+    expect(got.map((i) => i.id)).toEqual([B, A]);
+  });
 });

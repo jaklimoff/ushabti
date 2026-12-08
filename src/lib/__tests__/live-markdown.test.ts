@@ -85,6 +85,27 @@ describe("live preview", () => {
     );
   });
 
+  it("draws a sized image of this board at its width, and its source on the caret's line", () => {
+    const tag = `<img src="/api/attachments/${FILE}" alt="a" width="240">`;
+    const quiet = away(tag);
+    expect(quiet.text.trim()).toBe(`<img /api/attachments/${FILE}>`);
+    expect(quiet.all).toContainEqual({
+      kind: "image",
+      from: 0,
+      to: tag.length,
+      src: `/api/attachments/${FILE}`,
+      alt: "a",
+      width: 240,
+    });
+    // Inside a line of words, too.
+    const inline = away(`see ${tag} here`);
+    expect(inline.text.trim()).toBe(`see <img /api/attachments/${FILE}> here`);
+    expect(drawn(tag, 0).text).toBe(tag);
+    // Another address stays words, as `![]()` does.
+    const outside = `<img src="https://evil.example/x.png" width="240">`;
+    expect(away(outside).text.trim()).toBe(outside);
+  });
+
   it("fetches no file at all when the page told it nothing", () => {
     const image = `![a](/api/attachments/${FILE})`;
     expect(away(image, null).text.trim()).toBe(image);
