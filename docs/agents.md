@@ -918,8 +918,11 @@ image in place, a video as a player, anything else as a link with its size. `DEL
 or anybody's for the owner or an admin. An upload and a delete each write a
 line of kind `attachment` to the feed, with `action` `added` or `removed`.
 
-A file can also be removed by the board itself: the bytes go and the row
-stays, so the markdown that names it is not touched. Such a file carries
+A file can also be removed by the board itself, once its task has been
+archived longer than the project keeps that kind of file: the bytes go and the
+row stays, so the markdown that names it is not touched. The removal writes an
+`attachment` line with `action` `removed`, no actor, `swept: true` and `days`, the whole days
+since the archive, the same number the quiet line gives. Such a file carries
 `removedAt`, the moment it went, in every list; a file that is there carries
 `null`. `GET /api/attachments/{id}` answers **`410 Gone`** for it, with
 `{ "error": "bug-repro.mov was removed from this board." }`, so do not try to

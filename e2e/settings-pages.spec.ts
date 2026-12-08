@@ -22,8 +22,10 @@ test.describe("Settings pages", () => {
     }
     // The types are ticked on their property, so the menu has no Types page.
     await expect(rail.getByRole("link", { name: "Types", exact: true })).toHaveCount(0);
+    // The test server has a bucket, so Files is there.
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
       "Name and look",
+      "Files",
       "Danger zone",
     ]);
     // Sharing holds the public changelog, so it shows once releases are on.
@@ -32,6 +34,7 @@ test.describe("Settings pages", () => {
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
       "Name and look",
       "Sharing",
+      "Files",
       "Danger zone",
     ]);
     // The agent rules are on People, under the agents.

@@ -580,6 +580,24 @@ and what is easy to get wrong.
   silent run counts reports and never beats. Let a beat write `updated_at` and
   a heartbeat left behind by a killed session holds a card open all day, which
   is the exact fault the lease exists to fix.
+- **The sweep takes a file's bytes and keeps its row.** That is the owner's
+  decision of 2026-12-08, USH-614. An archived task's file goes when its
+  task has been archived longer than the days its kind keeps, counted from
+  `archived_at`: putting the task back stops the clock and archiving it again
+  starts it from zero. `isDue()` in `src/lib/file-retention.ts` is the one
+  rule, and `sweepFiles()` in `src/lib/file-sweep.ts` the one writer. It sets
+  `removed_at` first and removes the object after the commit, so nothing can
+  reach the object while it goes and a slow bucket holds no transaction; an
+  object that will not go is logged and left. The markdown that names the
+  file is never rewritten, nor a comment, nor a description's history: the
+  row is what makes them read as the quiet line. It runs on a timer started
+  in `instrumentation.ts`, about hourly, because a project nobody opens is the
+  one that fills the bucket. Every replica runs the timer, so a pass takes
+  `pg_try_advisory_xact_lock` and a replica that does not get it skips the
+  pass; the transaction form, as `migrate.mjs` takes, because a pooler drops
+  a session's. Each removal writes one `attachment` line, `action: "removed"`,
+  with no actor and `swept: true`, which `concernOf` reads as nobody's, so no
+  Inbox rings. A deleted task's files go with the purge, as before.
 - **Structure is an admin's; content is shared.** A member — and an agent —
   writes values, comments and runs all day, and may add a property, an option
   and a view. Only a person, and only the owner

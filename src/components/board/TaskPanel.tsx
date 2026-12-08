@@ -1971,6 +1971,13 @@ function describeLine(
         return `${who} deleted ${whoseComment(d, entry, projectName, nameOf)}`;
       return `${who} left a comment`;
     case "attachment":
+      // The hourly sweep has nobody behind it, and says why the file went.
+      if (d.action === "removed" && entry.data.swept) {
+        const days = typeof entry.data.days === "number" ? entry.data.days : null;
+        return days === null
+          ? `The file “${d.name ?? ""}” was removed after the archive`
+          : `The file “${d.name ?? ""}” was removed ${days} ${days === 1 ? "day" : "days"} after the archive`;
+      }
       return d.action === "removed"
         ? `${who} removed the file “${d.name ?? ""}”`
         : `${who} attached “${d.name ?? ""}”`;

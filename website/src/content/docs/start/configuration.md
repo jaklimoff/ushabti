@@ -136,7 +136,10 @@ days after the task is archived. Only the owner or an admin changes it.
 | Other files | Kept                               |
 
 A video is any `video/*` file. An image is any `image/*` file but SVG, which counts as another file.
-This release stores the setting and removes nothing yet.
+About once an hour the server removes the files whose days are up. The days count from the archive:
+putting a task back stops the clock, and archiving it again starts it from zero. The file's row
+stays, so a description or a comment that showed it reads one quiet line in its place. With several
+replicas only one sweeps at a time.
 
 ### Only for development
 

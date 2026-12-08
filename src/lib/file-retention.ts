@@ -83,3 +83,22 @@ export function retentionRefused(raw: unknown): string | null {
   }
   return null;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether a file's days are up. It counts from the task's `archivedAt`, so
+ * putting the task back stops the clock and archiving it again starts it
+ * from zero. A task that is not archived keeps every file.
+ */
+export function isDue(
+  file: { mime: string },
+  archivedAt: Date | string | null,
+  rules: FileRetention,
+  now: number = Date.now(),
+): boolean {
+  if (!archivedAt) return false;
+  const rule = rules[fileKindOf(file.mime)];
+  if (rule === "keep") return false;
+  return now - new Date(archivedAt).getTime() > rule * DAY_MS;
+}

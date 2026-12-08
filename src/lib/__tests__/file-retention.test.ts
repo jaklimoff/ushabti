@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FILE_RETENTION,
   fileKindOf,
+  isDue,
   readFileRetention,
   retentionRefused,
 } from "@/lib/file-retention";
@@ -66,5 +67,35 @@ describe("fileKindOf", () => {
     expect(fileKindOf("image/svg+xml")).toBe("other");
     expect(fileKindOf("application/pdf")).toBe("other");
     expect(fileKindOf("text/plain")).toBe("other");
+  });
+});
+
+describe("isDue", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const rules = readFileRetention({ video: 30, image: 7, other: "keep" });
+  const video = { mime: "video/mp4" };
+  const t0 = Date.parse("2026-11-01T10:00:00Z");
+
+  it("is due once the task has been archived longer than its kind's days", () => {
+    expect(isDue(video, new Date(t0), rules, t0 + 30 * DAY)).toBe(false);
+    expect(isDue(video, new Date(t0), rules, t0 + 30 * DAY + 1)).toBe(true);
+    expect(isDue({ mime: "image/png" }, new Date(t0), rules, t0 + 8 * DAY)).toBe(true);
+    expect(isDue({ mime: "image/svg+xml" }, new Date(t0), rules, t0 + 999 * DAY)).toBe(false);
+  });
+
+  it("archive, put back and archive again: the clock starts from the second archive", () => {
+    // Archived on day 0: thirty-one days later it would be due.
+    expect(isDue(video, new Date(t0).toISOString(), rules, t0 + 31 * DAY)).toBe(true);
+    // Put back on day 20: archived_at is null, so nothing is due, however long.
+    expect(isDue(video, null, rules, t0 + 31 * DAY)).toBe(false);
+    // Archived again on day 25: on day 31 it has been six days, not thirty-one.
+    const again = new Date(t0 + 25 * DAY);
+    expect(isDue(video, again, rules, t0 + 31 * DAY)).toBe(false);
+    expect(isDue(video, again, rules, t0 + 55 * DAY)).toBe(false);
+    expect(isDue(video, again, rules, t0 + 56 * DAY)).toBe(true);
+  });
+
+  it("a kind that is kept is never due", () => {
+    expect(isDue({ mime: "application/pdf" }, new Date(0), rules, t0)).toBe(false);
   });
 });

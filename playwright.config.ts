@@ -73,6 +73,8 @@ export default defineConfig({
       // has no gateway, so the headers board.mjs sends are simply ignored;
       // e2e/gateway-connect.spec.ts reads the steps Connect prints for them.
       USHABTI_GATEWAY_HEADERS: "CF-Access-Client-Id,CF-Access-Client-Secret",
+      // The file sweep runs hourly on a board; e2e/file-sweep.spec.ts waits for it.
+      USHABTI_FILE_SWEEP_MS: "2000",
       ...(smtpPort
         ? {
             SMTP_URL: `smtp://127.0.0.1:${smtpPort}`,

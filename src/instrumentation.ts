@@ -11,7 +11,7 @@ import { log } from "./lib/log";
  * and both say so the same way.
  *
  * With attachments on, it also makes the bucket, so a fresh store needs no
- * helper to do it. And it ends every open stream when the server is told to
+ * helper to do it, and starts the hourly sweep of archived files. And it ends every open stream when the server is told to
  * stop, or a deploy waits out its whole grace period.
  */
 export async function register() {
@@ -41,6 +41,9 @@ export async function register() {
     void ensureBucket().catch((err: unknown) =>
       log("error", "bucket", { error: err instanceof Error ? err : String(err) }),
     );
+    // The files of archived tasks go when their days are up, about hourly.
+    const { startFileSweep } = await import("./lib/file-sweep");
+    startFileSweep();
   }
 }
 
