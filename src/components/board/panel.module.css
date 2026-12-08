@@ -637,6 +637,30 @@
   max-height: 240px;
   border-radius: var(--r-sm);
 }
+.descEditor :global(.cm-lp-player) {
+  display: block;
+}
+.markdown video {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: var(--r-sm);
+}
+/* A player the browser cannot play: words and the file, never a black box. */
+.markdown :global(.video-unplayable),
+.descEditor :global(.video-unplayable) {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid var(--bg-card-hover);
+  border-radius: var(--r-sm);
+  color: var(--text-meta);
+}
+.markdown :global(.video-unplayable) a,
+.descEditor :global(.video-unplayable) a {
+  color: var(--accent-soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .descEditor :global(.cm-lp-task) {
   margin: 0 6px 0 0;
   vertical-align: -2px;

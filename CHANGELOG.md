@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Added
 
+- **A screen recording from a Mac attaches and plays in place.** A `.mov` is now one of the types a board takes by default, and it draws the same player as an `.mp4` in the description and in a comment. A video the browser cannot play says so and offers its download link instead of a black box.
 - **A click on an image of a task opens it over the page.** In the description, a comment or the files strip, the image lies on a dark scrim, fitted to the window. A click or `+` and `-` zoom to 100%, where a large image pans. The arrows step through the task's images, and Escape, ✕ or a click on the dark closes it and leaves the panel open. A click with a key held on the strip still opens the file in a new tab.
 - **The agent skill makes a task with its description and its parent in one command.** `new` takes `--description`, `--file` and `--parent`. `set` takes `--remove` to take one value out of a Link, a Tasks or a multi-select property, and `--add` for a multi-select. `ship --sprint` closes the current sprint, and `ship --prop` ships an option of any dated select. Run `node board.mjs update` to get it.
 

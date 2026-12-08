@@ -21,6 +21,7 @@ import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from "
 import type { MentionChip } from "./mention-chips";
 import type { KeyLink } from "./task-keys";
 import type { FileLook } from "./uploads";
+import { watchVideo } from "./video-fallback";
 
 /**
  * Obsidian's Live Preview, on our own: the source is always the markdown, and
@@ -392,7 +393,13 @@ class VideoWidget extends WidgetType {
     video.src = this.src;
     video.title = this.name;
     video.className = "cm-lp-video";
-    return video;
+    /* The player sits in a box of its own, so the words that replace it when
+       it cannot play stay inside what the editor drew. */
+    const box = document.createElement("span");
+    box.className = "cm-lp-player";
+    box.append(video);
+    watchVideo(video);
+    return box;
   }
 }
 

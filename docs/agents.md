@@ -929,6 +929,13 @@ node board.mjs attach USH-14 login.png
 It reads the type from the name; name it with `--mime video/mp4` when it
 cannot.
 
+By default a board takes images (png, jpeg, gif, webp) and video: mp4
+(`video/mp4`), webm (`video/webm`) and mov (`video/quicktime`), which is what a
+Mac saves a screen recording as. A server may take other types through
+`ATTACHMENT_MIMES`. A `.mov` in H.264 plays in every browser; one in HEVC plays
+in Safari only, and any other browser draws the file's download link where the
+player would be.
+
 ## A delete lasts thirty days
 
 Archiving is the everyday way to make a task go away. Delete is for a mistake,

@@ -17,6 +17,7 @@ import {
 } from "@/lib/mention-chips";
 import { personOf } from "@/lib/people";
 import type { FileFacts } from "@/lib/uploads";
+import { watchVideo } from "@/lib/video-fallback";
 import styles from "./panel.module.css";
 
 /** A task a key can open: which one, and the key its link carries. */
@@ -133,6 +134,12 @@ export function Markdown({
     }
   }, [html, people]);
   useEffect(copyMentionsAsWritten, []);
+
+  // A player the browser cannot play hands over the file instead.
+  useLayoutEffect(() => {
+    if (!html) return;
+    for (const video of box.current?.querySelectorAll("video") ?? []) watchVideo(video);
+  }, [html]);
 
   /* A plain click on a task key opens the task in the panel, as search does,
      with no page load. A click with a key held, or a middle click, is the

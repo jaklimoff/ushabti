@@ -38,7 +38,15 @@ describe("attachmentConfig", () => {
       region: "us-east-1",
       forcePathStyle: false,
       maxBytes: 50 * 1024 * 1024,
-      mimes: ["image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm"],
+      mimes: [
+        "image/png",
+        "image/jpeg",
+        "image/gif",
+        "image/webp",
+        "video/mp4",
+        "video/webm",
+        "video/quicktime",
+      ],
     });
   });
 

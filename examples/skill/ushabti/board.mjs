@@ -475,6 +475,7 @@ const MIMES = {
   ".webp": "image/webp",
   ".mp4": "video/mp4",
   ".webm": "video/webm",
+  ".mov": "video/quicktime",
   ".svg": "image/svg+xml",
   ".pdf": "application/pdf",
   ".txt": "text/plain",

@@ -27,6 +27,8 @@ export const DEFAULT_MIMES = [
   "image/webp",
   "video/mp4",
   "video/webm",
+  // What a Mac saves a screen recording as.
+  "video/quicktime",
 ];
 
 /** How long a presigned PUT works. */

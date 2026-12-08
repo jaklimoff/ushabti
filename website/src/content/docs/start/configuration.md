@@ -118,7 +118,7 @@ and the server logs one line at start that says why.
 | `S3_SECRET_KEY`        | unset              | Its secret.                                                     |
 | `S3_FORCE_PATH_STYLE`  | off                | `true`, `1` or `yes` for RustFS and other path-style stores.    |
 | `ATTACHMENT_MAX_BYTES` | `52428800` (50 MiB) | The largest file, in bytes.                                    |
-| `ATTACHMENT_MIMES`     | images and video   | The types a task takes, comma separated.                        |
+| `ATTACHMENT_MIMES`     | images and video (mp4, webm, mov) | The types a task takes, comma separated.                        |
 
 The bucket stays private. A file is read only through `/api/attachments/{id}`, which checks that the
 reader is on the project and redirects to a link that lasts five minutes. A browser uploads straight

@@ -1,4 +1,5 @@
 /* eslint-disable playwright/no-skipped-test -- a server with no bucket cannot run these, and says so. */
+import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { addTask, createProject, expectBoxValue, fillBox, register, unique } from "./helpers";
 
@@ -14,8 +15,8 @@ import { addTask, createProject, expectBoxValue, fillBox, register, unique } fro
 // A real 1×1 PNG: the ready route reads an image's size from its bytes.
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-// A video's bytes are not read, only its mime and its length.
-const MP4 = btoa("not really a video, but the bucket does not look");
+// A real clip of a test card: a player that cannot play hands over the file instead.
+const MP4 = readFileSync("e2e/fixtures/clip.mp4").toString("base64");
 const LINE = /^!\[pixel\.png\]\(\/api\/attachments\/[0-9a-f-]{36}\)$/;
 
 type Dropped = { name: string; mime: string; base64: string };
