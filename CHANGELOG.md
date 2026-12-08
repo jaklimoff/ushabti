@@ -10,6 +10,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Added
 
+- **A project says how long archived tasks keep each kind of file.** Settings → Project → Files has a row for videos, images and other files, while attachments are on: Keep, or Delete 1 to 3650 days after the task is archived. Videos start at 30 days, images and other files at Keep. Only the owner or an admin changes it; the project PATCH takes `fileRetention`, and the board carries it. Nothing removes a file yet.
+
 - **A file the board removed reads as one quiet line.** In the description, a comment and the files strip it is its name and when it went, as in `▶ bug-repro.mov — removed 30 days after archive (12 Jan)`, never a broken image or a black player. Its link answers 410 Gone, and the file list carries `removedAt`. Nothing removes a file this way yet.
 
 - **A comment has a link that opens the task at it.** Hover a comment, anybody's, and press the link button in its head: the link copies. Opening it opens the task on Comments, even while an agent works, scrolls to that comment and marks it in the accent for a moment. A link to a comment that was deleted opens the task on Comments and says so. The `comment` part leaves the address when the panel closes or another task opens.

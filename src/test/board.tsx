@@ -7,6 +7,7 @@ import { loadTaskPanel } from "@/components/board/warm";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import { defaultCardView } from "@/lib/card-view";
 import { DEFAULT_PROPERTIES, DEFAULT_VIEWS } from "@/lib/defaults";
+import { DEFAULT_FILE_RETENTION } from "@/lib/file-retention";
 import type { PresenceSaid } from "@/lib/presence";
 import type {
   AgentRunDTO,
@@ -96,6 +97,7 @@ export function newProject(): BoardData {
       sprintBy: null,
       timeZone: "UTC",
       publicChangelog: false,
+      fileRetention: DEFAULT_FILE_RETENTION,
       agentRules: null,
       mayStructure: true,
     },

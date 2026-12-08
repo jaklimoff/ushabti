@@ -106,6 +106,7 @@ import { joinProject } from "./membership";
 import { writeSetupFrom } from "./setup-write";
 import { kickSender } from "./webhooks";
 import { readOptionIcon } from "./option-icons";
+import { readFileRetention } from "./file-retention";
 import { GROUPABLE_TYPES, isSelect, PROPERTY_TYPES, VIEW_KINDS } from "./types";
 import type {
   PropertyOptionDTO,
@@ -2097,6 +2098,7 @@ async function loadProject(
       sprintBy: readSprintBy(projectRow.sprintBy, propertyList),
       timeZone,
       publicChangelog: projectRow.publicChangelog,
+      fileRetention: readFileRetention(projectRow.fileRetention),
       agentRules: viewerId ? projectRow.agentRules : null,
       mayStructure: agentActs ? agentMay(agentActs, "structure") : true,
     },

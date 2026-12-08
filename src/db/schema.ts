@@ -205,6 +205,13 @@ export const projects = pgTable(
      * run pays for it once.
      */
     agentRules: text("agent_rules").notNull().default(""),
+    /**
+     * How long an archived task keeps its files, one rule per kind of file.
+     * Null until somebody changes one. Read afresh through
+     * `readFileRetention`, which answers the defaults for anything missing
+     * or unknown, so nothing cleans it up.
+     */
+    fileRetention: jsonb("file_retention"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

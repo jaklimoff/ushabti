@@ -125,6 +125,19 @@ reader is on the project and redirects to a link that lasts five minutes. A brow
 to the bucket, so give the bucket a CORS rule that allows `PUT` from the board's address. SVG and
 anything that is not an image or a video always downloads, because SVG carries script.
 
+How long an archived task keeps its files is a setting of each project, not a variable: **Settings
+→ Project → Files**, while attachments are on. Each of three kinds is kept, or deleted 1 to 3650
+days after the task is archived. Only the owner or an admin changes it.
+
+| Kind        | Default                            |
+| ----------- | ---------------------------------- |
+| Videos      | Deleted 30 days after the archive  |
+| Images      | Kept                               |
+| Other files | Kept                               |
+
+A video is any `video/*` file. An image is any `image/*` file but SVG, which counts as another file.
+This release stores the setting and removes nothing yet.
+
 ### Only for development
 
 | Variable              | Default | What it does                                                                                   |

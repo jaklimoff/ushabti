@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { attachments, projects } from "@/db/schema";
 import { uniqueViolation } from "@/db/timeouts";
@@ -21,6 +21,7 @@ import { AGENT_RULES_MAX } from "@/lib/agent-rules";
 import { PROJECT_COLORS } from "@/lib/colors";
 import { rulesHash } from "@/lib/agent-rules-hash";
 import { isTimeZone, zoneRefused } from "@/lib/day";
+import { retentionRefused } from "@/lib/file-retention";
 import { doneWhenRefused, readDoneWhen } from "@/lib/links";
 import { readProgressBy } from "@/lib/progress";
 import { readTypeBy } from "@/lib/when";
@@ -43,6 +44,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     timeZone?: string;
     publicChangelog?: unknown;
     agentRules?: unknown;
+    fileRetention?: unknown;
   }>(req);
   const patch: Record<string, unknown> = {};
   if (input.name !== undefined) patch.name = str(input.name, "Project name", { max: 80 });
@@ -144,6 +146,18 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     if (rules.length > AGENT_RULES_MAX) {
       throw new HttpError(400, `The agent rules can be at most ${AGENT_RULES_MAX} characters.`);
     }
+  }
+  /*
+   * How long an archived task keeps each kind of file. `adminOnly` above keeps
+   * it the owner's or an admin's, because a rule here will remove files. Only
+   * the kinds given are written, merged in the statement itself, so two admins
+   * changing two kinds at once both land. A rule this code cannot read is
+   * refused rather than stored, though the reader would forgive it.
+   */
+  if (input.fileRetention !== undefined) {
+    const refused = retentionRefused(input.fileRetention);
+    if (refused) throw new HttpError(400, refused);
+    patch.fileRetention = sql`coalesce(${projects.fileRetention}, '{}'::jsonb) || ${JSON.stringify(input.fileRetention)}::jsonb`;
   }
   if (Object.keys(patch).length === 0 && rules === null) return json({ ok: true });
 

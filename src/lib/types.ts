@@ -1,5 +1,6 @@
 import type { AgentActs } from "./roles";
 import type { RowRanks } from "./row-order";
+import type { FileRetention } from "./file-retention";
 export const PROPERTY_TYPES = [
   "select",
   "multi_select",
@@ -896,6 +897,11 @@ export type ProjectDTO = {
   timeZone: string;
   /** Whether `/changelog/{key in lower case}` answers without a session. */
   publicChangelog: boolean;
+  /**
+   * How long an archived task keeps its files, per kind. Read afresh by
+   * `readFileRetention`, so every kind is answered.
+   */
+  fileRetention: FileRetention;
   /**
    * How an agent works on this board, in Markdown. Null on a board an agent
    * reads: it gets the rules once, on the answer to its claim, and not again

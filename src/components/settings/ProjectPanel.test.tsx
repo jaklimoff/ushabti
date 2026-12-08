@@ -358,7 +358,7 @@ describe("An edit the tab was closed on", () => {
 
 describe("Settings on a laptop", () => {
   test("the project page groups its cards under headings, the danger zone last", async () => {
-    // "Files" shows only on a server with no bucket, so this one has a bucket.
+    // "Files" shows only on a server with a bucket.
     await renderWithBoard(<ProjectPanel files />, newProject());
     await expect
       .poll(() =>
@@ -367,7 +367,7 @@ describe("Settings on a laptop", () => {
           .elements()
           .map((h) => h.textContent),
       )
-      .toEqual(["Name and look", "Danger zone"]);
+      .toEqual(["Name and look", "Files", "Danger zone"]);
   });
 
   test("with releases on, the page reads Name and look, Sharing, Danger zone", async () => {
@@ -495,5 +495,83 @@ describe("Hand over", () => {
     await renderWithBoard(<ProjectPanel files />, data);
     await expect.element(pick()).toBeDisabled();
     await expect.element(page.getByText("Make somebody an admin on People first.")).toBeVisible();
+  });
+});
+
+/* How long an archived task keeps its files. Who may write it is
+   `file-retention-route.test.ts`; this is what the page draws and sends. */
+describe("File retention", () => {
+  const choice = (words: string) =>
+    page.getByRole("combobox", { name: `${words}: keep or delete` });
+  const days = (words: string) =>
+    page.getByLabelText(`Days ${words.toLowerCase()} are kept after the task is archived`);
+
+  async function drawFiles(role: "owner" | "admin" | "member" = "owner", files = true) {
+    const data = newProject();
+    data.project.role = role;
+    const drawn = await renderWithBoard(<ProjectPanel files={files} />, data, projectRoute(data));
+    return { ...drawn, patches: () => drawn.sent("PATCH", PROJECT) };
+  }
+
+  test("three rows with the defaults, and none while files are off", async () => {
+    const { screen } = await drawFiles();
+    await expect.element(choice("Videos")).toHaveAttribute("data-value", "delete");
+    await expect.element(days("Videos")).toHaveValue("30");
+    await expect.element(choice("Images")).toHaveAttribute("data-value", "keep");
+    await expect.element(choice("Other files")).toHaveAttribute("data-value", "keep");
+    expect(days("Images").elements()).toHaveLength(0);
+    await screen.unmount();
+
+    await drawFiles("owner", false);
+    await expect.element(page.getByText(FILES_OFF_NOTE)).toBeVisible();
+    expect(choice("Videos").elements()).toHaveLength(0);
+  });
+
+  test("days save once on blur, and days out of range go back", async () => {
+    const { patches } = await drawFiles();
+    await days("Videos").fill("90");
+    expect(patches()).toHaveLength(0);
+    (days("Videos").element() as HTMLInputElement).blur();
+    await wrote(patches, 1);
+    expect(patches()[0].body).toEqual({ fileRetention: { video: 90 } });
+
+    await days("Videos").fill("4000");
+    await expect.element(page.getByText("A number of days from 1 to 3650.")).toBeVisible();
+    (days("Videos").element() as HTMLInputElement).blur();
+    await expect.element(days("Videos")).toHaveValue("90");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(patches()).toHaveLength(1);
+  });
+
+  test("Keep and Delete after save at once", async () => {
+    const { patches } = await drawFiles("admin");
+    await choice("Images").click();
+    await page.getByRole("option", { name: "Delete after" }).click();
+    await wrote(patches, 1);
+    expect(patches()[0].body).toEqual({ fileRetention: { image: 30 } });
+    await expect.element(days("Images")).toHaveValue("30");
+
+    await choice("Videos").click();
+    await page.getByRole("option", { name: "Keep" }).click();
+    await wrote(patches, 2);
+    expect(patches()[1].body).toEqual({ fileRetention: { video: "keep" } });
+  });
+
+  test("days typed and left on a closed tab are sent", async () => {
+    const { patches } = await drawFiles();
+    await days("Videos").fill("7");
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    await wrote(patches, 1);
+    expect(patches()[0].body).toEqual({ fileRetention: { video: 7 } });
+  });
+
+  test("a member sees the rows and cannot change them", async () => {
+    await drawFiles("member");
+    await expect.element(choice("Videos")).toBeDisabled();
+    await expect.element(days("Videos")).toBeDisabled();
+    await expect.element(choice("Other files")).toBeDisabled();
+    await expect
+      .element(page.getByText("Only the owner or an admin can change how long files are kept."))
+      .toBeVisible();
   });
 });

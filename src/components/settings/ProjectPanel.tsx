@@ -15,6 +15,7 @@ import { ConfirmRow } from "@/components/ui/ConfirmRow";
 import { CopyField } from "@/components/ui/CopyField";
 import { Card, Note, Row, Section } from "@/components/ui/Layout";
 import { PageHead } from "./SettingsShell";
+import { FileRetentionRows } from "./FileRetention";
 import styles from "./settings.module.css";
 import { FILES_OFF_NOTE } from "@/lib/attachments";
 import { DEFAULT_TIME_ZONE } from "@/lib/day";
@@ -380,6 +381,17 @@ export function ProjectPanel({ files }: { files: boolean }) {
               </Field>
             </Row>
             {ownersOnly("who reads the changelog")}
+          </Card>
+        </Section>
+      )}
+
+      {/* How long an archived task keeps its files. With no bucket there are
+          no files, and Name and look says what to set instead. */}
+      {files && (
+        <Section title="Files">
+          <Card>
+            <FileRetentionRows canEdit={canEdit} />
+            {ownersOnly("how long files are kept")}
           </Card>
         </Section>
       )}
