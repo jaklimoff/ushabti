@@ -180,11 +180,12 @@ describe("The task panel", () => {
     const panel = byTestId("task-panel").element();
     await Promise.all(panel.getAnimations().map((a) => a.finished));
     const was = panelWidth();
-    const edge = byTestId("panel-grip").element().getBoundingClientRect();
 
-    // The panel grows to the left, so the pointer goes left.
-    const x = edge.x + edge.width / 2;
-    await commands.drag({ x, y: edge.y + 240 }, { x: x - 140, y: edge.y + 240 });
+    // The panel grows to the left, so the pointer goes left. The grip is
+    // measured where the mouse is, just before the press, and a press that
+    // misses it fails there and says what it hit.
+    const grip = byTestId("panel-grip").element().getBoundingClientRect();
+    await commands.dragOn("panel-grip", { x: grip.width / 2, y: 240 }, { x: -140, y: 0 });
     await expect.poll(panelWidth).toBe(Math.round(was + 140));
 
     // The arrow keys move it too, so the width is not a mouse-only setting.
