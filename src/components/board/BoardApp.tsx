@@ -42,33 +42,46 @@ import styles from "./board.module.css";
     An open and a close are each a step the browser's Back can take; nothing
     else on the board is. A `quiet` write corrects the address in place: Back
     must not walk into a task that has gone. An older link names the task by
-    its uuid, so a task the address already names by either takes no step. */
+    its uuid, so a task the address already names by either takes no step.
+    A comment the address points at belonged to the link that opened the
+    task, so every write takes it away, and taking only it takes no step. */
 function writeAddress(task: Openable | null, quiet = false) {
   const url = new URL(window.location.href);
   const was = url.searchParams.get("task");
-  if (task ? was === task.key || was === task.id : was === null) return;
+  const pointed = url.searchParams.has("comment");
+  url.searchParams.delete("comment");
+  if (task ? was === task.key || was === task.id : was === null) {
+    if (pointed) window.history.replaceState(null, "", url.toString());
+    return;
+  }
   if (task) url.searchParams.set("task", task.key);
   else url.searchParams.delete("task");
   if (quiet) window.history.replaceState(null, "", url.toString());
   else window.history.pushState(null, "", url.toString());
 }
 
+/** The comment a link points at, and which reading of the address asked. */
+type Pointed = { taskId: string; commentId: string; n: number };
+
 export function BoardApp({
   initial,
   user,
   initialTask,
+  initialComment = null,
   initialView = null,
 }: {
   initial: BoardData;
   user: SessionUser;
   /** What the query said: a task key, or the uuid an older link carries. */
   initialTask: string | null;
+  /** The comment of that task the link points at. */
+  initialComment?: string | null;
   /** The view the link names. One this project does not have is ignored. */
   initialView?: string | null;
 }) {
   return (
     <BoardProvider initial={initial} user={user} initialView={initialView}>
-      <BoardShell initialTask={initialTask} />
+      <BoardShell initialTask={initialTask} initialComment={initialComment} />
     </BoardProvider>
   );
 }
@@ -85,7 +98,13 @@ const KEEPS_DRAWER = [
 const CARD_BUTTON = '[data-testid="card-button"]';
 
 /** The board inside its store. A component test draws it inside a store of its own. */
-export function BoardShell({ initialTask }: { initialTask: string | null }) {
+export function BoardShell({
+  initialTask,
+  initialComment = null,
+}: {
+  initialTask: string | null;
+  initialComment?: string | null;
+}) {
   const { data, user, view, live, groupProperty, filters, lens, visibleTasks, setLens } =
     useBoard();
   /* A link to an archived task opens its panel, and the board behind it still
@@ -93,6 +112,15 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
   const [selected, setSelected] = useState<string | null>(
     () => taskByAddress([...data.tasks, ...data.archived], initialTask)?.id ?? null,
   );
+  /* The comment a link points at, on the task it opened. The count tells one
+     reading of the address from the next, so Back onto the same link points
+     again. Read on the first paint too, so a task an agent is working on
+     never opens on the Agent tab first. */
+  const [pointed, setPointed] = useState<Pointed | null>(() =>
+    selected && initialComment ? { taskId: selected, commentId: initialComment, n: 1 } : null,
+  );
+  /* The count never goes back, because the panel outlives every task it shows. */
+  const pointings = useRef(1);
   /* The chip line and the two buttons above it are on two rows but are one
      control, so the row can hold its space open while somebody is choosing.
      Without it the first answer pushes the whole board down a line under the
@@ -128,12 +156,14 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
     if (task) setCardOpen(false);
     setSelected(task?.id ?? null);
     setAnswering(null);
+    setPointed(null);
     writeAddress(task);
   }, []);
 
   const answer = useCallback((task: Openable) => {
     setCardOpen(false);
     setSelected(task.id);
+    setPointed(null);
     setAnswering((was) => ({ taskId: task.id, n: (was?.n ?? 0) + 1 }));
     writeAddress(task);
   }, []);
@@ -174,6 +204,7 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
   const gonePanel = useCallback(() => {
     setSelected(null);
     setAnswering(null);
+    setPointed(null);
     writeAddress(null, true);
   }, []);
   /* A drawer that shuts by its own ✕ or Escape hands the focus back to the
@@ -234,12 +265,24 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
       const address = url.searchParams.get("task");
       const [tasks, archived] = tasksRef.current;
       const task = address ? taskByAddress([...tasks, ...archived], address) : null;
+      const comment = task ? url.searchParams.get("comment") : null;
       if (stepped || task) {
         if (task) setCardOpen(false);
         setSelected(task?.id ?? null);
         setAnswering(null);
+        const n = ++pointings.current;
+        /* The first paint already read this address; reading it again here
+           would point twice. A step reads it anew. */
+        setPointed((was) =>
+          !task || !comment
+            ? null
+            : !stepped && was?.taskId === task.id && was.commentId === comment
+              ? was
+              : { taskId: task.id, commentId: comment, n },
+        );
       }
       if (address && !task) url.searchParams.delete("task");
+      if (!task) url.searchParams.delete("comment");
       const viewId = viewRef.current;
       if (stepped && viewId) url.searchParams.set("view", viewId);
       if (url.href !== window.location.href) window.history.replaceState(null, "", url.toString());
@@ -462,6 +505,7 @@ export function BoardShell({ initialTask }: { initialTask: string | null }) {
           onGone={gonePanel}
           onOpenTask={open}
           answer={answering?.taskId === openTask ? answering.n : 0}
+          pointAt={pointed?.taskId === openTask ? { id: pointed.commentId, n: pointed.n } : null}
         />
       )}
 

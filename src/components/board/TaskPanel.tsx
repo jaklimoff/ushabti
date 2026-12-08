@@ -120,6 +120,7 @@ export function TaskPanel({
   onGone = onClose,
   onOpenTask,
   answer = 0,
+  pointAt = null,
 }: {
   taskId: string;
   onClose: () => void;
@@ -133,6 +134,11 @@ export function TaskPanel({
    * box once.
    */
   answer?: number;
+  /**
+   * The comment a link points at. A new number is a new reading of the
+   * address, and each one opens Comments and marks the comment once.
+   */
+  pointAt?: { id: string; n: number } | null;
 }) {
   const {
     data,
@@ -195,10 +201,18 @@ export function TaskPanel({
    * chose, so the run is asked only here and never again while the task stays
    * open. Another task opening is the one thing that asks again.
    */
-  const [picked, setPicked] = useState(() => ({ taskId, tab: openingTab(runOf(taskId)) }));
+  const [picked, setPicked] = useState(() => ({
+    taskId,
+    tab: pointAt ? ("comments" as const) : openingTab(runOf(taskId)),
+  }));
   if (picked.taskId !== taskId) setPicked({ taskId, tab: openingTab(runOf(taskId)) });
   const tab = picked.taskId === taskId ? picked.tab : openingTab(runOf(taskId));
-  const setTab = (next: PanelTab) => setPicked({ taskId, tab: next });
+  const setTab = (next: PanelTab) => {
+    setPicked({ taskId, tab: next });
+    /* The mark was for the moment the link opened; coming back to the tab
+       does not mark again. */
+    setMarked(null);
+  };
   /* An answer is written in the comment box, so a pick from the waiting list
      opens on Comments and owes that box the focus until it has it. */
   const [answered, setAnswered] = useState(0);
@@ -208,6 +222,30 @@ export function TaskPanel({
     setOwed(answer > 0);
     if (answer > 0) setPicked({ taskId, tab: "comments" });
   }
+  /* A link to a comment opens on Comments even while an agent works: the
+     comment is what it was sent for. The comment is looked for once the
+     task's comments are here, and the answer belongs to the reading that
+     asked, so a later task never answers an older link. */
+  const [pointRead, setPointRead] = useState(0);
+  const [seeking, setSeeking] = useState<{ taskId: string; id: string; n: number } | null>(null);
+  const [marked, setMarked] = useState<{ id: string; n: number } | null>(null);
+  if (pointAt && pointAt.n !== pointRead) {
+    setPointRead(pointAt.n);
+    setPicked({ taskId, tab: "comments" });
+    setSeeking({ taskId, id: pointAt.id, n: pointAt.n });
+  }
+  /* The reading whose comment is gone, said once. */
+  const [missing, setMissing] = useState(0);
+  if (seeking && (detail || seeking.taskId !== taskId)) {
+    setSeeking(null);
+    if (seeking.taskId === taskId && detail) {
+      if (detail.comments.some((c) => c.id === seeking.id)) setMarked(seeking);
+      else setMissing(seeking.n);
+    }
+  }
+  useEffect(() => {
+    if (missing > 0) notify("That comment was deleted.", "info");
+  }, [missing, notify]);
   /* The names the fields and the tabs point at. One stem for the panel, so an
      id never has to be made inside a loop. */
   const ids = useId();
@@ -588,11 +626,16 @@ export function TaskPanel({
     [direct, notify, taskId],
   );
 
-  const copyLink = useCallback(async () => {
-    const link = `${window.location.origin}/p/${data.project.id}?task=${shown?.key ?? taskId}`;
-    if (await copyText(link)) notify("Link copied", "info");
-    else notify("The link did not copy. The address bar holds it.");
-  }, [data.project.id, notify, shown, taskId]);
+  /* With a comment, the link opens the task at it. */
+  const copyLink = useCallback(
+    async (commentId?: string) => {
+      const comment = commentId ? `&comment=${encodeURIComponent(commentId)}` : "";
+      const link = `${window.location.origin}/p/${data.project.id}?task=${shown?.key ?? taskId}${comment}`;
+      if (await copyText(link)) notify("Link copied", "info");
+      else notify("The link did not copy. The address bar holds it.");
+    },
+    [data.project.id, notify, shown, taskId],
+  );
 
   /* The band takes the colour the card wears: its edge stripe, or the first
      colour the card view puts on it. The panel and the card it came from are
@@ -1192,6 +1235,8 @@ export function TaskPanel({
                   onError={notify}
                   focus={owed}
                   onFocused={() => setOwed(false)}
+                  marked={marked}
+                  onCopyLink={copyLink}
                 />
               )}
 
@@ -3173,11 +3218,11 @@ function Description({
 }
 
 /** Two links of a chain: the offer is a link, not one more checklist box. */
-function LinkIcon() {
+function LinkIcon({ bare = false }: { bare?: boolean }) {
   return (
     <svg
       aria-hidden
-      className={styles.linkIcon}
+      className={bare ? undefined : styles.linkIcon}
       width="14"
       height="14"
       viewBox="0 0 14 14"
@@ -3488,6 +3533,8 @@ function Comments({
   onError,
   focus,
   onFocused,
+  marked,
+  onCopyLink,
 }: {
   taskId: string;
   detail: TaskDetailDTO;
@@ -3499,6 +3546,9 @@ function Comments({
   /** The panel was opened to answer an agent, and the box is owed the focus. */
   focus: boolean;
   onFocused: () => void;
+  /** The comment a link opened the task at, and which reading asked. */
+  marked: { id: string; n: number } | null;
+  onCopyLink: (commentId: string) => Promise<void>;
 }) {
   const { data } = useBoard();
   const mod = useModKey();
@@ -3556,6 +3606,8 @@ function Comments({
           reload={reload}
           counted={counted}
           onError={onError}
+          marked={marked?.id === comment.id ? marked.n : 0}
+          onCopyLink={onCopyLink}
         />
       ))}
 
@@ -3635,6 +3687,8 @@ function CommentItem({
   reload,
   counted,
   onError,
+  marked,
+  onCopyLink,
 }: {
   taskId: string;
   comment: TaskDetailDTO["comments"][number];
@@ -3644,8 +3698,19 @@ function CommentItem({
   reload: () => Promise<void>;
   counted: Counted;
   onError: (message: string) => void;
+  /** Above zero while a link points here; a new number points again. */
+  marked: number;
+  onCopyLink: (commentId: string) => Promise<void>;
 }) {
   const { data } = useBoard();
+  /* A link brought somebody here: the comment comes into view and wears the
+     accent for a moment, which the end of its fade takes off. */
+  const self = useRef<HTMLDivElement>(null);
+  const [faded, setFaded] = useState(0);
+  const lit = marked !== 0 && faded !== marked;
+  useEffect(() => {
+    if (marked !== 0) self.current?.scrollIntoView({ block: "center" });
+  }, [marked]);
   // A comment the project wrote names the project; a null author otherwise left.
   const author = comment.byProject ? data.project.name : (comment.author?.name ?? "Removed user");
   const mod = useModKey();
@@ -3721,7 +3786,16 @@ function CommentItem({
   }
 
   return (
-    <div className={styles.comment} data-testid="comment">
+    <div
+      ref={self}
+      className={`${styles.comment} ${lit ? styles.commentMarked : ""}`}
+      data-testid="comment"
+      data-comment-id={comment.id}
+      data-marked={lit ? "" : undefined}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) setFaded(marked);
+      }}
+    >
       <Avatar
         name={comment.byProject ? author : (comment.author?.name ?? "?")}
         color={comment.author?.color ?? "#3f4650"}
@@ -3750,6 +3824,15 @@ function CommentItem({
             </span>
           )}
           <span className={styles.spacer} />
+          {!asking && (
+            <IconButton
+              className={styles.commentUse}
+              label="Copy link to this comment"
+              onClick={() => void onCopyLink(comment.id)}
+            >
+              <LinkIcon bare />
+            </IconButton>
+          )}
           {mine && !editing && refused === null && !asking && (
             <IconButton
               className={styles.commentUse}

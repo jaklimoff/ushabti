@@ -1211,6 +1211,27 @@
   font-size: 11px;
 }
 
+/* A link opened the task at this comment. The accent holds for a moment and
+   fades; the padding is paid back by the margin, so nothing moves. */
+.commentMarked {
+  margin: -6px -8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  animation: comment-marked 2.4s var(--ease) both;
+}
+
+@keyframes comment-marked {
+  0%,
+  55% {
+    background: var(--accent-bg);
+    box-shadow: inset 0 0 0 1px var(--accent-line);
+  }
+  100% {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px transparent;
+  }
+}
+
 .comment:hover .commentUse,
 .comment:hover .commentDelete,
 .comment .commentUse:focus-visible,

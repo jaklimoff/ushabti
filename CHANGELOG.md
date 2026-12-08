@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Added
+
+- **A comment has a link that opens the task at it.** Hover a comment, anybody's, and press the link button in its head: the link copies. Opening it opens the task on Comments, even while an agent works, scrolls to that comment and marks it in the accent for a moment. A link to a comment that was deleted opens the task on Comments and says so. The `comment` part leaves the address when the panel closes or another task opens.
+
 ## 0.71.0 — 2026-12-08
 
 ### Changed

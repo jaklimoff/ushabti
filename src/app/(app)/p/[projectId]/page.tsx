@@ -29,16 +29,17 @@ export default async function BoardPage({
   searchParams,
 }: {
   params: Promise<{ projectId: string }>;
-  searchParams: Promise<{ task?: string; view?: string }>;
+  searchParams: Promise<{ task?: string; view?: string; comment?: string }>;
 }) {
   const user = await getCurrentUser();
   const { projectId } = await params;
-  const { task, view } = await searchParams;
+  const { task, view, comment } = await searchParams;
   if (!user) {
     // A sign-in brings the person back to this board, on the same task and view.
     const back = new URLSearchParams();
     if (typeof task === "string") back.set("task", task);
     if (typeof view === "string") back.set("view", view);
+    if (typeof comment === "string") back.set("comment", comment);
     const query = back.size ? `?${back}` : "";
     redirect(loginFor(`/p/${encodeURIComponent(projectId)}${query}`));
   }
@@ -57,6 +58,7 @@ export default async function BoardPage({
       initial={board}
       user={user}
       initialTask={task ?? null}
+      initialComment={typeof comment === "string" ? comment : null}
       initialView={typeof view === "string" ? view : null}
     />
   );
