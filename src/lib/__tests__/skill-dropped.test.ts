@@ -179,24 +179,11 @@ describe("board.mjs refuses what it cannot read", () => {
     expect(writes).toEqual([]);
   });
 
-  it("set with --remove fails and leaves the links as they were", async () => {
-    const { code, err, seen } = await cli([
-      "set",
-      "T-1",
-      "Pull requests",
-      "--remove",
-      "https://x/pull/1",
-    ]);
-    expect(code).toBe(1);
-    expect(err).toContain("set replaces a value, and cannot remove one. Nothing was written.");
-    expect(seen).toEqual([]);
-  });
-
   it("a command given a flag it does not read fails and names the flag", async () => {
     for (const args of [
-      ["new", "Two", "--description", "words"],
-      ["new", "Two", "--file", "notes.md"],
-      ["new", "Two", "--parent", "T-1"],
+      ["new", "Two", "--status", "Todo"],
+      ["new", "Two", "--priority", "High"],
+      ["new", "Two", "--assignee", "Ada"],
     ]) {
       const { code, err, seen } = await cli(args);
       expect(code, args.join(" ")).toBe(1);
@@ -209,7 +196,9 @@ describe("board.mjs refuses what it cannot read", () => {
   it("names every stray flag at once, and says what the command reads", async () => {
     const { code, err } = await cli(["set", "T-1", "Estimate", "2", "--force", "--to", "x"]);
     expect(code).toBe(1);
-    expect(err).toContain("set does not read --force, --to. Nothing was written. It reads --add.");
+    expect(err).toContain(
+      "set does not read --force, --to. Nothing was written. It reads --add, --remove.",
+    );
   });
 
   it("a former member prints by name in list", async () => {

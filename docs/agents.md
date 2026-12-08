@@ -508,6 +508,19 @@ curl -s -X DELETE $USHABTI/api/tasks/$USH71/parent \
 `board.mjs parent USH-71 USH-12` is the short way, and `board.mjs unparent
 USH-71` takes it out. `board.mjs task` prints **Parent** and **Children**.
 
+A new task can start as a part. `POST /api/projects/{projectId}/tasks` takes
+`parentId` beside `title`, `description` and `values`, and writes the task
+with no parent rather than lose it when the parent would be refused; the
+answer's `task.parentId` says which. `board.mjs new` takes all three:
+
+```bash
+node board.mjs new "Retry on 503" --parent USH-12 --description "The queue gives up on the first 503."
+node board.mjs new "Retry on 503" --parent USH-12 --file notes.md   # or --file - for stdin
+```
+
+It refuses a parent that is itself a part before it writes anything, and
+fails with a sentence if the board left the parent out all the same.
+
 Both calls take a token, as a blocker does: splitting work is content. A task
 has one parent at most, so a `PUT` on a task that has one moves it to the new
 parent, and the answer names the parent it left in `left` (null when it had
@@ -639,6 +652,18 @@ routes that carries `shippedAt` from a token is refused with `403`. A ship
 goes through the ship route. An agent reads `shippedAt`, and writes the other
 three as before.
 
+`board.mjs ship` names the option, not its id. With no flag it ships a
+release; `--sprint` closes a sprint, and with no name the one that is current,
+as a filter "is current" reads it; `--prop` ships an option of any other
+select whose options carry dates:
+
+```bash
+node board.mjs ship "0.26.0" --rest next              # a release; --strays too
+node board.mjs ship --sprint --rest next              # the current sprint
+node board.mjs ship "Sprint 4" --sprint --rest leave  # a sprint by name
+node board.mjs ship "Checkout" --prop Epic --rest clear
+```
+
 Then write it:
 
 ```bash
@@ -695,12 +720,13 @@ With `board.mjs`:
 ```bash
 node board.mjs set USH-14 "Pull requests" "https://github.com/acme/shop/pull/12"   # replace the list
 node board.mjs set USH-14 "Pull requests" --add "https://github.com/acme/shop/pull/13"  # add one
+node board.mjs set USH-14 "Pull requests" --remove "https://github.com/acme/shop/pull/12"  # take one out
 node board.mjs task USH-14                                                       # prints each link
 ```
 
-`set` takes several links separated by commas. **`--add` reads the list and then writes it.** The
-server holds no lock between the two, so two writers that add at the same moment can lose one link.
-Read the task again after an add if that matters.
+`set` takes several links separated by commas. **`--add` and `--remove` read the list and then
+write it.** The server holds no lock between the two, so two writers that change it at the same
+moment can lose one link. Read the task again after an add if that matters.
 
 **Which property holds your pull request.** No setting names it. Use one rule:
 
@@ -723,6 +749,7 @@ key it cannot find, writing nothing:
 ```bash
 node board.mjs set USH-12 "Duplicate of" "USH-3, USH-7"   # replace the list
 node board.mjs set USH-12 "Duplicate of" --add USH-9      # add one; reads, then writes
+node board.mjs set USH-12 "Duplicate of" --remove USH-3   # take one out, keep the rest
 node board.mjs set USH-12 "Duplicate of" ""               # clear it ("none" does too)
 node board.mjs task USH-12   # Duplicate of: USH-3, USH-7 (archived)
 node board.mjs task USH-3    # Duplicated by: USH-12 Fix the queue
@@ -730,6 +757,17 @@ node board.mjs task USH-3    # Duplicated by: USH-12 Fix the queue
 
 `task` prints a value as keys and marks an archived one, and prints the reverse side under its
 name next to Blocked by and Blocks. Setting a value is a member's act, so no agent switch holds it.
+
+`--remove` on a Tasks property calls `DELETE /api/tasks/{taskId}/values/{propertyId}/{pointedId}`,
+one task at a time, which takes it out under the task's lock and keeps a pick made at the same
+moment. A multi-select takes `--add` and `--remove` too, one option or several separated by commas,
+through `POST /api/projects/{projectId}/tasks/values` with `"change": "add"` or `"remove"`, which
+also keeps the rest under the lock:
+
+```bash
+node board.mjs set USH-12 Labels --add "UX"         # add one, keep the rest
+node board.mjs set USH-12 Labels --remove "Bug"     # take one out, keep the rest
+```
 
 ### A pull request from GitHub, with no step by hand
 

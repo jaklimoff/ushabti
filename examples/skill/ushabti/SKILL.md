@@ -84,6 +84,16 @@ node board.mjs ship "0.26.0" --rest next      # or leave, or clear; --strays too
 # -> Release 0.26.0 shipped 2026-11-01: 12 archived, 2 moved
 ```
 
+A sprint closes the same way, with `--sprint`; with no name it closes the one
+the board marks as current. `--prop` ships an option of any other select whose
+options carry dates, such as an epic:
+
+```bash
+node board.mjs ship --sprint --rest next      # the current sprint
+node board.mjs ship "Sprint 4" --sprint --rest next
+node board.mjs ship "Checkout" --prop Epic --rest leave
+```
+
 Ship only when the person or the program you run for says so, never on your
 own clock. Unship is a person's: ask for it.
 
@@ -229,8 +239,13 @@ node board.mjs set USH-14 "Pull requests" --add "https://github.com/acme/shop/pu
 ```
 
 `--add` keeps the links already there; `set` with a value replaces them all
-(several links: separate them with commas). `--add` reads and then writes, so
-two writers at the same moment can lose one link. `task` prints each link.
+(several links: separate them with commas). `--remove` takes one out and keeps
+the rest. `--add` and `--remove` read and then write, so two writers at the
+same moment can lose one link. `task` prints each link.
+
+```bash
+node board.mjs set USH-14 "Pull requests" --remove "https://github.com/acme/shop/pull/11"
+```
 
 ## Tasks that point at other tasks
 
@@ -240,8 +255,12 @@ You name them by key, in any case:
 ```bash
 node board.mjs set USH-12 "Duplicate of" "USH-3, USH-7"   # replace the list
 node board.mjs set USH-12 "Duplicate of" --add USH-9      # add one, keep the rest
+node board.mjs set USH-12 "Duplicate of" --remove USH-3   # take one out, keep the rest
 node board.mjs set USH-12 "Duplicate of" ""               # clear it
 ```
+
+A multi-select takes `--add` and `--remove` too, one option or several
+separated by commas, and keeps the others: `set USH-12 Labels --add "UX"`.
 
 A key that names no task fails and writes nothing. When you find that a task
 repeats another, say so with such a property rather than in a comment alone.
@@ -292,8 +311,7 @@ Blocked by and Blocks.
 - **A word the skill cannot read is refused, and nothing is written.** A
   command fails on a flag it does not take and names it, a number property or
   a flag such as `--every`, `--for` or `--index` fails on a word that is not a
-  number, and `set` has no `--remove`: to take one link away, set the ones
-  you keep.
+  number.
 - **An option can carry dates.** `props` prints an option of a select that has
   a start, a target, a shipped date or a note on a line of its own:
   `Sprint 4 · 2026-10-01 → 2026-10-14 · shipped 2026-10-13 · the note`. That is
@@ -323,7 +341,12 @@ Blocked by and Blocks.
 
 ```bash
 node board.mjs new "Fix the offline queue" --set "Status=Todo" --set "Priority=High"
+node board.mjs new "Retry on 503" --parent USH-12 --description "The queue gives up on the first 503."
+node board.mjs new "Retry on 503" --file notes.md                # or --file - for stdin
 ```
+
+`--parent` makes the new task a part of that one, which must not be a part
+itself. `--description` is Markdown, and `--file` reads it from a file.
 
 Then claim it as usual. Prefer an existing task if one already describes the
 work.

@@ -367,13 +367,25 @@ const flags = {};
  * then asks for the item it was handed. A person should not have to remember
  * an order.
  */
-const SWITCHES = ["done", "undone", "remove", "held", "free", "once", "replace", "strays"];
+const SWITCHES = [
+  "done",
+  "undone",
+  "remove",
+  "held",
+  "free",
+  "once",
+  "replace",
+  "strays",
+  "sprint",
+];
+/* `set --remove` names the value it takes off; `check --remove` is a switch. */
+const switches = command === "set" ? SWITCHES.filter((n) => n !== "remove") : SWITCHES;
 
 for (let i = 1; i < argv.length; i += 1) {
   const arg = argv[i];
   if (arg.startsWith("--")) {
     const name = arg.slice(2);
-    const reads = !SWITCHES.includes(name) && argv[i + 1]?.startsWith("--") === false;
+    const reads = !switches.includes(name) && argv[i + 1]?.startsWith("--") === false;
     const value = reads ? argv[(i += 1)] : "true";
     if (flags[name] === undefined) flags[name] = value;
     else flags[name] = [].concat(flags[name], value);
@@ -401,14 +413,14 @@ const READS = {
   unlink: ["blocked-by", "blocks"],
   parent: [],
   unparent: [],
-  new: ["set"],
-  set: ["add"],
+  new: ["set", "description", "file", "parent"],
+  set: ["add", "remove"],
   comment: ["file"],
   attach: ["mime"],
   archive: [],
   restore: [],
   release: ["target", "start"],
-  ship: ["rest", "strays"],
+  ship: ["rest", "strays", "sprint", "prop"],
   claim: ["goal", "plan", "step"],
   beat: ["every", "for"],
   step: ["say", "log", "index", "for", "plan"],
@@ -431,13 +443,6 @@ const READS = {
 function refuseStrayFlags() {
   const reads = READS[command];
   if (!reads) return;
-  /* The one stray with a sentence of its own: it is the one that wrote. */
-  if (command === "set" && flags.remove !== undefined) {
-    fail(
-      "set replaces a value, and cannot remove one. Nothing was written. " +
-        'To take one link away, set the ones you keep: set USH-14 "Pull requests" "<url>,<url>".',
-    );
-  }
   const stray = Object.keys(flags).filter((name) => name !== "project" && !reads.includes(name));
   if (!stray.length) return;
   const said = stray.map((name) => `--${name}`).join(", ");
@@ -751,6 +756,72 @@ function releasesOf(data) {
   return property;
 }
 
+/**
+ * The property `ship` ships an option of: the sprints with --sprint, any
+ * select whose options carry dates with --prop, and else the releases.
+ */
+function shipsFrom(data) {
+  if (flags.sprint !== undefined && flags.prop !== undefined)
+    fail("Say one: --sprint or --prop. Nothing was shipped.");
+  if (flags.sprint !== undefined) {
+    const property = data.properties.find((p) => p.id === data.project.sprintBy);
+    if (!property) fail("This board has no sprints. A person turns them on in Settings.");
+    return property;
+  }
+  if (flags.prop !== undefined) {
+    if (flags.prop === "true") fail('Name the property: --prop "Epic"');
+    const property = findProperty(data, flags.prop);
+    const dated =
+      property.type === "iteration" ||
+      (property.type === "select" &&
+        (property.config?.dated || property.options.some((o) => o.targetAt)));
+    if (!dated) fail(`${property.name} carries no dates, so none of its options ships.`);
+    return property;
+  }
+  return releasesOf(data);
+}
+
+/**
+ * The sprint that is current today, as `currentOptions()` in
+ * `src/lib/filters.ts` works it out;
+ * `src/lib/__tests__/skill-new-set-ship.test.ts` holds the two together.
+ * Only Ship ends a sprint, so the oldest one past its end that
+ * nobody shipped is still current. Else the open one holding today, else the
+ * first open one after the newest shipped one. Two that hold today are both
+ * returned, and the caller asks for a name.
+ */
+function currentSprints(property, today) {
+  const open = property.options.filter((o) => o.targetAt && !o.shippedAt);
+  const ended = open.filter((o) => o.targetAt < today);
+  if (ended.length) return [ended.reduce((a, b) => (b.targetAt < a.targetAt ? b : a))];
+  /* A start nobody wrote is the day after the previous end. */
+  const starts = new Map();
+  let previous = null;
+  for (const o of property.options) {
+    if (!o.targetAt) continue;
+    starts.set(o.id, o.startAt ?? (previous ? dayAfter(previous) : null));
+    previous = o.targetAt;
+  }
+  const holding = open.filter((o) => (starts.get(o.id) ?? today) <= today && today <= o.targetAt);
+  if (holding.length) return holding;
+  const dated = property.options
+    .map((o, index) => ({ o, index, start: starts.get(o.id) ?? "" }))
+    .filter(({ o }) => o.targetAt)
+    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.index - b.index));
+  let newest = -1;
+  dated.forEach(({ o }, i) => {
+    if (o.shippedAt) newest = i;
+  });
+  if (newest < 0 || dated[newest].start > today) return [];
+  const next = dated.slice(newest + 1).find(({ o }) => !o.shippedAt);
+  return next ? [next.o] : [];
+}
+
+function dayAfter(day) {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+
 /** A day flag, checked here so a typo is named before anything is written. */
 function dayFlag(name, { required = false } = {}) {
   const value = flags[name];
@@ -1001,12 +1072,18 @@ const commands = {
                                       Deleting one stays a person admin's.
   list [--held] [--free]              the board, grouped by the main view
   task <key>                          one task in full
-  new "<title>" [--set "Name=Value"]  create a task
+  new "<title>" [--set "Name=Value"] [--description "<markdown>" | --file <path>]
+      [--parent <key>]                create a task, with its description and the
+                                      task it is a part of
   set <key> "<Property>" "<Value>"    set one property (names, not ids)
   set <key> "<Link>" "<url>[,<url>]"  replace the links of a Link property
   set <key> "<Link>" --add "<url>"    add one link and keep the others
   set <key> "<Tasks>" "<key>[,<key>]" replace the tasks of a Tasks property; "" clears
   set <key> "<Tasks>" --add "<key>"   add one task and keep the others
+  set <key> "<Multi>" --add "<option>" add one option and keep the others
+  set <key> "<List>" --remove "<value>"
+                                      take one link, task or option out of a Link,
+                                      a Tasks or a multi-select property; keep the rest
   comment <key> "<text>"              leave a note
   attach <key> <file> [--mime <type>] upload a file and print its Markdown line
   archive <key>                       take it off the board, keep its history
@@ -1017,7 +1094,11 @@ const commands = {
                                       ship a release: archive what is over, and
                                       move the rest on, leave it, or clear it.
                                       --strays also takes what is over in no release.
-                                      Only when a person or your program says so.
+  ship ["<sprint>"] --sprint --rest next|leave|clear
+                                      close a sprint; with no name, the current one.
+  ship "<option>" --prop "<Property>" --rest next|leave|clear
+                                      ship an option of any dated select.
+                                      Ship only when a person or your program says so.
   link <key> --blocked-by <key>       say what a task waits on
   link <key> --blocks <key>           say what waits on it
   unlink <key> --blocked-by <key>     take the link away again
@@ -1264,17 +1345,49 @@ finish and watch need an agent token.`);
       values[property.id] = coerce(data, property, rest.join("="));
     }
 
-    const { task } = await call("POST", `/api/projects/${data.project.id}/tasks`, {
-      title,
-      values,
-    });
-    console.log(`${task.key} created`);
+    const payload = { title, values };
+    if (flags.description !== undefined && flags.file !== undefined)
+      fail("Give the description once: --description or --file, not both.");
+    if (flags.description === "true" || flags.file === "true")
+      fail('Give the text: --description "<markdown>", or --file notes.md.');
+    const description = textArgument(flags.description);
+    if (description !== undefined) payload.description = String(description);
+
+    /* The route writes the task with no parent rather than lose it, so a
+       parent it would leave out is refused here, before anything is written. */
+    let parent = null;
+    if (flags.parent !== undefined) {
+      if (flags.parent === "true") fail("Name the parent: --parent USH-12");
+      parent = findTask(data, flags.parent);
+      const above = parent.parentId && data.tasks.find((t) => t.id === parent.parentId);
+      if (above)
+        fail(
+          `${parent.key} is a part of ${above.key}, and a part has no parts. Nothing was written.`,
+        );
+      payload.parentId = parent.id;
+    }
+
+    const { task } = await call("POST", `/api/projects/${data.project.id}/tasks`, payload);
+    if (parent && task.parentId !== parent.id) {
+      fail(
+        `${task.key} created, but not as a part of ${parent.key}: the board left the parent out. ` +
+          `Try: node board.mjs parent ${task.key} ${parent.key}`,
+      );
+    }
+    console.log(`${task.key} created${parent ? `, a part of ${parent.key}` : ""}`);
   },
 
   async set() {
     const data = await board();
     const task = findTask(data, positional[0]);
     const property = findProperty(data, positional[1]);
+    if (flags.add !== undefined && flags.remove !== undefined)
+      fail("Say one: --add or --remove. Nothing was written.");
+    if (flags.remove !== undefined) return takeOff(data, task, property, flags.remove);
+    /* A multi-select adds on the server, under the task's lock, so a pick
+       made at the same moment is kept. */
+    if (flags.add !== undefined && property.type === "multi_select")
+      return changeOptions(data, task, property, "add", flags.add);
     let value = coerce(data, property, positional[2]);
     /*
      * --add keeps the links already there. It reads and then writes, and the
@@ -1285,7 +1398,7 @@ finish and watch need an agent token.`);
       if (property.type !== "link" && property.type !== "relation")
         /* The first sentence stays word for word: the GitHub step matches it. */
         fail(
-          `--add is for a Link property. A Tasks property takes it too; ${property.name} is neither.`,
+          `--add is for a Link property. A Tasks property and a multi-select take it too; ${property.name} is none of them.`,
         );
       const detail = (await call("GET", `/api/tasks/${task.id}`)).task;
       value = [
@@ -1390,17 +1503,32 @@ finish and watch need an agent token.`);
   },
 
   /**
-   * Ships a release, as the button on its column does. Unship stays a
-   * person's: it throws the shipped day away.
+   * Ships a release, a sprint or an option of any dated select, as the
+   * button on its column does. Unship stays a person's: it throws the shipped
+   * day away.
    */
   async ship() {
     const data = await board();
-    const releases = releasesOf(data);
+    const releases = shipsFrom(data);
     const rest = flags.rest;
     if (!["next", "leave", "clear"].includes(rest)) {
       fail("Say what happens to the rest: --rest next, --rest leave or --rest clear.");
     }
-    const id = optionId(releases, String(positional[0] ?? "").trim());
+    const asked = String(positional[0] ?? "").trim();
+    let id;
+    if (asked) {
+      id = optionId(releases, asked);
+    } else if (releases.type === "iteration") {
+      /* No name ships the sprint that is current, the one the board marks. */
+      const today = data.today ?? new Date().toISOString().slice(0, 10);
+      const now = currentSprints(releases, today);
+      if (!now.length) fail(`No ${releases.name} is current on ${today}. Name the one to ship.`);
+      if (now.length > 1)
+        fail(`${now.map(nameOf).join(" and ")} both hold ${today}. Name the one to ship.`);
+      id = now[0].id;
+    } else {
+      fail(`Name the ${releases.name} to ship: ship "<name>" --rest next`);
+    }
     const name = releases.options.find((o) => o.id === id).name;
     const payload = { rest };
     if (flags.strays === "true") payload.strays = true;
@@ -1903,6 +2031,61 @@ async function rewordItem(task, item, words) {
     fail(err.status ? err.message : unreached(err));
   }
   console.log(`${task.key}: reworded${itemLine({ ...item, text: words })}`);
+}
+
+/**
+ * `set --remove`: takes values out of a list and keeps the rest. A Tasks
+ * value and a multi-select are changed on the server, under the task's lock,
+ * one value a call. A Link value has no such route, so it is read and then
+ * written, as `--add` is, and two writers at once can lose one link.
+ */
+async function takeOff(data, task, property, raw) {
+  if (raw === "true") fail(`Name what to take off: --remove "<value>". Nothing was written.`);
+  if (property.type === "multi_select") return changeOptions(data, task, property, "remove", raw);
+  if (property.type === "relation") {
+    for (const id of coerce(data, property, raw)) {
+      await call("DELETE", `/api/tasks/${task.id}/values/${property.id}/${id}`);
+    }
+    return saidNow(data, task, property);
+  }
+  if (property.type !== "link") {
+    fail(
+      `--remove is for a Link, a Tasks or a multi-select property; ${property.name} is ${property.type}. ` +
+        `Nothing was written. To clear it: set ${task.key} "${property.name}" none`,
+    );
+  }
+  const gone = new Set(coerce(data, property, raw));
+  const held = (await call("GET", `/api/tasks/${task.id}`)).task.values[property.id] ?? [];
+  const missing = [...gone].filter((link) => !held.includes(link));
+  if (missing.length)
+    console.log(`${task.key}: ${property.name} did not hold ${missing.join(" ")}`);
+  const value = held.filter((link) => !gone.has(link));
+  if (value.length !== held.length)
+    await call("PUT", `/api/tasks/${task.id}/values/${property.id}`, { value });
+  console.log(`${task.key}: ${property.name} = ${valueText(data, property, value) || "empty"}`);
+}
+
+/** Adds or takes off options of a multi-select, each on its own, keeping the rest. */
+async function changeOptions(data, task, property, change, raw) {
+  if (raw === "true") fail(`Name the option: --${change} "<option>". Nothing was written.`);
+  const dropped = [];
+  for (const optionId of coerce(data, property, raw)) {
+    const done = await call("POST", `/api/projects/${data.project.id}/tasks/values`, {
+      taskIds: [task.id],
+      propertyId: property.id,
+      value: optionId,
+      change,
+    });
+    for (const d of done?.dropped ?? []) if (!dropped.includes(d.name)) dropped.push(d.name);
+  }
+  await saidNow(data, task, property);
+  if (dropped.length) console.log(`${task.key}: dropped ${dropped.join(", ")} (no longer shown)`);
+}
+
+/* The value as the board holds it after the change, read back. */
+async function saidNow(data, task, property) {
+  const value = (await call("GET", `/api/tasks/${task.id}`)).task.values[property.id];
+  console.log(`${task.key}: ${property.name} = ${valueText(data, property, value) || "empty"}`);
 }
 
 /** A text argument, or the file `--file` names, or stdin for `--file -`. */

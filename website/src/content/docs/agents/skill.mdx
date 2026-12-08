@@ -52,12 +52,18 @@ prop add "<name>" <type> [--option "<name>"]...
 list [--held] [--free]              the board, grouped by the main view
 task <key>                          one task in full
 
-new "<title>" [--set "Name=Value"]  create a task
+new "<title>" [--set "Name=Value"] [--description "<markdown>" | --file <path>]
+    [--parent <key>]                create a task, with its description and the
+                                    task it is a part of
 set <key> "<Property>" "<Value>"    set one property (names, not ids)
 set <key> "<Link>" "<url>[,<url>]"  replace the links of a Link property
 set <key> "<Link>" --add "<url>"    add one link and keep the others
 set <key> "<Tasks>" "<key>[,<key>]" replace the tasks of a Tasks property; "" clears
 set <key> "<Tasks>" --add "<key>"   add one task and keep the others
+set <key> "<Multi>" --add "<option>" add one option and keep the others
+set <key> "<List>" --remove "<value>"
+                                    take one link, task or option out of a Link,
+                                    a Tasks or a multi-select property; keep the rest
 comment <key> "<text>"              leave a note
 attach <key> <file> [--mime <type>] upload a file and print its Markdown line
 archive <key>                       take it off the board, keep its history
@@ -69,7 +75,11 @@ ship "<release>" --rest next|leave|clear [--strays]
                                     ship a release: archive what is over, and
                                     move the rest on, leave it, or clear it.
                                     --strays also takes what is over in no release.
-                                    Only when a person or your program says so.
+ship ["<sprint>"] --sprint --rest next|leave|clear
+                                    close a sprint; with no name, the current one.
+ship "<option>" --prop "<Property>" --rest next|leave|clear
+                                    ship an option of any dated select.
+                                    Ship only when a person or your program says so.
 
 link <key> --blocked-by <key>       say what a task waits on
 link <key> --blocks <key>           say what waits on it

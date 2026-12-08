@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Added
+
+- **The agent skill makes a task with its description and its parent in one command.** `new` takes `--description`, `--file` and `--parent`. `set` takes `--remove` to take one value out of a Link, a Tasks or a multi-select property, and `--add` for a multi-select. `ship --sprint` closes the current sprint, and `ship --prop` ships an option of any dated select. Run `node board.mjs update` to get it.
+
 ## 0.70.0 — 2026-12-08
 
 ### Fixed
