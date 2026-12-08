@@ -48,6 +48,42 @@ describe("The author of a comment can edit it", () => {
   });
 });
 
+/* A builder posts its whole report as one comment, and `describe` posts the
+   old description as one, so a comment holds what a description holds. */
+describe("A comment holds up to 20,000 characters", () => {
+  const TOO_LONG = "Comment is too long (max 20000 characters).";
+
+  it("a new comment of 20,000 posts and saves; one of 20,001 answers 400", async () => {
+    const { anna, task: t } = await oneComment();
+    const body = "a".repeat(20_000);
+
+    await ok(api(anna).post(`/api/tasks/${t.id}/comments`, { body }));
+    const { task: read } = await ok<{ task: { comments: Comment[] } }>(
+      api(anna).get(`/api/tasks/${t.id}`),
+    );
+    expect(read.comments.map((c) => c.body)).toContain(body);
+
+    const over = await api(anna).post(`/api/tasks/${t.id}/comments`, { body: `${body}a` });
+    expect(over.status).toBe(400);
+    expect((await over.json()).error).toBe(TOO_LONG);
+  });
+
+  it("an edit to 20,000 saves; one of 20,001 answers 400", async () => {
+    const { anna, task: t, comment } = await oneComment();
+    const body = "b".repeat(20_000);
+
+    await ok(api(anna).patch(`/api/comments/${comment.id}`, { body }));
+    const over = await api(anna).patch(`/api/comments/${comment.id}`, { body: `${body}b` });
+    expect(over.status).toBe(400);
+    expect((await over.json()).error).toBe(TOO_LONG);
+
+    const { task: read } = await ok<{ task: { comments: Comment[] } }>(
+      api(anna).get(`/api/tasks/${t.id}`),
+    );
+    expect(read.comments.find((c) => c.id === comment.id)?.body).toBe(body);
+  });
+});
+
 describe("Deleting a comment", () => {
   /* The route half of "a member cannot delete somebody's comment, an admin
      can, and both are asked first". The question is `Comments.test.tsx`. */

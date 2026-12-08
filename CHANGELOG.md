@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Changed
+
+- **A comment holds up to 20,000 characters, as a description does.** It was 8,000, so an agent that posted its whole report as one comment stopped on a 400. An edit of a comment and an import follow the same cap.
+
 ### Added
 
 - **An image in the description can be made smaller by dragging its corner.** Hover or focus the image and drag the corner at its bottom right: the shape stays, and the release saves the width for every reader, the page and the comments too. With the image focused, the arrows change the width, Shift moves it further, Enter saves it and Escape puts it back. The width is written as `<img src="…" alt="…" width="N">`, which GitHub and agents read as they always have; dragging past the image's own width takes the width away again.

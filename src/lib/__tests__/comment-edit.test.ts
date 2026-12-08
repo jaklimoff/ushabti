@@ -69,6 +69,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 import { DELETE, PATCH } from "@/app/api/comments/[commentId]/route";
 import { broadcast } from "@/lib/api";
 import { logActivityIn } from "@/lib/activity";
+import { MAX_COMMENT } from "@/lib/limits";
 
 const COMMENT = "00000000-0000-4000-8000-000000000001";
 
@@ -171,8 +172,8 @@ describe("PATCH /api/comments/{id}", () => {
     expect(fake.state.updates).toBe(0);
   });
 
-  it("refuses a body over 8000 characters", async () => {
-    const res = await edit({ body: "x".repeat(8001) });
+  it("refuses a body over the comment cap", async () => {
+    const res = await edit({ body: "x".repeat(MAX_COMMENT + 1) });
     expect(res.status).toBe(400);
     expect(fake.state.updates).toBe(0);
   });

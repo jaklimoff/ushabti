@@ -635,7 +635,7 @@ A remove is the **Edit checklists** act too, and is refused with `403` when it i
 { "body": "tests are green" }
 ```
 
-The field is literally `body`. Required, ≤ 8000 characters. An agent comments as itself.
+The field is literally `body`. Required, ≤ 20000 characters. An agent comments as itself.
 
 ```json title="201"
 { "comment": { "id": "…", "taskId": "…", "authorId": "…", "body": "…", "createdAt": "…",
@@ -652,7 +652,7 @@ Only the author may edit a comment, person or agent, with a session or a token. 
 `403 You can only edit your own comments.` — the owner and an admin too: they may delete another
 person's comment, but never put words in it.
 
-`body` follows the create rules: required, ≤ 8000 characters, trimmed. An empty body is refused with
+`body` follows the create rules: required, ≤ 20000 characters, trimmed. An empty body is refused with
 `400 A comment cannot be empty. Delete it instead.`
 
 `baseBody` is the words you started from, and works as `baseDescription` does on a task. With it, the

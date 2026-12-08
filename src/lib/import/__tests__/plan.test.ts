@@ -360,7 +360,7 @@ describe("the limits the routes hold", () => {
         listId: fixture().lists[0].id,
         checklist: [{ text: "C".repeat(500), done: false }],
         comments: [
-          { author: "Ada Lovelace", text: "W".repeat(9000), at: "2026-03-01T10:00:00.000Z" },
+          { author: "Ada Lovelace", text: "W".repeat(25_000), at: "2026-03-01T10:00:00.000Z" },
         ],
       },
     ],
@@ -375,6 +375,7 @@ describe("the limits the routes hold", () => {
     const plan = planImport(long, board());
     expect(plan.lists[0].name).toBe("L".repeat(MAX_OPTION_NAME));
     expect(plan.tasks[0].comments[0].body).toHaveLength(MAX_COMMENT);
+    expect(MAX_COMMENT).toBe(20_000);
   });
 
   it("matches a long name to the option it was cut to", () => {
