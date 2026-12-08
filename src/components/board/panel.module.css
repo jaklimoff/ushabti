@@ -2142,6 +2142,13 @@
   display: block;
 }
 
+/* When an archived task's files go: a word, once, above them. */
+.filesGoing {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--text-meta);
+}
+
 .fileRemoved {
   min-width: 0;
   overflow: hidden;

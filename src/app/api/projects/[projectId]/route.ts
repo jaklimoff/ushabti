@@ -22,6 +22,7 @@ import { PROJECT_COLORS } from "@/lib/colors";
 import { rulesHash } from "@/lib/agent-rules-hash";
 import { isTimeZone, zoneRefused } from "@/lib/day";
 import { retentionRefused } from "@/lib/file-retention";
+import { sweepFiles } from "@/lib/file-sweep";
 import { doneWhenRefused, readDoneWhen } from "@/lib/links";
 import { readProgressBy } from "@/lib/progress";
 import { readTypeBy } from "@/lib/when";
@@ -45,6 +46,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     publicChangelog?: unknown;
     agentRules?: unknown;
     fileRetention?: unknown;
+    apply?: unknown;
   }>(req);
   const patch: Record<string, unknown> = {};
   if (input.name !== undefined) patch.name = str(input.name, "Project name", { max: 80 });
@@ -208,6 +210,12 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   }
   await ring();
   await broadcast({ projectId, scope: "project", clientId: clientIdOf(req) });
+  /* **Yes, apply** in Settings: the person was told these files go now, so
+     they go before the answer rather than at the next hourly pass. */
+  if (input.fileRetention !== undefined && input.apply === true) {
+    const { removed } = await sweepFiles(new Date(), { projectId, wait: true });
+    return json({ ok: true, removed });
+  }
   return json({ ok: true });
 });
 

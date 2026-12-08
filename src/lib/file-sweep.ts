@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { attachments, projects, tasks } from "@/db/schema";
 import { logActivityIn, type Ring } from "./activity";
 import { attachmentsOn } from "./attachments";
-import { isDue, readFileRetention, RETENTION_MIN_DAYS } from "./file-retention";
+import { isDue, readFileRetention, RETENTION_MIN_DAYS, type FileRetention } from "./file-retention";
 import { log } from "./log";
 
 /**
@@ -34,15 +34,29 @@ export type SweepResult = { swept: boolean; removed: number };
 
 type Removed = { id: string; projectId: string; taskId: string; key: string };
 
-/** One pass. It never throws: a sweep that fails is logged and tried next hour. */
-export async function sweepFiles(now: Date = new Date()): Promise<SweepResult> {
+/**
+ * One pass. It never throws: a sweep that fails is logged and tried next hour.
+ *
+ * `projectId` sweeps one project, for **Yes, apply** in Settings, and `wait`
+ * waits for a pass another replica holds rather than skipping: that pass may
+ * have read the rules before the new one landed, and the person was told
+ * the files go now.
+ */
+export async function sweepFiles(
+  now: Date = new Date(),
+  { projectId, wait = false }: { projectId?: string; wait?: boolean } = {},
+): Promise<SweepResult> {
   if (!attachmentsOn()) return { swept: false, removed: 0 };
   try {
     const pass = await db.transaction(async (tx) => {
-      const held = await tx.execute<{ got: boolean }>(
-        sql`select pg_try_advisory_xact_lock(${SWEEP_LOCK}) as got`,
-      );
-      if (!held.rows[0]?.got) return null;
+      if (wait) {
+        await tx.execute(sql`select pg_advisory_xact_lock(${SWEEP_LOCK})`);
+      } else {
+        const held = await tx.execute<{ got: boolean }>(
+          sql`select pg_try_advisory_xact_lock(${SWEEP_LOCK}) as got`,
+        );
+        if (!held.rows[0]?.got) return null;
+      }
 
       /* One read for every project: no rule is shorter than a day, so a
          file archived for less than that is never a candidate. Which kind a
@@ -63,6 +77,7 @@ export async function sweepFiles(now: Date = new Date()): Promise<SweepResult> {
             isNull(attachments.removedAt),
             isNull(tasks.deletedAt),
             lt(tasks.archivedAt, new Date(now.getTime() - RETENTION_MIN_DAYS * DAY_MS)),
+            projectId ? eq(attachments.projectId, projectId) : undefined,
           ),
         );
       const days = new Map<string, number>();
@@ -122,6 +137,44 @@ export async function sweepFiles(now: Date = new Date()): Promise<SweepResult> {
     log("error", "file-sweep", { error: err instanceof Error ? err : String(err) });
     return { swept: false, removed: 0 };
   }
+}
+
+export type DueFiles = { files: number; bytes: number; tasks: number };
+
+/**
+ * What a pass would remove from one project now under `rules`: the files,
+ * their bytes and the tasks they are on. It asks `isDue` of the same rows
+ * the sweep reads, so the question Settings asks names what goes.
+ */
+export async function dueFiles(
+  projectId: string,
+  rules: FileRetention,
+  now: Date = new Date(),
+): Promise<DueFiles> {
+  const rows = await db
+    .select({
+      mime: attachments.mime,
+      size: attachments.size,
+      taskId: attachments.taskId,
+      archivedAt: tasks.archivedAt,
+    })
+    .from(attachments)
+    .innerJoin(tasks, eq(tasks.id, attachments.taskId))
+    .where(
+      and(
+        eq(attachments.projectId, projectId),
+        isNotNull(attachments.readyAt),
+        isNull(attachments.removedAt),
+        isNull(tasks.deletedAt),
+        lt(tasks.archivedAt, new Date(now.getTime() - RETENTION_MIN_DAYS * DAY_MS)),
+      ),
+    );
+  const due = rows.filter((r) => isDue(r, r.archivedAt, rules, now.getTime()));
+  return {
+    files: due.length,
+    bytes: due.reduce((sum, r) => sum + r.size, 0),
+    tasks: new Set(due.map((r) => r.taskId)).size,
+  };
 }
 
 /** Every object, each on its own: one that will not go is logged and left. */

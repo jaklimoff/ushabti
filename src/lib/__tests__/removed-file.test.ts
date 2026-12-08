@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { previewContextFor } from "../live-context";
 import { focusIs, livePreview, pieces, previewContext } from "../live-markdown";
 import { renderMarkdown } from "../markdown-render";
-import { removedLine, withRemoved } from "../removed-file";
+import { goingLine, removedLine, withRemoved } from "../removed-file";
 
 const ID = "0b6c3d8e-9a41-4f7e-8a39-2c1d5e6f7a80";
 const ARCHIVED = "2026-12-13T10:00:00.000Z";
@@ -96,5 +96,36 @@ describe("a removed file in the markdown", () => {
     expect(pieces(state).filter((p) => p.kind === "removed" || p.kind === "image")).toEqual([
       { kind: "removed", from: 0, to: tag.length, words: image.removed },
     ]);
+  });
+});
+
+describe("when an archived task's files go", () => {
+  const rules = { video: 25, image: 60, other: "keep" as const };
+  const at = Date.parse("2026-12-20T00:00:00.000Z");
+  const png = { name: "a.png", mime: "image/png", removedAt: null };
+  const pdf = { name: "a.pdf", mime: "application/pdf", removedAt: null };
+  const mov = { ...video, removedAt: null };
+
+  it("names each kind on the task and its day, once", () => {
+    expect(goingLine([mov, png, pdf], ARCHIVED, rules, "Europe/Berlin", at)).toBe(
+      "Videos on this task are removed on 7 Jan 2027, images on 11 Feb 2027.",
+    );
+    expect(goingLine([pdf, mov], ARCHIVED, rules, "Europe/Berlin", at)).toBe(
+      "Videos on this task are removed on 7 Jan 2027.",
+    );
+  });
+
+  it("says nothing for a task that is not archived, a kind that keeps or a file already gone", () => {
+    expect(goingLine([mov], null, rules, "Europe/Berlin", at)).toBeNull();
+    expect(goingLine([pdf], ARCHIVED, rules, "Europe/Berlin", at)).toBeNull();
+    expect(
+      goingLine([{ ...mov, removedAt: REMOVED }], ARCHIVED, rules, "Europe/Berlin", at),
+    ).toBeNull();
+  });
+
+  it("a day already past says the next pass", () => {
+    expect(goingLine([mov], ARCHIVED, rules, "Europe/Berlin", NOW)).toBe(
+      "Videos on this task are removed within the hour.",
+    );
   });
 });

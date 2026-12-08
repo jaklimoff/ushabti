@@ -10,6 +10,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Added
 
+- **A retention change that removes files asks first, and an archived task says when its files go.** In Settings → Project → Files, days that would remove files now turn the row into a question with real numbers, as in `This removes 14 files (820 MiB) from 6 archived tasks now.` **Yes, apply** saves and removes them at once; **Put it back** leaves the rule and the files alone. A change that removes nothing saves on blur as before, and a closed tab sends only days longer than the saved ones. An archived task's panel says above its files when they go, as in `Videos on this task are removed on 7 Jan.` The count is `GET /api/projects/{id}/files/due?video=7`, and the project PATCH takes `apply: true` to sweep at once.
+
 - **Archived tasks lose their files when the project's days are up.** About once an hour the server removes each file whose task has been archived longer than its kind's days in Settings → Project → Files. The row stays, so the description and the comments read the quiet line; the task's activity says `The file “bug-repro.mov” was removed 31 days after the archive`, the same days the file's own line gives, and nobody's Inbox rings. Putting a task back stops the clock, and archiving it again starts it from zero.
 
 - **A project says how long archived tasks keep each kind of file.** Settings → Project → Files has a row for videos, images and other files, while attachments are on: Keep, or Delete 1 to 3650 days after the task is archived. Videos start at 30 days, images and other files at Keep. Only the owner or an admin changes it; the project PATCH takes `fileRetention`, and the board carries it.

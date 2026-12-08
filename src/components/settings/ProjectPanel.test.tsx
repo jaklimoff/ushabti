@@ -506,11 +506,26 @@ describe("File retention", () => {
   const days = (words: string) =>
     page.getByLabelText(`Days ${words.toLowerCase()} are kept after the task is archived`);
 
-  async function drawFiles(role: "owner" | "admin" | "member" = "owner", files = true) {
+  const DUE = /\/files\/due$/;
+  const NONE = { files: 0, bytes: 0, tasks: 0 };
+
+  /* `due` is what the server counts a proposed rule would remove now. */
+  async function drawFiles(
+    role: "owner" | "admin" | "member" = "owner",
+    files = true,
+    due: { files: number; bytes: number; tasks: number } = NONE,
+  ) {
     const data = newProject();
     data.project.role = role;
-    const drawn = await renderWithBoard(<ProjectPanel files={files} />, data, projectRoute(data));
-    return { ...drawn, patches: () => drawn.sent("PATCH", PROJECT) };
+    const project = projectRoute(data);
+    const drawn = await renderWithBoard(<ProjectPanel files={files} />, data, (sent) =>
+      sent.method === "GET" && DUE.test(sent.path) ? { body: due } : project(sent),
+    );
+    return {
+      ...drawn,
+      patches: () => drawn.sent("PATCH", PROJECT),
+      counts: () => drawn.sent("GET", DUE),
+    };
   }
 
   test("three rows with the defaults, and none while files are off", async () => {
@@ -557,12 +572,77 @@ describe("File retention", () => {
     expect(patches()[1].body).toEqual({ fileRetention: { video: "keep" } });
   });
 
-  test("days typed and left on a closed tab are sent", async () => {
+  test("longer days typed and left on a closed tab are sent", async () => {
     const { patches } = await drawFiles();
-    await days("Videos").fill("7");
+    await days("Videos").fill("90");
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
     await wrote(patches, 1);
+    expect(patches()[0].body).toEqual({ fileRetention: { video: 90 } });
+  });
+
+  test("shorter days left on a closed tab send nothing, since nobody said yes", async () => {
+    const { patches } = await drawFiles("owner", true, { files: 3, bytes: 1024, tasks: 1 });
+    await days("Videos").fill("7");
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(patches()).toHaveLength(0);
+  });
+
+  const BIG = { files: 14, bytes: 820 * 1024 * 1024, tasks: 6 };
+  const QUESTION = "This removes 14 files (820 MiB) from 6 archived tasks now.";
+
+  test("days that would remove files ask with the count, the size and the tasks first", async () => {
+    const { patches, counts } = await drawFiles("owner", true, BIG);
+    await days("Videos").fill("7");
+    (days("Videos").element() as HTMLInputElement).blur();
+    await expect.element(page.getByText(QUESTION)).toBeVisible();
+    expect(counts()[0].query.get("video")).toBe("7");
+    expect(patches()).toHaveLength(0);
+    await expect.element(page.getByRole("button", { name: "Yes, apply" })).toBeVisible();
+  });
+
+  test("Put it back leaves the rule alone and writes nothing", async () => {
+    const { patches } = await drawFiles("owner", true, BIG);
+    await days("Videos").fill("7");
+    (days("Videos").element() as HTMLInputElement).blur();
+    await page.getByRole("button", { name: "Put it back" }).click();
+    await expect.element(days("Videos")).toHaveValue("30");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(patches()).toHaveLength(0);
+    // Nor does a closed tab after it.
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(patches()).toHaveLength(0);
+  });
+
+  test("Yes, apply saves with the yes, which sweeps at once", async () => {
+    const { patches } = await drawFiles("owner", true, BIG);
+    await days("Videos").fill("7");
+    (days("Videos").element() as HTMLInputElement).blur();
+    await page.getByRole("button", { name: "Yes, apply" }).click();
+    await wrote(patches, 1);
+    expect(patches()[0].body).toEqual({ fileRetention: { video: 7 }, apply: true });
+    await expect.element(days("Videos")).toHaveValue("7");
+  });
+
+  test("days that remove nothing save on blur with no question", async () => {
+    const { patches, counts } = await drawFiles();
+    await days("Videos").fill("7");
+    (days("Videos").element() as HTMLInputElement).blur();
+    await wrote(patches, 1);
+    expect(counts()).toHaveLength(1);
     expect(patches()[0].body).toEqual({ fileRetention: { video: 7 } });
+    expect(page.getByText(/This removes/).elements()).toHaveLength(0);
+  });
+
+  test("Delete after on a kind that keeps asks too, and one file reads as one", async () => {
+    const { patches } = await drawFiles("owner", true, { files: 1, bytes: 2048, tasks: 1 });
+    await choice("Images").click();
+    await page.getByRole("option", { name: "Delete after" }).click();
+    await expect
+      .element(page.getByText("This removes 1 file (2 KiB) from 1 archived task now."))
+      .toBeVisible();
+    expect(patches()).toHaveLength(0);
   });
 
   test("a member sees the rows and cannot change them", async () => {

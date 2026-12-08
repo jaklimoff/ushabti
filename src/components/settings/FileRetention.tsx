@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useBoard } from "@/components/board/store";
+import { ConfirmRow } from "@/components/ui/ConfirmRow";
 import { Field, Input, Select } from "@/components/ui/Form";
 import { Row } from "@/components/ui/Layout";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
+import { formatBytes } from "@/lib/attachments";
+import { api } from "@/lib/client";
 import {
   DEFAULT_FILE_RETENTION,
   FILE_KIND_WORDS,
@@ -31,9 +34,20 @@ function daysOf(text: string): number | null {
   return typeof rule === "number" ? rule : null;
 }
 
+type Due = { files: number; bytes: number; tasks: number };
+
+/** "This removes 14 files (820.0 MiB) from 6 archived tasks now." */
+export function dueQuestion(due: Due): string {
+  const files = `${due.files} ${due.files === 1 ? "file" : "files"}`;
+  const tasks = `${due.tasks} archived ${due.tasks === 1 ? "task" : "tasks"}`;
+  return `This removes ${files} (${formatBytes(due.bytes)}) from ${tasks} now.`;
+}
+
 /**
- * How long an archived task keeps each kind of file: one row a kind. Nothing
- * removes a file yet; this stores the rule the sweep will read.
+ * How long an archived task keeps each kind of file: one row a kind. The
+ * hourly sweep reads these rules. A change that would remove files now asks
+ * first, in the row, with the numbers the server counts by the sweep's own
+ * rule; one that removes nothing saves as any field does.
  */
 export function FileRetentionRows({ canEdit }: { canEdit: boolean }) {
   const { data, notify, refresh, send } = useBoard();
@@ -43,9 +57,11 @@ export function FileRetentionRows({ canEdit }: { canEdit: boolean }) {
   const saved = readFileRetention(data.project.fileRetention);
   const url = `/api/projects/${data.project.id}`;
 
-  async function save(kind: FileKind, rule: Retention) {
+  async function save(kind: FileKind, rule: Retention, apply = false) {
     try {
-      await send.patch(url, { fileRetention: { [kind]: rule } });
+      /* `apply` is the yes to the question: the server sweeps this project
+         before it answers, so the files go now and not within the hour. */
+      await send.patch(url, { fileRetention: { [kind]: rule }, ...(apply ? { apply } : {}) });
       await refresh();
       router.refresh();
     } catch (err) {
@@ -62,7 +78,7 @@ export function FileRetentionRows({ canEdit }: { canEdit: boolean }) {
           saved={saved[kind]}
           url={url}
           canEdit={canEdit}
-          save={(rule) => save(kind, rule)}
+          save={(rule, apply) => save(kind, rule, apply)}
         />
       ))}
     </>
@@ -80,8 +96,9 @@ function RetentionRow({
   saved: Retention;
   url: string;
   canEdit: boolean;
-  save: (rule: Retention) => Promise<void>;
+  save: (rule: Retention, apply?: boolean) => Promise<void>;
 }) {
+  const { notify } = useBoard();
   const words = FILE_KIND_WORDS[kind];
   const [days, setDays] = useState(typeof saved === "number" ? String(saved) : "");
   /* Whether this tab typed in the box since its last save: a box that only
@@ -92,9 +109,39 @@ function RetentionRow({
   const shown = typed ? days : typeof saved === "number" ? String(saved) : days;
   const edit = typed ? daysOf(days) : null;
   const owed = edit !== null && edit !== saved ? edit : null;
+  /* The rule a blur or a pick would save, while the row asks about it. */
+  const [asking, setAsking] = useState<{ rule: number; due: Due } | null>(null);
+  /* Only the newest count may raise the question: one that comes back after
+     the box changed again was about other days. */
+  const asked = useRef(0);
+  /*
+   * A closed tab cannot ask, so it sends only days longer than the saved
+   * ones. A longer rule removes nothing the saved one would not remove
+   * within the hour; a shorter one may, and nobody said yes to that.
+   */
   useSaveOnLeave(() =>
-    owed !== null ? { method: "PATCH", url, body: { fileRetention: { [kind]: owed } } } : null,
+    owed !== null && typeof saved === "number" && owed > saved
+      ? { method: "PATCH", url, body: { fileRetention: { [kind]: owed } } }
+      : null,
   );
+
+  /* A rule that keeps saves at once. One that deletes asks the server what
+     it would remove now: nothing saves it, anything raises the question. */
+  async function propose(rule: Retention) {
+    if (rule === "keep") return save(rule);
+    const ask = ++asked.current;
+    let due: Due;
+    try {
+      due = await api.get<Due>(`${url}/files/due?${kind}=${rule}`);
+    } catch (err) {
+      if (ask !== asked.current) return;
+      setDays(typeof saved === "number" ? String(saved) : "");
+      throw err;
+    }
+    if (ask !== asked.current) return;
+    if (due.files === 0) return save(rule);
+    setAsking({ rule, due });
+  }
 
   async function pick(value: string) {
     if (picking) return;
@@ -106,12 +153,39 @@ function RetentionRow({
     if (rule === saved) return;
     setPicking(true);
     try {
-      await save(rule);
+      await propose(rule);
       setTyped(false);
       if (typeof rule === "number") setDays(String(rule));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not count the files.");
     } finally {
       setPicking(false);
     }
+  }
+
+  if (asking) {
+    return (
+      <ConfirmRow
+        question={dueQuestion(asking.due)}
+        confirmLabel="Yes, apply"
+        cancelLabel="Put it back"
+        unasked
+        pending={picking}
+        onConfirm={() => {
+          if (picking) return;
+          setPicking(true);
+          void save(asking.rule, true).finally(() => {
+            setPicking(false);
+            setAsking(null);
+            setDays(String(asking.rule));
+          });
+        }}
+        onCancel={() => {
+          setAsking(null);
+          setDays(typeof saved === "number" ? String(saved) : "");
+        }}
+      />
+    );
   }
 
   return (
@@ -141,7 +215,11 @@ function RetentionRow({
                   setTyped(false);
                   /* Days that are no rule go back to the saved ones. */
                   setDays(String(owed ?? saved));
-                  if (owed !== null) void save(owed);
+                  if (owed !== null) {
+                    void propose(owed).catch((err: unknown) =>
+                      notify(err instanceof Error ? err.message : "Could not count the files."),
+                    );
+                  }
                 }}
               />
               days after the task is archived

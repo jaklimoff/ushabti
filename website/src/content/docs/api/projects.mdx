@@ -92,6 +92,24 @@ characters, trimmed, `""` for none. A change writes a `rules` line on the projec
 and their `hash`, so the rules a run was given can be matched to the change that wrote them. Saving
 the same words again writes nothing.
 
+`fileRetention` is how long an archived task keeps each kind of file: `{ "video": 7 }` for 7 days,
+`"keep"` to keep. The kinds are `video`, `image` and `other`, and only the kinds given change. With
+`"apply": true` beside it, the server removes the files the new rule makes due before it answers,
+rather than at the next hourly pass, and the answer carries how many it removed:
+`{ "ok": true, "removed": 14 }`. Settings sends `apply` only after somebody pressed **Yes, apply**.
+
+## `GET /api/projects/{projectId}/files/due` <Badge text="owner and admins" variant="caution" size="small" />
+
+What a change of `fileRetention` would remove now, counted by the sweep's own rule. The query gives
+the kinds to change, as `?video=7` or `?image=keep`; the other kinds read as saved. It writes
+nothing.
+
+```json title="200"
+{ "files": 14, "bytes": 859832320, "tasks": 6 }
+```
+
+`tasks` is the archived tasks those files are on. A rule that cannot be read is a `400`.
+
 ## `GET /api/projects/{projectId}/agent-rules`
 
 The rules for agents, for any member, a person or an agent. The claim of a run carries the same

@@ -1183,6 +1183,7 @@ export function TaskPanel({
 
               <FilesStrip
                 files={files}
+                archivedAt={shown.archivedAt}
                 meId={user.id}
                 send={counted}
                 reload={reload}

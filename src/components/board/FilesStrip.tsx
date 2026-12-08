@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { formatBytes, isImage, isInline } from "@/lib/attachments";
+import { readFileRetention } from "@/lib/file-retention";
+import { goingLine } from "@/lib/removed-file";
 import { api } from "@/lib/client";
 import { canManage } from "@/lib/roles";
 import type { AttachmentDTO } from "@/lib/types";
@@ -21,12 +23,15 @@ type Send = <T>(write: () => Promise<T>) => Promise<T>;
  */
 export function FilesStrip({
   files,
+  archivedAt = null,
   meId,
   send,
   reload,
   onError,
 }: {
   files: Array<AttachmentDTO & { removed: string | null }>;
+  /** The task's archive, from which its files' days count. */
+  archivedAt?: string | null;
   meId: string;
   send: Send;
   reload: () => Promise<void>;
@@ -38,6 +43,14 @@ export function FilesStrip({
   const [removing, setRemoving] = useState<string | null>(null);
 
   if (files.length === 0) return null;
+  /* An archived task is read-only, so when its files go is only a word,
+     said once above them all rather than on each file. */
+  const going = goingLine(
+    files,
+    archivedAt,
+    readFileRetention(data.project.fileRetention),
+    data.project.timeZone,
+  );
 
   async function remove(file: AttachmentDTO) {
     // A second press while the first is out removes nothing twice.
@@ -59,6 +72,11 @@ export function FilesStrip({
       <div className={styles.blockHead}>
         <Label>Files</Label>
       </div>
+      {going && (
+        <p className={styles.filesGoing} data-testid="files-going" suppressHydrationWarning>
+          {going}
+        </p>
+      )}
       <ul className={styles.files}>
         {files.map((file) =>
           file.removed ? (

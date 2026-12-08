@@ -141,6 +141,11 @@ putting a task back stops the clock, and archiving it again starts it from zero.
 stays, so a description or a comment that showed it reads one quiet line in its place. With several
 replicas only one sweeps at a time.
 
+A change that would remove files at once asks first, with the number of files, their size and the
+archived tasks they are on; **Yes, apply** saves it and removes them before the page answers. A
+change that removes nothing saves as any other field does. An archived task says above its files
+when they go, as in "Videos on this task are removed on 7 Jan".
+
 ### Only for development
 
 | Variable              | Default | What it does                                                                                   |

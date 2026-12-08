@@ -598,6 +598,11 @@ and what is easy to get wrong.
   a session's. Each removal writes one `attachment` line, `action: "removed"`,
   with no actor and `swept: true`, which `concernOf` reads as nobody's, so no
   Inbox rings. A deleted task's files go with the purge, as before.
+  A change in Settings that would remove files at once asks first, with
+  what `dueFiles()` counts by `isDue`, and its **Yes, apply** is the PATCH's
+  `apply: true`, which sweeps that one project before it answers, waiting
+  for the lock rather than skipping. A closed tab cannot ask, so it sends
+  only days longer than the saved ones.
 - **Structure is an admin's; content is shared.** A member — and an agent —
   writes values, comments and runs all day, and may add a property, an option
   and a view. Only a person, and only the owner
