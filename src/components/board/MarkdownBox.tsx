@@ -228,7 +228,7 @@ export function MarkdownBox({
         className={rest.className}
         data-testid={`${testId}-wait`}
         onPointerDown={(e) => {
-          if (!(e.target as Element).closest?.("a"))
+          if (!(e.target as Element).closest?.("a, img"))
             pressed.current = { x: e.clientX, y: e.clientY };
         }}
       >

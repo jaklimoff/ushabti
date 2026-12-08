@@ -364,6 +364,13 @@ class ImageWidget extends WidgetType {
     img.src = this.src;
     img.alt = this.alt;
     img.className = "cm-lp-image";
+    /* A plain press is a look at the image: the panel opens the viewer on
+       the click, and the caret stays where it was, so the line does not turn
+       into its source. The keyboard, or a press past the line's end, still
+       reaches the source. */
+    img.addEventListener("mousedown", (e) => {
+      if (e.button === 0 && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) e.preventDefault();
+    });
     return img;
   }
 }

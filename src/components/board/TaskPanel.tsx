@@ -72,6 +72,7 @@ import { FilesStrip } from "./FilesStrip";
 import { loadLiveEditor, MarkdownBox } from "./MarkdownBox";
 import { withoutUploadLines } from "@/lib/uploads";
 import { previewContextFor } from "@/lib/live-context";
+import { useImageViewer } from "./useImageViewer";
 import type { TextBox } from "./Mentions";
 import { MentionText } from "./MentionText";
 import { useBoard, useCardLook, usePresence } from "./store";
@@ -256,6 +257,14 @@ export function TaskPanel({
       archivedAt: row.archivedAt ?? null,
     };
   }, [archivedRow, boardTask, detail, liveTask]);
+
+  /* An image of this task opens over the page, in the order the panel draws them. */
+  const viewer = useImageViewer(
+    taskId,
+    shown?.description ?? "",
+    detail?.comments,
+    detail?.attachments,
+  );
 
   /* The clock the archived row reads. It ticks only while that row is drawn,
      so "just now" becomes "1 minute ago" without a reload and nothing else
@@ -772,7 +781,9 @@ export function TaskPanel({
       data-drawer-panel
       ref={panelRef}
       aria-label={`Task ${shown.key}`}
+      onClick={viewer.onClick}
     >
+      {viewer.node}
       {/* The panel is dragged wider by its own left edge. There is no handle
           to look at: the cursor over the line is the whole invitation. */}
       <div

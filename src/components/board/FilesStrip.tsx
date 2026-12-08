@@ -9,6 +9,7 @@ import { ConfirmRow } from "@/components/ui/ConfirmRow";
 import { useBoard } from "./store";
 import styles from "./panel.module.css";
 import { Label } from "@/components/ui/Form";
+import { VIEW_IMAGE } from "./useImageViewer";
 
 type Send = <T>(write: () => Promise<T>) => Promise<T>;
 
@@ -78,6 +79,7 @@ export function FilesStrip({
                 target="_blank"
                 rel="noopener noreferrer"
                 title={`Open ${file.name}`}
+                {...(isImage(file.mime) ? { [VIEW_IMAGE]: file.id } : {})}
               >
                 <Thumb file={file} />
                 <span className={styles.fileName}>{file.name}</span>

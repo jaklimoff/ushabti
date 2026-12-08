@@ -184,6 +184,8 @@
   /* The task panel over the board: its edge is a border, so only the lift. */
   --shadow-drawer: -2px 0 4px rgba(0, 0, 0, 0.25), -18px 0 48px rgba(0, 0, 0, 0.5);
   /* A sticky head over rows that scrolled under it. */
+  /* The dark under an image opened over the page, in either theme. */
+  --scrim: rgba(6, 7, 9, 0.9);
   --shadow-scrolled: 0 6px 12px -8px rgba(0, 0, 0, 0.6);
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
@@ -216,6 +218,8 @@
   --z-tip: 70;
   /* Every drawer on a phone, full height, over the sheet and the bar. */
   --z-drawer-phone: 120;
+  /* The image viewer, over the whole page, a drawer on a phone too. */
+  --z-viewer: 125;
   /* Toasts say what failed, so they show above an open drawer too. */
   --z-toast: 130;
   /* A carried card or row, above everything, a toast too. dnd-kit's
