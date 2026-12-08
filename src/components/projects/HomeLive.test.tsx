@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { useRouter } from "next/navigation";
 import { ME } from "@/test/board";
+import { keyboardDrag } from "@/test/keys";
 import { BURST_MS } from "@/lib/home-live";
 import { SidebarProvider } from "@/components/ui/SidebarProvider";
 import { ProjectList, type ProjectRow } from "./ProjectList";
@@ -141,13 +142,7 @@ describe("Home, live", () => {
     await expect.poll(() => refresh.mock.calls.length).toBe(1);
 
     const grip = page.getByRole("button", { name: "Move the project Harbour" });
-    (grip.element() as HTMLElement).focus();
-    await userEvent.keyboard(" ");
-    await expect.element(grip).toHaveAttribute("aria-pressed", "true");
-    await pause(50);
-    await userEvent.keyboard("{ArrowRight}");
-    await pause(100);
-    await userEvent.keyboard(" ");
+    await keyboardDrag(grip, "{ArrowRight}");
     await expect.poll(names).toEqual(["Lighthouse", "Harbour", "Quay"]);
     await expect.poll(() => held.length).toBe(1);
 

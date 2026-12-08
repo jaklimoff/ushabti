@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { commands, page, userEvent, type Locator } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { ME, newProject, renderWithBoard } from "@/test/board";
-import { keysUntil } from "@/test/keys";
+import { keyboardDrag, keysUntil } from "@/test/keys";
 import { keyTint } from "@/lib/colors";
 import type { ListSummary } from "@/lib/lists";
 import type { ChartChoice, ChartDTO } from "@/lib/charts";
@@ -59,24 +59,6 @@ const names = () =>
     .getByTestId("project-card")
     .elements()
     .map((card) => rows.find((r) => card.textContent?.includes(r.name))?.name);
-
-/* The lift is waited for, then the move: dnd-kit measures the cards in the
-   frame after the lift, which nothing on the page says. */
-async function keyboardDrag(grip: Locator, arrow: string) {
-  const el = grip.element() as HTMLElement;
-  await keysUntil(el, " ", () => el.getAttribute("aria-pressed") === "true");
-  await expect.element(grip).toHaveAttribute("aria-pressed", "true");
-  await pause(50);
-  const before = (grip.element() as HTMLElement).getBoundingClientRect();
-  await userEvent.keyboard(arrow);
-  await expect
-    .poll(() => {
-      const now = (grip.element() as HTMLElement).getBoundingClientRect();
-      return Math.abs(now.x - before.x) + Math.abs(now.y - before.y);
-    })
-    .toBeGreaterThan(8);
-  await userEvent.keyboard(" ");
-}
 
 describe("The projects on Home", () => {
   test("move with the keyboard, and the move names the project it landed after", async () => {
