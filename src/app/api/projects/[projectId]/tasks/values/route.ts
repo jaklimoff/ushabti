@@ -128,15 +128,17 @@ export const POST = route<Ctx>(async (req, ctx) => {
         set: { value: sql`excluded.value` },
       });
     await tx.update(tasks).set({ updatedAt: new Date() }).where(inArray(tasks.id, touched));
-    const lines = await Promise.all(
-      writes.map(async (w) => ({
+    /* One at a time: a line may read through tx, which is one pg client. */
+    const lines = [];
+    for (const w of writes) {
+      lines.push({
         projectId,
         taskId: w.taskId,
         actorId: user.id,
         kind: "value",
         data: await changeLine(property, before.get(w.taskId), w.value, tx, describe),
-      })),
-    );
+      });
+    }
     /* One line on each task, the same kind and the same shape the task route
        writes, because the history of a task says what happened to it however
        it happened. Through the funnel, so the webhook rings for each one, and

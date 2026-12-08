@@ -21,35 +21,34 @@ async function readSetups(
 ): Promise<Map<string, Setup & { project: Setup["project"] & { name: string } }>> {
   const out = new Map<string, Setup & { project: Setup["project"] & { name: string } }>();
   if (ids.length === 0) return out;
-  const [rows, props, viewRows] = await Promise.all([
-    reader.select().from(projects).where(inArray(projects.id, ids)),
-    reader
-      .select({
-        id: properties.id,
-        projectId: properties.projectId,
-        name: properties.name,
-        type: properties.type,
-        position: properties.position,
-        config: properties.config,
-      })
-      .from(properties)
-      .where(inArray(properties.projectId, ids))
-      .orderBy(byPos(properties.position)),
-    reader
-      .select({
-        projectId: views.projectId,
-        name: views.name,
-        kind: views.kind,
-        groupById: views.groupById,
-        position: views.position,
-        isDefault: views.isDefault,
-        config: views.config,
-        cardView: views.cardView,
-      })
-      .from(views)
-      .where(inArray(views.projectId, ids))
-      .orderBy(byPos(views.position)),
-  ]);
+  /* One after another: a reader may be a transaction, which is one pg client. */
+  const rows = await reader.select().from(projects).where(inArray(projects.id, ids));
+  const props = await reader
+    .select({
+      id: properties.id,
+      projectId: properties.projectId,
+      name: properties.name,
+      type: properties.type,
+      position: properties.position,
+      config: properties.config,
+    })
+    .from(properties)
+    .where(inArray(properties.projectId, ids))
+    .orderBy(byPos(properties.position));
+  const viewRows = await reader
+    .select({
+      projectId: views.projectId,
+      name: views.name,
+      kind: views.kind,
+      groupById: views.groupById,
+      position: views.position,
+      isDefault: views.isDefault,
+      config: views.config,
+      cardView: views.cardView,
+    })
+    .from(views)
+    .where(inArray(views.projectId, ids))
+    .orderBy(byPos(views.position));
   const options = props.length
     ? await reader
         .select({

@@ -203,10 +203,11 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
       throw new HttpError(400, "Defaults must be an object of type option ids and values.");
     }
-    const [[project], all] = await Promise.all([
-      tx.select({ typeBy: projects.typeBy }).from(projects).where(eq(projects.id, projectId)),
-      loadProperties(projectId, tx),
-    ]);
+    const [project] = await tx
+      .select({ typeBy: projects.typeBy })
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    const all = await loadProperties(projectId, tx);
     const property = all.find((p) => p.id === propertyId);
     const typeById = readTypeBy(project?.typeBy, all);
     if (!property) throw new HttpError(404, "Property not found.");
@@ -293,11 +294,12 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
  */
 async function setShownOnCard(projectId: string, propertyId: string, shown: boolean) {
   await withProjectLock(projectId, async (tx) => {
-    const [[project], propertyList, groupById] = await Promise.all([
-      tx.select({ cardView: projects.cardView }).from(projects).where(eq(projects.id, projectId)),
-      loadProperties(projectId, tx),
-      defaultGroupById(projectId, tx),
-    ]);
+    const [project] = await tx
+      .select({ cardView: projects.cardView })
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    const propertyList = await loadProperties(projectId, tx);
+    const groupById = await defaultGroupById(projectId, tx);
 
     const property = propertyList.find((p) => p.id === propertyId);
     if (!property) return;

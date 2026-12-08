@@ -19,16 +19,14 @@ export async function writeLook(
   source: string,
   parts: LookParts,
 ): Promise<CardView | null> {
-  const [here, there, groupHere, groupThere, rows] = await Promise.all([
-    loadProperties(target, tx),
-    loadProperties(source, tx),
-    defaultGroupById(target, tx),
-    defaultGroupById(source, tx),
-    tx
-      .select({ id: projects.id, cardView: projects.cardView })
-      .from(projects)
-      .where(inArray(projects.id, [target, source])),
-  ]);
+  const here = await loadProperties(target, tx);
+  const there = await loadProperties(source, tx);
+  const groupHere = await defaultGroupById(target, tx);
+  const groupThere = await defaultGroupById(source, tx);
+  const rows = await tx
+    .select({ id: projects.id, cardView: projects.cardView })
+    .from(projects)
+    .where(inArray(projects.id, [target, source]));
   const savedOf = (id: string) => rows.find((r) => r.id === id)?.cardView ?? null;
   const match = matchLook(here, there);
 

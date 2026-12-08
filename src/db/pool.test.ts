@@ -37,7 +37,26 @@ describe("One of each per process", () => {
     const { pool } = await import("./index");
     expect(pool.options.connectionTimeoutMillis).toBe(10_000);
     expect(pool.listenerCount("error")).toBeGreaterThan(0);
-    expect(pool.listenerCount("connect")).toBeGreaterThan(0);
+  });
+
+  it("hands a new client out only once its limits are answered", async () => {
+    const { pool } = await import("./index");
+    let answer = () => {};
+    const said: string[] = [];
+    const client = {
+      query: (q: string) => {
+        said.push(q);
+        return new Promise<void>((resolve) => (answer = resolve));
+      },
+    };
+    const done = vi.fn();
+    pool.options.verify!(client as never, done);
+    expect(said).toEqual([timeoutSettings(false)]);
+    await Promise.resolve();
+    expect(done).not.toHaveBeenCalled();
+    answer();
+    await vi.waitFor(() => expect(done).toHaveBeenCalledWith());
+    expect(pool.listenerCount("connect")).toBe(0);
   });
 
   it("sets the limits again at the start of every transaction", async () => {

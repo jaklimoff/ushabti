@@ -1147,20 +1147,25 @@ export async function loadProperties(projectId: string, tx?: Tx): Promise<Proper
  */
 export async function loadRawProperties(projectId: string, tx?: Tx): Promise<PropertyDTO[]> {
   const handle = tx ?? db;
-  const [propRows, optRows] = await Promise.all([
+  const propRows = () =>
     handle
       .select()
       .from(properties)
       .where(eq(properties.projectId, projectId))
-      .orderBy(byPos(properties.position)),
+      .orderBy(byPos(properties.position));
+  const optRows = () =>
     handle
       .select(optionColumns)
       .from(propertyOptions)
       .innerJoin(properties, eq(properties.id, propertyOptions.propertyId))
       .where(eq(properties.projectId, projectId))
-      .orderBy(byPos(propertyOptions.position)),
-  ]);
-  return rawWithOptions(propRows, optRows);
+      .orderBy(byPos(propertyOptions.position));
+  /* A transaction is one pg client, which runs one statement at a time: two
+     at once is a warning on pg@8 and an error on pg@9. Without one, each read
+     takes a client of its own from the pool. */
+  if (tx) return rawWithOptions(await propRows(), await optRows());
+  const [props, opts] = await Promise.all([propRows(), optRows()]);
+  return rawWithOptions(props, opts);
 }
 
 type PropRow = typeof properties.$inferSelect;

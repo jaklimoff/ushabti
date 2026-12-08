@@ -48,5 +48,7 @@ describe("row locks", () => {
     await lockTasks(tx as unknown as Tx, ["b", "a", "b"]).catch(() => undefined);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatch(/order by "tasks"\."id" asc for no key update$/);
-  });
+    /* A cold PGlite and the module graph of the lock, on a machine running the
+       whole suite: five seconds ran out once (USH-613's first check). */
+  }, 20_000);
 });

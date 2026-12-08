@@ -21,21 +21,27 @@ function makePool(): Pool {
     max: maxConnections,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: TIMEOUTS.connectMs,
+    /* The limits for the session. They are sent as a statement and not as
+       startup options, because PgBouncer refuses a startup option it does not
+       know. Behind a pooler in transaction mode a session setting may land on
+       another server connection, so every transaction sets them again below.
+       Sent here, the pool hands the client out only once they are answered.
+       From a "connect" listener they went out unawaited, and the first query
+       queued behind them on the busy client: pg@8 warns, pg@9 throws. A
+       failure is logged and the client is still handed out, as before. */
+    verify: (client, done) => {
+      client.query(timeoutSettings(false)).then(
+        () => done(),
+        (err: unknown) => {
+          log("error", "db-connect", { error: err instanceof Error ? err : String(err) });
+          done();
+        },
+      );
+    },
   });
   /* A connection that dies while idle in the pool is reported here. Unheard,
      it is an uncaught error and takes the whole process down. */
   made.on("error", (err) => log("error", "db-idle", { error: err }));
-  /* The limits for the session. They are sent as a statement and not as
-     startup options, because PgBouncer refuses a startup option it does not
-     know. Behind a pooler in transaction mode a session setting may land on
-     another server connection, so every transaction sets them again below. */
-  made.on("connect", (client) => {
-    client
-      .query(timeoutSettings(false))
-      .catch((err: unknown) =>
-        log("error", "db-connect", { error: err instanceof Error ? err : String(err) }),
-      );
-  });
   return made;
 }
 

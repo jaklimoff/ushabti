@@ -86,19 +86,18 @@ export async function projectShape(
   tx?: Tx,
 ): Promise<ProjectShape> {
   const handle = tx ?? db;
-  const [propertyRows, memberRows, groupPropertyId, importLines] = await Promise.all([
-    loadProperties(projectId, tx),
-    handle
-      .select({ id: users.id, name: users.name })
-      .from(projectMembers)
-      .innerJoin(users, eq(users.id, projectMembers.userId))
-      .where(eq(projectMembers.projectId, projectId)),
-    defaultGroupById(projectId, tx),
-    handle
-      .select({ taskId: activity.taskId, data: activity.data })
-      .from(activity)
-      .where(and(eq(activity.projectId, projectId), eq(activity.kind, "import"))),
-  ]);
+  /* One after another: inside a transaction they share one pg client. */
+  const propertyRows = await loadProperties(projectId, tx);
+  const memberRows = await handle
+    .select({ id: users.id, name: users.name })
+    .from(projectMembers)
+    .innerJoin(users, eq(users.id, projectMembers.userId))
+    .where(eq(projectMembers.projectId, projectId));
+  const groupPropertyId = await defaultGroupById(projectId, tx);
+  const importLines = await handle
+    .select({ taskId: activity.taskId, data: activity.data })
+    .from(activity)
+    .where(and(eq(activity.projectId, projectId), eq(activity.kind, "import")));
 
   return {
     properties: propertyRows.map((p) => ({

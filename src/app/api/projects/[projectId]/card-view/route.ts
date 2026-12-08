@@ -37,10 +37,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   }
 
   const cardView = await withProjectLock(projectId, async (tx) => {
-    const [properties, groupById] = await Promise.all([
-      loadProperties(projectId, tx),
-      defaultGroupById(projectId, tx),
-    ]);
+    const properties = await loadProperties(projectId, tx);
+    const groupById = await defaultGroupById(projectId, tx);
     const read = readCardView(input.cardView, properties, groupById);
     await tx.update(projects).set({ cardView: read }).where(eq(projects.id, projectId));
     return read;
