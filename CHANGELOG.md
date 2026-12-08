@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.70.0 — 2026-12-08
+
 ### Fixed
 
 - **A link to a task opens on a styled panel.** The panel used to show as plain text down the right edge for a moment, until the page's scripts came.
