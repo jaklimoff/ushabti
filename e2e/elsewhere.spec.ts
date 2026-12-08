@@ -8,8 +8,11 @@ import { createProject, gotoSettings, inDatabase, register, unique } from "./hel
  * every ping, an agent never hears it, and the board never reads itself on it.
  */
 
-/** The stream's own ping, `LISTEN_TOUCH_MS`, with room to spare. */
-const PING = 25_000;
+/**
+ * The stream's own ping: `LISTEN_TOUCH_MS` on a board, and the shorter
+ * `USHABTI_STREAM_PING_MS` that playwright.config.ts gives the server it starts.
+ */
+const PING = Number(process.env.USHABTI_STREAM_PING_MS) || 25_000;
 
 type Heard = { event: string; data: unknown }[];
 

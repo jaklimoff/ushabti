@@ -33,9 +33,13 @@ programs:
     use: setmaat:loop
     critical: true
     with:
-      # The fast checks, then the @smoke tests and the specs the task changed,
-      # on a throwaway server of the task's own build (.setmaat/e2e.sh), at low
-      # priority (.setmaat/check.sh, the owner, 2026-10-08). The whole suite runs once a batch, before the push (.setmaat/e2e.sh).
+      # Format and lint with their caches, types, the unit tests the change
+      # reaches, then on a throwaway server of the task's own build
+      # (.setmaat/e2e.sh) the @smoke tests, the specs the task changed and the
+      # specs that failed the round before; every spec once when the harness
+      # changed. At low priority, four Playwright workers at most
+      # (.setmaat/check.sh, the owner, 2026-10-08; USH-622). Every unit test and
+      # every spec run in the release check, before the push.
       check: sh .setmaat/check.sh
       # One check at a time on this host, for all its loops (Setmaat decision SET-557).
       check_lock: host

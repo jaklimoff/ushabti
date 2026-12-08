@@ -1,41 +1,92 @@
 #!/bin/sh
-# The loop's check for one task (the owner, 2026-10-08): the fast
-# checks, then the @smoke tests and every spec the task changed, on a throwaway
-# server of this checkout's own build (.setmaat/e2e.sh), so a worktree checks
-# its own code. Under five minutes is the goal; the whole suite runs once per
-# batch, before the push, and for a task that changed the harness of the specs.
-# nice, because other projects' agents share this Mac.
+# The loop's check for one task (the owner, 2026-10-08; USH-622). Under five
+# minutes is the goal, on the first round and on every round after it. It runs:
+#
+# - format, lint and types, with Prettier's and ESLint's caches kept between
+#   rounds in node_modules/.cache, which git ignores;
+# - the unit tests the change reaches (vitest --changed against the merge base
+#   with main), and all of them when vitest.config.ts, src/test/, package.json
+#   or package-lock.json changed;
+# - on a throwaway server of this checkout's own build (.setmaat/e2e.sh): the
+#   @smoke specs, the specs the task changed and the specs that failed in the
+#   round before. Every spec runs instead when the harness changed since main
+#   and since the round before: e2e/helpers.ts, src/test/fixtures, or
+#   playwright.config.ts outside `webServer.env` (.setmaat/rounds.mjs says
+#   why the server's environment is left out).
+#
+# What a round skips the release check runs (.setmaat/release/unit.sh and
+# .setmaat/e2e.sh, every unit test and every spec), and so does CI after the
+# push, so nothing red reaches a release. nice, and at most four Playwright
+# workers (e2e.sh), because other projects' agents share this Mac.
+#
+# `sh .setmaat/check.sh --plan` prints what a round would run and runs nothing.
 set -eu
 cd "$(dirname "$0")/.."
 
-npm run format:check
-npm run lint
-npm run typecheck
-# No unit test reaches the dev database: npm test passed with
-# DATABASE_URL=postgres://invalid on 2026-10-12 (USH-315).
-npm test
+plan=""
+[ "${1:-}" = "--plan" ] && plan=1
+run() {
+  if [ -n "$plan" ]; then echo "plan: $*"; else "$@"; fi
+}
 
 # What the task changed: its commits since main, edits not committed yet, and
 # new files. The base is the local main, which runs ahead of origin in a batch.
 base=$(git merge-base main HEAD)
 changed=$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
 
-# A change to the harness of the specs can break any of them, so it runs every
-# spec (USH-310). e2e.sh takes the lock itself.
-if printf "%s\n" "$changed" | grep -qE '^(e2e/helpers\.ts|src/test/fixtures|playwright\.config\.ts)'; then
-  echo "check: the e2e harness changed, so every spec, the CI way (.setmaat/e2e.sh)"
-  start=$(date +%s)
-  status=0
-  sh .setmaat/e2e.sh || status=$?
-  echo "check: e2e.sh took $(($(date +%s) - start))s"
-  exit "$status"
+# The round before, kept per branch outside the worktree, so the next builder
+# of the same branch goes on from it.
+branch=$(git rev-parse --abbrev-ref HEAD)
+state="${USHABTI_CHECK_STATE:-$HOME/.local/state/ushabti/checks}/$(printf "%s" "$branch" | tr '/' '_').json"
+
+run nice -n 10 npm run format:check -- --cache --cache-location node_modules/.cache/prettier/.prettier-cache
+run nice -n 10 npm run lint -- --cache --cache-location node_modules/.cache/eslint/ --cache-strategy content
+run nice -n 10 npm run typecheck
+
+# No unit test reaches the dev database: npm test passed with
+# DATABASE_URL=postgres://invalid on 2026-10-12 (USH-315).
+if printf "%s\n" "$changed" | grep -qE '^(vitest\.config\.ts|src/test/|package(-lock)?\.json$)'; then
+  echo "check: the unit tests' setup changed, so every unit test"
+  run nice -n 10 npm test
+else
+  # Vitest follows the imports from each changed file to the tests that reach
+  # it. A test that failed in a round is reached again in the next, because
+  # the diff against main still holds the file that reached it.
+  echo "check: the unit tests the change reaches, since $base"
+  run nice -n 10 npm test -- --changed "$base" --passWithNoTests
 fi
 
-# One run: Playwright's --grep reads the file name too, so a spec the task
-# changed joins the smoke tests by its name. e2e.sh takes the lock.
-grep='@smoke'
-for f in $(printf "%s\n" "$changed" | grep -E '^e2e/.*\.spec\.ts$' || true); do
-  [ -f "$f" ] && grep="$grep|$(basename "$f" | sed 's/\./\\./g')"
-done
-echo "check: e2e --grep \"$grep\""
-sh .setmaat/e2e.sh --grep "$grep"
+was=$(node .setmaat/rounds.mjs get "$state" harness)
+now=$(node .setmaat/rounds.mjs harness)
+if [ "$now" != "$(node .setmaat/rounds.mjs harness "$base")" ] && [ "$now" != "$was" ]; then
+  # A change to the harness of the specs can break any of them (USH-310), once:
+  # a later round with the same harness runs what failed in this one.
+  echo "check: the e2e harness changed, so every spec, the CI way (.setmaat/e2e.sh)"
+  set --
+else
+  # One run: Playwright's --grep reads the file name too, so a spec joins the
+  # smoke tests by its name.
+  specs=$( { printf "%s\n" "$changed" | grep -E '^e2e/.*\.spec\.ts$' | sed 's#^e2e/##'; node .setmaat/rounds.mjs get "$state" failed; } | sort -u)
+  grep='@smoke'
+  for f in $specs; do
+    [ -f "e2e/$f" ] && grep="$grep|$(basename "$f" | sed 's/\./\\./g')"
+  done
+  [ -z "$was" ] || echo "check: a later round: the smoke tests, the task's specs, and what failed before"
+  echo "check: e2e --grep \"$grep\""
+  set -- --grep "$grep"
+fi
+[ -z "$plan" ] || { echo "plan: sh .setmaat/e2e.sh${*:+ $*}"; exit 0; }
+
+# The JSON report says which specs failed, for the next round. A run that
+# never reached Playwright writes none, and the round before stands.
+report="$(pwd)/test-results/check.json"
+rm -f "$report"
+start=$(date +%s)
+status=0
+PLAYWRIGHT_JSON_OUTPUT_FILE="$report" sh .setmaat/e2e.sh --reporter=list,json "$@" || status=$?
+echo "check: e2e.sh took $(($(date +%s) - start))s"
+if failed=$(node .setmaat/rounds.mjs failed "$report"); then
+  node .setmaat/rounds.mjs put "$state" "harness=$now" "failed=$failed"
+  [ -z "$failed" ] || echo "check: failed, and run again next round: $(echo $failed)"
+fi
+exit "$status"

@@ -287,11 +287,12 @@ function useLive(projects: ProjectRow[]): Live {
   });
 
   const working = projects.some((p) => (p.pulse?.agents.names.length ?? 0) > 0);
+  const every = useSidebar()?.look ?? SILENCE_CHECK_MS;
   useEffect(() => {
     if (!working) return;
-    const look = setInterval(() => reader.current?.ring(), SILENCE_CHECK_MS);
+    const look = setInterval(() => reader.current?.ring(), every);
     return () => clearInterval(look);
-  }, [working]);
+  }, [working, every]);
 
   return {
     writes,

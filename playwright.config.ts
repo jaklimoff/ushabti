@@ -34,6 +34,16 @@ if (process.env.CI && !process.env.USHABTI_TEST_SMTP_PORT) {
 }
 const smtpPort = process.env.USHABTI_TEST_SMTP_PORT;
 
+// Two timers a spec would otherwise wait out: the stream's ping, 25 s on a
+// board, and Home's own look while an agent works, 30 s. The server Playwright
+// starts takes shorter ones, and they are set here so that the workers read
+// the same numbers: `elsewhere.spec.ts` and `home-live.spec.ts` wait for them.
+// A reused dev server keeps a board's, and so do the specs.
+if (process.env.CI) {
+  process.env.USHABTI_STREAM_PING_MS ??= "2000";
+  process.env.USHABTI_SILENCE_CHECK_MS ??= "5000";
+}
+
 // The one SMTP port is one listener at a time, so the specs that open it run
 // in a project of their own, one file after another. Everything else shares
 // nothing but the database, where each test makes its own user and project.
@@ -75,6 +85,12 @@ export default defineConfig({
       USHABTI_GATEWAY_HEADERS: "CF-Access-Client-Id,CF-Access-Client-Secret",
       // The file sweep runs hourly on a board; e2e/file-sweep.spec.ts waits for it.
       USHABTI_FILE_SWEEP_MS: "2000",
+      ...(process.env.USHABTI_STREAM_PING_MS
+        ? { USHABTI_STREAM_PING_MS: process.env.USHABTI_STREAM_PING_MS }
+        : {}),
+      ...(process.env.USHABTI_SILENCE_CHECK_MS
+        ? { USHABTI_SILENCE_CHECK_MS: process.env.USHABTI_SILENCE_CHECK_MS }
+        : {}),
       ...(smtpPort
         ? {
             SMTP_URL: `smtp://127.0.0.1:${smtpPort}`,

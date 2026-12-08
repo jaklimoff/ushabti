@@ -55,6 +55,8 @@ type Sidebar = {
   /** A page that already holds a stream lends it, so a tab holds one. */
   lend: (source: EventSource) => () => void;
   hear: (listener: Hear) => () => void;
+  /** How often Home and the sidebar look on their own while an agent works. */
+  look: number;
 };
 
 const SidebarContext = createContext<Sidebar | null>(null);
@@ -83,12 +85,15 @@ export function SidebarProvider({
   inbox: givenInbox = NO_INBOX,
   lists: givenLists,
   folded: givenFolded,
+  look = SILENCE_CHECK_MS,
   children,
 }: {
   projects: ProjectNow[];
   inbox?: InboxCount;
   lists: SidebarList[];
   folded: boolean;
+  /** The server's interval: the end to end server looks sooner. */
+  look?: number;
   children: React.ReactNode;
 }) {
   const path = usePathname();
@@ -298,12 +303,12 @@ export function SidebarProvider({
 
   useEffect(() => {
     if (!working) return;
-    const look = setInterval(() => {
+    const timer = setInterval(() => {
       reader.current?.ring();
       setOwned((was) => (was ? { ...was, now: Date.now() } : was));
-    }, SILENCE_CHECK_MS);
-    return () => clearInterval(look);
-  }, [working]);
+    }, look);
+    return () => clearInterval(timer);
+  }, [working, look]);
 
   const value = useMemo<Sidebar>(
     () => ({
@@ -318,8 +323,9 @@ export function SidebarProvider({
       own,
       lend,
       hear,
+      look,
     }),
-    [drawn, inbox, inboxSeen, lists, current, folded, toggle, own, lend, hear],
+    [drawn, inbox, inboxSeen, lists, current, folded, toggle, own, lend, hear, look],
   );
 
   return <SidebarContext.Provider value={value}>{children}</SidebarContext.Provider>;

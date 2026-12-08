@@ -5,7 +5,8 @@ import { lookForWebhooks } from "@/lib/webhooks";
 import { HttpError } from "@/lib/auth";
 import { isPresence, publish, subscribe } from "@/lib/events";
 import { followMemberships, type Following } from "@/lib/following";
-import { LISTEN_TOUCH_MS, readClientId } from "@/lib/presence";
+import { streamPingMs } from "@/lib/intervals";
+import { readClientId } from "@/lib/presence";
 import { holdStream, isStopping } from "@/lib/shutdown";
 import { holderOf, stillAllowed, type Holder } from "@/lib/stream-access";
 
@@ -179,7 +180,7 @@ export async function GET(req: Request, ctx: Ctx) {
            webhook retry that has fallen due. */
         kickAskMail();
         lookForWebhooks();
-      }, LISTEN_TOUCH_MS);
+      }, streamPingMs());
     },
     cancel() {
       close();

@@ -2,7 +2,7 @@ import { fail, humanOnly } from "@/lib/api";
 import { HttpError, requireActor } from "@/lib/auth";
 import { isPresence } from "@/lib/events";
 import { followMemberships, type Following } from "@/lib/following";
-import { LISTEN_TOUCH_MS } from "@/lib/presence";
+import { streamPingMs } from "@/lib/intervals";
 import { holdStream, isStopping } from "@/lib/shutdown";
 import { holderOf, stillAllowed, type Holder } from "@/lib/stream-access";
 
@@ -109,7 +109,7 @@ export async function GET(req: Request) {
           .catch(() => {
             /* the next ping tries again */
           });
-      }, LISTEN_TOUCH_MS);
+      }, streamPingMs());
     },
     cancel() {
       close();

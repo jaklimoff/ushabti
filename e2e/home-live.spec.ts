@@ -7,6 +7,13 @@ import { backdateRun, createProject, gotoSettings, register, unique } from "./he
  * because going silent rings nothing.
  */
 
+/**
+ * How often Home looks on its own while an agent works: `SILENCE_CHECK_MS` on
+ * a board, and the shorter `USHABTI_SILENCE_CHECK_MS` that playwright.config.ts
+ * gives the server it starts.
+ */
+const LOOK = Number(process.env.USHABTI_SILENCE_CHECK_MS) || 30_000;
+
 async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
   await gotoSettings(page, projectId, "people");
   await page.getByLabel("Name of the new agent").fill(name);
@@ -88,11 +95,11 @@ test.describe("Home follows every project live", () => {
     await page.screenshot({ path: testInfo.outputPath("seen-home-live.png") });
   });
 
-  test("a run that falls silent shows on Home within a minute, with nothing else changing", async ({
+  test("a run that falls silent shows on Home within one look, with nothing else changing", async ({
     page,
     request,
   }, testInfo) => {
-    test.setTimeout(120_000);
+    test.setTimeout(2 * LOOK + 60_000);
     await register(page, "Silence Watcher");
     const projectId = await createProject(page, unique("Silent"));
     const token = await connectAgent(page, projectId, "Worker");
@@ -116,7 +123,7 @@ test.describe("Home follows every project live", () => {
        table, so nothing rings. */
     await backdateRun(runId, 10);
     await expect(card.getByTestId("project-agents")).toHaveText("Worker silent", {
-      timeout: 60_000,
+      timeout: 2 * LOOK,
     });
     await page.screenshot({ path: testInfo.outputPath("seen-home-silent.png") });
   });

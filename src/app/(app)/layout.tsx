@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { inboxCount } from "@/lib/inbox-read";
+import { silenceCheckMs } from "@/lib/intervals";
 import { listsOf } from "@/lib/lists-load";
 import { listProjectsNow } from "@/lib/queries";
 import { FOLD_COOKIE, readFolded } from "@/lib/sidebar";
@@ -32,6 +33,7 @@ export default async function SignedInLayout({ children }: { children: React.Rea
       inbox={inbox}
       lists={lists.map((l) => ({ id: l.id, name: l.name }))}
       folded={readFolded(jar.get(FOLD_COOKIE)?.value)}
+      look={silenceCheckMs()}
     >
       <div className={styles.frame}>
         <Sidebar />
