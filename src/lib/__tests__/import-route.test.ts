@@ -2,15 +2,16 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/db", () => import("@/test/db"));
+vi.mock("@/db", () => import("./counted-db"));
 vi.mock("next/headers", () => import("@/test/headers"));
 
-const { api, board, ok, person, project } = await import("@/test/route");
+const { api, board, join, ok, person, project } = await import("@/test/route");
+const { statements } = await import("./counted-db");
 const { readTrello } = await import("@/lib/import/trello");
 const { applyImport } = await import("@/lib/import/apply");
 const { db } = await import("@/db");
 const { taskLinks } = await import("@/db/schema");
-const { eq } = await import("drizzle-orm");
+const { eq, sql } = await import("drizzle-orm");
 
 /*
  * What an import writes. Each test here was a test of `e2e/import.spec.ts`
@@ -159,6 +160,73 @@ describe("A board from another source", () => {
     const status = read.properties.find((x) => x.name === "Status")!;
     expect(read.tasks.find((t) => t.title === "Nowhere yet")!.values).not.toHaveProperty(status.id);
     expect(read.tasks.find((t) => t.title === "In a list")!.values[status.id]).toBeTruthy();
+  });
+});
+
+describe("A large import", () => {
+  /* Every card set on one member, so every task writes a follow. */
+  function assigned(count: number) {
+    const read = readTrello(readFileSync(FIXTURE, "utf8"));
+    if (!read.ok) throw new Error(read.said);
+    const base = read.board.cards[0];
+    return {
+      ...read.board,
+      members: [{ id: "grace", name: "Grace Hopper" }],
+      cards: Array.from({ length: count }, (_, i) => ({
+        ...base,
+        id: `card-${i}`,
+        shortLink: `c${i}`,
+        name: `Card ${i}`,
+        pos: i,
+        closed: false,
+        parentId: null,
+        labelIds: [],
+        memberIds: ["grace"],
+        checklist: [],
+        comments: [],
+      })),
+    };
+  }
+
+  async function cost(count: number) {
+    const owner = await person("Ada Lovelace");
+    const p = await project(owner);
+    const grace = await person("Grace Hopper");
+    await join(p.id, grace, "member");
+    statements.reset();
+    const made = await applyImport({
+      projectId: p.id,
+      actorId: owner.id,
+      board: assigned(count),
+      ask: {},
+    });
+    expect(made.tasks).toBe(count);
+    const followed = await db.execute(sql`
+      select count(*)::int as n from task_followers f join tasks t on t.id = f.task_id
+       where t.project_id = ${p.id} and f.user_id = ${grace.id} and f.reason = 'set'`);
+    expect(followed.rows[0]).toEqual({ n: count });
+    return {
+      all: statements.all,
+      tasks: statements.of("insert tasks"),
+      values: statements.of("insert task_values"),
+      lines: statements.of("insert activity"),
+      follows: statements.of("insert task_followers"),
+    };
+  }
+
+  it("runs as many statements for a few assigned tasks as for many, beyond the batches", async () => {
+    // A task holds two values here, its column and its assignee.
+    const few = await cost(20);
+    expect(await cost(240)).toEqual(few);
+    expect(few).toMatchObject({ tasks: 1, values: 1, lines: 1, follows: 1 });
+
+    /* 2,000 tasks go in batches of 500: four of tasks, eight of values, five
+       of their 2,001 lines, four of follows, and four reads each of the
+       people they hold and of their followers. Before, the follows alone
+       took a read and an insert a task. */
+    const many = await cost(2_000);
+    expect(many).toMatchObject({ tasks: 4, values: 8, lines: 5, follows: 4 });
+    expect(many.all).toBe(few.all + 3 + 7 + 4 + 3 + 3 + 3);
   });
 });
 

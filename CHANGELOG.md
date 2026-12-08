@@ -24,6 +24,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Changed
 
+- **A large import or a bulk change holds the project for less time.** Who follows a task and whose Inbox a line reaches are now written in batches of 500, as the tasks of an import are, and so are the feed lines and the values a rule takes away. An import of 2,000 assigned tasks ran about 4,000 statements for its follows under the project lock; it now runs a handful. A column archive, a ship or a rule change over more than about 8,000 tasks no longer fails on the database's limit of parameters.
+
 - **A comment holds up to 20,000 characters, as a description does.** It was 8,000, so an agent that posted its whole report as one comment stopped on a 400. An edit of a comment and an import follow the same cap.
 
 ### Added

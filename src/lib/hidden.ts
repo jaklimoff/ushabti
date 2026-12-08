@@ -1,6 +1,7 @@
 import "server-only";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { tasks, taskValues } from "@/db/schema";
+import { batches } from "./batches";
 import { logActivityIn, type ActivityEntry, type Ring } from "./activity";
 import { loadProperties, type Tx } from "./queries";
 import { lockTasks } from "./task-locks";
@@ -75,13 +76,12 @@ export async function dropHidden(
 
   const dropped: Dropped[] = [];
   const entries: ActivityEntry[] = [];
+  const goneRows: [taskId: string, propertyId: string][] = [];
   for (const [taskId, values] of byTask) {
     const kept = withoutHidden(values, properties);
     const gone = Object.keys(values).filter((id) => !(id in kept));
     if (!gone.length) continue;
-    await tx
-      .delete(taskValues)
-      .where(and(eq(taskValues.taskId, taskId), inArray(taskValues.propertyId, gone)));
+    for (const propertyId of gone) goneRows.push([taskId, propertyId]);
     const lost = properties.filter((p) => gone.includes(p.id) && missedWhenHidden(values[p.id]));
     if (!lost.length) continue;
     for (const p of lost) dropped.push({ taskId, propertyId: p.id, name: p.name });
@@ -98,6 +98,18 @@ export async function dropHidden(
         ...a.extra,
       },
     });
+  }
+  /* By the key of the row, a batch a statement, rather than a statement a
+     task: a rule over every task of a big project would otherwise hold the
+     lock for thousands of them. */
+  for (const batch of batches(goneRows)) {
+    const keys = sql.join(
+      batch.map(([taskId, propertyId]) => sql`(${taskId}::uuid, ${propertyId}::uuid)`),
+      sql`, `,
+    );
+    await tx
+      .delete(taskValues)
+      .where(sql`(${taskValues.taskId}, ${taskValues.propertyId}) in (${keys})`);
   }
   return { dropped, ring: await logActivityIn(tx, [...before, ...entries]) };
 }

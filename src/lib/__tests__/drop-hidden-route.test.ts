@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/db", () => import("@/test/db"));
+vi.mock("@/db", () => import("./counted-db"));
 vi.mock("next/headers", () => import("@/test/headers"));
 
 /* Each lock is written down with whether its tasks were archived yet, so a
@@ -29,6 +29,8 @@ vi.mock("@/lib/task-locks", async (load) => {
 });
 
 const { db } = await import("@/db");
+const { statements } = await import("./counted-db");
+const { tasks, taskValues } = await import("@/db/schema");
 const { agent, api, board, ok, person, project } = await import("@/test/route");
 
 /*
@@ -365,5 +367,45 @@ describe("A rule that closes a circle", () => {
     const { mine, area, size, values } = await circle();
     await ok(mine.del(`/api/properties/${size.id}`));
     expect(await values()).not.toHaveProperty(area.id);
+  });
+
+  it("a rule over many tasks deletes their values and writes its lines in batches", async () => {
+    const { owner, mine, projectId, type, priority, story, bug, urgent } = await bugs(false);
+    const many = 1_200;
+    const made = Array.from({ length: many }, (_, i) => ({
+      id: crypto.randomUUID(),
+      projectId,
+      number: 1_000 + i,
+      title: `Story ${i}`,
+      position: `b${String(i).padStart(5, "0")}`,
+      createdBy: owner.id,
+    }));
+    await db.insert(tasks).values(made);
+    await db.insert(taskValues).values(
+      made.flatMap((t) => [
+        { taskId: t.id, propertyId: type.id, value: story },
+        { taskId: t.id, propertyId: priority.id, value: urgent },
+      ]),
+    );
+
+    statements.reset();
+    await ok(
+      mine.patch(`/api/properties/${priority.id}`, {
+        when: { propertyId: type.id, optionIds: [bug] },
+      }),
+    );
+    // 1,200 rows, 500 a statement: three, where a statement a task was 1,200.
+    expect(statements.of("delete task_values")).toBe(3);
+    expect(statements.of("insert activity")).toBe(3);
+
+    const left = await db.execute(sql`
+      select (select count(*) from task_values
+                where property_id = ${priority.id} and value = ${JSON.stringify(urgent)}::jsonb)::int as kept,
+             (select count(*) from activity
+                where project_id = ${projectId} and kind = 'value' and data ? 'dropped')::int as lines,
+             (select count(distinct created_at) from activity
+                where project_id = ${projectId} and kind = 'value' and data ? 'dropped')::int as moments`);
+    // The two bugs keep their priority; every story lost it, each with one line.
+    expect(left.rows[0]).toEqual({ kept: 2, lines: many, moments: 1 });
   });
 });

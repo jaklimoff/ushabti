@@ -15,6 +15,7 @@ import {
   tasks,
   users,
 } from "@/db/schema";
+import { batches } from "@/lib/batches";
 import { byPos } from "@/lib/order";
 import { nextPaletteColor } from "@/lib/colors";
 import { rankAfter, rankSpread } from "@/lib/rank";
@@ -56,15 +57,6 @@ import { newPropertyRank } from "../row-order-write";
  * first and leaves those cards alone. There is no import table: the feed is
  * the record, here as everywhere.
  */
-
-/** How many rows one statement carries. */
-export const BATCH = 500;
-
-function batches<T>(items: T[], size = BATCH): T[][] {
-  const out: T[][] = [];
-  for (let at = 0; at < items.length; at += size) out.push(items.slice(at, at + size));
-  return out;
-}
 
 /**
  * The board as it is today, for the plan to read.
@@ -385,7 +377,7 @@ export async function applyImport(input: {
       .size;
 
     /* One line on the project and one on each task, all naming this import,
-       so they go in as one statement and the webhooks ring once. The project
+       so they go in as one call and the webhooks ring once. The project
        line goes first: it is the one a doorbell carries.
        They are written here, under the lock, because the next import reads
        them to decide what it already holds. */

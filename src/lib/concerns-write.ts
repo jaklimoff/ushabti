@@ -12,6 +12,7 @@ import {
   users,
 } from "@/db/schema";
 import type { ActivityEntry } from "./activity";
+import { batches } from "./batches";
 import { readAskInputs } from "./ask-inputs";
 import { askedOf } from "./ask-mail";
 import { concernOf, type ConcernMember, type LineFacts } from "./concerns";
@@ -28,7 +29,6 @@ export async function writeConcerns(
   at: Date,
 ): Promise<void> {
   const members = new Map<string, ConcernMember[]>();
-  const followers = new Map<string, Set<string>>();
   const membersOf = async (projectId: string) => {
     let found = members.get(projectId);
     if (!found) {
@@ -41,20 +41,9 @@ export async function writeConcerns(
     }
     return found;
   };
-  const followersOf = async (taskId: string) => {
-    let found = followers.get(taskId);
-    if (!found) {
-      const rows = await tx
-        .select({ userId: taskFollowers.userId })
-        .from(taskFollowers)
-        .where(eq(taskFollowers.taskId, taskId));
-      found = new Set(rows.map((r) => r.userId));
-      followers.set(taskId, found);
-    }
-    return found;
-  };
 
   const held = await peopleImported(tx, lines);
+  const about: { id: string; entry: ActivityEntry; taskId: string; facts: LineFacts }[] = [];
   for (const { id, entry } of lines) {
     const taskId = entry.taskId;
     if (!taskId) continue;
@@ -64,24 +53,41 @@ export async function writeConcerns(
           ? { actorId: entry.actorId, followOnly: held.get(taskId) }
           : null
         : await factsOf(tx, entry, taskId);
-    if (!facts) continue;
+    if (facts) about.push({ id, entry, taskId, facts });
+  }
+  if (!about.length) return;
 
-    const before = await followersOf(taskId);
+  /* The followers of every task a line is about, in chunks rather than a
+     read a line: an import of thousands of tasks would otherwise wait on
+     thousands of statements under the project lock. The sets are kept here,
+     so two lines about one task in one call agree on who follows it. */
+  const taskIds = [...new Set(about.map((l) => l.taskId))];
+  const followers = new Map(taskIds.map((id) => [id, new Set<string>()]));
+  for (const chunk of batches(taskIds)) {
+    const rows = await tx
+      .select({ taskId: taskFollowers.taskId, userId: taskFollowers.userId })
+      .from(taskFollowers)
+      .where(inArray(taskFollowers.taskId, chunk));
+    for (const row of rows) followers.get(row.taskId)?.add(row.userId);
+  }
+
+  const pointerRows: (typeof activityConcerns.$inferInsert)[] = [];
+  const followRows: (typeof taskFollowers.$inferInsert)[] = [];
+  for (const { id, entry, taskId, facts } of about) {
+    const before = followers.get(taskId)!;
     const { pointers, follows } = concernOf(facts, await membersOf(entry.projectId), before);
 
-    if (pointers.size) {
-      await tx
-        .insert(activityConcerns)
-        .values([...pointers].map(([userId, reason]) => ({ activityId: id, userId, reason })));
+    for (const [userId, reason] of pointers) pointerRows.push({ activityId: id, userId, reason });
+    for (const [userId, reason] of follows) {
+      if (before.has(userId)) continue;
+      followRows.push({ taskId, userId, reason, createdAt: at });
+      before.add(userId);
     }
-    const fresh = [...follows].filter(([userId]) => !before.has(userId));
-    if (fresh.length) {
-      await tx
-        .insert(taskFollowers)
-        .values(fresh.map(([userId, reason]) => ({ taskId, userId, reason, createdAt: at })))
-        .onConflictDoNothing();
-      for (const [userId] of fresh) before.add(userId);
-    }
+  }
+
+  for (const batch of batches(pointerRows)) await tx.insert(activityConcerns).values(batch);
+  for (const batch of batches(followRows)) {
+    await tx.insert(taskFollowers).values(batch).onConflictDoNothing();
   }
 }
 
@@ -163,15 +169,13 @@ async function peopleImported(
   const held = new Map<string, string[]>();
   if (!ids.length) return held;
   const rows: { taskId: string; value: unknown }[] = [];
-  for (let i = 0; i < ids.length; i += 1000) {
+  for (const chunk of batches(ids)) {
     rows.push(
       ...(await tx
         .select({ taskId: taskValues.taskId, value: taskValues.value })
         .from(taskValues)
         .innerJoin(properties, eq(properties.id, taskValues.propertyId))
-        .where(
-          and(inArray(taskValues.taskId, ids.slice(i, i + 1000)), eq(properties.type, "person")),
-        )),
+        .where(and(inArray(taskValues.taskId, chunk), eq(properties.type, "person")))),
     );
   }
   for (const row of rows) {

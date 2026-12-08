@@ -3,10 +3,13 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/db", () => import("@/test/db"));
+vi.mock("@/db", () => import("./counted-db"));
 vi.mock("next/headers", () => import("@/test/headers"));
 
 const { db } = await import("@/db");
+const { statements } = await import("./counted-db");
+const { comments, tasks } = await import("@/db/schema");
+const { logActivityIn } = await import("@/lib/activity");
 const { agent, api, board, join, ok, person, project, task } = await import("@/test/route");
 
 /*
@@ -248,6 +251,99 @@ describe("An import", () => {
       select count(*)::int as n from activity_concerns c join activity a on a.id = c.activity_id
        where a.project_id = ${p.id}`);
     expect(pointed.rows[0]).toEqual({ n: 0 });
+
+    /* The Inbox shows nothing of the import itself, and the next comment on
+       a task it set Ada on reaches her, because she follows it. */
+    type Page = { rows: { taskId: string; said: string }[] };
+    const inbox = async (who: Caller) => (await ok<Page>(api(who).get("/api/inbox"))).rows;
+    expect(await followers(note.id)).toEqual({ [owner.id]: "set" });
+    expect(await inbox(owner)).toEqual([]);
+    expect(await inbox(grace)).toEqual([]);
+    await ok(api(grace).post(`/api/tasks/${note.id}/comments`, { body: "Is this still true?" }));
+    expect(await inbox(owner)).toMatchObject([{ taskId: note.id, said: "commented" }]);
+  });
+});
+
+describe("Many lines in one call", () => {
+  it("read the followers and write the pointers and follows in batches", async () => {
+    const { owner, p, rest } = await team(["Bo Owner", "Bea Set"]);
+    const [bea] = rest;
+    const many = 1_200;
+    const made = Array.from({ length: many }, (_, i) => ({
+      id: crypto.randomUUID(),
+      projectId: p.id,
+      number: 1_000 + i,
+      title: `Bulk ${i}`,
+      position: `b${String(i).padStart(5, "0")}`,
+      createdBy: owner.id,
+    }));
+    await db.insert(tasks).values(made);
+
+    statements.reset();
+    await db.transaction(async (tx) => {
+      await logActivityIn(
+        tx,
+        made.map((t) => ({
+          projectId: p.id,
+          taskId: t.id,
+          actorId: owner.id,
+          kind: "value",
+          data: { type: "person", from: null, personId: bea.id },
+        })),
+      );
+    });
+    // 1,200 rows, 500 a statement.
+    expect(statements.of("insert activity")).toBe(3);
+    expect(statements.of("insert activity_concerns")).toBe(3);
+    expect(statements.of("insert task_followers")).toBe(3);
+    /* The members once, the followers in three chunks, and nothing a line:
+       before, it was a read of the followers for each one. */
+    expect(statements.all).toBe(3 + 1 + 3 + 3 + 3);
+
+    const counted = await db.execute(sql`
+      select (select count(*) from activity_concerns c join activity a on a.id = c.activity_id
+                where a.project_id = ${p.id} and c.user_id = ${bea.id} and c.reason = 'assigned')::int as pointed,
+             (select count(*) from task_followers f join tasks t on t.id = f.task_id
+                where t.project_id = ${p.id} and f.user_id = ${bea.id} and f.reason = 'set')::int as follows`);
+    expect(counted.rows[0]).toEqual({ pointed: many, follows: many });
+  });
+
+  it("two lines about one task agree on who follows it", async () => {
+    const { owner, p, rest } = await team(["Cy Owner", "Cat Set"]);
+    const [cat] = rest;
+    const t = await task(owner, p.id, "Both at once");
+    const [said] = await db
+      .insert(comments)
+      .values({ taskId: t.id, authorId: owner.id, body: "Over to you." })
+      .returning({ id: comments.id });
+
+    await db.transaction(async (tx) => {
+      await logActivityIn(tx, [
+        {
+          projectId: p.id,
+          taskId: t.id,
+          actorId: owner.id,
+          kind: "value",
+          data: { type: "person", from: null, personId: cat.id },
+        },
+        {
+          projectId: p.id,
+          taskId: t.id,
+          actorId: owner.id,
+          kind: "comment",
+          data: { commentId: said.id },
+        },
+      ]);
+    });
+    /* The first line made her a follower, so the second reaches her as one,
+       and she is written down once. */
+    expect((await pointers(t.id)).map((x) => [x.userId, x.reason, x.kind])).toEqual(
+      expect.arrayContaining([
+        [cat.id, "assigned", "value"],
+        [cat.id, "comment", "comment"],
+      ]),
+    );
+    expect(await followers(t.id)).toEqual({ [owner.id]: "commented", [cat.id]: "set" });
   });
 });
 

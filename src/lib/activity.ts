@@ -1,5 +1,6 @@
 import "server-only";
 import { activity } from "@/db/schema";
+import { batches } from "./batches";
 import { writeConcerns } from "./concerns-write";
 import type { Tx } from "./queries";
 import { viaFor } from "./via";
@@ -54,18 +55,22 @@ export async function logActivityIn(tx: Tx, entries: ActivityEntry[]): Promise<R
      millisecond later would step over the very line it rang about. */
   const at = new Date();
   const lines = entries.map((entry) => ({ id: crypto.randomUUID(), entry }));
-  await tx.insert(activity).values(
-    lines.map(({ id, entry }) => ({
-      id,
-      projectId: entry.projectId,
-      taskId: entry.taskId ?? null,
-      actorId: entry.actorId,
-      viaTokenId: viaFor(entry.actorId),
-      kind: entry.kind,
-      data: entry.data ?? {},
-      createdAt: at,
-    })),
-  );
+  /* In batches, all with the one moment: a column archive over many
+     thousands of tasks would pass the parameters one statement takes. */
+  for (const batch of batches(lines)) {
+    await tx.insert(activity).values(
+      batch.map(({ id, entry }) => ({
+        id,
+        projectId: entry.projectId,
+        taskId: entry.taskId ?? null,
+        actorId: entry.actorId,
+        viaTokenId: viaFor(entry.actorId),
+        kind: entry.kind,
+        data: entry.data ?? {},
+        createdAt: at,
+      })),
+    );
+  }
   /* Who each line concerns, decided here so no writer of a line can forget
      it, and in the change's own transaction so it lives and dies with it. */
   await writeConcerns(tx, lines, at);
