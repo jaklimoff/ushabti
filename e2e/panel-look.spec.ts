@@ -33,7 +33,9 @@ async function openTask(page: Page, status = "In Progress") {
   await page.request.post(`/api/tasks/${task.id}/checklist`, { data: { text: "One thing" } });
   await page.request.post(`/api/tasks/${task.id}/comments`, { data: { body: "A note" } });
   await page.reload();
-  await card(page, "Looked at").click();
+  /* next dev draws a card twice for a few frames after a reload, both of
+     the one task; the build does not. */
+  await card(page, "Looked at").first().click();
   const panel = page.getByTestId("task-panel");
   await expect(panel.getByText("One thing")).toBeVisible();
   await expect(panel.getByText("A note", { exact: true })).toBeVisible();
@@ -63,19 +65,47 @@ function lookOf(el: Locator) {
   });
 }
 
-/** Where the first words inside a box are drawn. */
-function wordsAt(box: Locator) {
-  return box.evaluate((node) => {
-    const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, {
-      acceptNode: (t) =>
-        t.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
-    });
-    const text = walk.nextNode()!;
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    const r = range.getClientRects()[0];
-    return { x: r.left, y: r.top };
-  });
+/**
+ * Where the first words inside a box are drawn. With `settle`, once they hold
+ * still: nothing that ends is animating the box or a box around it, and two
+ * reads a frame apart are equal. The panel slides 14px in as it opens, and a
+ * read during the slide measured the slide and not the click. Equal reads
+ * alone are not enough: the slide's first frame can be drawn twice while its
+ * start time is still pending.
+ */
+function wordsAt(box: Locator, settle = false) {
+  return box.evaluate(async (node, settle) => {
+    const at = () => {
+      const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, {
+        acceptNode: (t) =>
+          t.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+      });
+      const text = walk.nextNode()!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const r = range.getClientRects()[0];
+      return { x: r.left, y: r.top };
+    };
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    const moving = () =>
+      document
+        .getAnimations()
+        .some(
+          (a) =>
+            a.playState === "running" &&
+            a.effect?.getTiming().iterations !== Infinity &&
+            a.effect instanceof KeyframeEffect &&
+            a.effect.target?.contains(node),
+        );
+    let last = at();
+    while (settle) {
+      await frame();
+      const now = at();
+      if (!moving() && now.x === last.x && now.y === last.y) return now;
+      last = now;
+    }
+    return last;
+  }, settle);
 }
 
 test.describe("The task panel reads as one set of controls", () => {
@@ -119,7 +149,7 @@ test.describe("The task panel reads as one set of controls", () => {
     const editor = panel.getByTestId("live-editor");
     const line = editor.locator(".cm-line").first();
     await expect(line).toHaveText("Ships offline first.");
-    const before = await wordsAt(line);
+    const before = await wordsAt(line, true);
 
     await line.click();
     await expect(editor).toBeFocused();
