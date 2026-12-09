@@ -363,10 +363,14 @@ async function seedAgent(projectId: string, ownerId: string) {
     createdBy: ownerId,
   });
 
+  /* One card by name: a query with no order hands back any row, and the run
+     landed on the last column, half off the screenshot. */
   const [task] = await db
     .select({ id: tasks.id })
     .from(tasks)
-    .where(eq(tasks.projectId, projectId))
+    .where(
+      and(eq(tasks.projectId, projectId), eq(tasks.title, "Board grouped by any property you choose")),
+    )
     .limit(1);
   if (!task) return;
 
