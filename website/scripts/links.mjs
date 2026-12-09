@@ -77,8 +77,15 @@ const local = /^(?![a-z][a-z0-9+.-]*:|\/\/)/i;
 // The address a page is served at: the base, then its folder for an index.
 const servedAt = (file) => base + asUrl(file).replace(/index\.html$/, "");
 
+// A code sample shows markup without being markup: its angle brackets are
+// escaped and its quotes are not, so `<img src="…">` in a changelog entry
+// would read as a link to `…`. Only the text outside `<pre>` and `<code>` is
+// looked at for links.
+const outsideCode = (text) =>
+  text.replace(/<pre[\s>][\s\S]*?<\/pre>/gi, "").replace(/<code[\s>][\s\S]*?<\/code>/gi, "");
+
 for (const page of htmlFiles) {
-  for (const [, raw] of html.get(page).matchAll(/(?:href|src)="([^"]*)"/g)) {
+  for (const [, raw] of outsideCode(html.get(page)).matchAll(/(?:href|src)="([^"]*)"/g)) {
     if (!raw || !local.test(raw)) continue;
     const href = unescape(raw);
     const hash = href.indexOf("#");
