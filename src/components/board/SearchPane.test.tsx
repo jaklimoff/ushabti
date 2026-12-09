@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { defaultCardView } from "@/lib/card-view";
 import type { BoardData, PropertyDTO, PropertyType } from "@/lib/types";
-import { newProject, renderWithBoard, withTask } from "@/test/board";
+import { newProject, renderWithBoard, withAgent, withRun, withTask } from "@/test/board";
 import { serving } from "@/test/panel";
 import { BoardShell } from "./BoardApp";
 
@@ -401,5 +401,113 @@ describe("The pane beside the hits", () => {
     await expect.element(byTestId("search-pane-cut")).not.toBeInTheDocument();
     const line = value.element().firstElementChild!;
     expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+  });
+});
+
+describe("The description, the run and the parent in the pane", () => {
+  test("the description is drawn as the page draws it, with the found words marked", async () => {
+    const data = newProject();
+    withTask(data, "The guide");
+    const task = withTask(data, "Ship the passkey login");
+    task.description =
+      "Log in with a **passkey**, as TST-1 says.\n\n- One `passkey` in code\n- [A passkey link](https://example.com/passkey)";
+    await draw(data);
+
+    await find("passkey");
+    const md = byTestId("search-pane-markdown");
+    await expect.element(md).toHaveAttribute("data-rendered", "true");
+    const box = md.element();
+    expect(box.querySelector("strong")).not.toBeNull();
+    expect(box.querySelector("li")).not.toBeNull();
+    // A key reads as the page reads it: a link to its task.
+    expect(box.querySelector("a[data-task-key]")?.textContent).toBe("TST-1");
+    // Marked where it stands, and never inside code.
+    await expect
+      .poll(() => [...box.querySelectorAll("mark")].map((m) => m.textContent?.toLowerCase()))
+      .toEqual(["passkey", "passkey"]);
+    expect(box.querySelector("code mark")).toBeNull();
+    expect(box.querySelector("strong > mark")).not.toBeNull();
+    // Nothing in it takes the focus or a press.
+    expect(byTestId("search-pane-description").element().hasAttribute("inert")).toBe(true);
+    await expect.element(byTestId("search-box")).toHaveFocus();
+
+    // A press on a link opens the task, and goes nowhere else.
+    await page.elementLocator(box.querySelector("a[href^='https']")!).click({ force: true });
+    await expect.element(byTestId("task-title")).toHaveTextContent("Ship the passkey login");
+  });
+
+  test("a long description is cut by the pane and fades; a short one does not", async () => {
+    const data = newProject();
+    const long = withTask(data, "Long words");
+    long.description = Array.from({ length: 60 }, (_, i) => `Paragraph ${i} of it.`).join("\n\n");
+    const short = withTask(data, "Short words");
+    short.description = "Just one line.";
+    await draw(data);
+
+    await find("long words");
+    const desc = byTestId("search-pane-description");
+    await expect.element(desc).toHaveAttribute("data-cut", "true");
+    const el = desc.element() as HTMLElement;
+    expect(getComputedStyle(el).overflowY).toBe("hidden");
+    expect(getComputedStyle(el).maskImage).toContain("linear-gradient");
+    // It stays inside the pane: the foot is still drawn under it.
+    const foot = byTestId("search-pane-made").element().getBoundingClientRect();
+    expect(el.getBoundingClientRect().bottom).toBeLessThanOrEqual(foot.top);
+    expect(pane().element().getBoundingClientRect().bottom).toBeGreaterThanOrEqual(foot.bottom);
+
+    await find("short words");
+    await expect.element(desc).toHaveTextContent("Just one line.");
+    await expect.element(desc).not.toHaveAttribute("data-cut");
+  });
+
+  test("a task with no description draws nothing there", async () => {
+    const data = newProject();
+    withTask(data, "Nothing written").description = "  \n ";
+    await draw(data);
+
+    await find("nothing written");
+    await says(pane(), "Nothing written");
+    await expect.element(byTestId("search-pane-description")).not.toBeInTheDocument();
+  });
+
+  test("an open run shows the card's one line under the title", async () => {
+    const data = newProject();
+    const task = withTask(data, "Being built");
+    withTask(data, "Being left alone");
+    const agent = withAgent(data, "Builder");
+    withRun(data, task, agent, { step: "Writing the tests" });
+    await draw(data);
+
+    await find("being built");
+    const run = byTestId("search-pane-run");
+    await says(run, "Builder");
+    await says(run, "Writing the tests");
+    await says(run, /\d+m/);
+    const title = pane().element().querySelector("h2")!.getBoundingClientRect();
+    expect(run.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(title.bottom);
+
+    await find("being left");
+    await expect.element(byTestId("search-pane-run")).not.toBeInTheDocument();
+  });
+
+  test("a part names its parent under the title; a parent on no board names nothing", async () => {
+    const data = newProject();
+    const epic = withTask(data, "The epic");
+    withTask(data, "A part of it").parentId = epic.id;
+    withTask(data, "A lost part").parentId = crypto.randomUUID();
+    await draw(data);
+
+    await find("a part of");
+    const parent = byTestId("search-pane-parent");
+    await expect.element(parent).toHaveTextContent("Part of TST-1The epic");
+    const title = pane().element().querySelector("h2")!.getBoundingClientRect();
+    expect(parent.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(title.bottom);
+
+    await find("a lost part");
+    await says(pane(), "A lost part");
+    await expect.element(byTestId("search-pane-parent")).not.toBeInTheDocument();
+    await find("the epic");
+    await says(pane(), "The epic");
+    await expect.element(byTestId("search-pane-parent")).not.toBeInTheDocument();
   });
 });

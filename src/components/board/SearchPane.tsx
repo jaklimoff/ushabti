@@ -1,14 +1,18 @@
 "use client";
 
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { runLine } from "@/lib/run-state";
 import { longAgo, shortDay } from "@/lib/board";
 import { buildPane, cardAccent, type CardChip, type PaneValue } from "@/lib/card-view";
 import { personName, personOf } from "@/lib/people";
 import { markWords, type SearchHit } from "@/lib/search";
-import type { TaskDTO } from "@/lib/types";
+import type { AgentRunDTO, TaskDTO } from "@/lib/types";
 import { Meter } from "@/components/ui/Layout";
 import { Chip } from "./Chip";
-import { useBoard } from "./store";
+import { Markdown, type TaskKeyLinks } from "./Markdown";
+import { RunRow, useRunNow } from "./RunRow";
+import { useBoard, useCardLook } from "./store";
+import boardStyles from "./board.module.css";
 import styles from "./SearchPalette.module.css";
 
 /**
@@ -65,7 +69,7 @@ export function SearchPane({
         </div>
         <h2 className={styles.paneTitle}>{hit.task.title}</h2>
         {live ? (
-          <LiveTask task={live} />
+          <LiveTask task={live} words={words} />
         ) : (
           <>
             {archived?.shippedIn && (
@@ -85,8 +89,11 @@ export function SearchPane({
   );
 }
 
-function LiveTask({ task }: { task: TaskDTO }) {
-  const { data, cardItems, keys } = useBoard();
+function LiveTask({ task, words }: { task: TaskDTO; words: readonly string[] }) {
+  const { data, cardItems, keys, runOf, nameOf } = useBoard();
+  const run = runOf(task.id);
+  // A parent that was deleted is on no board, so it names nothing.
+  const parent = task.parentId ? nameOf(task.parentId) : null;
   const zone = data.project.timeZone;
   const pane = useMemo(
     () => buildPane(cardItems, task, data.members, data.former, zone, keys),
@@ -97,6 +104,13 @@ function LiveTask({ task }: { task: TaskDTO }) {
 
   return (
     <>
+      {parent && (
+        <span className={styles.paneParent} data-testid="search-pane-parent">
+          Part of <span className={styles.paneParentKey}>{parent.key}</span>
+          <span className={styles.paneParentTitle}>{parent.title}</span>
+        </span>
+      )}
+      {run && <PaneRun run={run} />}
       {pane.lines.length > 0 && (
         <div className={styles.props} data-testid="search-pane-values">
           {pane.lines.map((line) =>
@@ -109,6 +123,7 @@ function LiveTask({ task }: { task: TaskDTO }) {
           {pane.more} more in the task
         </span>
       )}
+      {task.description.trim() && <Description text={task.description} words={words} />}
       <div className={styles.counts}>
         {task.checklistTotal > 0 && (
           <span className={styles.meter} data-testid="search-pane-checklist">
@@ -129,6 +144,80 @@ function LiveTask({ task }: { task: TaskDTO }) {
         <span className={styles.made} data-testid="search-pane-made">
           {made}
         </span>
+      </div>
+    </>
+  );
+}
+
+/** The card's one line of the run: who, what, how long. */
+function PaneRun({ run }: { run: AgentRunDTO }) {
+  const { life, clock } = useRunNow(run);
+  return (
+    <div
+      className={`${boardStyles.runStrip} ${styles.paneRun}`}
+      data-testid="search-pane-run"
+      data-life={life}
+      data-status={run.status}
+      aria-label={`${run.agent.name}: ${runLine(run)}, ${clock.text}`}
+    >
+      <RunRow run={run} clock={clock} />
+    </div>
+  );
+}
+
+/**
+ * The description as the page draws it, cut by the pane and faded at the cut.
+ * It is inert: a link in it takes no focus and no click, so a press lands on
+ * the pane and opens the task. The board carries no files of a task, and the
+ * pane asks for none, so a file reads as the page reads one it has not loaded.
+ */
+function Description({ text, words }: { text: string; words: readonly string[] }) {
+  const { data } = useBoard();
+  const { people } = useCardLook();
+  const links = useMemo<TaskKeyLinks>(
+    () => ({
+      projectId: data.project.id,
+      projectKey: data.project.key,
+      tasks: [...data.tasks, ...data.archived],
+      open: () => {},
+    }),
+    [data.project.id, data.project.key, data.tasks, data.archived],
+  );
+
+  /* The fade says there is more, so it is drawn only when there is. The
+     Markdown draws late and images load later, so the cut is measured again
+     whenever the words change size. */
+  const box = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setCut(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    if (el.firstElementChild) watch.observe(el.firstElementChild);
+    return () => watch.disconnect();
+  }, [text]);
+
+  return (
+    <>
+      <span className={styles.paneRule} />
+      <div
+        ref={box}
+        className={styles.paneMd}
+        data-testid="search-pane-description"
+        data-cut={cut || undefined}
+        inert
+      >
+        <Markdown
+          text={text}
+          testId="search-pane-markdown"
+          links={links}
+          people={people}
+          marks={words}
+          markClass={styles.mark}
+        />
       </div>
     </>
   );

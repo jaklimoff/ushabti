@@ -255,6 +255,76 @@
   color: var(--text);
 }
 
+/* The task this one is a part of, in one line. */
+.paneParent {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--t-small);
+  color: var(--text-meta);
+  white-space: nowrap;
+}
+
+.paneParentKey {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--t-chip);
+  letter-spacing: 0.03em;
+}
+
+.paneParentTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+/* The card's strip, set as a line of its own as the panel head sets it. */
+.pane .paneRun {
+  flex: none;
+  margin: 0;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--run-line);
+}
+
+.paneRule {
+  flex: none;
+  height: 1px;
+  background: var(--line);
+}
+
+/* The description takes what is left and is cut there. It is never a
+   scroll box: the pane is a look, and the task is one press away. */
+.paneMd {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  pointer-events: none;
+  font-size: var(--t-ui);
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.paneMd[data-cut] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+}
+
+.paneMd p {
+  margin: 0 0 8px;
+}
+
+.paneMd ul,
+.paneMd ol {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.paneMd li {
+  margin: 2px 0;
+}
+
 /* Pinned to the foot of the pane. */
 .counts {
   display: flex;

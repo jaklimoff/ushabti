@@ -15,6 +15,7 @@ import {
   paintFace,
   type MentionPeople,
 } from "@/lib/mention-chips";
+import { markFound } from "@/lib/mark-found";
 import { personOf } from "@/lib/people";
 import type { FileFacts } from "@/lib/uploads";
 import { watchVideo } from "@/lib/video-fallback";
@@ -76,8 +77,13 @@ export function Markdown({
   links = null,
   files = null,
   people = null,
+  marks = null,
+  markClass,
 }: {
   text: string;
+  /** Words to mark where they stand in the drawn text, as a search marks them. */
+  marks?: readonly string[] | null;
+  markClass?: string;
   /** Who a `@Name` can be, so a member it names reads as a chip. */
   people?: MentionPeople | null;
   testId?: string;
@@ -139,6 +145,14 @@ export function Markdown({
     }
   }, [html, people]);
   useEffect(copyMentionsAsWritten, []);
+
+  /* A mark wraps text after the sanitiser, so it adds no tag of the
+     markdown's own and needs no second pass through it. */
+  const marked = marks?.join(" ") ?? "";
+  useLayoutEffect(() => {
+    if (!html || !box.current) return;
+    markFound(box.current, marked ? marked.split(" ") : [], markClass);
+  }, [html, marked, markClass]);
 
   // A player the browser cannot play hands over the file instead.
   useLayoutEffect(() => {

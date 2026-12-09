@@ -12,6 +12,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 - **Search opens as a palette in the middle of the board.** The box in the top bar was too small to find a task in. Press `/`, ⌘K on a Mac or Ctrl+K elsewhere, or click **Find a task**, and a palette 680 px wide opens over the board. Each hit shows its key, its title and the line it was found on, with your words marked. Escape closes it and leaves an open task open. Opened again, it holds your last words.
 - **The search palette shows the task under the cursor.** On a screen wider than 900 px the palette is 940 px wide, and beside the hits a pane shows the highlighted task: its key, its title, every property that holds a value, its checklist, its comments and who made it. An archived hit shows when it was archived, the release it shipped in and the line the search found. A click on the pane opens the task.
+- **The search pane shows the description, the run and the parent.** Under the values the pane draws the task's description as the page does, with your words marked, cut at the pane's foot with a fade. A task an agent is working on shows the card's line for the run under the title, and a part names its parent there by key and title.
 
 ## 0.74.0 — 2026-12-09
 

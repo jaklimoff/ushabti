@@ -442,6 +442,13 @@ and what is easy to get wrong.
   the task comes on the board as `createdBy`, an id read through
   `personOf()`, for the same reason. An archived hit draws no values: the
   board carries none for it, and the pane does not ask.
+  The description is the page's `Markdown`, so marked and DOMPurify stay
+  out of the first load, and it is `inert`: a link in it takes no press,
+  which lands on the pane and opens the task. The words a search matched
+  are marked by `markFound()` in `src/lib/mark-found.ts` after the
+  sanitiser, as text wrapped in `<mark>` and never inside code, so marking
+  adds no tag of the markdown's own. The run's line is `RunRow`, the card's,
+  and the parent is `nameOf`, as a card names it.
 - **A filter is read afresh, never cleaned up.** Nothing rewrites a view when
   the property or the option one of its rules names is deleted, so a saved rule
   can point at nothing. `readFilters()` throws those away every time the board
