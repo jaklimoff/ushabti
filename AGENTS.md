@@ -429,6 +429,19 @@ and what is easy to get wrong.
   through those on the server, and `joinArchived()` puts what it finds under
   the browser's hits: a description-only archived hit is the last rank there
   is, so it can arrive late without moving the row under the cursor.
+- **The palette's pane names no property.** Beside the hits it draws the
+  task under the cursor from what the board already holds, so moving through
+  the hits asks the server nothing. Its values are `buildPane()` in
+  `card-view.ts`: every property that holds a value, from `cardItems`, so in
+  the one order of Settings, and never asking which rows the card view has
+  off, because a value the card hides is still worth seeing before opening
+  the task. A value reads as a list cell does, by `buildRow`'s rule through
+  `chipsFor`. How much of a line a value takes is its type's, in
+  `PANE_ROOM`, a `Record` over every type, so a new type cannot be added
+  without saying half or whole. Six lines, then a count of the rest. Who made
+  the task comes on the board as `createdBy`, an id read through
+  `personOf()`, for the same reason. An archived hit draws no values: the
+  board carries none for it, and the pane does not ask.
 - **A filter is read afresh, never cleaned up.** Nothing rewrites a view when
   the property or the option one of its rules names is deleted, so a saved rule
   can point at nothing. `readFilters()` throws those away every time the board

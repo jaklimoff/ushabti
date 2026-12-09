@@ -1074,6 +1074,108 @@ export function buildRow(
 }
 
 /**
+ * How much of a line of the search palette's pane a value takes, by its type.
+ * A value that is one word or one face takes half, so two sit side by side; a
+ * value that can be many, or long, takes the line. A `Record` over every type,
+ * so a new type cannot be added without saying which.
+ */
+export const PANE_ROOM: Record<PropertyType, "half" | "whole"> = {
+  select: "half",
+  iteration: "half",
+  person: "half",
+  date: "half",
+  checkbox: "half",
+  number: "half",
+  multi_select: "whole",
+  text: "whole",
+  link: "whole",
+  relation: "whole",
+};
+
+/** How many lines of values the pane draws before it says how many more. */
+export const PANE_LINES = 6;
+
+/** One value of the pane: the property's own name and the chips of its value. */
+export type PaneValue = {
+  id: string;
+  name: string;
+  room: "half" | "whole";
+  chips: CardChip[];
+};
+
+export type PaneValues = {
+  /** One or two halves, or one whole, a line. */
+  lines: PaneValue[][];
+  /** How many valued properties did not fit. */
+  more: number;
+};
+
+/**
+ * What the search palette's pane says of a task's values.
+ *
+ * Every property that holds a value, whether the card view has it off or on,
+ * in `cardItems`' order, which is the one order of Settings. A value reads as
+ * a list cell reads it, by `buildRow`'s rule: a colour or a face alone gets
+ * its name back. Two differences, both because the label beside it already
+ * names the property: a ticked box draws its icon and not its name again,
+ * and a link or a Tasks value is one chip each, so a whole line can be cut
+ * after any of them and say how many it left out.
+ */
+export function buildPane(
+  items: CardItem[],
+  task: TaskDTO,
+  members: MemberDTO[],
+  former: FormerDTO[] = [],
+  timeZone: string = "UTC",
+  keys: TaskKeys = NO_KEYS,
+): PaneValues {
+  const properties = propertiesOf(items);
+  const valued: PaneValue[] = [];
+
+  for (const item of items) {
+    const property = item.property;
+    if (!property) continue;
+    const named: CardItem =
+      item.kind === "flag"
+        ? { ...item, mode: "icon" }
+        : item.mode === "colour" || item.mode === "avatar"
+          ? { ...item, mode: "both" }
+          : item;
+    const value = task.values[property.id];
+    const draw = (values: TaskDTO["values"]) =>
+      chipsFor(named, { ...task, values }, members, former, properties, timeZone, keys, true);
+    const chips =
+      (item.kind === "link" || item.kind === "tasks") && Array.isArray(value)
+        ? value.flatMap((one, i) =>
+            /* One chip an item, so each needs a key of its own. */
+            draw({ ...task.values, [property.id]: [one] }).map((c) => ({
+              ...c,
+              key: `${c.key}-${i}`,
+            })),
+          )
+        : draw(task.values);
+    if (!chips.length) continue;
+    valued.push({ id: item.id, name: property.name, room: PANE_ROOM[property.type], chips });
+  }
+
+  /* Halves pair up in order; a whole, or a half before a whole, takes its own line. */
+  const lines: PaneValue[][] = [];
+  let used = 0;
+  for (const value of valued) {
+    const last = lines[lines.length - 1];
+    if (value.room === "half" && last?.length === 1 && last[0].room === "half") {
+      last.push(value);
+      used += 1;
+      continue;
+    }
+    if (lines.length === PANE_LINES) break;
+    lines.push([value]);
+    used += 1;
+  }
+  return { lines, more: valued.length - used };
+}
+
+/**
  * The colour the panel takes: the stripe the card draws down its left side, so
  * a card and the panel it opens are the same colour. It is the card view that
  * decides, and this asks it the same way the card does rather than working a

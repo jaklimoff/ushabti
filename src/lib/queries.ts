@@ -1327,6 +1327,7 @@ export function liveTaskRows(projectId: string, only?: string[]) {
         position: tasks.position,
         createdAt: tasks.createdAt,
         updatedAt: tasks.updatedAt,
+        createdBy: tasks.createdBy,
         checklistTotal: sql<number>`coalesce(counts.total, 0)`,
         checklistDone: sql<number>`coalesce(counts.done, 0)`,
         commentCount: sql<number>`coalesce(counts.comments, 0)`,
@@ -2126,6 +2127,7 @@ async function loadProject(
     blockedBy: (waitsOn.get(t.id) ?? []).map((n) => `${projectRow.key}-${n}`),
     parts: parts.get(t.id) ?? null,
     parentId: parentOf.get(t.id) ?? null,
+    createdBy: t.createdBy,
   }));
 
   /* The keys come from the key the stamp was worked out with, so a rename

@@ -4,6 +4,7 @@ import {
   buildCard,
   buildOne,
   drawOrder,
+  buildPane,
   buildRow,
   cardAccent,
   cardStripe,
@@ -12,6 +13,8 @@ import {
   defaultCardView,
   mainBoardGroupById,
   ownCardView,
+  PANE_LINES,
+  PANE_ROOM,
   previewTasks,
   readCardView,
   sampleParent,
@@ -22,7 +25,7 @@ import {
 } from "../card-view";
 import { listColumns } from "../list-view";
 import type { CardChip, CardItem } from "../card-view";
-import type { MemberDTO, PropertyDTO, TaskDTO } from "../types";
+import { PROPERTY_TYPES, type MemberDTO, type PropertyDTO, type TaskDTO } from "../types";
 
 const STATUS: PropertyDTO = {
   id: "p-status",
@@ -1329,5 +1332,122 @@ describe("a thousand cards with the two days on", () => {
     /* About three times here; a fresh formatter per chip made it seventy.
        A loaded machine has measured six, so the line sits well clear of both. */
     expect(withDays).toBeLessThan(without * 15);
+  });
+});
+
+describe("buildPane", () => {
+  const LINKS: PropertyDTO = {
+    id: "p-links",
+    name: "Pull requests",
+    type: "link",
+    position: "w",
+    config: {},
+    options: [],
+  };
+  const SIGNED: PropertyDTO = {
+    id: "p-signed",
+    name: "Signed off",
+    type: "checkbox",
+    position: "x",
+    config: {},
+    options: [],
+  };
+  const ALL = [...PROPERTIES, LINKS, SIGNED];
+  const all = () => cardItems(readCardView(null, ALL, "p-status"), ALL);
+
+  it("says half or whole for every type there is", () => {
+    expect(Object.keys(PANE_ROOM).sort()).toEqual([...PROPERTY_TYPES].sort());
+  });
+
+  it("draws every valued property, off the card or on, in the order of Settings", () => {
+    const pane = buildPane(
+      all(),
+      task({ "p-status": "o-todo", "p-due": "2026-08-20", "p-who": "m-ada" }),
+      [ADA],
+    );
+    // Status is the columns, so the card leaves it off; the pane does not ask.
+    expect(pane.lines.map((line) => line.map((v) => v.name))).toEqual([
+      ["Status", "Assignee"],
+      ["Due"],
+    ]);
+    expect(pane.more).toBe(0);
+  });
+
+  it("gives a colour and a face their names back, and draws a ticked box alone", () => {
+    const pane = buildPane(
+      all(),
+      task({ "p-prio": "o-urgent", "p-who": "m-ada", "p-signed": true }),
+      [ADA],
+    );
+    const [prio, who] = pane.lines[0];
+    expect(prio.chips[0].text).toBe("Urgent");
+    expect(who.chips[0].text).toBe("Ada Lovelace");
+    const signed = pane.lines[1][0];
+    expect(signed.name).toBe("Signed off");
+    expect(signed.chips[0].text).toBeNull();
+  });
+
+  it("leaves out an unticked box and an empty value", () => {
+    const pane = buildPane(all(), task({ "p-signed": false, "p-due": "" }), [ADA]);
+    expect(pane.lines).toEqual([]);
+    expect(pane.more).toBe(0);
+  });
+
+  it("draws one chip a link, so a whole line can be cut after any of them", () => {
+    const pane = buildPane(
+      all(),
+      task({ "p-links": ["https://github.com/a/b/pull/1", "https://github.com/a/b/pull/2"] }),
+      [ADA],
+    );
+    expect(pane.lines[0][0].room).toBe("whole");
+    expect(pane.lines[0][0].chips.map((c) => c.text)).toEqual(["a/b#1", "a/b#2"]);
+  });
+
+  it("gives each chip of a split value a key of its own", () => {
+    const TASKS: PropertyDTO = {
+      id: "p-waits",
+      name: "Waits on",
+      type: "relation",
+      position: "z",
+      config: {},
+      options: [],
+    };
+    const props = [...ALL, TASKS];
+    const pane = buildPane(
+      cardItems(readCardView(null, props, "p-status"), props),
+      task({
+        "p-links": ["https://github.com/a/b/pull/1", "https://github.com/a/b/pull/2"],
+        "p-waits": ["t2", "t3"],
+      }),
+      [ADA],
+      [],
+      "UTC",
+      taskKeys([
+        { id: "t2", key: "USH-2" },
+        { id: "t3", key: "USH-3" },
+      ]),
+    );
+    const [links, waits] = pane.lines.map((line) => line[0]);
+    expect(waits.chips.map((c) => c.text)).toEqual(["USH-2", "USH-3"]);
+    for (const value of [links, waits]) {
+      const keys = value.chips.map((c) => c.key);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+  });
+
+  it("stops after six lines and counts the rest", () => {
+    const texts: PropertyDTO[] = Array.from({ length: PANE_LINES + 3 }, (_, i) => ({
+      id: `p-text-${i}`,
+      name: `Text ${i}`,
+      type: "text",
+      position: `y${i}`,
+      config: {},
+      options: [],
+    }));
+    const items = cardItems(readCardView(null, texts, null), texts);
+    const values = Object.fromEntries(texts.map((p) => [p.id, "words"]));
+    const pane = buildPane(items, task(values), [ADA]);
+    expect(pane.lines).toHaveLength(PANE_LINES);
+    expect(pane.more).toBe(3);
   });
 });

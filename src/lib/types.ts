@@ -205,6 +205,13 @@ export type TaskDTO = {
    * is on no board, draws nothing.
    */
   parentId: string | null;
+  /**
+   * Who made it, as an id a person value would hold, or null when nobody
+   * did or the account is gone. The search palette's pane names them from
+   * the board's people, so it asks the server nothing. A task drawn from
+   * something other than the board read may leave it out.
+   */
+  createdBy?: string | null;
 };
 
 /**

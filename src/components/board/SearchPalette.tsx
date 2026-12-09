@@ -2,8 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { hitNote, markWords, wordsOf, type SearchHit } from "@/lib/search";
+import { hitNote, wordsOf, type SearchHit } from "@/lib/search";
 import { useHighlightInView } from "./Ask";
+import { Marked, SearchPane } from "./SearchPane";
 import styles from "./SearchPalette.module.css";
 
 const LIST = "board-search-hits";
@@ -55,6 +56,7 @@ export function SearchPalette({
   const words = wordsOf(query);
   const asking = words.length > 0;
   const list = useHighlightInView(highlighted, asking);
+  const wide = useWide();
 
   /*
    * The board behind goes inert while the palette is up, and the focus comes
@@ -193,76 +195,89 @@ export function SearchPalette({
         </div>
 
         {asking && (
-          <div className={styles.body} data-testid="search-hits">
+          <div
+            className={`${styles.body} ${wide && hits.length ? styles.bodyTwo : ""}`}
+            data-testid="search-hits"
+          >
             {hits.length === 0 ? (
               <span className={styles.note}>
                 {looking ? "Looking through the archive…" : "No task by those words."}
               </span>
             ) : (
               <>
-                {/* Outside the scroller, so it never scrolls away. */}
-                <div className={styles.group} id={`${LIST}-head`}>
-                  Tasks
-                  <span className={styles.groupCount} data-testid="search-found">
-                    {total}
-                  </span>
-                </div>
-                <div
-                  className={styles.list}
-                  role="listbox"
-                  id={LIST}
-                  aria-labelledby={`${LIST}-head`}
-                  ref={list}
-                >
-                  {hits.map((hit, i) => {
-                    const note = hitNote(hit.task, shown.has(hit.task.id));
-                    const lit = i === highlighted;
-                    return (
-                      <div
-                        key={hit.task.id}
-                        id={`${LIST}-${i}`}
-                        role="option"
-                        aria-selected={lit}
-                        data-at={lit}
-                        data-testid="search-hit"
-                        className={`${styles.row} ${lit ? styles.rowAt : ""}`}
-                        onMouseMove={() => {
-                          if (!lit) setAt(i);
-                        }}
-                        onClick={() => open(hit)}
-                      >
-                        <span className={styles.line}>
-                          <span className={styles.key}>{hit.task.key}</span>
-                          <span className={styles.title}>
-                            <Marked text={hit.task.title} words={words} />
+                <div className={styles.hits}>
+                  {/* Outside the scroller, so it never scrolls away. */}
+                  <div className={styles.group} id={`${LIST}-head`}>
+                    Tasks
+                    <span className={styles.groupCount} data-testid="search-found">
+                      {total}
+                    </span>
+                  </div>
+                  <div
+                    className={styles.list}
+                    role="listbox"
+                    id={LIST}
+                    aria-labelledby={`${LIST}-head`}
+                    ref={list}
+                  >
+                    {hits.map((hit, i) => {
+                      const note = hitNote(hit.task, shown.has(hit.task.id));
+                      const lit = i === highlighted;
+                      return (
+                        <div
+                          key={hit.task.id}
+                          id={`${LIST}-${i}`}
+                          role="option"
+                          aria-selected={lit}
+                          data-at={lit}
+                          data-testid="search-hit"
+                          className={`${styles.row} ${lit ? styles.rowAt : ""}`}
+                          onMouseMove={() => {
+                            if (!lit) setAt(i);
+                          }}
+                          onClick={() => open(hit)}
+                        >
+                          <span className={styles.line}>
+                            <span className={styles.key}>{hit.task.key}</span>
+                            <span className={styles.title}>
+                              <Marked text={hit.task.title} words={words} />
+                            </span>
+                            {note && (
+                              <span
+                                className={styles.away}
+                                title={
+                                  hit.task.archivedAt
+                                    ? "It is archived. Open it to put it back."
+                                    : "A filter on this view hides it"
+                                }
+                              >
+                                {note}
+                              </span>
+                            )}
                           </span>
-                          {note && (
-                            <span
-                              className={styles.away}
-                              title={
-                                hit.task.archivedAt
-                                  ? "It is archived. Open it to put it back."
-                                  : "A filter on this view hides it"
-                              }
-                            >
-                              {note}
+                          {hit.snippet && (
+                            <span className={styles.snippet}>
+                              <Marked text={hit.snippet} words={words} />
                             </span>
                           )}
-                        </span>
-                        {hit.snippet && (
-                          <span className={styles.snippet}>
-                            <Marked text={hit.snippet} words={words} />
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {/* Outside the scroller too, and read after the hits. */}
+                  {total > hits.length && (
+                    <span className={styles.note} data-testid="search-count" aria-live="polite">
+                      {hits.length} of {total}
+                    </span>
+                  )}
                 </div>
-                {/* Outside the scroller too, and read after the hits. */}
-                {total > hits.length && (
-                  <span className={styles.note} data-testid="search-count" aria-live="polite">
-                    {hits.length} of {total}
-                  </span>
+                {/* Drawn only where there is room for it beside the list. */}
+                {wide && (
+                  <SearchPane
+                    hit={hits[highlighted]}
+                    words={words}
+                    onOpen={() => open(hits[highlighted])}
+                  />
                 )}
               </>
             )}
@@ -290,19 +305,24 @@ export function SearchPalette({
   );
 }
 
-/** The words of a hit, with the ones the search matched marked. */
-function Marked({ text, words }: { text: string; words: readonly string[] }) {
-  return (
-    <>
-      {markWords(text, words).map((piece, i) =>
-        piece.matched ? (
-          <mark key={i} className={styles.mark}>
-            {piece.text}
-          </mark>
-        ) : (
-          piece.text
-        ),
-      )}
-    </>
+/** Above this width the task under the cursor stands beside the hits. */
+const WIDE = "(min-width: 901px)";
+
+/**
+ * Whether the screen is wide enough for the pane. The pane is not drawn at
+ * all below it, rather than hidden, so a narrow screen builds no values.
+ */
+function useWide(): boolean {
+  const [wide, setWide] = useState(
+    () => typeof window !== "undefined" && window.matchMedia?.(WIDE).matches === true,
   );
+  useEffect(() => {
+    const query = window.matchMedia?.(WIDE);
+    if (!query) return;
+    const follow = () => setWide(query.matches);
+    follow();
+    query.addEventListener("change", follow);
+    return () => query.removeEventListener("change", follow);
+  }, []);
+  return wide;
 }

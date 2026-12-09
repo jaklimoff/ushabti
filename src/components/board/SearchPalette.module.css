@@ -90,6 +90,195 @@
   padding: 6px;
 }
 
+/* The hits: a heading, the list that scrolls, and the count under it. */
+.hits {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/*
+ * The list and the pane, side by side. The body keeps one height whichever
+ * task is under the cursor, so the palette does not jump as the arrows move,
+ * and the list scrolls inside it.
+ */
+.bodyTwo {
+  flex-direction: row;
+  height: 480px;
+  flex-shrink: 1;
+  padding: 0;
+}
+
+.bodyTwo .hits {
+  flex: none;
+  width: 400px;
+  padding: 6px;
+}
+
+.bodyTwo .list {
+  flex: 1;
+  max-height: none;
+}
+
+/* The task under the cursor. Read only: a press anywhere opens it. */
+.pane {
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--bg-card);
+}
+
+.paneAccent {
+  flex: none;
+  height: 3px;
+}
+
+.paneIn {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 20px 16px;
+  overflow: hidden;
+}
+
+.paneHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.paneKey {
+  font-family: var(--font-mono);
+  font-size: var(--t-micro);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-meta);
+}
+
+.paneWhen {
+  margin-left: auto;
+  font-size: var(--t-small);
+  color: var(--text-meta);
+}
+
+.paneTitle {
+  margin: 0;
+  font-size: var(--t-title);
+  font-weight: 600;
+  line-height: 1.28;
+  color: var(--text);
+}
+
+/* Two pairs of a label and a value a line; a whole value takes both. */
+.props {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 72px minmax(0, 1fr);
+  gap: 9px 10px;
+  align-items: center;
+}
+
+.pl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-small);
+  color: var(--text-meta);
+}
+
+.pv {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--t-body);
+  line-height: 20px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* Every line starts at the left, so a half alone leaves the right empty. */
+.plFirst {
+  grid-column: 1;
+}
+
+.pvWide {
+  grid-column: 2 / -1;
+}
+
+.cut {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* A chip keeps its width, so a line too long overflows and is cut after a
+   whole chip, rather than every chip shrinking to its dot. */
+.cut > * {
+  flex: none;
+}
+
+/* One long chip has nothing to be cut after, so it ends in an ellipsis. */
+.cut > :only-child {
+  flex: 0 1 auto;
+}
+
+.sep {
+  flex: none;
+  color: var(--text-meta);
+}
+
+.paneMore,
+.paneMoreInline,
+.paneShipped {
+  font-size: var(--t-small);
+  color: var(--text-meta);
+}
+
+.paneMoreInline {
+  flex: none;
+}
+
+.paneFound {
+  margin: 0;
+  font-size: var(--t-ui);
+  line-height: 1.6;
+  color: var(--text);
+}
+
+/* Pinned to the foot of the pane. */
+.counts {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: auto;
+  font-size: var(--t-small);
+  color: var(--text-meta);
+}
+
+.meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meterBar {
+  width: 72px;
+}
+
+.made {
+  margin-left: auto;
+}
+
 .group {
   display: flex;
   align-items: baseline;
@@ -217,6 +406,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* Wide enough for the pane: the list keeps 400 px and the pane the rest.
+   The width holds while somebody types, so the box does not jump. */
+@media (min-width: 901px) {
+  .dialog {
+    width: min(940px, calc(100vw - 48px));
+  }
 }
 
 /* A narrow screen gives the palette its width, less a small margin, and

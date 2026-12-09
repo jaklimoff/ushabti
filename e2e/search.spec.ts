@@ -107,10 +107,10 @@ test("search opens as a palette in the middle of the board", async ({ page }, te
   await expect(dialog).toContainText("move");
   await page.screenshot({ path: testInfo.outputPath("seen-palette.png") });
 
-  // The palette is as wide as it was drawn and sits 80 px down.
-  // Polled, because it opens with a short grow.
+  // The palette is as wide as it was drawn, with the pane beside the hits,
+  // and sits 80 px down. Polled, because it opens with a short grow.
   const edge = async () => (await dialog.boundingBox())!;
-  await expect.poll(async () => Math.round((await edge()).width)).toBe(680);
+  await expect.poll(async () => Math.round((await edge()).width)).toBe(940);
   await expect.poll(async () => Math.round((await edge()).y)).toBe(80);
 
   await page.keyboard.press("ArrowDown");
