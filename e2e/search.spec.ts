@@ -7,19 +7,21 @@ function box(page: Page) {
   return page.getByTestId("search-box");
 }
 
-/** The rows the box is offering, top to bottom. */
+/** The rows the palette is offering, top to bottom. */
 function hits(page: Page) {
   return page.getByTestId("search-hit");
 }
 
 async function find(page: Page, words: string) {
+  if (!(await box(page).isVisible())) await page.getByTestId("search-button").click();
+  await expect(box(page)).toBeFocused();
   await box(page).fill(words);
   await expect(page.getByTestId("search-hits")).toBeVisible();
 }
 
 /*
  * The two walks with `@smoke` on them. The words, the arrows, the description,
- * a hidden hit and the `/` key are `src/components/board/Search.test.tsx`.
+ * a hidden hit and the keys are `src/components/board/Search.test.tsx`.
  */
 test.describe("Finding a task", () => {
   test("finds a task by words in its title and opens it", { tag: "@smoke" }, async ({ page }) => {
@@ -38,10 +40,13 @@ test.describe("Finding a task", () => {
     await box(page).press("Enter");
     await expect(page.getByTestId("task-panel")).toBeVisible();
     await expect(page.getByTestId("task-title")).toHaveText("Ship the release image");
-    // The list goes when a task is opened; the words stay, so the next hit is
-    // one press away.
-    await expect(page.getByTestId("search-hits")).toHaveCount(0);
+    // The palette goes when a task is opened; the words stay, so the next
+    // hit is one press away.
+    await expect(box(page)).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(box(page)).toBeFocused();
     await expect(box(page)).toHaveValue("release");
+    await expect(hits(page)).toHaveCount(1);
   });
 
   test("finds a task by its key, and by the number alone", { tag: "@smoke" }, async ({ page }) => {
@@ -66,6 +71,83 @@ test.describe("Finding a task", () => {
  * server looks through those words instead. Only a real database runs the
  * query, so this one stays end to end.
  */
+/*
+ * The palette as somebody meets it: the slash, the marks on a hit, Enter,
+ * Escape over an open task, the words kept, and a narrow screen.
+ */
+test("search opens as a palette in the middle of the board", async ({ page }, testInfo) => {
+  await register(page);
+  const projectId = await createProject(page, unique("Palette"));
+  for (const [title, description] of [
+    ["Rate limit the sign-in route", ""],
+    ["Ship the release image", "Tag it after the sign-in tests pass."],
+    ["Write the release notes", ""],
+  ]) {
+    const made = await page.request.post(`/api/projects/${projectId}/tasks`, {
+      data: { title, description, values: {} },
+    });
+    expect(made.ok()).toBeTruthy();
+  }
+  await page.reload();
+
+  await page.getByTestId("task-count").click();
+  await page.keyboard.press("/");
+  const dialog = page.getByRole("dialog", { name: "Find a task" });
+  await expect(dialog).toBeVisible();
+  await expect(box(page)).toBeFocused();
+  await expect(box(page)).toHaveValue("");
+
+  await page.keyboard.type("sign-in");
+  await expect(hits(page)).toHaveCount(2);
+  await expect(dialog).toContainText("Tasks");
+  await expect(page.getByTestId("search-found")).toHaveText("2");
+  const marks = hits(page).locator("mark");
+  await expect(marks).toHaveText(["sign-in", "sign-in"]);
+  await expect(hits(page).nth(1)).toContainText("Tag it after the sign-in tests pass.");
+  await expect(dialog).toContainText("move");
+  await page.screenshot({ path: testInfo.outputPath("seen-palette.png") });
+
+  // The palette is as wide as it was drawn and sits 80 px down.
+  // Polled, because it opens with a short grow.
+  const edge = async () => (await dialog.boundingBox())!;
+  await expect.poll(async () => Math.round((await edge()).width)).toBe(680);
+  await expect.poll(async () => Math.round((await edge()).y)).toBe(80);
+
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("task-title")).toHaveText("Ship the release image");
+  await expect(dialog).toHaveCount(0);
+
+  // Over an open task, Escape closes the palette and nothing else.
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(box(page)).toBeFocused();
+  // The last words are there, chosen, so typing replaces them.
+  await expect(box(page)).toHaveValue("sign-in");
+  expect(
+    await box(page).evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd]),
+  ).toEqual([0, 7]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("task-panel")).toBeVisible();
+  await expect(page.getByTestId("task-title")).toHaveText("Ship the release image");
+  await page.getByRole("button", { name: "Close task" }).click();
+
+  // Under 900 px it takes the width of the screen, and `/` drops a pick first.
+  await page.setViewportSize({ width: 600, height: 820 });
+  const card = page.getByTestId("card").filter({ hasText: "Write the release notes" });
+  await card.hover();
+  await card.getByTestId("card-pick").click();
+  await expect(page.getByTestId("pick-bar")).toBeVisible();
+  await page.getByTestId("task-count").click();
+  await page.keyboard.press("/");
+  await expect(page.getByTestId("pick-bar")).toHaveCount(0);
+  await expect(box(page)).toBeFocused();
+  await expect
+    .poll(async () => Math.round((await dialog.boundingBox())!.width))
+    .toBe(await page.evaluate(() => document.documentElement.clientWidth - 24));
+  await page.screenshot({ path: testInfo.outputPath("seen-palette-narrow.png") });
+});
+
 test("finds an archived task by a word in its description", async ({ page }, testInfo) => {
   await register(page);
   const projectId = await createProject(page, unique("Shelf"));

@@ -3404,7 +3404,12 @@ button.listHeadCell:focus-visible .listHeadHint {
   min-width: 88px;
 }
 
-.searchBox {
+/* A button that looks like a box, because it is where somebody looks for
+   one. It opens the palette, which holds the real box. */
+.searchButton {
+  position: relative;
+  display: flex;
+  align-items: center;
   width: 100%;
   height: var(--control-h);
   padding: 0 28px 0 10px;
@@ -3412,24 +3417,32 @@ button.listHeadCell:focus-visible .listHeadHint {
   border-radius: var(--r-sm);
   outline: 0;
   background: var(--bg-hover);
-  color: var(--text);
+  color: var(--text-meta);
   font-size: var(--t-small);
+  text-align: left;
+  cursor: text;
   transition:
     border-color 140ms var(--ease),
     box-shadow 140ms var(--ease);
 }
 
-.searchBox::placeholder {
-  color: var(--text-meta);
+.searchButton:hover {
+  background: var(--bg-menu-hover);
 }
 
-.searchBox:focus {
+.searchButton:focus-visible {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--focus-glow);
 }
 
-/* The key that opens the box, on the box, drawn as a key. It goes the moment
-   there are words, because it is a hint and not a value. */
+.searchWord {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The key that opens the palette, on the button, drawn as a key. */
 .searchSlash {
   position: absolute;
   right: 6px;
@@ -3476,7 +3489,8 @@ button.listHeadCell:focus-visible .listHeadHint {
   background: var(--bg-menu-hover);
 }
 
-/* The row the arrow keys are on. It is not focus: the box keeps that. */
+/* The row the arrow keys are on. It is not focus: the box keeps that. These
+   rows are the waiting list's and a roadmap panel's now; search has its own. */
 .searchItemAt {
   background: var(--bg-hover);
 }
@@ -3618,15 +3632,6 @@ button.listHeadCell:focus-visible .listHeadHint {
 
   .searchPop {
     width: 280px;
-  }
-}
-
-/* Under 16 px iOS zooms in on a box that takes the focus, and does not zoom
-   back out. Only a touch screen zooms, so a narrow window keeps the bar's
-   own size. */
-@media (hover: none) {
-  .searchBox {
-    font-size: 16px;
   }
 }
 

@@ -1,0 +1,244 @@
+/*
+ * Search, as a palette in the middle of the board. Every value is a token, as
+ * the design drew it. Labels are sentence case; mono is for keys and caps.
+ */
+
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-palette);
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim-soft);
+  animation: var(--fade-in-keyframes) 120ms var(--ease-out);
+}
+
+.dialog {
+  position: absolute;
+  top: 80px;
+  /* Centred by its margins: the opening animation owns the transform. */
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  width: min(680px, calc(100vw - 48px));
+  max-height: calc(100dvh - 120px);
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  background: var(--bg-menu);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font-size: var(--t-ui);
+  animation: var(--menu-in);
+}
+
+.ask {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  height: 52px;
+  padding: 0 14px 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.askIcon {
+  flex: none;
+  color: var(--text-meta);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.input::placeholder {
+  color: var(--text-meta);
+}
+
+/* A key, drawn as a key. */
+.cap {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  height: 18px;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono);
+  font-size: var(--t-chip);
+  line-height: 1;
+  color: var(--text-meta);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 6px;
+}
+
+.group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: none;
+  padding: 9px 10px 5px;
+  font-size: var(--t-small);
+  font-weight: 500;
+  color: var(--text-meta);
+}
+
+.groupCount {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--t-chip);
+  font-weight: 400;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.row {
+  cursor: default;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+}
+
+/* The row the arrows and the pointer are on. It is not focus: the input
+   keeps that. */
+.rowAt {
+  background: var(--accent-bg);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.key {
+  flex: none;
+  width: 48px;
+  font-family: var(--font-mono);
+  font-size: var(--t-chip);
+  letter-spacing: 0.03em;
+  color: var(--text-meta);
+  white-space: nowrap;
+}
+
+.title {
+  min-width: 0;
+  font-size: var(--t-ui);
+  line-height: 20px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowAt .title {
+  color: var(--text);
+}
+
+/* A search reaches past the filter, so a hit the board behind is not
+   drawing has to say so. */
+.away {
+  flex: none;
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: var(--t-chip);
+  color: var(--text-meta);
+  white-space: nowrap;
+}
+
+/* Why this is a hit, when neither the key nor the title says so. */
+.snippet {
+  padding-left: 58px;
+  font-size: var(--t-small);
+  line-height: 16px;
+  color: var(--text-meta);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--accent-bg);
+  color: var(--accent-soft);
+}
+
+.note {
+  flex: none;
+  padding: 9px 10px;
+  font-size: var(--t-small);
+  color: var(--text-meta);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-card);
+  font-size: var(--t-small);
+  color: var(--text-meta);
+}
+
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A narrow screen gives the palette its width, less a small margin, and
+   starts it near the top, where a keyboard on a phone leaves room. */
+@media (max-width: 900px) {
+  .dialog {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(100dvh - 24px);
+  }
+
+  .snippet {
+    padding-left: 0;
+  }
+}
+
+/* Under 16 px iOS zooms in on a box that takes the focus, and does not zoom
+   back out. Only a touch screen zooms. */
+@media (hover: none) {
+  .input {
+    font-size: 16px;
+  }
+}

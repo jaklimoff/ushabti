@@ -6,7 +6,7 @@ import { serving } from "@/test/panel";
 import { BoardShell } from "./BoardApp";
 
 /*
- * The box that finds a task, and its list. Each test here was a test of
+ * The palette that finds a task, and its list. Each test here was a test of
  * `e2e/search.spec.ts`, and its name is the name it had there; the two with
  * `@smoke` on them stayed end to end. What a set of words finds is
  * `searchTasks()`'s, which has unit tests of its own.
@@ -26,7 +26,14 @@ async function says(locator: Locator, text: string) {
   await expect.poll(() => locator.element().textContent ?? "").toContain(text);
 }
 
+/** Opens the palette from its button, unless it is open already. */
+async function openPalette() {
+  if (!box().query()) await byTestId("search-button").click();
+  await expect.element(box()).toHaveFocus();
+}
+
 async function find(words: string) {
+  await openPalette();
   await box().fill(words);
   await expect.element(byTestId("search-hits")).toBeVisible();
 }
@@ -98,7 +105,7 @@ describe("Finding a task", () => {
     await expect.element(byTestId("task-title")).toHaveTextContent("Ordinary thing");
   });
 
-  test("`/` opens the box, Escape puts the list away, and nothing is found in an empty box", async () => {
+  test("`/` opens the palette, Escape closes it, and nothing is found with no words", async () => {
     const data = newProject();
     withTask(data, "Something to find", { Status: "Todo" });
     await draw(data);
@@ -107,22 +114,141 @@ describe("Finding a task", () => {
     await byTestId("task-count").click();
     await userEvent.keyboard("/");
     await expect.element(box()).toHaveFocus();
-    // The slash opened the box; it did not land in it.
+    await expect.element(page.getByRole("dialog", { name: "Find a task" })).toBeVisible();
+    // The slash opened the palette; it did not land in it.
     await expect.element(box()).toHaveValue("");
+    await expect.element(box()).toHaveAttribute("placeholder", "Find a task");
     await gone(byTestId("search-hits"));
 
     await userEvent.keyboard("someth");
     await hitCount(1);
 
     await userEvent.keyboard("{Escape}");
-    await gone(byTestId("search-hits"));
-    // Escape closed the list and left the board alone.
+    await gone(box());
+    // Escape closed the palette and left the board alone.
     await gone(byTestId("task-panel"));
 
     await find("nothing by this name");
     await hitCount(0);
     await says(byTestId("search-hits"), "No task by those words.");
   });
+
+  test("Mod+K opens the palette from inside a field, and shuts it again", async () => {
+    const data = newProject();
+    withTask(data, "Something to find", { Status: "Todo" });
+    await draw(data);
+
+    await byTestId("filter-button").click();
+    await expect.element(byTestId("filter-search")).toHaveFocus();
+    const mod = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
+    await userEvent.keyboard(`{${mod}>}k{/${mod}}`);
+    await expect.element(box()).toHaveFocus();
+    await expect.element(box()).toHaveValue("");
+
+    await userEvent.keyboard(`{${mod}>}k{/${mod}}`);
+    await gone(box());
+    // The focus is back where it was.
+    await expect.element(byTestId("filter-search")).toHaveFocus();
+  });
+
+  test("the button opens the palette, and a click on the scrim closes it", async () => {
+    const data = newProject();
+    withTask(data, "Something to find", { Status: "Todo" });
+    await draw(data);
+
+    const button = byTestId("search-button");
+    await expect.element(button).toHaveTextContent("Find a task/");
+    await button.click();
+    await expect.element(box()).toHaveFocus();
+    // The board behind cannot be reached while the palette is up.
+    expect(button.element().closest("[inert]")).not.toBeNull();
+
+    await byTestId("search-scrim").click({ position: { x: 10, y: 10 } });
+    await gone(box());
+    expect(button.element().closest("[inert]")).toBeNull();
+    await expect.element(button).toHaveFocus();
+
+    // Enter on the button opens it too.
+    await userEvent.keyboard("{Enter}");
+    await expect.element(box()).toHaveFocus();
+  });
+
+  test("Escape and the scrim leave an open task and the picks alone", async () => {
+    const data = newProject();
+    withTask(data, "Open me", { Status: "Todo" });
+    withTask(data, "Pick me", { Status: "Todo" });
+    await draw(data);
+
+    await find("open me");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Open me");
+    await gone(box());
+    const card = byTestId("card").filter({ hasText: "Pick me" });
+    await card.getByTestId("card-pick").click();
+    await expect.element(byTestId("pick-bar")).toBeVisible();
+
+    await openPalette();
+    await userEvent.keyboard("{Escape}");
+    await gone(box());
+    await expect.element(byTestId("task-title")).toHaveTextContent("Open me");
+    await expect.element(byTestId("pick-bar")).toBeVisible();
+
+    await openPalette();
+    await byTestId("search-scrim").click({ position: { x: 10, y: 10 } });
+    await gone(box());
+    await expect.element(byTestId("task-title")).toHaveTextContent("Open me");
+    await expect.element(byTestId("pick-bar")).toBeVisible();
+  });
+
+  test("opened again, the palette holds the last words, chosen, with their hits", async () => {
+    const data = newProject();
+    withTask(data, "Log in with a passkey", { Status: "Todo" });
+    withTask(data, "Write the login guide", { Status: "Todo" });
+    await draw(data);
+
+    await find("login");
+    await hitCount(1);
+    await userEvent.keyboard("{Escape}");
+    await gone(box());
+
+    await userEvent.keyboard("/");
+    await expect.element(box()).toHaveValue("login");
+    const input = box().element() as HTMLInputElement;
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 5]);
+    await hitCount(1);
+
+    // Typing replaces the chosen words.
+    await userEvent.keyboard("pass");
+    await expect.element(box()).toHaveValue("pass");
+  });
+
+  test("a hit marks the words that matched, under a heading that counts them", async () => {
+    const data = newProject();
+    const first = withTask(data, "Log in with a passkey", { Status: "Todo" });
+    const task = withTask(data, "Nothing in the title", { Status: "Todo" });
+    task.description = "The passkey queue survives a reload.";
+    await draw(data);
+
+    await find("passkey");
+    await hitCount(2);
+    await says(byTestId("search-hits"), "Tasks");
+    await expect.element(byTestId("search-found")).toHaveTextContent("2");
+
+    const marks = (row: Locator) =>
+      Array.from(row.element().querySelectorAll("mark")).map((m) => m.textContent);
+    expect(marks(hit("Log in with a passkey"))).toEqual(["passkey"]);
+    // The snippet says why, with the word marked in it.
+    expect(marks(hit("Nothing in the title"))).toEqual(["passkey"]);
+    await says(hit("Nothing in the title"), "The passkey queue survives a reload.");
+    expect(hit("Log in with a passkey").element().textContent).toContain(first.key);
+
+    // The pointer moves the highlight; the input keeps the focus.
+    await userEvent.hover(hit("Nothing in the title"));
+    await expect.poll(() => box().element().getAttribute("aria-activedescendant")).toMatch(/-1$/);
+    await expect.element(box()).toHaveFocus();
+    await expect.element(box()).toHaveAttribute("aria-controls", "board-search-hits");
+  });
+
   /* The box keeps the focus, so the browser never scrolls the list for the
      highlight. */
   test("the arrows keep the highlighted hit in sight past the 8th", async () => {

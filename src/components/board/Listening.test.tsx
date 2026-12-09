@@ -53,11 +53,11 @@ describe("A listening agent", () => {
       await expect.element(tip).toBeVisible();
       await userEvent.unhover(agent);
       await expect.element(tip).not.toBeVisible();
-      page.getByTestId("search-box").element().focus();
+      page.getByTestId("search-button").element().focus();
       await userEvent.keyboard("{Tab}");
       await expect.element(agent).toHaveFocus();
       await expect.element(tip).toBeVisible();
-      page.getByTestId("search-box").element().focus();
+      page.getByTestId("search-button").element().focus();
 
       // The tip stays in the window at either end of the bar: near the right
       // on a wide screen, near the left on a phone.

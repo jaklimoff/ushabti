@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hitNote, joinArchived, searchCounted, searchTasks } from "../search";
+import { hitNote, joinArchived, markWords, searchCounted, searchTasks } from "../search";
 import type { TaskDTO } from "../types";
 
 const WHEN = "2026-02-01T00:00:00.000Z";
@@ -296,5 +296,37 @@ describe("joinArchived", () => {
     expect(full.hits.map((h) => h.task.key).slice(-1)).toEqual(["DP-90"]);
     expect(full.total).toBe(local.total + 2);
     expect(joinArchived(local, null)).toBe(local);
+  });
+});
+
+describe("markWords", () => {
+  const marked = (text: string, words: string[]) =>
+    markWords(text, words)
+      .filter((p) => p.matched)
+      .map((p) => p.text);
+
+  it("marks every place a word is, in any case", () => {
+    expect(marked("Log in, then log out", ["log"])).toEqual(["Log", "log"]);
+  });
+
+  it("marks inside a word, as the search matches", () => {
+    expect(marked("The login guide", ["gin"])).toEqual(["gin"]);
+  });
+
+  it("joins two words that overlap into one run", () => {
+    expect(marked("passkey", ["pass", "ssk"])).toEqual(["passk"]);
+  });
+
+  it("keeps every letter, in order", () => {
+    const text = "Write the login guide";
+    expect(
+      markWords(text, ["login", "guide"])
+        .map((p) => p.text)
+        .join(""),
+    ).toBe(text);
+  });
+
+  it("marks nothing with no words", () => {
+    expect(markWords("Plain", [])).toEqual([{ text: "Plain", matched: false }]);
   });
 });

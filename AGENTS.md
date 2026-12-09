@@ -418,8 +418,13 @@ and what is easy to get wrong.
   Narrow it to the view and the one thing a person does with a key somebody
   sent them — paste it in, open the task — stops working on any filtered
   board. What is owed instead is a word on the row: a hit the view is not
-  drawing says so. The box sits in the top bar and not in the view strip for
-  the same reason; the strip holds what belongs to a view. The board carries
+  drawing says so. **Find a task** sits in the top bar and not in the view
+  strip for the same reason; the strip holds what belongs to a view. It, `/`
+  and Mod+K open search as a palette in the middle of the board, a dialog
+  whose one input holds the focus the whole time, so there is no trap to
+  keep. Every key is caught on the way down there, so its Escape closes it
+  and nothing else: an open task and the picks stay. The words live in
+  `Search`, not in the palette, so it opens again on them. The board carries
   an archived task without its description, so `searchArchived()` looks
   through those on the server, and `joinArchived()` puts what it finds under
   the browser's hits: a description-only archived hit is the last rank there

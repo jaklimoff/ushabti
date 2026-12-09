@@ -219,3 +219,33 @@ export function joinArchived(
     total: local.total + found.total - (found.hits.length - fresh.length),
   };
 }
+
+/** A run of words in a hit, and whether it is one the search matched. */
+export type Piece = { text: string; matched: boolean };
+
+/**
+ * A title or a snippet cut where the words of the search are, so a row can
+ * mark why it is a hit. It reads the words as the search does, lower case and
+ * anywhere in a word, so a row never marks what did not match nor misses what
+ * did. Two words that overlap mark as one run.
+ */
+export function markWords(text: string, words: readonly string[]): Piece[] {
+  const lower = text.toLowerCase();
+  /* A few letters change length in lower case. The marks would land beside
+     the words, so such a line is drawn unmarked. */
+  if (lower.length !== text.length) return [{ text, matched: false }];
+  const marked = new Array<boolean>(text.length).fill(false);
+  for (const word of words) {
+    if (!word) continue;
+    for (let at = lower.indexOf(word); at !== -1; at = lower.indexOf(word, at + 1)) {
+      marked.fill(true, at, at + word.length);
+    }
+  }
+  const pieces: Piece[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const last = pieces[pieces.length - 1];
+    if (last && last.matched === marked[i]) last.text += text[i];
+    else pieces.push({ text: text[i], matched: marked[i] });
+  }
+  return pieces;
+}

@@ -131,8 +131,8 @@ Board  ·  List  ·  By assignee              ← views you create
   short dated iterations made by a cadence.
 - **Filters, lenses and sort.** A view's filter is the team's. A filter you add
   is yours alone, and so is the order you sort by.
-- **Search.** One box in the top bar finds any task in the project by key, title
-  or description, archived ones too.
+- **Search.** Press `/` or ⌘K and a palette in the middle of the board finds any
+  task in the project by key, title or description, archived ones too.
 - **Archive and undo.** An archived task keeps everything and comes back. A
   deleted one can be put back for 30 days.
 - **Blockers, parents and children.** A task can wait on another, and a parent

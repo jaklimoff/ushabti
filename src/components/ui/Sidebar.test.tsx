@@ -254,11 +254,15 @@ describe("Folding", () => {
     withTask(made.data, "Aardvark", { Status: "Todo" });
     await draw(made);
 
-    const box = page.getByRole("searchbox").or(page.getByRole("combobox")).first();
-    await box.click();
+    // Search opens as a palette, and its input is a text field like any other.
+    await page.getByTestId("search-button").click();
+    const box = page.getByTestId("search-box");
+    await expect.element(box).toHaveFocus();
     await userEvent.keyboard("[[");
     await expect.element(sidebar()).toHaveAttribute("data-folded", "true");
 
+    await userEvent.keyboard("{Escape}");
+    await expect.element(box).not.toBeInTheDocument();
     (document.activeElement as HTMLElement | null)?.blur();
     document.body.classList.add("ushabti-dragging");
     await userEvent.keyboard("[[");

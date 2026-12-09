@@ -187,7 +187,7 @@ async function says(locator: Locator, text: string) {
   await expect.poll(() => locator.element().textContent ?? "").toContain(text);
 }
 
-const searchWidth = () => Math.round(box(byTestId("search-box")).width);
+const searchWidth = () => Math.round(box(byTestId("search-button")).width);
 
 /** Waits until `count` requests of one kind have gone out. */
 async function wrote(sent: () => Sent[], count: number) {
@@ -786,7 +786,7 @@ describe("The top bar with cards picked", () => {
 
     /* Nothing is picked yet. The names shorten, and the box is never a sliver:
        a box this narrow is a border and its padding and nothing else. */
-    await expect.element(byTestId("search-box")).toBeVisible();
+    await expect.element(byTestId("search-button")).toBeVisible();
     expect(searchWidth()).toBeGreaterThanOrEqual(88);
     expect(pastTheBar()).toBe(0);
 
@@ -798,7 +798,7 @@ describe("The top bar with cards picked", () => {
     /* What gave the room: the ways off this board. What kept its place: the
        picture and the name of the person, and the mark that names the
        project. */
-    await expect.element(byTestId("search-box")).not.toBeVisible();
+    await expect.element(byTestId("search-button")).not.toBeVisible();
     await expect.element(page.getByTitle("Project settings")).not.toBeVisible();
     await expect.element(byTestId("board-mark")).toBeVisible();
     await expect.element(byTestId("user-name")).toBeVisible();
@@ -813,14 +813,14 @@ describe("The top bar with cards picked", () => {
     /* And it is a loan, not a taking. */
     await byTestId("pick-clear").click();
     await gone(byTestId("pick-bar"));
-    await expect.element(byTestId("search-box")).toBeVisible();
+    await expect.element(byTestId("search-button")).toBeVisible();
     expect(searchWidth()).toBeGreaterThanOrEqual(88);
 
     /* The floor holds on both sides of the width the names shorten at. It
        used to end there, so the box lost 23 px on one pixel of window. */
     for (const width of [560, 561]) {
       await page.viewport(width, 820);
-      await expect.element(byTestId("search-box")).toBeVisible();
+      await expect.element(byTestId("search-button")).toBeVisible();
       await expect
         .poll(searchWidth, { message: `the box at ${width} px` })
         .toBeGreaterThanOrEqual(88);

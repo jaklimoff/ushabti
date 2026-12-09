@@ -536,7 +536,7 @@ describe("Picking on a phone", () => {
     expect(topBarEnds()).toBeLessThanOrEqual(390);
 
     /* What gave the room, and what kept its place. */
-    await expect.element(byTestId("search-box")).not.toBeVisible();
+    await expect.element(byTestId("search-button")).not.toBeVisible();
     await expect.element(page.getByTitle("Project settings")).not.toBeVisible();
     await expect.element(byTestId("board-mark")).toBeVisible();
     await expect.element(byTestId("pick-set")).toBeVisible();
@@ -559,7 +559,7 @@ describe("Picking on a phone", () => {
     /* And it is a loan, not a taking. */
     await byTestId("pick-clear").click();
     await gone(byTestId("pick-bar"));
-    await expect.element(byTestId("search-box")).toBeVisible();
+    await expect.element(byTestId("search-button")).toBeVisible();
     await expect.element(page.getByTitle("Project settings")).toBeVisible();
     expect(topBarEnds()).toBeLessThanOrEqual(390);
   });
@@ -579,8 +579,8 @@ describe("/ while cards are picked", () => {
 
     await pick("Aardvark", "Beetle", "Cricket");
     await count("3 selected");
-    /* The box is not on the bar. This is the press that used to do nothing. */
-    await expect.element(byTestId("search-box")).not.toBeVisible();
+    /* The button is not on the bar. This is the press that used to do nothing. */
+    await expect.element(byTestId("search-button")).not.toBeVisible();
 
     (document.activeElement as HTMLElement | null)?.blur();
     await userEvent.keyboard("/");
@@ -589,8 +589,19 @@ describe("/ while cards are picked", () => {
     await gone(byTestId("pick-bar"));
     await expect.poll(() => pickedCount()).toBe(0);
     await expect.element(byTestId("search-box")).toHaveFocus();
-    /* The key opened the box; it did not land in it. */
+    /* The key opened the palette; it did not land in it. */
     await expect.element(byTestId("search-box")).toHaveValue("");
+
+    /* Under 900 px the palette takes the width of the screen, less a small
+       margin, and starts near the top. */
+    const dialog = page.getByRole("dialog", { name: "Find a task" }).element();
+    /* Polled, because it opens with a short grow. */
+    const edge = () => dialog.getBoundingClientRect();
+    await expect
+      .poll(() => Math.round(edge().width))
+      .toBe(document.documentElement.clientWidth - 24);
+    expect(Math.round(edge().left)).toBe(12);
+    expect(Math.round(edge().top)).toBe(12);
   });
 });
 

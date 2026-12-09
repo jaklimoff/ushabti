@@ -1,14 +1,22 @@
 ---
 title: Search
-description: The box in the top bar of an Ushabti board — find a task by its key, its title or its words, press / to reach it, and see the hits the view is hiding.
+description: The search palette of an Ushabti board — press / or ⌘K, find a task by its key, its title or its words, and see the hits the view is hiding.
 sidebar:
   order: 8
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components'
 
-A box sits in the top bar, beside the project name. Type in it and the hits arrive on the
-keystroke — no button, no waiting, no page of results. Press <kbd>Enter</kbd> and the task opens.
+**Find a task** sits in the top bar, beside the project name. Press <kbd>/</kbd>, or
+<kbd>⌘</kbd><kbd>K</kbd> on a Mac and <kbd>Ctrl</kbd><kbd>K</kbd> elsewhere, or click it, and search
+opens as a palette in the middle of the board, wide enough to read the hits. Type and the hits arrive
+on the keystroke — no button, no waiting, no page of results. Press <kbd>Enter</kbd> and the task
+opens.
+
+Each hit is one row: the key, the title, and, when the words were found only in the description, the
+line they were found on. The words you typed are marked in the title and in that line. The hits sit
+under a heading, **Tasks**, with how many were found. Twelve are drawn at most; a longer list says
+how many it found, "12 of 31", and another word narrows it.
 
 ## What it looks at
 
@@ -57,9 +65,9 @@ the *Put back* row at the top.
 you can name. *Archived* is the stronger of the two words — a task no view can draw is not merely outside the one
 you are looking at — so a row never says both.
 
-<Aside type="note" title="The box is in the top bar on purpose">
+<Aside type="note" title="It opens from the top bar on purpose">
 The [Filter](/guides/filters/) pill lives in the view strip because a filter belongs to a
-view. What a search finds belongs to the project, so its box sits above the strip, beside the
+view. What a search finds belongs to the project, so the way in sits above the strip, beside the
 project name — with the things that no view owns.
 </Aside>
 
@@ -69,15 +77,20 @@ project name — with the things that no view owns.
 
 | Key | What it does |
 | --- | ------------ |
-| <kbd>/</kbd> | From anywhere on the board, put the cursor in the box. It does not land in the box as a character — unless you were already typing in a field, in which case the field keeps it. |
-| <kbd>↑</kbd> <kbd>↓</kbd> | Move down the hits. The list is a ring, like the filter panel's. |
-| <kbd>Enter</kbd> | Open the highlighted task. |
-| <kbd>Escape</kbd> | Put the list away and leave the box. The board and the task panel are untouched. |
+| <kbd>/</kbd> | From anywhere on the board, open the palette. It does not land in the box as a character — unless you were already typing in a field, in which case the field keeps it. Any [selected](/guides/board/#selecting-several-cards) cards are let go first. |
+| <kbd>⌘</kbd><kbd>K</kbd> or <kbd>Ctrl</kbd><kbd>K</kbd> | Open the palette, from a field too, and close it again. The selection stays. |
+| <kbd>↑</kbd> <kbd>↓</kbd> | Move the highlight. The list is a ring, like the filter panel's. The pointer moves it too. |
+| <kbd>Enter</kbd> | Open the highlighted task, and close the palette. A click on a row does the same. |
+| <kbd>Escape</kbd> | Close the palette, and nothing else: an open task stays open and the selection stays. A click on the dark around it does the same. The focus goes back to where it was. |
 
 </div>
 
-Opening a task closes the list and **keeps the words**, so working through three hits in turn is
-<kbd>/</kbd>, <kbd>↓</kbd>, <kbd>Enter</kbd> and no retyping.
+The palette **keeps the words**. Opened again, it holds the last ones, chosen, with their hits, so
+working through three hits in turn is <kbd>⌘</kbd><kbd>K</kbd>, <kbd>↓</kbd>, <kbd>Enter</kbd> and
+no retyping, and typing anything new replaces them. With no words the list is empty.
+
+On a narrow screen the palette takes the width of the screen, less a small margin, and starts near
+the top.
 
 ## What it costs
 

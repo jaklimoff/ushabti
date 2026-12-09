@@ -211,6 +211,7 @@ describe("Archiving a task", () => {
 
     /* An empty column is not proof of an archive: a delete would leave the
        same board. So find one of them, see the word on its row, open it. */
+    await byTestId("search-button").click();
     await byTestId("search-box").fill("first shipped");
     const hit = byTestId("search-hit").first();
     await says(hit, "First shipped");
@@ -231,6 +232,7 @@ describe("Archiving a task", () => {
     const shelf = archive(data, task);
     await draw(data, null, shelf);
 
+    await byTestId("search-button").click();
     await byTestId("search-box").fill("rate limit");
     const hit = byTestId("search-hit").first();
     await says(hit, "Rate limit the sign-in route");

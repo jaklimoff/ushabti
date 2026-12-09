@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Changed
+
+- **Search opens as a palette in the middle of the board.** The box in the top bar was too small to find a task in. Press `/`, ⌘K on a Mac or Ctrl+K elsewhere, or click **Find a task**, and a palette 680 px wide opens over the board. Each hit shows its key, its title and the line it was found on, with your words marked. Escape closes it and leaves an open task open. Opened again, it holds your last words.
+
 ## 0.74.0 — 2026-12-09
 
 ### Fixed

@@ -2,9 +2,9 @@ import { useEffect, useRef } from "react";
 
 /**
  * A shortcut listening on the window must not fire while somebody is typing.
- * Escape in the task panel and `/` in the search box both ask this, and they
- * have to agree — or a slash lands in the title of a task instead of in the
- * box, which is the sort of thing a person only forgives once.
+ * Escape in the task panel and `/` for search both ask this, and they have
+ * to agree — or a slash lands in the title of a task instead of opening
+ * search, which is the sort of thing a person only forgives once.
  */
 export function isTyping(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null;
@@ -21,7 +21,7 @@ export function isTyping(target: EventTarget | null): boolean {
 }
 
 /**
- * A plain key that works from anywhere on the board: `/` for the search box,
+ * A plain key that works from anywhere on the board: `/` for search,
  * `n` for a new task. It is a printable character, so it belongs to whatever
  * field has the focus first, and it stays out of the task panel, whose keys
  * are the panel's own. A modifier turns it into somebody else's shortcut.
@@ -56,8 +56,7 @@ export function useShortcut(key: string, handler: () => boolean | void) {
  * soon disagree with it.
  *
  * Only a focus that has nowhere to be is taken. A panel closed by a click on
- * the search box, or on another card, leaves the focus where that click put
- * it.
+ * another card leaves the focus where that click put it.
  */
 export function useCursorBack(openTaskId: string | null, back: (taskId: string) => void) {
   const was = useRef(openTaskId);

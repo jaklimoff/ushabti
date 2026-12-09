@@ -49,10 +49,10 @@ test.describe("Undoing a delete", () => {
 
     // A search hides it too. An archived task is still found; a deleted one
     // is not there at all.
-    const box = page.getByTestId("search-box");
-    await box.fill("signing key");
+    await page.getByTestId("search-button").click();
+    await page.getByTestId("search-box").fill("signing key");
     await expect(page.getByTestId("search-hit")).toHaveCount(0);
-    await box.fill("");
+    await page.keyboard.press("Escape");
 
     // The drawer has it, with how long is left.
     await page.getByRole("link", { name: "Archived", exact: true }).click();

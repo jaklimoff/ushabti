@@ -92,6 +92,8 @@ const KEEPS_DRAWER = [
   "[data-task-id]",
   '[data-testid="roadmap-bar"]',
   '[data-testid="toast"]',
+  /* Search opens over the drawer and leaves it open until a hit replaces it. */
+  '[data-testid="search-button"]',
 ].join(", ");
 
 /** The Card button, or Columns on a list. */
@@ -367,8 +369,9 @@ export function BoardShell({
           {/* The questions are the project's too, so the count stands beside
               the box and not in the strip. It is drawn only while one waits. */}
           <Waiting onAnswer={answer} />
-          {/* The box searches the project, so it sits above the view strip
-              rather than in it, beside the things that belong to no view. */}
+          {/* Search reaches the whole project, so its button sits above the
+              view strip rather than in it, beside the things that belong to
+              no view. */}
           <Search onOpenTask={open} />
           <Listening />
           {/* A dot alone said nothing to a newcomer. It carries its word for a
