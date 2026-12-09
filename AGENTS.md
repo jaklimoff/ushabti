@@ -429,6 +429,14 @@ and what is easy to get wrong.
   through those on the server, and `joinArchived()` puts what it finds under
   the browser's hits: a description-only archived hit is the last rank there
   is, so it can arrive late without moving the row under the cursor.
+  The palette also jumps, and `src/lib/jumps.ts` decides its rows: the
+  views, the pages and the person's other projects are matched by name in
+  the browser, from what the board and the sidebar hold, so it sends no
+  request for them and `searchTasks()` stays about tasks. A page is offered
+  only where the top bar or the sidebar offers it. "Opened lately" is the
+  browser's, per project, read as the palette opens. New task rings
+  `NEW_TASK`, which `useNewTask` hears beside `n`, so the two cannot put a
+  task in two places.
 - **The palette's pane names no property.** Beside the hits it draws the
   task under the cursor from what the board already holds, so moving through
   the hits asks the server nothing. Its values are `buildPane()` in

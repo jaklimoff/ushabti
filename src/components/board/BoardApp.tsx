@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { taskByAddress } from "@/lib/board";
+import { saveRecent } from "@/lib/jumps";
 import { waitingCount } from "@/lib/waiting";
 import { drawsCards, type BoardData } from "@/lib/types";
 
@@ -161,6 +162,12 @@ export function BoardShell({
     setPointed(null);
     writeAddress(task);
   }, []);
+
+  /* What the palette offers as opened lately is this browser's own, written
+     as a task opens, however it opened. */
+  useEffect(() => {
+    if (selected) saveRecent(data.project.id, selected);
+  }, [selected, data.project.id]);
 
   const answer = useCallback((task: Openable) => {
     setCardOpen(false);

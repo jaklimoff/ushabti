@@ -48,6 +48,26 @@ export function useShortcut(key: string, handler: () => boolean | void) {
   }, [key]);
 }
 
+/** What the palette's New task rings, so a view answers it as it answers `n`. */
+export const NEW_TASK = "ushabti:new-task";
+
+/**
+ * What `n` does on a view: open its composer. The palette's New task rings
+ * the same handler, so the two cannot disagree about where a task is made.
+ * A view whose `n` makes nothing does not call this, and the palette leaves
+ * New task off there.
+ */
+export function useNewTask(handler: () => boolean | void) {
+  useShortcut("n", handler);
+  const latest = useRef(handler);
+  latest.current = handler;
+  useEffect(() => {
+    const ring = () => void latest.current();
+    window.addEventListener(NEW_TASK, ring);
+    return () => window.removeEventListener(NEW_TASK, ring);
+  }, []);
+}
+
 /**
  * When the task panel closes, the focus goes back to the board's cursor, on
  * the task that was open. The panel lies over the canvas and not inside it,

@@ -1,6 +1,6 @@
 ---
 title: Search
-description: The search palette of an Ushabti board — press / or ⌘K, find a task by its key, its title or its words, and see the hits the view is hiding.
+description: The search palette of an Ushabti board — press / or ⌘K, find a task by its key, its title or its words, see the hits the view is hiding, and jump to a view, a page or another project.
 sidebar:
   order: 8
 ---
@@ -26,6 +26,44 @@ your words marked, cut where the pane ends. An agent at work on the task shows i
 title, as on the card, and a part names the task it is a part of. It follows the arrows and the pointer, and a
 click on it opens the task. An archived hit shows when it was archived, the release it shipped in
 and the line the search found. On a narrower screen the hits stand alone.
+
+## Before you type
+
+The box says **Search or jump to…**. Opened with no words, the palette is already useful. It lists,
+under four headings:
+
+- **Opened lately**: the last three tasks you opened in this project, newest first. It is kept in
+  your browser, per project, and a task that was deleted since is left out. Another browser has its
+  own.
+- **Views**: every view of the project, in the order of the view strip, each with the strip's mark,
+  its kind, and *the main view* on the main one. The open view's mark is in its colour. The heading
+  counts them.
+- **Go to**: the Inbox, with how many are new when any are, Archived, Changelog and Settings. Each page
+  has its own mark. A page the top bar and the sidebar do not offer you is not here either: with releases off there is no
+  Changelog.
+- **Actions**: **New task**, with its <kbd>n</kbd> key, on a view where <kbd>n</kbd> makes a task.
+  A roadmap makes none, so it has no actions.
+
+A heading with nothing under it is not drawn. The foot says *Type to search this project*.
+
+## Jumping
+
+Type a name and the palette matches it against more than the tasks. The tasks come first, under
+**Tasks**, as before. Under them come the views, the pages, your other projects and the actions
+whose names hold every word you typed, each under its heading; another project sits under
+**Go to**. Your projects are the ones in the sidebar, so the palette asks the server nothing for
+them. Only this project's tasks are searched.
+
+The arrows walk every row, across the headings, and wrap. <kbd>Enter</kbd> then does what the row
+names, and closes the palette:
+
+- a **task** opens in the panel;
+- a **view** opens as its pill in the strip would;
+- a **page** or a **project** goes there;
+- **New task** opens the composer exactly where <kbd>n</kbd> would.
+
+On a wide screen the pane previews a task of *Opened lately* as it previews a hit. For a row that is
+not a task it says in one quiet line what <kbd>Enter</kbd> does.
 
 ## What it looks at
 
@@ -88,15 +126,16 @@ project name — with the things that no view owns.
 | --- | ------------ |
 | <kbd>/</kbd> | From anywhere on the board, open the palette. It does not land in the box as a character — unless you were already typing in a field, in which case the field keeps it. Any [selected](/guides/board/#selecting-several-cards) cards are let go first. |
 | <kbd>⌘</kbd><kbd>K</kbd> or <kbd>Ctrl</kbd><kbd>K</kbd> | Open the palette, from a field too, and close it again. The selection stays. |
-| <kbd>↑</kbd> <kbd>↓</kbd> | Move the highlight. The list is a ring, like the filter panel's. The pointer moves it too. |
-| <kbd>Enter</kbd> | Open the highlighted task, and close the palette. A click on a row does the same. |
+| <kbd>↑</kbd> <kbd>↓</kbd> | Move the highlight across every heading. The list is a ring, like the filter panel's. The pointer moves it too. |
+| <kbd>Enter</kbd> | Open the highlighted task, view, page or project, or do the action, and close the palette. A click on a row does the same. |
 | <kbd>Escape</kbd> | Close the palette, and nothing else: an open task stays open and the selection stays. A click on the dark around it does the same. The focus goes back to where it was. |
 
 </div>
 
 The palette **keeps the words**. Opened again, it holds the last ones, chosen, with their hits, so
 working through three hits in turn is <kbd>⌘</kbd><kbd>K</kbd>, <kbd>↓</kbd>, <kbd>Enter</kbd> and
-no retyping, and typing anything new replaces them. With no words the list is empty.
+no retyping, and typing anything new replaces them. With no words it lists what is
+[above](#before-you-type).
 
 On a narrow screen the palette takes the width of the screen, less a small margin, and starts near
 the top.

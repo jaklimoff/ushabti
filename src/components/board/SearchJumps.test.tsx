@@ -1,0 +1,233 @@
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent, type Locator } from "vitest/browser";
+import { recentKey } from "@/lib/jumps";
+import type { ProjectNow } from "@/lib/queries";
+import type { BoardData } from "@/lib/types";
+import { newProject, renderWithBoard, withTask } from "@/test/board";
+import { pushed } from "@/test/next-navigation";
+import { serving } from "@/test/panel";
+import { SidebarProvider } from "@/components/ui/SidebarProvider";
+import { BoardShell } from "./BoardApp";
+
+/*
+ * The palette before any words, and the jumps: a view, a page, another
+ * project and New task. What a name matches is `jumpSections()`'s, which has
+ * unit tests of its own.
+ */
+
+const byTestId = (id: string) => page.getByTestId(id);
+const box = () => byTestId("search-box");
+const section = (id: string) => byTestId(`search-section-${id}`);
+const jump = (name: string) => byTestId("search-jump").filter({ hasText: name });
+const column = (name: string) =>
+  byTestId("column").filter({
+    has: byTestId("column-name").filter({ hasText: new RegExp(`^${name}$`, "i") }),
+  });
+
+/** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
+async function says(locator: Locator, text: string) {
+  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
+}
+
+async function gone(locator: Locator) {
+  await expect.element(locator).not.toBeInTheDocument();
+}
+
+const texts = (locator: Locator) => locator.elements().map((el) => el.textContent ?? "");
+
+const harbour: ProjectNow = {
+  id: "00000000-0000-4000-a000-000000000001",
+  key: "HAR",
+  name: "Harbour",
+  color: "#c97a5a",
+  waiting: 0,
+  handedOver: 0,
+  agents: [],
+  lastAt: null,
+};
+
+/** The board inside the sidebar's provider, as the layout draws it. */
+async function draw(data: BoardData, inbox = { count: 0, any: false }) {
+  const mine: ProjectNow = { ...harbour, ...data.project, id: data.project.id };
+  const around = (board: ReactNode) => (
+    <SidebarProvider projects={[harbour, mine]} lists={[]} inbox={inbox} folded>
+      {board}
+    </SidebarProvider>
+  );
+  return renderWithBoard(<BoardShell initialTask={null} />, data, serving(data).answer, {
+    around,
+    // What this browser opened lately is the point of some of these tests.
+    keepStorage: true,
+  });
+}
+
+async function openPalette() {
+  await byTestId("search-button").click();
+  await expect.element(box()).toHaveFocus();
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+  pushed.length = 0;
+});
+
+describe("Before any words", () => {
+  test("the palette lists the tasks opened lately, the views, the pages and New task", async () => {
+    const data = newProject();
+    const first = withTask(data, "First opened", { Status: "Todo" });
+    const second = withTask(data, "Second opened", { Status: "Todo" });
+    withTask(data, "Never opened", { Status: "Todo" });
+    // A task opened here and then deleted by somebody: it is on no board.
+    localStorage.setItem(
+      recentKey(data.project.id),
+      JSON.stringify([second.id, "gone-task", first.id]),
+    );
+    await draw(data, { count: 2, any: true });
+    await openPalette();
+
+    await expect.element(box()).toHaveAttribute("placeholder", "Search or jump to…");
+    const heads = byTestId("search-hits").getByRole("group");
+    await expect.poll(() => heads.elements().length).toBe(4);
+    expect(heads.elements().map((el) => el.getAttribute("aria-labelledby"))).toEqual([
+      "board-search-hits-recent",
+      "board-search-hits-views",
+      "board-search-hits-goto",
+      "board-search-hits-actions",
+    ]);
+    await says(section("recent"), "Opened lately");
+    // Newest first, and the deleted one is not there.
+    expect(texts(section("recent").getByTestId("search-hit"))).toEqual([
+      `${second.key}Second opened`,
+      `${first.key}First opened`,
+    ]);
+
+    // The views in the order of the strip, each with its kind, and the count.
+    await says(section("views"), "Views2Board");
+    expect(texts(section("views").getByTestId("search-jump"))).toEqual([
+      "BoardBoard · the main view",
+      "ListList",
+    ]);
+    // The pages the top bar and the sidebar offer, the Inbox with what is new.
+    // Releases are off, so no Changelog; another project waits for a word.
+    expect(texts(section("goto").getByTestId("search-jump"))).toEqual([
+      "Inbox2 new",
+      "Archived",
+      "Settings",
+    ]);
+    expect(texts(section("actions").getByTestId("search-jump"))).toEqual(["New taskn"]);
+    await says(byTestId("search-foot"), "Type to search this project");
+    // At the end of the foot, after the key hints.
+    expect(byTestId("search-foot").element().lastElementChild?.textContent).toBe(
+      "Type to search this project",
+    );
+
+    // The pane previews a task opened lately as it previews a hit.
+    await expect.element(byTestId("search-pane")).toHaveAttribute("data-task", second.key);
+    // The arrows walk every row across the headings, and wrap.
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await says(byTestId("search-pane-jump"), "Enter opens the view Board.");
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
+    await says(byTestId("search-pane-jump"), "Enter opens a new task where the n key would.");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(byTestId("search-pane")).toHaveAttribute("data-task", second.key);
+
+    // Words put the foot's line away.
+    await userEvent.keyboard("first");
+    await expect
+      .poll(() => byTestId("search-foot").element().textContent)
+      .not.toContain("Type to search");
+  });
+
+  test("a task opened from the palette is opened lately the next time", async () => {
+    const data = newProject();
+    const task = withTask(data, "Open me once", { Status: "Todo" });
+    await draw(data);
+    await openPalette();
+    await gone(section("recent"));
+
+    await userEvent.keyboard("open me");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Open me once");
+    await expect
+      .poll(() => localStorage.getItem(recentKey(data.project.id)))
+      .toBe(JSON.stringify([task.id]));
+
+    await openPalette();
+    await userEvent.keyboard("{Backspace}");
+    await says(section("recent"), "Open me once");
+  });
+
+  test("the palette opens when storage throws", async () => {
+    const data = newProject();
+    withTask(data, "Still here", { Status: "Todo" });
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("The storage is denied");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("The storage is denied");
+    });
+    await draw(data);
+    await openPalette();
+    await gone(section("recent"));
+    await expect.element(section("views")).toBeVisible();
+
+    // Opening a task writes nothing it can keep, and breaks nothing.
+    await userEvent.keyboard("still");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(byTestId("task-title")).toHaveTextContent("Still here");
+  });
+});
+
+describe("Jumping", () => {
+  test("a view's name and Enter opens that view, as its pill does", async () => {
+    const data = newProject();
+    withTask(data, "A task", { Status: "Todo" });
+    await draw(data);
+    const pill = (name: string) => byTestId("view-pill").filter({ hasText: name });
+    await expect.element(pill("Board")).toHaveAttribute("aria-current", "true");
+
+    await openPalette();
+    await userEvent.keyboard("list");
+    await expect.element(jump("List")).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Enter}");
+    await gone(box());
+    await expect.element(pill("List")).toHaveAttribute("aria-current", "true");
+    expect(new URL(window.location.href).searchParams.get("view")).toBe(data.views[1].id);
+  });
+
+  test("a project's name and Enter opens its board, and a page goes to its page", async () => {
+    const data = newProject();
+    await draw(data);
+
+    await openPalette();
+    await userEvent.keyboard("harb");
+    await says(section("goto"), "HARHarbourProject");
+    await userEvent.keyboard("{Enter}");
+    await gone(box());
+    expect(pushed).toEqual([`/p/${harbour.id}`]);
+
+    await openPalette();
+    await userEvent.keyboard("archived");
+    await userEvent.keyboard("{Enter}");
+    await gone(box());
+    expect(pushed).toEqual([`/p/${harbour.id}`, `/p/${data.project.id}/archived`]);
+  });
+
+  test("New task opens the composer where the n key would", async () => {
+    const data = newProject();
+    withTask(data, "Where the cursor is", { Status: "In Progress" });
+    await draw(data);
+
+    await openPalette();
+    await userEvent.keyboard("new task");
+    await userEvent.keyboard("{Enter}");
+    await gone(box());
+    const input = page.getByPlaceholder("What needs doing?");
+    await expect.element(input).toHaveFocus();
+    // The cursor rests on the top card of the first column that has one, and
+    // n would add there.
+    await expect.element(column("In Progress").getByPlaceholder("What needs doing?")).toBeVisible();
+  });
+});

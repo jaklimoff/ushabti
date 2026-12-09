@@ -42,6 +42,26 @@ export function ArchiveIcon({ size }: { size?: number }) {
   );
 }
 
+/** Three lines of a list of releases: the Changelog. */
+export function ChangelogIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="M2 3h8M2 6h8M2 9h5" />
+    </Icon>
+  );
+}
+
+/** Two sliders: Settings. */
+export function SettingsIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="M1.75 4h8.5M1.75 8h8.5" />
+      <circle cx="4.25" cy="4" r="1.35" fill="var(--bg-menu, #181b20)" />
+      <circle cx="7.75" cy="8" r="1.35" fill="var(--bg-menu, #181b20)" />
+    </Icon>
+  );
+}
+
 export function CheckIcon({ size }: { size?: number }) {
   return (
     <Icon size={size}>

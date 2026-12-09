@@ -1,47 +1,61 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { hitNote, wordsOf, type SearchHit } from "@/lib/search";
-import { useHighlightInView } from "./Ask";
+import {
+  jumpId,
+  jumpSays,
+  viewMore,
+  type Jump,
+  type JumpSection,
+  type PageName,
+} from "@/lib/jumps";
+import { hitNote, wordsOf } from "@/lib/search";
+import { InboxGlyph } from "@/components/ui/Sidebar";
+import { ArchiveIcon, ChangelogIcon, PlusIcon, SettingsIcon } from "./icons";
 import { Marked, SearchPane } from "./SearchPane";
+import { ViewMark } from "./ViewStrip";
 import styles from "./SearchPalette.module.css";
 
 const LIST = "board-search-hits";
 
 /**
- * Search, as a palette in the middle of the board.
+ * Search, as a palette in the middle of the board, and the way to jump to a
+ * view, a page, another project or New task.
  *
  * One input holds the focus the whole time: the rows are options and not
  * buttons, `aria-activedescendant` names the highlighted one, and a press on
  * anything but the input keeps the caret where it is. So there is nothing to
- * trap, and no second way the focus could be somewhere else.
+ * trap, and no second way the focus could be somewhere else. The arrows walk
+ * every row across the headings, as one ring.
  *
  * Every key is caught on the way down and stopped there, as the image viewer
  * does: the task panel, the picks and the board all listen on the window, and
  * Escape here closes this and nothing else. The board behind is inert, so a
  * pointer cannot reach it either; a press on the scrim only closes.
  *
- * When it closes by Escape or the scrim, the focus goes back to where it was.
- * When it closes by opening a task, the panel is what is on screen next.
+ * When it closes by Escape, the scrim or a view, the focus goes back to where
+ * it was. When it closes by opening a task, a page or the composer, what is
+ * on screen next takes it.
  */
 export function SearchPalette({
   query,
   onQuery,
-  hits,
-  total,
+  sections,
+  openView,
   looking,
   shown,
-  onOpen,
+  onPick,
   onClose,
 }: {
   query: string;
   onQuery: (query: string) => void;
-  hits: SearchHit[];
-  total: number;
+  sections: JumpSection[];
+  /** The view the board is drawing, whose mark is in its colour. */
+  openView: string | null;
   looking: boolean;
   shown: ReadonlySet<string>;
-  onOpen: (hit: SearchHit) => void;
+  onPick: (jump: Jump) => void;
   onClose: () => void;
 }) {
   const [at, setAt] = useState(0);
@@ -50,12 +64,13 @@ export function SearchPalette({
   /* Whether closing should hand the focus back. Opening a task says no. */
   const giveBack = useRef(true);
 
-  /* A hit can go: somebody else deletes the task, or a late archived answer
+  const rows = useMemo(() => sections.flatMap((section) => section.rows), [sections]);
+  /* A row can go: somebody else deletes the task, or a late archived answer
      arrives under a highlight that was near the bottom. */
-  const highlighted = hits.length ? Math.min(at, hits.length - 1) : 0;
+  const highlighted = rows.length ? Math.min(at, rows.length - 1) : 0;
   const words = wordsOf(query);
   const asking = words.length > 0;
-  const list = useHighlightInView(highlighted, asking);
+  const list = useRowInView(highlighted, rows.length);
   const wide = useWide();
 
   /*
@@ -86,8 +101,16 @@ export function SearchPalette({
     };
   }, []);
 
-  const latest = useRef({ hits, highlighted, onOpen, onClose });
-  latest.current = { hits, highlighted, onOpen, onClose };
+  function pick(jump: Jump | undefined) {
+    if (!jump) return;
+    /* A view leaves the person on the board they were on, so the focus goes
+       back; everything else puts something new on screen to take it. */
+    giveBack.current = jump.kind === "view";
+    onPick(jump);
+  }
+
+  const latest = useRef({ rows, highlighted, pick, onClose });
+  latest.current = { rows, highlighted, pick, onClose };
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -95,7 +118,7 @@ export function SearchPalette({
       if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) return;
       event.stopPropagation();
       if (event.isComposing) return;
-      const { hits, highlighted, onOpen, onClose } = latest.current;
+      const { rows, highlighted, pick, onClose } = latest.current;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -104,32 +127,33 @@ export function SearchPalette({
         event.preventDefault();
       } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
-        if (!hits.length) return;
+        if (!rows.length) return;
         const way = event.key === "ArrowDown" ? 1 : -1;
-        setAt((highlighted + way + hits.length) % hits.length);
+        setAt((highlighted + way + rows.length) % rows.length);
       } else if (event.key === "Enter") {
         event.preventDefault();
-        const hit = hits[highlighted];
-        if (!hit) return;
-        giveBack.current = false;
-        onOpen(hit);
+        pick(rows[highlighted]);
       }
     }
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
-  function open(hit: SearchHit) {
-    giveBack.current = false;
-    onOpen(hit);
-  }
-
   /* A press on the palette that is not on the input keeps the caret in it. */
   function keepCaret(event: React.MouseEvent) {
     if (event.target !== input.current) event.preventDefault();
   }
 
-  const listed = asking && hits.length > 0;
+  const listed = rows.length > 0;
+  const current = rows[highlighted];
+  /* The tasks found can be more than the list draws, and the line says so. */
+  const tasks = sections.find((section) => section.id === "tasks");
+  const cut = tasks && tasks.count !== null && tasks.count > tasks.rows.length ? tasks : null;
+
+  /* Where each section's rows start in the one ring the arrows walk. */
+  const starts = sections.map((_, n) =>
+    sections.slice(0, n).reduce((sum, section) => sum + section.rows.length, 0),
+  );
 
   return createPortal(
     /* The board's press outside a drawer closes it; this is not outside, so
@@ -148,7 +172,7 @@ export function SearchPalette({
         className={styles.dialog}
         role="dialog"
         aria-modal="true"
-        aria-label="Find a task"
+        aria-label="Search or jump to"
         onMouseDown={keepCaret}
       >
         <div className={styles.ask}>
@@ -178,9 +202,9 @@ export function SearchPalette({
             // input points at it only then.
             aria-controls={listed ? LIST : undefined}
             aria-activedescendant={listed ? `${LIST}-${highlighted}` : undefined}
-            aria-label="Find a task by its key, its title or its words"
+            aria-label="Find a task by its key, its title or its words, or jump to a view or a page"
             data-testid="search-box"
-            placeholder="Find a task"
+            placeholder="Search or jump to…"
             autoComplete="off"
             spellCheck={false}
             value={query}
@@ -194,97 +218,93 @@ export function SearchPalette({
           </span>
         </div>
 
-        {asking && (
+        {(asking || listed) && (
           <div
-            className={`${styles.body} ${wide && hits.length ? styles.bodyTwo : ""}`}
+            className={`${styles.body} ${wide && listed ? styles.bodyTwo : ""}`}
             data-testid="search-hits"
           >
-            {hits.length === 0 ? (
+            {!listed ? (
               <span className={styles.note}>
                 {looking ? "Looking through the archive…" : "No task by those words."}
               </span>
             ) : (
               <>
                 <div className={styles.hits}>
-                  {/* Outside the scroller, so it never scrolls away. */}
-                  <div className={styles.group} id={`${LIST}-head`}>
-                    Tasks
-                    <span className={styles.groupCount} data-testid="search-found">
-                      {total}
-                    </span>
-                  </div>
                   <div
                     className={styles.list}
                     role="listbox"
                     id={LIST}
-                    aria-labelledby={`${LIST}-head`}
+                    aria-label="Search or jump to"
                     ref={list}
                   >
-                    {hits.map((hit, i) => {
-                      const note = hitNote(hit.task, shown.has(hit.task.id));
-                      const lit = i === highlighted;
-                      return (
-                        <div
-                          key={hit.task.id}
-                          id={`${LIST}-${i}`}
-                          role="option"
-                          aria-selected={lit}
-                          data-at={lit}
-                          data-testid="search-hit"
-                          className={`${styles.row} ${lit ? styles.rowAt : ""}`}
-                          onMouseMove={() => {
-                            if (!lit) setAt(i);
-                          }}
-                          onClick={() => open(hit)}
-                        >
-                          <span className={styles.line}>
-                            <span className={styles.key}>{hit.task.key}</span>
-                            <span className={styles.title}>
-                              <Marked text={hit.task.title} words={words} />
-                            </span>
-                            {note && (
-                              <span
-                                className={styles.away}
-                                title={
-                                  hit.task.archivedAt
-                                    ? "It is archived. Open it to put it back."
-                                    : "A filter on this view hides it"
-                                }
-                              >
-                                {note}
-                              </span>
-                            )}
-                          </span>
-                          {hit.snippet && (
-                            <span className={styles.snippet}>
-                              <Marked text={hit.snippet} words={words} />
+                    {sections.map((section, n) => (
+                      <div
+                        key={section.id}
+                        role="group"
+                        className={styles.section}
+                        aria-labelledby={`${LIST}-${section.id}`}
+                        data-testid={`search-section-${section.id}`}
+                      >
+                        <div className={styles.group} id={`${LIST}-${section.id}`}>
+                          {section.title}
+                          {section.count !== null && (
+                            <span
+                              className={styles.groupCount}
+                              data-testid={section.id === "tasks" ? "search-found" : undefined}
+                            >
+                              {section.count}
                             </span>
                           )}
                         </div>
-                      );
-                    })}
+                        {section.rows.map((jump, r) => {
+                          const i = starts[n] + r;
+                          const lit = i === highlighted;
+                          return (
+                            <Row
+                              key={jumpId(jump)}
+                              id={`${LIST}-${i}`}
+                              jump={jump}
+                              openView={openView}
+                              lit={lit}
+                              words={words}
+                              shown={shown}
+                              onHover={() => {
+                                if (!lit) setAt(i);
+                              }}
+                              onPick={() => pick(jump)}
+                            />
+                          );
+                        })}
+                      </div>
+                    ))}
                   </div>
-                  {/* Outside the scroller too, and read after the hits. */}
-                  {total > hits.length && (
+                  {/* Outside the scroller, so it never scrolls away. */}
+                  {cut && (
                     <span className={styles.note} data-testid="search-count" aria-live="polite">
-                      {hits.length} of {total}
+                      {cut.rows.length} of {cut.count}
                     </span>
                   )}
                 </div>
                 {/* Drawn only where there is room for it beside the list. */}
-                {wide && (
-                  <SearchPane
-                    hit={hits[highlighted]}
-                    words={words}
-                    onOpen={() => open(hits[highlighted])}
-                  />
-                )}
+                {wide &&
+                  (current?.kind === "task" ? (
+                    <SearchPane hit={current.hit} words={words} onOpen={() => pick(current)} />
+                  ) : current ? (
+                    <div
+                      className={`${styles.pane} ${styles.paneJump}`}
+                      data-testid="search-pane-jump"
+                      aria-hidden
+                      onClick={() => pick(current)}
+                    >
+                      {jumpSays(current)}
+                    </div>
+                  ) : null)}
               </>
             )}
           </div>
         )}
 
-        <div className={styles.foot} aria-hidden>
+        <div className={styles.foot} aria-hidden data-testid="search-foot">
           <span className={styles.hint}>
             <span className={styles.cap}>↑</span>
             <span className={styles.cap}>↓</span>
@@ -298,11 +318,151 @@ export function SearchPalette({
             <span className={styles.cap}>esc</span>
             close
           </span>
+          {!asking && <span className={styles.footSays}>Type to search this project</span>}
         </div>
       </div>
     </div>,
     document.body,
   );
+}
+
+/** One row: a task as a hit draws it, anything else as a command. */
+function Row({
+  id,
+  jump,
+  openView,
+  lit,
+  words,
+  shown,
+  onHover,
+  onPick,
+}: {
+  id: string;
+  jump: Jump;
+  openView: string | null;
+  lit: boolean;
+  words: readonly string[];
+  shown: ReadonlySet<string>;
+  onHover: () => void;
+  onPick: () => void;
+}) {
+  const own = {
+    id,
+    role: "option",
+    "aria-selected": lit,
+    "data-at": lit,
+    onMouseMove: onHover,
+    onClick: onPick,
+  } as const;
+
+  if (jump.kind === "task") {
+    const { task, snippet } = jump.hit;
+    const note = hitNote(task, shown.has(task.id));
+    return (
+      <div {...own} data-testid="search-hit" className={`${styles.row} ${lit ? styles.rowAt : ""}`}>
+        <span className={styles.line}>
+          <span className={styles.key}>{task.key}</span>
+          <span className={styles.title}>
+            <Marked text={task.title} words={words} />
+          </span>
+          {note && (
+            <span
+              className={styles.away}
+              title={
+                task.archivedAt
+                  ? "It is archived. Open it to put it back."
+                  : "A filter on this view hides it"
+              }
+            >
+              {note}
+            </span>
+          )}
+        </span>
+        {snippet && (
+          <span className={styles.snippet}>
+            <Marked text={snippet} words={words} />
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  const name = jump.kind === "view" ? jump.view.name : jump.name;
+  return (
+    <div
+      {...own}
+      data-testid="search-jump"
+      data-jump={jumpId(jump)}
+      className={`${styles.cmd} ${lit ? styles.rowAt : ""}`}
+    >
+      <span className={styles.cmdIcon} aria-hidden>
+        {jump.kind === "view" ? (
+          <ViewMark view={jump.view} active={jump.view.id === openView} />
+        ) : jump.kind === "project" ? (
+          <span className={styles.key}>{jump.key}</span>
+        ) : jump.kind === "action" ? (
+          <PlusIcon size={13} />
+        ) : (
+          <PageIcon page={jump.page} />
+        )}
+      </span>
+      <span className={styles.cmdName}>
+        <Marked text={name} words={words} />
+      </span>
+      {jump.kind === "view" ? (
+        <span className={styles.cmdMore}>{viewMore(jump.view)}</span>
+      ) : jump.kind === "page" ? (
+        jump.more && <span className={styles.cmdMore}>{jump.more}</span>
+      ) : jump.kind === "project" ? (
+        <span className={styles.cmdMore}>Project</span>
+      ) : (
+        <span className={styles.cmdMore}>
+          <span className={styles.cap}>n</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Each page its own mark, so the column of marks says which is which. */
+function PageIcon({ page }: { page: PageName }) {
+  switch (page) {
+    case "inbox":
+      return <InboxGlyph size={13} />;
+    case "archived":
+      return <ArchiveIcon size={13} />;
+    case "changelog":
+      return <ChangelogIcon size={13} />;
+    case "settings":
+      return <SettingsIcon size={13} />;
+  }
+}
+
+/**
+ * Keeps the highlighted row in sight. A row that opens its section brings the
+ * heading with it, and the first row scrolls the list back to the top, so a
+ * wrap shows the first heading again.
+ */
+function useRowInView(at: number, count: number) {
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = list.current;
+    const row = box?.querySelector<HTMLElement>('[data-at="true"]');
+    if (!box || !row) return;
+    if (at === 0) {
+      box.scrollTop = 0;
+      return;
+    }
+    const group = row.parentElement;
+    const first = group?.querySelector('[role="option"]') === row;
+    const from = first && group ? group : row;
+    const edge = box.getBoundingClientRect();
+    const top = from.getBoundingClientRect().top;
+    const bottom = row.getBoundingClientRect().bottom;
+    if (top < edge.top) box.scrollTop -= edge.top - top;
+    else if (bottom > edge.bottom) box.scrollTop += bottom - edge.bottom;
+  }, [at, count]);
+  return list;
 }
 
 /** Above this width the task under the cursor stands beside the hits. */

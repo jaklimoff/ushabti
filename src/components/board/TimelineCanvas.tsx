@@ -35,7 +35,7 @@ import {
 import type { TaskDTO } from "@/lib/types";
 import { Composer } from "./Column";
 import { Days, daysStyle, MONO_CH, useDays } from "./Days";
-import { useCursorBack, useShortcut } from "./keys";
+import { useCursorBack, useNewTask } from "./keys";
 import { TimelineDatesChips } from "./TimelineDates";
 import { useBoard } from "./store";
 import styles from "./board.module.css";
@@ -102,7 +102,7 @@ export function TimelineCanvas({
 
   /* A timeline has one composer, under the last row, so `n` opens it as a
      list's does, and never while a bar or a sweep is held. */
-  useShortcut("n", () => {
+  useNewTask(() => {
     if (!moving && !sweep) setComposing(true);
   });
 

@@ -376,6 +376,13 @@
   overflow-y: auto;
 }
 
+/* One heading and its rows. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
 .row {
   cursor: default;
   display: flex;
@@ -476,6 +483,64 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* A row that is not a task: a view, a page, a project or an action. */
+.cmd {
+  cursor: default;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-ui);
+  color: var(--muted);
+}
+
+.cmd.rowAt {
+  color: var(--text);
+}
+
+.cmdIcon {
+  display: grid;
+  place-items: center;
+  justify-items: start;
+  flex: 0 0 48px;
+  width: 48px;
+  color: var(--text-meta);
+}
+
+.cmdName {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmdMore {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: var(--t-small);
+  color: var(--text-meta);
+  white-space: nowrap;
+}
+
+/* For a row that is not a task, the pane says what Enter does, quietly. */
+.paneJump {
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  font-size: var(--t-small);
+  color: var(--text-meta);
+  text-align: center;
+}
+
+.footSays {
+  margin-left: auto;
 }
 
 /* Wide enough for the pane: the list keeps 400 px and the pane the rest.

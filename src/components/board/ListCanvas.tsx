@@ -56,7 +56,7 @@ import { startsWith } from "@/lib/when";
 import { canSort, pressSort, sortTasks, sortWayInline } from "@/lib/sort";
 import type { AgentRunDTO, TaskDTO } from "@/lib/types";
 import { useSameIds, useStable } from "@/components/ui/useStable";
-import { useCursorBack, useShortcut } from "./keys";
+import { useCursorBack, useNewTask, useShortcut } from "./keys";
 import { Composer } from "./Column";
 import { useBoard } from "./store";
 import { TaskRow, capOf, pinProps } from "./TaskRow";
@@ -295,7 +295,7 @@ export function ListCanvas({
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // A list has one composer, at the end, so `n` has one place to open it.
-  useShortcut("n", () => {
+  useNewTask(() => {
     if (!activeTaskId) setComposing(true);
   });
 

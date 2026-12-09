@@ -92,7 +92,7 @@ test("search opens as a palette in the middle of the board", async ({ page }, te
 
   await page.getByTestId("task-count").click();
   await page.keyboard.press("/");
-  const dialog = page.getByRole("dialog", { name: "Find a task" });
+  const dialog = page.getByRole("dialog", { name: "Search or jump to" });
   await expect(dialog).toBeVisible();
   await expect(box(page)).toBeFocused();
   await expect(box(page)).toHaveValue("");

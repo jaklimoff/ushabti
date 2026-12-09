@@ -52,10 +52,30 @@ const VIEW_DOTS = ["#3fb0c8", "#6d5bd0", "#2f9e7a", "#d1913a", "#c2557a", "#4b8f
 /* The colour follows the view and not its place in the strip. A pill that
    changed colour the moment it was dragged past its neighbour would read as a
    different view. */
-function dotOf(view: ViewDTO): string {
+function dotOf(view: Pick<ViewDTO, "id">): string {
   let sum = 0;
   for (const ch of view.id) sum = (sum + ch.charCodeAt(0)) % 4093;
   return VIEW_DOTS[sum % VIEW_DOTS.length];
+}
+
+/**
+ * A view's mark, as its pill draws it: the strip's dot for a board and the
+ * kind's mark for the rest, in the view's colour while it is open and grey
+ * while it is not. The search palette draws its views with it too.
+ */
+export function ViewMark({
+  view,
+  active,
+}: {
+  view: Pick<ViewDTO, "id" | "kind">;
+  active: boolean;
+}) {
+  const color = active ? dotOf(view) : "#3f4650";
+  return view.kind !== "board" ? (
+    <ViewKindMark kind={view.kind} on={active} color={color} />
+  ) : (
+    <span className={styles.pillDot} style={{ background: color }} />
+  );
 }
 
 export function ViewStrip({
@@ -404,7 +424,6 @@ function ViewPill({
     transition: { duration: 190, easing: "cubic-bezier(0.2, 0, 0, 1)" },
     disabled: renaming,
   });
-  const color = active ? dotOf(view) : "#3f4650";
   const {
     "aria-roledescription": _roledescription,
     "aria-describedby": _describedby,
@@ -495,11 +514,7 @@ function ViewPill({
         >
           {/* The one place the two kinds sit side by side, so the mark earns its
             pixels. */}
-          {view.kind !== "board" ? (
-            <ViewKindMark kind={view.kind} on={active} color={color} />
-          ) : (
-            <span className={styles.pillDot} style={{ background: color }} />
-          )}
+          <ViewMark view={view} active={active} />
           {view.name}
         </button>
       )}

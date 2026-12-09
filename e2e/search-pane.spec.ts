@@ -32,7 +32,7 @@ test("the palette shows the task under the cursor beside the hits", async ({ pag
   await page.reload();
 
   const pane = page.getByTestId("search-pane");
-  const dialog = page.getByRole("dialog", { name: "Find a task" });
+  const dialog = page.getByRole("dialog", { name: "Search or jump to" });
 
   // Under 900 px the list stands alone.
   await page.setViewportSize({ width: 800, height: 820 });

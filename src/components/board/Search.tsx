@@ -1,18 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { api } from "@/lib/client";
+import { jumpSections, loadRecent, recentHits, type Jump } from "@/lib/jumps";
 import { modKeyFor } from "@/lib/mod-key";
 import {
   joinArchived,
   searchCounted,
   type ArchivedFound,
   type Searchable,
-  type SearchHit,
+  wordsOf,
 } from "@/lib/search";
+import { useSidebar } from "@/components/ui/SidebarProvider";
 import { useModKey } from "@/components/ui/useModKey";
-import { useShortcut } from "./keys";
+import { NEW_TASK, useShortcut } from "./keys";
 import { SearchPalette } from "./SearchPalette";
 import { useBoard } from "./store";
 import styles from "./board.module.css";
@@ -34,7 +37,9 @@ import styles from "./board.module.css";
  * holds the last words and their hits.
  */
 export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void }) {
-  const { data, visibleTasks, picked, clearPicks } = useBoard();
+  const { data, view, visibleTasks, picked, clearPicks, setViewId } = useBoard();
+  const sidebar = useSidebar();
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const modKey = useModKey();
@@ -96,6 +101,19 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
   const shown = useMemo(() => new Set(visibleTasks.map((t) => t.id)), [visibleTasks]);
 
   /*
+   * What this browser opened lately in this project. It is read by the press
+   * that opens the palette, so it is never part of the first paint, it is as
+   * fresh as the last task opened, and a storage that throws leaves it empty.
+   */
+  const [recentIds, setRecentIds] = useState<string[]>([]);
+  const projectId = useRef(data.project.id);
+  projectId.current = data.project.id;
+  const show = useCallback(() => {
+    setRecentIds(loadRecent(projectId.current));
+    setOpen(true);
+  }, []);
+
+  /*
    * `/` is the way in from anywhere on the board, and it wins over a pick.
    *
    * A search hides nothing, writes nothing and ends by opening one task,
@@ -105,7 +123,7 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
    */
   useShortcut("/", () => {
     if (picked.length) flushSync(() => clearPicks());
-    setOpen(true);
+    show();
   });
 
   /*
@@ -127,23 +145,108 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
       if (!shut.current && document.querySelector('[aria-modal="true"]')) return;
       event.preventDefault();
       event.stopPropagation();
-      setOpen(!shut.current);
+      if (shut.current) setOpen(false);
+      else show();
     }
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [show]);
 
   const close = useCallback(() => setOpen(false), []);
 
-  const openHit = useCallback(
-    (hit: SearchHit) => {
+  /*
+   * Everything the palette offers besides a task, from what the board and
+   * the sidebar already hold. The pages are the ones the top bar and the
+   * sidebar offer this person, so a page with no link has no row either.
+   */
+  const inSidebar = sidebar !== null;
+  const inbox = sidebar?.inbox.count ?? 0;
+  const others = sidebar?.projects;
+  const sections = useMemo(() => {
+    const projectId = data.project.id;
+    const pages: Extract<Jump, { kind: "page" }>[] = [];
+    if (inSidebar)
+      pages.push({
+        kind: "page",
+        page: "inbox",
+        name: "Inbox",
+        href: "/inbox",
+        more: inbox > 0 ? `${inbox} new` : null,
+      });
+    pages.push({
+      kind: "page",
+      page: "archived",
+      name: "Archived",
+      href: `/p/${projectId}/archived`,
+      more: null,
+    });
+    if (data.project.releaseBy)
+      pages.push({
+        kind: "page",
+        page: "changelog",
+        name: "Changelog",
+        href: `/p/${projectId}/changelog`,
+        more: null,
+      });
+    pages.push({
+      kind: "page",
+      page: "settings",
+      name: "Settings",
+      href: `/p/${projectId}/settings/properties${view ? `?from=${encodeURIComponent(view.id)}` : ""}`,
+      more: null,
+    });
+    const projects = (others ?? [])
+      .filter((p) => p.id !== projectId)
+      .map((p) => ({
+        kind: "project" as const,
+        id: p.id,
+        name: p.name,
+        key: p.key,
+        href: `/p/${p.id}`,
+      }));
+    /* A roadmap's `n` makes nothing, so it offers no New task. */
+    const actions =
+      view && view.kind !== "roadmap"
+        ? [{ kind: "action" as const, action: "new" as const, name: "New task" }]
+        : [];
+    return jumpSections({
+      words: wordsOf(query),
+      recent: recentHits(recentIds, [...data.tasks, ...data.archived]),
+      hits,
+      total,
+      views: data.views,
+      pages,
+      projects,
+      actions,
+    });
+  }, [
+    data.project.id,
+    data.project.releaseBy,
+    data.tasks,
+    data.archived,
+    data.views,
+    inSidebar,
+    inbox,
+    others,
+    view,
+    query,
+    recentIds,
+    hits,
+    total,
+  ]);
+
+  const pick = useCallback(
+    (jump: Jump) => {
       /* The palette goes first, so the board is no longer inert when the
-         panel opens on it. The words stay: coming back to the same list is
-         how somebody works through three hits. */
+         panel, the view or the composer opens on it. The words stay: coming
+         back to the same list is how somebody works through three hits. */
       flushSync(() => setOpen(false));
-      onOpenTask(hit.task);
+      if (jump.kind === "task") onOpenTask(jump.hit.task);
+      else if (jump.kind === "view") setViewId(jump.view.id);
+      else if (jump.kind === "page" || jump.kind === "project") router.push(jump.href);
+      else window.dispatchEvent(new Event(NEW_TASK));
     },
-    [onOpenTask],
+    [onOpenTask, setViewId, router],
   );
 
   return (
@@ -156,7 +259,7 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
         aria-label="Find a task by its key, its title or its words"
         title={modKey ? `Find a task (/ or ${modKey}K)` : "Find a task (/)"}
         data-testid="search-button"
-        onClick={() => setOpen(true)}
+        onClick={show}
       >
         <span className={styles.searchWord}>Find a task</span>
         {/* The key that opens the palette, on the button. */}
@@ -169,11 +272,11 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
         <SearchPalette
           query={query}
           onQuery={setQuery}
-          hits={hits}
-          total={total}
+          sections={sections}
+          openView={view?.id ?? null}
           looking={looking}
           shown={shown}
-          onOpen={openHit}
+          onPick={pick}
           onClose={close}
         />
       )}

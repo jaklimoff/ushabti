@@ -594,7 +594,7 @@ describe("/ while cards are picked", () => {
 
     /* Under 900 px the palette takes the width of the screen, less a small
        margin, and starts near the top. */
-    const dialog = page.getByRole("dialog", { name: "Find a task" }).element();
+    const dialog = page.getByRole("dialog", { name: "Search or jump to" }).element();
     /* Polled, because it opens with a short grow. */
     const edge = () => dialog.getBoundingClientRect();
     await expect

@@ -1,0 +1,76 @@
+import { expect, test } from "@playwright/test";
+import { createProject, register, unique } from "./helpers";
+
+/*
+ * The palette before any words, and its jumps, on a real server. What each
+ * row says and which rows a name matches are
+ * `src/components/board/SearchJumps.test.tsx` and `src/lib/jumps.ts`'s tests.
+ */
+test("the palette jumps to a view, a project and New task", async ({ page }, testInfo) => {
+  await register(page);
+  const harbour = unique("Harbour");
+  const otherId = await createProject(page, harbour);
+  const projectId = await createProject(page, unique("Lantern"));
+  const made = await page.request.post(`/api/projects/${projectId}/tasks`, {
+    data: { title: "Write the release notes", description: "Say what changed.", values: {} },
+  });
+  expect(made.ok()).toBeTruthy();
+  await page.reload();
+
+  // Opening a task is what puts it under Opened lately.
+  await page.getByTestId("card").filter({ hasText: "Write the release notes" }).click();
+  await expect(page.getByTestId("task-panel")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("task-panel")).toHaveCount(0);
+
+  const box = page.getByTestId("search-box");
+  const dialog = page.getByRole("dialog", { name: "Search or jump to" });
+  const section = (id: string) => page.getByTestId(`search-section-${id}`);
+
+  await page.getByTestId("search-button").click();
+  await expect(box).toHaveAttribute("placeholder", "Search or jump to…");
+  await expect(section("recent")).toContainText("Write the release notes");
+  await expect(section("views")).toContainText("Board · the main view");
+  await expect(section("goto")).toContainText("Archived");
+  await expect(section("goto")).toContainText("Settings");
+  await expect(section("actions")).toContainText("New task");
+  await expect(page.getByTestId("search-foot")).toContainText("Type to search this project");
+  // The pane previews the task opened lately.
+  await expect(page.getByTestId("search-pane")).toContainText("Write the release notes");
+  await page.screenshot({
+    path: testInfo.outputPath("seen-before-any-words.png"),
+    animations: "disabled",
+  });
+
+  // A view's name and Enter opens it, as its pill does.
+  await box.fill("list");
+  await expect(section("views")).toContainText("List");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("view-pill").filter({ hasText: "List" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+
+  // New task opens the list's composer, where n would. The list is its own
+  // chunk, so it is waited for, as a person would see it before pressing.
+  await expect(page.getByTestId("list-add")).toBeVisible();
+  await page.keyboard.press("/");
+  await box.fill("new task");
+  await expect(page.getByTestId("search-pane-jump")).toContainText("where the n key would");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByPlaceholder("What needs doing?")).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // Another project's name and Enter opens its board.
+  await page.getByTestId("search-button").click();
+  await box.fill(harbour.toLowerCase());
+  await expect(section("goto")).toContainText(harbour);
+  await page.screenshot({
+    path: testInfo.outputPath("seen-jump-to-project.png"),
+    animations: "disabled",
+  });
+  await page.keyboard.press("Enter");
+  await page.waitForURL(new RegExp(`/p/${otherId}`));
+});

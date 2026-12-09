@@ -132,7 +132,8 @@ Board  ·  List  ·  By assignee              ← views you create
 - **Filters, lenses and sort.** A view's filter is the team's. A filter you add
   is yours alone, and so is the order you sort by.
 - **Search.** Press `/` or ⌘K and a palette in the middle of the board finds any
-  task in the project by key, title or description, archived ones too.
+  task in the project by key, title or description, archived ones too, and
+  jumps to a view, a page or another project.
 - **Archive and undo.** An archived task keeps everything and comes back. A
   deleted one can be put back for 30 days.
 - **Blockers, parents and children.** A task can wait on another, and a parent

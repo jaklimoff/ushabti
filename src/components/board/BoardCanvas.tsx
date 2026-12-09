@@ -59,7 +59,7 @@ import {
 } from "./Column";
 import { ColumnStrip } from "./ColumnStrip";
 import { PlusIcon } from "./icons";
-import { useCursorBack, useShortcut } from "./keys";
+import { useCursorBack, useNewTask, useShortcut } from "./keys";
 import { TaskCard } from "./TaskCard";
 import styles from "./board.module.css";
 import { isSelect } from "@/lib/types";
@@ -710,7 +710,7 @@ export function BoardCanvas({
   /* `n` makes a task where the cursor is: the top of its column, which is
      where the header's own button puts one. With no cursor, or in a column
      that takes no new task, the first column that does. */
-  useShortcut("n", () => {
+  useNewTask(() => {
     if (activeTaskId || activeColumnId) return;
     const here = drawn.find((c) => c.tasks.some((t) => t.id === cursorTaskId));
     const column = here && takes(here) ? here : drawn.find((c) => !c.folded && takes(c));

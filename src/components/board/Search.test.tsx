@@ -105,7 +105,7 @@ describe("Finding a task", () => {
     await expect.element(byTestId("task-title")).toHaveTextContent("Ordinary thing");
   });
 
-  test("`/` opens the palette, Escape closes it, and nothing is found with no words", async () => {
+  test("`/` opens the palette, Escape closes it, and no task is listed with no words", async () => {
     const data = newProject();
     withTask(data, "Something to find", { Status: "Todo" });
     await draw(data);
@@ -114,11 +114,13 @@ describe("Finding a task", () => {
     await byTestId("task-count").click();
     await userEvent.keyboard("/");
     await expect.element(box()).toHaveFocus();
-    await expect.element(page.getByRole("dialog", { name: "Find a task" })).toBeVisible();
+    await expect.element(page.getByRole("dialog", { name: "Search or jump to" })).toBeVisible();
     // The slash opened the palette; it did not land in it.
     await expect.element(box()).toHaveValue("");
-    await expect.element(box()).toHaveAttribute("placeholder", "Find a task");
-    await gone(byTestId("search-hits"));
+    await expect.element(box()).toHaveAttribute("placeholder", "Search or jump to…");
+    // With no words it offers the views and the pages, and finds no task.
+    await says(byTestId("search-hits"), "Views");
+    await hitCount(0);
 
     await userEvent.keyboard("someth");
     await hitCount(1);

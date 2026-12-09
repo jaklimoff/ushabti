@@ -88,8 +88,8 @@ function HomeGlyph({ size = 14 }: { size?: number }) {
   );
 }
 
-/** A tray, for the row that is the Inbox. */
-function InboxGlyph({ size = 14 }: { size?: number }) {
+/** A tray, for the row that is the Inbox, and its row in the search palette. */
+export function InboxGlyph({ size = 14 }: { size?: number }) {
   return (
     <svg
       aria-hidden
