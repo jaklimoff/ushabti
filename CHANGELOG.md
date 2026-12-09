@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.73.0 — 2026-12-09
+
 ### Changed
 
 - **The README and the site show the interface of today.** The board and task stills, the demo at the top of the README and the film on the site were made again, with the new task panel and its Agent tab.
