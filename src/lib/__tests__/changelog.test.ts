@@ -57,7 +57,7 @@ describe("the changelog", () => {
     ]);
   });
 
-  it("keeps the Settings order for two options shipped on one day", () => {
+  it("puts the lower of two options shipped on one day first, as it shipped later", () => {
     const log = buildChangelog(
       input({
         properties: [
@@ -73,7 +73,7 @@ describe("the changelog", () => {
         ],
       }),
     );
-    expect(log.entries.map((e) => e.name)).toEqual(["One", "Two"]);
+    expect(log.entries.map((e) => e.name)).toEqual(["Two", "One"]);
   });
 
   it("lists no sprint, because a sprint closes and never ships", () => {
@@ -200,7 +200,7 @@ describe("a page of the changelog", () => {
     expect(buildChangelog({ project, properties, tasks: [] }).entries).toHaveLength(100);
   });
 
-  it("cuts two releases of one day in the Settings order", () => {
+  it("keeps the later of two releases of one day when it cuts", () => {
     const sameDay = input({
       properties: [
         {
@@ -215,7 +215,7 @@ describe("a page of the changelog", () => {
       ],
     });
     const { properties, older } = newestShipped(sameDay.properties, 1);
-    expect(properties[0].options.map((o) => o.name)).toEqual(["A"]);
+    expect(properties[0].options.map((o) => o.name)).toEqual(["B"]);
     expect(older).toBe(1);
   });
 

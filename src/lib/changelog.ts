@@ -103,9 +103,12 @@ function shippedOptions(
       if (option.shippedAt) found.push({ prop, option, shippedAt: option.shippedAt });
     }
   }
-  /* Newest first. Two options shipped on one day keep the order of the
-     Settings drag, which the sort leaves alone because it is stable. */
-  return found.sort((a, b) => (a.shippedAt < b.shippedAt ? 1 : a.shippedAt > b.shippedAt ? -1 : 0));
+  /* Newest first. A ship records the day and not the moment, so two
+     options shipped on one day go by the Settings order turned round: a
+     new release is added below the last, so the lower one shipped later. */
+  return found
+    .reverse()
+    .sort((a, b) => (a.shippedAt < b.shippedAt ? 1 : a.shippedAt > b.shippedAt ? -1 : 0));
 }
 
 /** How many releases a changelog page opens on, and how many **Older** adds. */
