@@ -1763,11 +1763,18 @@ button.cardParent:hover .cardParentTitle {
 
 /* The loudest thing on the card. The chips around it are small and coloured,
    so the title wins by size and weight rather than by anything added. */
+/* The clamp clips at the box, and a mention chip stands a little above its
+   line, so the box gives it room on top and takes the room back in its
+   margin: the first line keeps the chip whole and the card lays out as it
+   did. Not below: a chip ends inside its line, and room there would show the
+   top of a chip on the fourth line, the one the clamp hides. */
 .cardTitle {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
+  padding-top: var(--mention-room);
+  margin-top: calc(-1 * var(--mention-room));
   font-size: var(--t-ui);
   font-weight: 500;
   line-height: 1.38;
@@ -2691,9 +2698,14 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 /* The name of the task, set as a card sets it. It is what a list is read
    for, so it is the loudest thing on the line. */
+/* One line clipped at the box, so it gives a mention chip room as a card
+   title does, and takes it back the same way. With no second line, the room
+   goes below too. */
 .listTitleText {
   flex: 0 1 auto;
   min-width: 0;
+  padding-block: var(--mention-room);
+  margin-block: calc(-1 * var(--mention-room));
   font-size: var(--t-ui);
   font-weight: 500;
   color: var(--text);

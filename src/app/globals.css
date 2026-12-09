@@ -420,6 +420,13 @@ body.ushabti-resizing * {
    text's own baseline. The padding is inline, so the line keeps its height.
    One sheet for a card, a list row, the panel title, the Markdown and the
    live box, because `mention-chips.ts` draws all of them the same way. */
+/* How far a chip may stand outside its line. A box that clips its text,
+   as a clamped title does, pads itself by this much where a chip could be
+   cut and takes it back in its margin, so the chip is drawn whole and
+   nothing moves. */
+:root {
+  --mention-room: 0.2em;
+}
 [data-mention] {
   --mention-c: var(--text-meta);
   display: inline;

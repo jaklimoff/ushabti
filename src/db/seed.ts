@@ -369,7 +369,10 @@ async function seedAgent(projectId: string, ownerId: string) {
     .select({ id: tasks.id })
     .from(tasks)
     .where(
-      and(eq(tasks.projectId, projectId), eq(tasks.title, "Board grouped by any property you choose")),
+      and(
+        eq(tasks.projectId, projectId),
+        eq(tasks.title, "Board grouped by any property you choose"),
+      ),
     )
     .limit(1);
   if (!task) return;

@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Fixed
+
+- **A name at the start of a card title is drawn whole.** A card that opened with an `@Name` chip cut the top of the chip and its face off. The list's title cut it too. Both now draw the chip whole, and a card without one is laid out as before.
+
 ## 0.73.0 — 2026-12-09
 
 ### Changed

@@ -70,11 +70,18 @@ test("a name after @ reads as a chip in the card, the title and the description"
     expect(face.top).toBeGreaterThanOrEqual(pill.top - 1);
     expect(face.bottom).toBeLessThanOrEqual(pill.bottom + 1);
   }
-  // A one-line card title with a chip is one line tall.
-  const line = await card.getByTestId("card-title").evaluate((el) => ({
-    height: el.getBoundingClientRect().height,
-    line: parseFloat(getComputedStyle(el).lineHeight),
-  }));
+  // A one-line card title with a chip is one line tall. The box's room for
+  // the chip is padding, which `mention-clip.spec.ts` reads.
+  const line = await card.getByTestId("card-title").evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      height:
+        el.getBoundingClientRect().height -
+        parseFloat(style.paddingTop) -
+        parseFloat(style.paddingBottom),
+      line: parseFloat(style.lineHeight),
+    };
+  });
   expect(Math.abs(line.height - line.line)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath("seen-mention-chips.png") });
 
