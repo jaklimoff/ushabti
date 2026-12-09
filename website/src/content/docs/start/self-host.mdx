@@ -258,9 +258,14 @@ aws s3 sync s3://ushabti-files ./ushabti-files-$(date +%F) --endpoint-url "$S3_E
 
 Versioning on the bucket, where your provider has it, also keeps a file somebody removed.
 
-A task you archive keeps everything and can be put back. A **deleted** task can be put back for
-30 days, from [Deleted, gone in 30 days](/guides/board/#deleted-gone-in-30-days). After
-that it is gone, and the backup is the only way back.
+A task you archive can be put back, with its comments and its history. Its files stay only as long
+as the project keeps them: videos go 30 days after the archive unless an owner or an admin changes
+it, and a removed file is not in the bucket for the next backup to copy. See
+[how long an archived task keeps its files](/start/configuration/#files-on-a-task-s3_-and-attachment_).
+
+A **deleted** task can be put back for 30 days, from
+[Deleted, gone in 30 days](/guides/board/#deleted-gone-in-30-days). After that it is gone, and
+the backup is the only way back.
 
 A backup nobody has restored is a guess, so try one into an empty database before you need it:
 

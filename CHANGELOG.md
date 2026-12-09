@@ -8,6 +8,15 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Changed
+
+- **The README and the site show the interface of today.** The board and task stills, the demo at the top of the README and the film on the site were made again, with the new task panel and its Agent tab.
+
+### Fixed
+
+- **Two releases shipped on one day read newest first in the changelog.** A ship keeps the day and not the moment, so releases of one day used to keep their Settings order, oldest on top. The lower one in Settings now comes first, because a new release is added below the last.
+- **Self-hosting says that an archived task's files can go.** The backup section said an archived task keeps everything. It keeps its comments and its history; its files stay as long as the project's days in Settings → Project → Files.
+
 ## 0.72.0 — 2026-12-08
 
 ### Added
