@@ -4,11 +4,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cardAccent } from "@/lib/card-view";
 import { waitedFor } from "@/lib/inbox";
-import { jumpId, jumpSays, type Jump, type JumpSection, type PageName } from "@/lib/jumps";
+import { jumpId, type Jump, type JumpSection } from "@/lib/jumps";
 import { hitNote, wordsOf } from "@/lib/search";
-import { InboxGlyph } from "@/components/ui/Sidebar";
-import { ArchiveIcon, ChangelogIcon, PlusIcon, SettingsIcon } from "./icons";
-import { Marked, SearchPane } from "./SearchPane";
+import { PlusIcon } from "./icons";
+import { JumpPane, Marked, PageIcon, SearchPane } from "./SearchPane";
 import { useBoard } from "./store";
 import { ViewMark } from "./ViewStrip";
 import styles from "./SearchPalette.module.css";
@@ -299,14 +298,7 @@ export function SearchPalette({
                   (current?.kind === "task" ? (
                     <SearchPane hit={current.hit} words={words} onOpen={() => pick(current)} />
                   ) : current ? (
-                    <div
-                      className={`${styles.pane} ${styles.paneJump}`}
-                      data-testid="search-pane-jump"
-                      aria-hidden
-                      onClick={() => pick(current)}
-                    >
-                      {jumpSays(current)}
-                    </div>
+                    <JumpPane jump={current} openView={openView} onOpen={() => pick(current)} />
                   ) : null)}
               </>
             )}
@@ -462,20 +454,6 @@ function Row({
       </span>
     </div>
   );
-}
-
-/** Each page its own mark, so the column of marks says which is which. */
-function PageIcon({ page }: { page: PageName }) {
-  switch (page) {
-    case "inbox":
-      return <InboxGlyph size={13} />;
-    case "archived":
-      return <ArchiveIcon size={13} />;
-    case "changelog":
-      return <ChangelogIcon size={13} />;
-    case "settings":
-      return <SettingsIcon size={13} />;
-  }
 }
 
 /**

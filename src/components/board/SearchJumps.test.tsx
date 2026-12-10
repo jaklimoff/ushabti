@@ -4,7 +4,7 @@ import { page, userEvent, type Locator } from "vitest/browser";
 import { recentKey } from "@/lib/jumps";
 import type { ProjectNow } from "@/lib/queries";
 import type { BoardData } from "@/lib/types";
-import { newProject, renderWithBoard, withTask } from "@/test/board";
+import { newProject, optionOf, propertyOf, renderWithBoard, withTask } from "@/test/board";
 import { pushed } from "@/test/next-navigation";
 import { serving } from "@/test/panel";
 import { SidebarProvider } from "@/components/ui/SidebarProvider";
@@ -307,5 +307,106 @@ describe("Jumping", () => {
     // The cursor rests on the top card of the first column that has one, and
     // n would add there.
     await expect.element(column("In Progress").getByPlaceholder("What needs doing?")).toBeVisible();
+  });
+});
+
+describe("The pane for a view and a page", () => {
+  const pane = () => byTestId("search-pane-jump");
+
+  test("a board's pane says its kind, what it is set to and its columns small", async () => {
+    const data = newProject();
+    const priority = propertyOf(data, "Priority");
+    const board = data.views.find((v) => v.kind === "board")!;
+    board.filters = {
+      rules: [
+        { propertyId: priority.id, op: "is", values: [optionOf(data, "Priority", "Urgent")] },
+      ],
+    };
+    board.sort = { columnId: priority.id, direction: "asc" };
+    withTask(data, "Fix the login", { Status: "Todo", Priority: "Urgent" });
+    withTask(data, "Write the guide", { Status: "Todo", Priority: "Low" });
+    withTask(data, "Ship the fix", { Status: "In Progress", Priority: "Urgent" });
+    withTask(data, "Plan the next", { Status: "Backlog", Priority: "Urgent" });
+    await draw(data);
+    await openPalette();
+
+    await expect.element(pane()).toHaveAttribute("data-jump", "view");
+    await expect.element(byTestId("search-pane-kind")).toHaveTextContent("View · a board");
+    await expect.element(byTestId("search-pane-name")).toHaveTextContent("Board");
+    await says(byTestId("search-pane-set"), "ColumnsStatus");
+    await expect.element(byTestId("search-pane-filters")).toHaveTextContent("Priority is Urgent");
+    await says(byTestId("search-pane-sort"), "Priority");
+
+    // Four columns at most, each its name, its count and a bar a task.
+    const columns = byTestId("search-pane-column");
+    expect(texts(columns)).toEqual(["Later0", "Backlog1", "Todo1", "In Progress1"]);
+    expect(columns.elements()[2].querySelectorAll('[data-testid="search-pane-bar"]').length).toBe(
+      1,
+    );
+    // The bar wears the colour its card does: Urgent.
+    const bar = columns
+      .elements()[2]
+      .querySelector<HTMLElement>('[data-testid="search-pane-bar"]')!;
+    expect(getComputedStyle(bar).borderLeftColor).toBe("rgb(224, 87, 77)");
+    // The rest are counted as the board draws them.
+    const onBoard = byTestId("column").elements().length;
+    await expect
+      .element(byTestId("search-pane-more-columns"))
+      .toHaveTextContent(`${onBoard - 4} more columns`);
+
+    await says(byTestId("search-pane-foot"), "Enter opens the view Board.");
+    await says(byTestId("search-pane-foot"), "3 tasks");
+  });
+
+  test("a list's pane follows no property, and says None and By hand", async () => {
+    const data = newProject();
+    withTask(data, "One", { Status: "Todo" });
+    withTask(data, "Two", { Status: "Done" });
+    await draw(data);
+    await openPalette();
+    await userEvent.keyboard("{ArrowDown}");
+
+    await expect.element(byTestId("search-pane-kind")).toHaveTextContent("View · a list");
+    await expect.element(byTestId("search-pane-name")).toHaveTextContent("List");
+    expect(byTestId("search-pane-set").element().textContent).not.toContain("Columns");
+    await expect.element(byTestId("search-pane-filters")).toHaveTextContent("None");
+    await expect.element(byTestId("search-pane-sort")).toHaveTextContent("By hand");
+    await gone(byTestId("search-pane-columns"));
+    await says(byTestId("search-pane-foot"), "2 tasks");
+  });
+
+  test("a page says its one line, and the Inbox how many are new", async () => {
+    const data = newProject();
+    await draw(data, { count: 2, any: true });
+    await openPalette();
+
+    await jump("Inbox").hover();
+    await expect.element(pane()).toHaveAttribute("data-jump", "page");
+    await expect.element(byTestId("search-pane-name")).toHaveTextContent("Inbox");
+    await expect
+      .element(byTestId("search-pane-line"))
+      .toHaveTextContent("2 new lines since you last looked.");
+
+    await jump("Archived").hover();
+    await expect.element(byTestId("search-pane-name")).toHaveTextContent("Archived");
+    await expect.element(byTestId("search-pane-line")).toHaveTextContent("Enter goes to Archived.");
+  });
+
+  test("moving the cursor through the views and the pages sends no request", async () => {
+    const data = newProject();
+    withTask(data, "One", { Status: "Todo" });
+    const { sent } = await draw(data, { count: 1, any: true });
+    const asked = () => sent().filter((r) => !r.path.endsWith("/stream"));
+    await openPalette();
+    const before = asked().length;
+
+    for (let i = 0; i < 6; i++) {
+      await userEvent.keyboard("{ArrowDown}");
+      await expect.element(pane()).toBeVisible();
+    }
+    await jump("Settings").hover();
+    await expect.element(byTestId("search-pane-name")).toHaveTextContent("Settings");
+
+    expect(asked().slice(before)).toEqual([]);
   });
 });

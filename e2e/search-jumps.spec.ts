@@ -87,3 +87,83 @@ test("the palette jumps to a view, a project and New task", async ({ page }, tes
   await page.keyboard.press("Enter");
   await page.waitForURL(new RegExp(`/p/${otherId}`));
 });
+
+/*
+ * The pane beside a view and a page, on a real server: a board drawn small,
+ * a list's settings, and a page's one line, with no request on the way.
+ */
+test("the pane previews a view and a page, and asks the server nothing", async ({
+  page,
+}, testInfo) => {
+  await register(page);
+  const projectId = await createProject(page, unique("Preview"));
+  const board = await (await page.request.get(`/api/projects/${projectId}/board`)).json();
+  const status = board.properties.find((p: { name: string }) => p.name === "Status") as {
+    id: string;
+    options: { id: string; name: string }[];
+  };
+  const todo = status.options.find((o) => o.name === "Todo")!.id;
+  for (const title of ["Draw the columns small", "Count the tasks"]) {
+    const made = await page.request.post(`/api/projects/${projectId}/tasks`, {
+      data: { title, description: "", values: { [status.id]: todo } },
+    });
+    expect(made.ok()).toBeTruthy();
+  }
+  await page.reload();
+
+  const dialog = page.getByRole("dialog", { name: "Search or jump to" });
+  const pane = page.getByTestId("search-pane-jump");
+  const jump = (name: string) => page.getByTestId("search-jump").filter({ hasText: name });
+
+  await page.getByTestId("search-button").click();
+  await expect(dialog).toBeVisible();
+
+  const asked: string[] = [];
+  /* Only what a pane could ask for. The stream may ask for the board, the
+     sidebar reads its projects on a ring, and Next prefetches its links;
+     none of those is the cursor's. */
+  const listen = (request: { url(): string }) => {
+    const path = new URL(request.url()).pathname;
+    if (!path.startsWith("/api/")) return;
+    if (path.includes("/presence") || path.endsWith("/board") || path === "/api/home/projects")
+      return;
+    asked.push(path);
+  };
+  page.on("request", listen);
+
+  // Nothing was opened lately, so the cursor starts on the main view.
+  await expect(pane).toHaveAttribute("data-jump", "view");
+  await expect(page.getByTestId("search-pane-kind")).toHaveText("View · a board");
+  await expect(page.getByTestId("search-pane-name")).toHaveText("Board");
+  await expect(page.getByTestId("search-pane-set")).toContainText("Status");
+  await expect(page.getByTestId("search-pane-filters")).toHaveText("None");
+  await expect(page.getByTestId("search-pane-sort")).toHaveText("By hand");
+  await expect(page.getByTestId("search-pane-column")).toHaveCount(4);
+  await expect(page.getByTestId("search-pane-bar")).toHaveCount(2);
+  await expect(page.getByTestId("search-pane-more-columns")).toContainText("more column");
+  await expect(page.getByTestId("search-pane-foot")).toContainText("2 tasks");
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await page.screenshot({
+    path: testInfo.outputPath("seen-pane-view.png"),
+    animations: "disabled",
+  });
+
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("search-pane-kind")).toHaveText("View · a list");
+  await expect(page.getByTestId("search-pane-column")).toHaveCount(0);
+
+  await jump("Inbox").hover();
+  await expect(pane).toHaveAttribute("data-jump", "page");
+  await expect(page.getByTestId("search-pane-line")).toHaveText(
+    "Nothing new since you last looked.",
+  );
+  await jump("Archived").hover();
+  await expect(page.getByTestId("search-pane-line")).toHaveText("Enter goes to Archived.");
+  await page.screenshot({
+    path: testInfo.outputPath("seen-pane-page.png"),
+    animations: "disabled",
+  });
+
+  expect(asked).toEqual([]);
+  page.off("request", listen);
+});

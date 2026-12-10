@@ -457,6 +457,11 @@ and what is easy to get wrong.
   sanitiser, as text wrapped in `<mark>` and never inside code, so marking
   adds no tag of the markdown's own. The run's line is `RunRow`, the card's,
   and the parent is `nameOf`, as a card names it.
+  A view's pane is `viewPane()` in `src/lib/view-pane.ts`: the view's own
+  filters and sort, the team's and never a lens, through the same
+  `applyFilters`, `sortTasks`, `buildColumns` and `allowedColumns` the view
+  draws with, so its counts are the view's. It names one property, the one
+  the columns follow, because the view names it too.
 - **A filter is read afresh, never cleaned up.** Nothing rewrites a view when
   the property or the option one of its rules names is deleted, so a saved rule
   can point at nothing. `readFilters()` throws those away every time the board

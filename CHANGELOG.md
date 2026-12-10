@@ -11,6 +11,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 ### Changed
 
 - **The search palette reads as one calm list.** Every row is the same height and runs edge to edge, with its mark in one narrow column on the left, and a thin rule parts the headings. A task leads with a square in its card's colour, and under _Opened lately_ says when you opened it: _now_, _5m_, _3h_, _2d_. A view says only its name, and the main view carries a small _main_ tag. The Inbox shows its new lines as a badge, and New task no longer shows an `n` it could not use. The highlighted row has an accent edge.
+- **The search pane previews a view and a page, not only a task.** On a view the pane says its kind, the property its columns follow, its filters and its sort, and draws a board's first four columns small, with their counts and a bar per task in its card's colour. Its foot says how many tasks the view shows. A page says its one line, and the Inbox how many lines are new since you last looked. A task's pane drops the stripe along its top for a small square in its card's colour before the key.
 
 ## 0.75.0 — 2026-12-10
 

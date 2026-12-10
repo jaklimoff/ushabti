@@ -126,7 +126,8 @@
   max-height: none;
 }
 
-/* The task under the cursor. Read only: a press anywhere opens it. */
+/* What Enter opens. Read only: a press anywhere opens it. It sits on the
+   palette's own ground, parted from the list by one rule. */
 .pane {
   cursor: pointer;
   flex: 1;
@@ -134,12 +135,7 @@
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--line);
-  background: var(--bg-card);
-}
-
-.paneAccent {
-  flex: none;
-  height: 3px;
+  background: transparent;
 }
 
 .paneIn {
@@ -147,15 +143,20 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 20px 16px;
+  gap: 14px;
+  padding: 16px 22px;
   overflow: hidden;
 }
 
+/* The card's colour stands as a square before the key, as on its row. */
 .paneHead {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.paneHead .square {
+  flex: none;
 }
 
 .paneKey {
@@ -184,7 +185,7 @@
 .props {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr) 72px minmax(0, 1fr);
-  gap: 9px 10px;
+  gap: 12px 10px;
   align-items: center;
 }
 
@@ -564,14 +565,111 @@
   gap: 6px;
 }
 
-/* For a row that is not a task, the pane says what Enter does, quietly. */
+/* For a row that is not a task: what Enter opens, drawn small. */
 .paneJump {
+  gap: 14px;
+  padding: 18px 22px;
+  overflow: hidden;
+}
+
+.jpHead {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 20px;
+  gap: 8px;
   font-size: var(--t-small);
   color: var(--text-meta);
-  text-align: center;
+}
+
+.jpMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--text-meta);
+}
+
+.jpLine {
+  margin: 0;
+  font-size: var(--t-ui);
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.jpProps {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 9px 10px;
+  align-items: center;
+}
+
+.jpProps .pv {
+  display: block;
+  text-overflow: ellipsis;
+}
+
+/* A board's columns, small: a name, a count, and a bar a task. */
+.mini {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.miniCol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--bg-column);
+}
+
+.miniHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: var(--t-small);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.miniName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.miniCount {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--t-chip);
+  color: var(--text-meta);
+}
+
+.miniCard {
+  flex: none;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--bg-card-hover);
+  border-left: 2px solid var(--faint-3);
+}
+
+.jpFoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  font-size: var(--t-small);
+  color: var(--text-meta);
+}
+
+.jpShown {
+  margin-left: auto;
 }
 
 .footSays {

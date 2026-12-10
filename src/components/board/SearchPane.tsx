@@ -5,13 +5,18 @@ import { runLine } from "@/lib/run-state";
 import { longAgo, shortDay } from "@/lib/board";
 import { buildPane, cardAccent, type CardChip, type PaneValue } from "@/lib/card-view";
 import { personName, personOf } from "@/lib/people";
+import { jumpSays, type Jump, type PageName } from "@/lib/jumps";
 import { markWords, type SearchHit } from "@/lib/search";
-import type { AgentRunDTO, TaskDTO } from "@/lib/types";
+import type { AgentRunDTO, TaskDTO, ViewDTO } from "@/lib/types";
+import { viewPane } from "@/lib/view-pane";
+import { InboxGlyph } from "@/components/ui/Sidebar";
 import { Meter } from "@/components/ui/Layout";
 import { Chip } from "./Chip";
 import { Markdown, type TaskKeyLinks } from "./Markdown";
+import { ArchiveIcon, ChangelogIcon, PlusIcon, SettingsIcon } from "./icons";
 import { RunRow, useRunNow } from "./RunRow";
 import { useBoard, useCardLook } from "./store";
+import { ViewMark } from "./ViewStrip";
 import boardStyles from "./board.module.css";
 import styles from "./SearchPalette.module.css";
 
@@ -49,15 +54,15 @@ export function SearchPane({
       aria-hidden
       onClick={onOpen}
     >
-      {accent && (
-        <span
-          className={styles.paneAccent}
-          style={{ background: accent }}
-          data-testid="search-pane-accent"
-        />
-      )}
       <div className={styles.paneIn}>
         <div className={styles.paneHead}>
+          {accent && (
+            <span
+              className={styles.square}
+              style={{ background: accent }}
+              data-testid="search-pane-accent"
+            />
+          )}
           <span className={styles.paneKey}>{hit.task.key}</span>
           <span className={styles.paneWhen}>
             {live
@@ -300,4 +305,147 @@ export function Marked({ text, words }: { text: string; words: readonly string[]
       )}
     </>
   );
+}
+
+/**
+ * The pane for a row that is not a task: what Enter opens. A view is drawn
+ * small, a page says its one line, a project and New task say what Enter
+ * does. Like a task's, it reads only what the board holds, so moving the
+ * cursor asks the server nothing, and a press anywhere on it is Enter.
+ */
+export function JumpPane({
+  jump,
+  openView,
+  onOpen,
+}: {
+  jump: Exclude<Jump, { kind: "task" }>;
+  openView: string | null;
+  onOpen: () => void;
+}) {
+  const { data } = useBoard();
+  const view = jump.kind === "view" ? data.views.find((v) => v.id === jump.view.id) : undefined;
+  return (
+    <div
+      className={`${styles.pane} ${styles.paneJump}`}
+      data-testid="search-pane-jump"
+      data-jump={jump.kind}
+      aria-hidden
+      onClick={onOpen}
+    >
+      {view ? (
+        <ViewPane view={view} active={view.id === openView} says={jumpSays(jump)} />
+      ) : (
+        <>
+          <div className={styles.jpHead}>
+            <span className={styles.jpMark}>
+              {jump.kind === "page" ? (
+                <PageIcon page={jump.page} />
+              ) : jump.kind === "action" ? (
+                <PlusIcon size={13} />
+              ) : jump.kind === "project" ? (
+                <span className={styles.dot} />
+              ) : null}
+            </span>
+            {jump.kind === "page" ? "Page" : jump.kind === "project" ? "Project" : "Action"}
+          </div>
+          <h2 className={styles.paneTitle} data-testid="search-pane-name">
+            {jump.kind === "view" ? jump.view.name : jump.name}
+          </h2>
+          <p className={styles.jpLine} data-testid="search-pane-line">
+            {jump.kind === "page" && jump.page === "inbox"
+              ? inboxSays(jump.fresh ?? 0)
+              : jumpSays(jump)}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function inboxSays(fresh: number): string {
+  if (fresh === 0) return "Nothing new since you last looked.";
+  return `${fresh} new ${fresh === 1 ? "line" : "lines"} since you last looked.`;
+}
+
+/** At most this many bars a column: the pane is a look, not the board. */
+const BARS = 12;
+
+function ViewPane({ view, active, says }: { view: ViewDTO; active: boolean; says: string }) {
+  const { data, user, cardItemsOf } = useBoard();
+  const items = useMemo(() => cardItemsOf(view.id), [cardItemsOf, view.id]);
+  const pane = useMemo(() => viewPane(view, data, user.id, items), [view, data, user.id, items]);
+  return (
+    <>
+      <div className={styles.jpHead} data-testid="search-pane-kind">
+        <span className={styles.jpMark}>
+          <ViewMark view={view} active={active} />
+        </span>
+        View · {pane.kind}
+      </div>
+      <h2 className={styles.paneTitle} data-testid="search-pane-name">
+        {view.name}
+      </h2>
+      <div className={styles.jpProps} data-testid="search-pane-set">
+        {pane.follows && (
+          <>
+            <span className={styles.pl}>{pane.follows.label}</span>
+            <span className={styles.pv}>{pane.follows.name}</span>
+          </>
+        )}
+        <span className={styles.pl}>Filters</span>
+        <span className={styles.pv} data-testid="search-pane-filters">
+          {pane.filters.length ? pane.filters.join(", ") : "None"}
+        </span>
+        <span className={styles.pl}>Sort</span>
+        <span className={styles.pv} data-testid="search-pane-sort">
+          {pane.sort ?? "By hand"}
+        </span>
+      </div>
+      {pane.columns.length > 0 && (
+        <div className={styles.mini} data-testid="search-pane-columns">
+          {pane.columns.map((column) => (
+            <div key={column.id} className={styles.miniCol} data-testid="search-pane-column">
+              <span className={styles.miniHead}>
+                <span className={styles.miniName}>{column.name}</span>
+                <span className={styles.miniCount}>{column.count}</span>
+              </span>
+              {column.bars.slice(0, BARS).map((color, i) => (
+                <span
+                  key={i}
+                  className={styles.miniCard}
+                  style={color ? { borderLeftColor: color } : undefined}
+                  data-testid="search-pane-bar"
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {pane.more > 0 && (
+        <span className={styles.paneMore} data-testid="search-pane-more-columns">
+          {pane.more} more {pane.more === 1 ? "column" : "columns"}
+        </span>
+      )}
+      <div className={styles.jpFoot} data-testid="search-pane-foot">
+        <span>{says}</span>
+        <span className={styles.jpShown}>
+          {pane.shown} {pane.shown === 1 ? "task" : "tasks"}
+        </span>
+      </div>
+    </>
+  );
+}
+
+/** Each page its own mark, so the column of marks says which is which. */
+export function PageIcon({ page }: { page: PageName }) {
+  switch (page) {
+    case "inbox":
+      return <InboxGlyph size={13} />;
+    case "archived":
+      return <ArchiveIcon size={13} />;
+    case "changelog":
+      return <ChangelogIcon size={13} />;
+    case "settings":
+      return <SettingsIcon size={13} />;
+  }
 }

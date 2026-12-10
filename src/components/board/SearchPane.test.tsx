@@ -270,15 +270,34 @@ describe("The pane beside the hits", () => {
       .toHaveTextContent("Made 8 Oct by Ada Tester");
   });
 
-  test("the top wears the colour the card does", async () => {
+  test("a square before the key wears the colour the card does, and no rule parts the values", async () => {
     const data = newProject();
     withTask(data, "Coloured by its priority", { Status: "Todo", Priority: "Urgent" });
     await draw(data);
 
     await find("coloured");
-    await expect
-      .element(byTestId("search-pane-accent"))
-      .toHaveStyle({ backgroundColor: "rgb(224, 87, 77)" });
+    const square = byTestId("search-pane-accent");
+    await expect.element(square).toHaveStyle({ backgroundColor: "rgb(224, 87, 77)" });
+    // An 8 px square, the first thing on the key's line, and no stripe across the top.
+    const el = square.element() as HTMLElement;
+    expect(getComputedStyle(el).width).toBe("8px");
+    expect(getComputedStyle(el).height).toBe("8px");
+    expect(el.nextElementSibling?.textContent).toBe("TST-1");
+    expect(pane().element().firstElementChild?.contains(el)).toBe(true);
+    expect(pane().element().firstElementChild?.getBoundingClientRect().height).toBeGreaterThan(8);
+
+    // The values stand 12 px apart, with no rule between them.
+    const values = byTestId("search-pane-values").element();
+    expect(getComputedStyle(values).rowGap).toBe("12px");
+    for (const cell of Array.from(values.children)) {
+      const look = getComputedStyle(cell);
+      expect(look.borderTopWidth).toBe("0px");
+      expect(look.borderBottomWidth).toBe("0px");
+    }
+    // The pane sits on the palette's ground, parted from the list by one rule.
+    const look = getComputedStyle(pane().element());
+    expect(look.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(look.borderLeftWidth).toBe("1px");
   });
 
   test("an archived hit says it is archived and shows the found line, with no values", async () => {
