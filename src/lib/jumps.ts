@@ -8,15 +8,18 @@
  */
 
 import type { SearchHit, Searchable } from "./search";
-import { VIEW_KIND_LABEL, type ViewDTO } from "./types";
+import type { ViewDTO } from "./types";
 
 /** The pages a project has besides its board, in the top bar's order. */
 export type PageName = "inbox" | "archived" | "changelog" | "settings";
 
 export type Jump =
-  | { kind: "task"; hit: SearchHit }
+  /* `openedAt` is the moment this browser opened it, on a row of "Opened
+     lately" only, and null when the list was stored before it kept one. */
+  | { kind: "task"; hit: SearchHit; openedAt?: string | null }
   | { kind: "view"; view: Pick<ViewDTO, "id" | "name" | "kind" | "isDefault"> }
-  | { kind: "page"; page: PageName; name: string; href: string; more: string | null }
+  /* `fresh` is a count the row carries as a badge: the Inbox's new lines. */
+  | { kind: "page"; page: PageName; name: string; href: string; fresh: number | null }
   | { kind: "project"; id: string; name: string; key: string; href: string }
   | { kind: "action"; action: "new"; name: string };
 
@@ -50,45 +53,69 @@ export function recentKey(projectId: string): string {
   return RECENT_KEY + projectId;
 }
 
+/** One task this browser opened, and when. An old list kept no moment. */
+export type Opened = { id: string; at: string | null };
+
+/** A task opened lately, as a hit with the moment it was opened. */
+export type RecentHit = SearchHit & { openedAt: string | null };
+
 /**
  * The tasks a browser opened in one project, newest first. What is stored is
- * the browser's and not ours, so anything that is not a list of ids reads as
- * nothing opened rather than taking the palette down.
+ * the browser's and not ours, so anything that is not a list reads as nothing
+ * opened rather than taking the palette down. A list stored before the moment
+ * was kept holds bare ids, and those read as opened at no known time.
  */
-export function readRecent(raw: string | null): string[] {
+export function readRecent(raw: string | null): Opened[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    const ids = parsed.filter((id): id is string => typeof id === "string" && id !== "");
-    return [...new Set(ids)].slice(0, RECENT_KEPT);
+    const seen = new Set<string>();
+    const list: Opened[] = [];
+    for (const item of parsed) {
+      const one = openedOf(item);
+      if (!one || seen.has(one.id)) continue;
+      seen.add(one.id);
+      list.push(one);
+      if (list.length === RECENT_KEPT) break;
+    }
+    return list;
   } catch {
     return [];
   }
 }
 
+function openedOf(item: unknown): Opened | null {
+  if (typeof item === "string") return item ? { id: item, at: null } : null;
+  if (!item || typeof item !== "object") return null;
+  const { id, at } = item as { id?: unknown; at?: unknown };
+  if (typeof id !== "string" || id === "") return null;
+  const known = typeof at === "string" && !Number.isNaN(new Date(at).getTime());
+  return { id, at: known ? at : null };
+}
+
 /** One more opened task, at the front, named once. */
-export function addRecent(ids: readonly string[], id: string): string[] {
-  return [id, ...ids.filter((was) => was !== id)].slice(0, RECENT_KEPT);
+export function addRecent(list: readonly Opened[], id: string, at: string): Opened[] {
+  return [{ id, at }, ...list.filter((was) => was.id !== id)].slice(0, RECENT_KEPT);
 }
 
 /**
  * The opened tasks still on the board, live or archived, as hits. A task that
  * was deleted is on neither list, so it is left out and the next one shows.
  */
-export function recentHits(ids: readonly string[], tasks: readonly Searchable[]): SearchHit[] {
+export function recentHits(list: readonly Opened[], tasks: readonly Searchable[]): RecentHit[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));
-  const hits: SearchHit[] = [];
-  for (const id of ids) {
+  const hits: RecentHit[] = [];
+  for (const { id, at } of list) {
     const task = byId.get(id);
-    if (task) hits.push({ task, snippet: null });
+    if (task) hits.push({ task, snippet: null, openedAt: at });
     if (hits.length === RECENT_SHOWN) break;
   }
   return hits;
 }
 
 /** Storage can be missing, full or forbidden; the palette opens all the same. */
-export function loadRecent(projectId: string): string[] {
+export function loadRecent(projectId: string): Opened[] {
   try {
     return readRecent(window.localStorage.getItem(recentKey(projectId)));
   } catch {
@@ -96,10 +123,10 @@ export function loadRecent(projectId: string): string[] {
   }
 }
 
-export function saveRecent(projectId: string, taskId: string): void {
+export function saveRecent(projectId: string, taskId: string, at = new Date().toISOString()): void {
   try {
     const key = recentKey(projectId);
-    const next = addRecent(readRecent(window.localStorage.getItem(key)), taskId);
+    const next = addRecent(readRecent(window.localStorage.getItem(key)), taskId, at);
     window.localStorage.setItem(key, JSON.stringify(next));
   } catch {
     /* A browser that keeps nothing has nothing opened lately. */
@@ -110,12 +137,6 @@ export function saveRecent(projectId: string, taskId: string): void {
 export function namedBy(name: string, words: readonly string[]): boolean {
   const lower = name.toLowerCase();
   return words.every((word) => lower.includes(word));
-}
-
-/** The words after a view's name: its kind, and whether it is the main one. */
-export function viewMore(view: Pick<ViewDTO, "kind" | "isDefault">): string {
-  const kind = VIEW_KIND_LABEL[view.kind];
-  return view.isDefault ? `${kind} · the main view` : kind;
 }
 
 /** The quiet line the pane draws for a row that is not a task. */
@@ -151,7 +172,7 @@ export function jumpSections({
   actions,
 }: {
   words: readonly string[];
-  recent: SearchHit[];
+  recent: RecentHit[];
   hits: SearchHit[];
   total: number;
   views: readonly Pick<ViewDTO, "id" | "name" | "kind" | "isDefault">[];
@@ -175,7 +196,7 @@ export function jumpSections({
           id: "recent",
           title: SECTION_TITLE.recent,
           count: null,
-          rows: recent.map((hit) => ({ kind: "task", hit })),
+          rows: recent.map(({ openedAt, ...hit }) => ({ kind: "task", hit, openedAt })),
         },
     {
       id: "views",

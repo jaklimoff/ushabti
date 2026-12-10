@@ -13,8 +13,9 @@ opens as a palette in the middle of the board, wide enough to read the hits. Typ
 on the keystroke — no button, no waiting, no page of results. Press <kbd>Enter</kbd> and the task
 opens.
 
-Each hit is one row: the key, the title, and, when the words were found only in the description, the
-line they were found on. The words you typed are marked in the title and in that line. The hits sit
+Each hit is one row: a small square in the colour its card wears, the key, the title, and, when the
+words were found only in the description, the line they were found on. A task whose card wears no
+colour leaves the square's place empty, so every key starts in one column. The words you typed are marked in the title and in that line. The hits sit
 under a heading, **Tasks**, with how many were found. Twelve are drawn at most; a longer list says
 how many it found, "12 of 31", and another word narrows it.
 
@@ -32,19 +33,22 @@ and the line the search found. On a narrower screen the hits stand alone.
 The box says **Search or jump to…**. Opened with no words, the palette is already useful. It lists,
 under four headings:
 
-- **Opened lately**: the last three tasks you opened in this project, newest first. It is kept in
-  your browser, per project, and a task that was deleted since is left out. Another browser has its
-  own.
-- **Views**: every view of the project, in the order of the view strip, each with the strip's mark,
-  its kind, and *the main view* on the main one. The open view's mark is in its colour. The heading
-  counts them.
-- **Go to**: the Inbox, with how many are new when any are, Archived, Changelog and Settings. Each page
-  has its own mark. A page the top bar and the sidebar do not offer you is not here either: with releases off there is no
-  Changelog.
-- **Actions**: **New task**, with its <kbd>n</kbd> key, on a view where <kbd>n</kbd> makes a task.
-  A roadmap makes none, so it has no actions.
+- **Opened lately**: the last three tasks you opened in this project, newest first, each with its
+  card's colour and, on the right, when you opened it: *now*, *5m*, *3h*, *2d*. It is kept in your
+  browser, per project, and a task that was deleted since is left out. Another browser has its own.
+  A task you opened before the palette kept the moment shows no time.
+- **Views**: every view of the project, in the order of the view strip, each with the strip's mark
+  for its kind and its name. The main view carries a small *main* tag. The open view's mark is in
+  its colour. The heading counts them.
+- **Go to**: the Inbox, with how many lines are new as a small badge when any are, Archived,
+  Changelog and Settings. Each page has its own mark. A page the top bar and the sidebar do not
+  offer you is not here either: with releases off there is no Changelog.
+- **Actions**: **New task**, on a view where <kbd>n</kbd> makes a task. A roadmap makes none, so it
+  has no actions.
 
-A heading with nothing under it is not drawn. The foot says *Type to search this project*.
+Every row is the same height and runs edge to edge, with its mark in one narrow column on the left.
+A thin rule parts the headings, and the highlighted row has an accent edge on its left. A heading
+with nothing under it is not drawn. The foot says *Type to search this project*.
 
 ## Jumping
 

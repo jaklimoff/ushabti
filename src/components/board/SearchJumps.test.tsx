@@ -80,9 +80,11 @@ describe("Before any words", () => {
     const second = withTask(data, "Second opened", { Status: "Todo" });
     withTask(data, "Never opened", { Status: "Todo" });
     // A task opened here and then deleted by somebody: it is on no board.
+    // The first was opened before the moment was kept, so it has none.
+    const fiveAgo = new Date(Date.now() - 5 * 60_000 - 5_000).toISOString();
     localStorage.setItem(
       recentKey(data.project.id),
-      JSON.stringify([second.id, "gone-task", first.id]),
+      JSON.stringify([{ id: second.id, at: fiveAgo }, { id: "gone-task", at: fiveAgo }, first.id]),
     );
     await draw(data, { count: 2, any: true });
     await openPalette();
@@ -97,26 +99,28 @@ describe("Before any words", () => {
       "board-search-hits-actions",
     ]);
     await says(section("recent"), "Opened lately");
-    // Newest first, and the deleted one is not there.
+    // Newest first, and the deleted one is not there. Each says when this
+    // browser opened it; the one from the old list says nothing.
     expect(texts(section("recent").getByTestId("search-hit"))).toEqual([
-      `${second.key}Second opened`,
+      `${second.key}Second opened5m`,
       `${first.key}First opened`,
     ]);
 
-    // The views in the order of the strip, each with its kind, and the count.
+    // The views in the order of the strip, by name only; the main one says so.
     await says(section("views"), "Views2Board");
-    expect(texts(section("views").getByTestId("search-jump"))).toEqual([
-      "BoardBoard · the main view",
-      "ListList",
-    ]);
+    expect(texts(section("views").getByTestId("search-jump"))).toEqual(["Boardmain", "List"]);
     // The pages the top bar and the sidebar offer, the Inbox with what is new.
     // Releases are off, so no Changelog; another project waits for a word.
     expect(texts(section("goto").getByTestId("search-jump"))).toEqual([
-      "Inbox2 new",
+      "Inbox2",
       "Archived",
       "Settings",
     ]);
-    expect(texts(section("actions").getByTestId("search-jump"))).toEqual(["New taskn"]);
+    await expect
+      .element(section("goto").getByTestId("search-badge"))
+      .toHaveAttribute("title", "2 new");
+    // The input holds the focus, so New task offers no `n` it could not keep.
+    expect(texts(section("actions").getByTestId("search-jump"))).toEqual(["New task"]);
     await says(byTestId("search-foot"), "Type to search this project");
     // At the end of the foot, after the key hints.
     expect(byTestId("search-foot").element().lastElementChild?.textContent).toBe(
@@ -150,13 +154,29 @@ describe("Before any words", () => {
     await userEvent.keyboard("open me");
     await userEvent.keyboard("{Enter}");
     await expect.element(byTestId("task-title")).toHaveTextContent("Open me once");
-    await expect
-      .poll(() => localStorage.getItem(recentKey(data.project.id)))
-      .toBe(JSON.stringify([task.id]));
+    const stored = () =>
+      JSON.parse(localStorage.getItem(recentKey(data.project.id)) ?? "[]") as {
+        id: string;
+        at: string;
+      }[];
+    await expect.poll(() => stored().map((one) => one.id)).toEqual([task.id]);
+    // With the moment it was opened, which the row reads back as "now".
+    expect(Date.now() - new Date(stored()[0].at).getTime()).toBeLessThan(60_000);
 
     await openPalette();
     await userEvent.keyboard("{Backspace}");
     await says(section("recent"), "Open me once");
+    await expect.element(section("recent").getByTestId("search-opened")).toHaveTextContent("now");
+  });
+
+  test("a list stored before the moment was kept still opens the palette", async () => {
+    const data = newProject();
+    const old = withTask(data, "Opened long ago", { Status: "Todo" });
+    localStorage.setItem(recentKey(data.project.id), JSON.stringify([old.id]));
+    await draw(data);
+    await openPalette();
+    await says(section("recent"), "Opened long ago");
+    await gone(section("recent").getByTestId("search-opened"));
   });
 
   test("the palette opens when storage throws", async () => {
@@ -177,6 +197,64 @@ describe("Before any words", () => {
     await userEvent.keyboard("still");
     await userEvent.keyboard("{Enter}");
     await expect.element(byTestId("task-title")).toHaveTextContent("Still here");
+  });
+});
+
+describe("One calm list", () => {
+  test("every row is one height, with its mark in one 16 px column", async () => {
+    const data = newProject();
+    const urgent = withTask(data, "Wears its colour", { Status: "Todo", Priority: "Urgent" });
+    const plain = withTask(data, "Wears none", { Status: "Todo" });
+    localStorage.setItem(recentKey(data.project.id), JSON.stringify([urgent.id, plain.id]));
+    await draw(data, { count: 3, any: true });
+    await openPalette();
+    await says(section("actions"), "New task");
+
+    // Measured once the palette has finished growing in.
+    const dialog = page.getByRole("dialog", { name: "Search or jump to" }).element();
+    await Promise.all(dialog.getAnimations().map((a) => a.finished));
+    const rows = byTestId("search-hits").getByRole("option").elements();
+    expect(rows.length).toBe(8);
+    const box = (el: Element) => el.getBoundingClientRect();
+    const list = box(byTestId("search-hits").getByRole("listbox").element());
+    for (const row of rows) {
+      // 32 px, and edge to edge across the list.
+      expect(box(row).height).toBe(32);
+      expect(box(row).left).toBe(list.left);
+      expect(getComputedStyle(row).paddingLeft).toBe("16px");
+      const lead = row.querySelector('[data-testid="search-lead"]')!;
+      expect(box(lead).width).toBe(16);
+      expect(box(lead).left).toBe(list.left + 16);
+    }
+
+    // A task leads with the colour its card wears, by the card's own edge,
+    // and a task whose card wears none leads with an empty slot.
+    const recent = section("recent").getByTestId("search-hit");
+    await expect
+      .element(recent.first().getByTestId("search-hit-accent"))
+      .toHaveStyle({ backgroundColor: "rgb(224, 87, 77)" });
+    await gone(recent.nth(1).getByTestId("search-hit-accent"));
+    await expect.element(recent.nth(1).getByTestId("search-lead")).toBeInTheDocument();
+  });
+
+  test("sections part by a rule, and the row under the cursor has an accent edge", async () => {
+    const data = newProject();
+    await draw(data);
+    await openPalette();
+    await says(section("actions"), "New task");
+
+    const tops = ["views", "goto", "actions"].map(
+      (id) =>
+        getComputedStyle(page.getByTestId(`search-section-${id}`).element().firstElementChild!)
+          .borderTopWidth,
+    );
+    expect(tops).toEqual(["0px", "1px", "1px"]);
+
+    const lit = byTestId("search-hits").getByRole("option").first();
+    await expect.element(lit).toHaveAttribute("aria-selected", "true");
+    expect(getComputedStyle(lit.element()).boxShadow).toMatch(/2px 0px 0px 0px inset/);
+    const other = byTestId("search-hits").getByRole("option").nth(1).element();
+    expect(getComputedStyle(other).boxShadow).toBe("none");
   });
 });
 

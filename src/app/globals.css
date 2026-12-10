@@ -186,8 +186,9 @@
   /* A sticky head over rows that scrolled under it. */
   /* The dark under an image opened over the page, in either theme. */
   --scrim: rgba(6, 7, 9, 0.9);
-  /* The lighter dark under the search palette: the board still shows through. */
-  --scrim-soft: rgba(5, 6, 8, 0.66);
+  /* The dark under the search palette: the board still shows through, but
+     only just, so the palette's hairlines read. */
+  --scrim-palette: rgba(5, 6, 8, 0.78);
   --shadow-scrolled: 0 6px 12px -8px rgba(0, 0, 0, 0.6);
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);

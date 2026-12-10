@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Changed
+
+- **The search palette reads as one calm list.** Every row is the same height and runs edge to edge, with its mark in one narrow column on the left, and a thin rule parts the headings. A task leads with a square in its card's colour, and under _Opened lately_ says when you opened it: _now_, _5m_, _3h_, _2d_. A view says only its name, and the main view carries a small _main_ tag. The Inbox shows its new lines as a badge, and New task no longer shows an `n` it could not use. The highlighted row has an accent edge.
+
 ## 0.75.0 — 2026-12-10
 
 ### Changed

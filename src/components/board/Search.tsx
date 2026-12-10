@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { api } from "@/lib/client";
-import { jumpSections, loadRecent, recentHits, type Jump } from "@/lib/jumps";
+import { jumpSections, loadRecent, recentHits, type Jump, type Opened } from "@/lib/jumps";
 import { modKeyFor } from "@/lib/mod-key";
 import {
   joinArchived,
@@ -105,7 +105,7 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
    * that opens the palette, so it is never part of the first paint, it is as
    * fresh as the last task opened, and a storage that throws leaves it empty.
    */
-  const [recentIds, setRecentIds] = useState<string[]>([]);
+  const [recentIds, setRecentIds] = useState<Opened[]>([]);
   const projectId = useRef(data.project.id);
   projectId.current = data.project.id;
   const show = useCallback(() => {
@@ -171,14 +171,14 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
         page: "inbox",
         name: "Inbox",
         href: "/inbox",
-        more: inbox > 0 ? `${inbox} new` : null,
+        fresh: inbox > 0 ? inbox : null,
       });
     pages.push({
       kind: "page",
       page: "archived",
       name: "Archived",
       href: `/p/${projectId}/archived`,
-      more: null,
+      fresh: null,
     });
     if (data.project.releaseBy)
       pages.push({
@@ -186,14 +186,14 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
         page: "changelog",
         name: "Changelog",
         href: `/p/${projectId}/changelog`,
-        more: null,
+        fresh: null,
       });
     pages.push({
       kind: "page",
       page: "settings",
       name: "Settings",
       href: `/p/${projectId}/settings/properties${view ? `?from=${encodeURIComponent(view.id)}` : ""}`,
-      more: null,
+      fresh: null,
     });
     const projects = (others ?? [])
       .filter((p) => p.id !== projectId)

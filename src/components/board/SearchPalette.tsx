@@ -2,18 +2,14 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  jumpId,
-  jumpSays,
-  viewMore,
-  type Jump,
-  type JumpSection,
-  type PageName,
-} from "@/lib/jumps";
+import { cardAccent } from "@/lib/card-view";
+import { waitedFor } from "@/lib/inbox";
+import { jumpId, jumpSays, type Jump, type JumpSection, type PageName } from "@/lib/jumps";
 import { hitNote, wordsOf } from "@/lib/search";
 import { InboxGlyph } from "@/components/ui/Sidebar";
 import { ArchiveIcon, ChangelogIcon, PlusIcon, SettingsIcon } from "./icons";
 import { Marked, SearchPane } from "./SearchPane";
+import { useBoard } from "./store";
 import { ViewMark } from "./ViewStrip";
 import styles from "./SearchPalette.module.css";
 
@@ -72,6 +68,17 @@ export function SearchPalette({
   const asking = words.length > 0;
   const list = useRowInView(highlighted, rows.length);
   const wide = useWide();
+  /* The palette mounts on each opening, so "opened 5m ago" is read once,
+     as it opens, and does not tick while somebody looks. */
+  const [now] = useState(() => Date.now());
+
+  /* A task row wears its card's colour, by the card's own rule. An archived
+     task carries no values, so it wears none. */
+  const { data, cardItems } = useBoard();
+  const accentOf = (taskId: string) => {
+    const live = data.tasks.find((t) => t.id === taskId);
+    return live ? cardAccent(cardItems, live, data.members, data.former) : null;
+  };
 
   /*
    * The board behind goes inert while the palette is up, and the focus comes
@@ -268,6 +275,8 @@ export function SearchPalette({
                               lit={lit}
                               words={words}
                               shown={shown}
+                              accent={jump.kind === "task" ? accentOf(jump.hit.task.id) : null}
+                              now={now}
                               onHover={() => {
                                 if (!lit) setAt(i);
                               }}
@@ -326,7 +335,11 @@ export function SearchPalette({
   );
 }
 
-/** One row: a task as a hit draws it, anything else as a command. */
+/**
+ * One row. Every row has one rhythm: a 16 px lead for its mark, then its key
+ * or its name, and on the right at most one quiet word. A task hit keeps its
+ * snippet on a second line, under the title.
+ */
 function Row({
   id,
   jump,
@@ -334,6 +347,8 @@ function Row({
   lit,
   words,
   shown,
+  accent,
+  now,
   onHover,
   onPick,
 }: {
@@ -343,6 +358,9 @@ function Row({
   lit: boolean;
   words: readonly string[];
   shown: ReadonlySet<string>;
+  /** The colour the task's card wears, or null for an empty lead. */
+  accent: string | null;
+  now: number;
   onHover: () => void;
   onPick: () => void;
 }) {
@@ -354,20 +372,30 @@ function Row({
     onMouseMove: onHover,
     onClick: onPick,
   } as const;
+  const className = `${styles.row} ${lit ? styles.rowAt : ""}`;
 
   if (jump.kind === "task") {
     const { task, snippet } = jump.hit;
     const note = hitNote(task, shown.has(task.id));
     return (
-      <div {...own} data-testid="search-hit" className={`${styles.row} ${lit ? styles.rowAt : ""}`}>
+      <div {...own} data-testid="search-hit" className={className}>
         <span className={styles.line}>
+          <span className={styles.lead} aria-hidden data-testid="search-lead">
+            {accent && (
+              <span
+                className={styles.square}
+                style={{ background: accent }}
+                data-testid="search-hit-accent"
+              />
+            )}
+          </span>
           <span className={styles.key}>{task.key}</span>
           <span className={styles.title}>
             <Marked text={task.title} words={words} />
           </span>
           {note && (
             <span
-              className={styles.away}
+              className={styles.end}
               title={
                 task.archivedAt
                   ? "It is archived. Open it to put it back."
@@ -376,6 +404,16 @@ function Row({
             >
               {note}
             </span>
+          )}
+          {jump.openedAt && (
+            <time
+              className={`${styles.end} ${styles.time}`}
+              dateTime={jump.openedAt}
+              title="When you opened it here"
+              data-testid="search-opened"
+            >
+              {waitedFor(jump.openedAt, now)}
+            </time>
           )}
         </span>
         {snippet && (
@@ -389,37 +427,39 @@ function Row({
 
   const name = jump.kind === "view" ? jump.view.name : jump.name;
   return (
-    <div
-      {...own}
-      data-testid="search-jump"
-      data-jump={jumpId(jump)}
-      className={`${styles.cmd} ${lit ? styles.rowAt : ""}`}
-    >
-      <span className={styles.cmdIcon} aria-hidden>
-        {jump.kind === "view" ? (
-          <ViewMark view={jump.view} active={jump.view.id === openView} />
-        ) : jump.kind === "project" ? (
-          <span className={styles.key}>{jump.key}</span>
-        ) : jump.kind === "action" ? (
-          <PlusIcon size={13} />
-        ) : (
-          <PageIcon page={jump.page} />
-        )}
-      </span>
-      <span className={styles.cmdName}>
-        <Marked text={name} words={words} />
-      </span>
-      {jump.kind === "view" ? (
-        <span className={styles.cmdMore}>{viewMore(jump.view)}</span>
-      ) : jump.kind === "page" ? (
-        jump.more && <span className={styles.cmdMore}>{jump.more}</span>
-      ) : jump.kind === "project" ? (
-        <span className={styles.cmdMore}>Project</span>
-      ) : (
-        <span className={styles.cmdMore}>
-          <span className={styles.cap}>n</span>
+    <div {...own} data-testid="search-jump" data-jump={jumpId(jump)} className={className}>
+      <span className={styles.line}>
+        <span className={styles.lead} aria-hidden data-testid="search-lead">
+          {jump.kind === "view" ? (
+            <ViewMark view={jump.view} active={jump.view.id === openView} />
+          ) : jump.kind === "project" ? (
+            <span className={styles.dot} />
+          ) : jump.kind === "action" ? (
+            <PlusIcon size={13} />
+          ) : (
+            <PageIcon page={jump.page} />
+          )}
         </span>
-      )}
+        {jump.kind === "project" && <span className={styles.key}>{jump.key}</span>}
+        <span className={styles.title}>
+          <Marked text={name} words={words} />
+        </span>
+        {jump.kind === "view" ? (
+          jump.view.isDefault && (
+            <span className={styles.tag} title="The view the board opens on">
+              main
+            </span>
+          )
+        ) : jump.kind === "page" ? (
+          jump.fresh !== null && (
+            <span className={styles.badge} title={`${jump.fresh} new`} data-testid="search-badge">
+              {jump.fresh}
+            </span>
+          )
+        ) : jump.kind === "project" ? (
+          <span className={styles.end}>Project</span>
+        ) : null}
+      </span>
     </div>
   );
 }

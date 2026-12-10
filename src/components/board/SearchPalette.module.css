@@ -12,7 +12,7 @@
 .scrim {
   position: absolute;
   inset: 0;
-  background: var(--scrim-soft);
+  background: var(--scrim-palette);
   animation: var(--fade-in-keyframes) 120ms var(--ease-out);
 }
 
@@ -28,9 +28,12 @@
   width: min(680px, calc(100vw - 48px));
   max-height: calc(100dvh - 120px);
   overflow: hidden;
-  border-radius: var(--r-xl);
+  border-radius: var(--r-lg);
   background: var(--bg-menu);
-  box-shadow: var(--shadow-menu);
+  /* A light rim first, so the edge reads crisp over the darker scrim. */
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    var(--shadow-menu);
   color: var(--text);
   font-size: var(--t-ui);
   animation: var(--menu-in);
@@ -41,8 +44,8 @@
   align-items: center;
   gap: 12px;
   flex: none;
-  height: 52px;
-  padding: 0 14px 0 18px;
+  height: 56px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -60,7 +63,9 @@
   outline: 0;
   background: none;
   color: var(--text);
-  font-size: 15px;
+  /* 16 px everywhere, which is also the size under which iOS zooms in on a
+     box that takes the focus and does not zoom back out. */
+  font-size: 16px;
 }
 
 .input::placeholder {
@@ -87,7 +92,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 6px;
+  padding: 0 0 6px;
 }
 
 /* The hits: a heading, the list that scrolls, and the count under it. */
@@ -113,7 +118,7 @@
 .bodyTwo .hits {
   flex: none;
   width: 400px;
-  padding: 6px;
+  padding: 0 0 6px;
 }
 
 .bodyTwo .list {
@@ -349,15 +354,22 @@
   margin-left: auto;
 }
 
+/* A heading. Every one but the first has a hairline above it, so the
+   sections part by a rule and not by space alone. */
 .group {
   display: flex;
   align-items: baseline;
   gap: 8px;
   flex: none;
-  padding: 9px 10px 5px;
+  padding: 12px 16px 6px;
+  border-top: 1px solid var(--line);
   font-size: var(--t-small);
   font-weight: 500;
   color: var(--text-meta);
+}
+
+.section:first-child .group {
+  border-top: 0;
 }
 
 .groupCount {
@@ -370,7 +382,6 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
   min-height: 0;
   max-height: 420px;
   overflow-y: auto;
@@ -380,23 +391,30 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  flex: none;
 }
 
+/*
+ * Every row, whatever it is: edge to edge, 16 px in from the sides, and one
+ * 32 px line. A task hit with a snippet adds that line under it.
+ */
 .row {
   cursor: default;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  flex: none;
   min-width: 0;
-  padding: 8px 10px;
-  border-radius: var(--r-sm);
+  padding: 0 16px;
+  font-size: var(--t-ui);
+  color: var(--muted);
 }
 
 /* The row the arrows and the pointer are on. It is not focus: the input
    keeps that. */
 .rowAt {
-  background: var(--accent-bg);
+  background: var(--bg-hover-wash);
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--text);
 }
 
 .line {
@@ -404,11 +422,35 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+  height: 32px;
+}
+
+/* The one column every mark stands in. */
+.lead {
+  display: grid;
+  place-items: center;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--text-meta);
+}
+
+/* The colour the task's card wears. */
+.square {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--icon);
 }
 
 .key {
-  flex: none;
-  width: 48px;
+  flex: 0 0 46px;
   font-family: var(--font-mono);
   font-size: var(--t-chip);
   letter-spacing: 0.03em;
@@ -416,34 +458,71 @@
   white-space: nowrap;
 }
 
+.rowAt .key {
+  color: var(--accent-soft);
+}
+
 .title {
   min-width: 0;
-  font-size: var(--t-ui);
   line-height: 20px;
-  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.rowAt .title {
-  color: var(--text);
-}
-
-/* A search reaches past the filter, so a hit the board behind is not
-   drawing has to say so. */
-.away {
+/* The quiet word on the right: a filter hides it, it is archived, when it
+   was opened, or that it is another project. */
+.end {
   flex: none;
   margin-left: auto;
   padding-left: 8px;
-  font-size: var(--t-chip);
+  font-size: var(--t-small);
   color: var(--text-meta);
   white-space: nowrap;
 }
 
-/* Why this is a hit, when neither the key nor the title says so. */
+.end + .end {
+  margin-left: 0;
+}
+
+.time {
+  font-family: var(--font-mono);
+  font-size: var(--t-chip);
+}
+
+/* The main view, said once and small. */
+.tag {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-size: var(--t-chip);
+  color: var(--text-meta);
+}
+
+/* The Inbox's new lines. */
+.badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-xs);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+  font-family: var(--font-mono);
+  font-size: var(--t-chip);
+  font-weight: 500;
+  color: var(--accent-soft);
+}
+
+/* Why this is a hit, when neither the key nor the title says so. It starts
+   under the title: the lead, the key and their two gaps. */
 .snippet {
-  padding-left: 58px;
+  padding: 0 0 8px 82px;
+  margin-top: -4px;
   font-size: var(--t-small);
   line-height: 16px;
   color: var(--text-meta);
@@ -461,7 +540,7 @@
 
 .note {
   flex: none;
-  padding: 9px 10px;
+  padding: 9px 16px;
   font-size: var(--t-small);
   color: var(--text-meta);
 }
@@ -483,50 +562,6 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-/* A row that is not a task: a view, a page, a project or an action. */
-.cmd {
-  cursor: default;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: var(--r-sm);
-  font-size: var(--t-ui);
-  color: var(--muted);
-}
-
-.cmd.rowAt {
-  color: var(--text);
-}
-
-.cmdIcon {
-  display: grid;
-  place-items: center;
-  justify-items: start;
-  flex: 0 0 48px;
-  width: 48px;
-  color: var(--text-meta);
-}
-
-.cmdName {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.cmdMore {
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
-  padding-left: 8px;
-  font-size: var(--t-small);
-  color: var(--text-meta);
-  white-space: nowrap;
 }
 
 /* For a row that is not a task, the pane says what Enter does, quietly. */
@@ -562,15 +597,8 @@
     max-height: calc(100dvh - 24px);
   }
 
+  /* Under the key, where a narrow row has less title to line up with. */
   .snippet {
-    padding-left: 0;
-  }
-}
-
-/* Under 16 px iOS zooms in on a box that takes the focus, and does not zoom
-   back out. Only a touch screen zooms. */
-@media (hover: none) {
-  .input {
-    font-size: 16px;
+    padding-left: 26px;
   }
 }

@@ -30,10 +30,23 @@ test("the palette jumps to a view, a project and New task", async ({ page }, tes
   await page.getByTestId("search-button").click();
   await expect(box).toHaveAttribute("placeholder", "Search or jump to…");
   await expect(section("recent")).toContainText("Write the release notes");
-  await expect(section("views")).toContainText("Board · the main view");
+  // When this browser opened it, kept beside the task.
+  await expect(section("recent").getByTestId("search-opened")).toHaveText("now");
+  // A view says its name, and the main one carries a tag; no kind word.
+  await expect(section("views").getByTestId("search-jump").first()).toHaveText("Boardmain");
+  await expect(section("views")).not.toContainText("the main view");
+  // One rhythm: every row 32 px, and a rule above every heading but the first.
+  // Measured once the palette has finished growing in.
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  for (const row of await dialog.getByRole("option").all()) {
+    expect((await row.boundingBox())?.height).toBe(32);
+  }
+  await expect(section("views").locator("> div").first()).toHaveCSS("border-top-width", "1px");
+  await expect(section("recent").locator("> div").first()).toHaveCSS("border-top-width", "0px");
+  await expect(dialog.getByRole("option").first()).toHaveCSS("box-shadow", /2px 0px 0px 0px inset/);
   await expect(section("goto")).toContainText("Archived");
   await expect(section("goto")).toContainText("Settings");
-  await expect(section("actions")).toContainText("New task");
+  await expect(section("actions").getByTestId("search-jump")).toHaveText("New task");
   await expect(page.getByTestId("search-foot")).toContainText("Type to search this project");
   // The pane previews the task opened lately.
   await expect(page.getByTestId("search-pane")).toContainText("Write the release notes");
