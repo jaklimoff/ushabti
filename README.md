@@ -161,6 +161,17 @@ Board  ·  List  ·  By assignee              ← views you create
   [docs/import.md](docs/import.md). Its **Export** row saves one project as a
   JSON file.
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/clips/drag.gif" alt="A card is dragged from Todo to In Progress"><br>Drag a card to another column. The drop writes the value.</td>
+    <td width="50%"><img src="docs/clips/filter.gif" alt="A filter narrows the board to the urgent card"><br>A filter you add narrows your screen and nobody else's.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/clips/search.gif" alt="The search palette finds a task and opens it"><br>Press <code>/</code> and find any task by key, title or words.</td>
+    <td width="50%"><img src="docs/clips/list.gif" alt="The board turns into a list and back"><br>A list is the same tasks lying down.</td>
+  </tr>
+</table>
+
 ![The task panel](docs/task.png)
 
 Every property in the panel above is a row in the database. You can rename it,

@@ -6,12 +6,15 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components'
+import Clip from '../../../components/Clip.astro'
 
 **Find a task** sits in the top bar, beside the project name. Press <kbd>/</kbd>, or
 <kbd>⌘</kbd><kbd>K</kbd> on a Mac and <kbd>Ctrl</kbd><kbd>K</kbd> elsewhere, or click it, and search
 opens as a palette in the middle of the board, wide enough to read the hits. Type and the hits arrive
 on the keystroke — no button, no waiting, no page of results. Press <kbd>Enter</kbd> and the task
 opens.
+
+<Clip name="search" alt="Slash opens the palette, typing drag finds one task with its values beside it, and Enter opens it." />
 
 Each hit is one row: a small square in the colour its card wears, the key, the title, and, when the
 words were found only in the description, the line they were found on. A task whose card wears no

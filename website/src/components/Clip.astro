@@ -1,0 +1,37 @@
+---
+// A short clip of the real board, recorded by scripts/record-demo.mjs into
+// public/clips. It plays on its own, silent and looping, like the gif the
+// README shows; someone who asked for less motion gets it paused, with controls.
+interface Props {
+  name: string;
+  alt: string;
+}
+const { name, alt } = Astro.props;
+const src = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/clips/${name}.mp4`;
+---
+
+<video class="clip" src={src} aria-label={alt} autoplay loop muted playsinline preload="metadata"
+></video>
+
+<style>
+  .clip {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--sl-color-hairline-light);
+    border-radius: 12px;
+    margin: 1.5rem 0 2rem;
+    box-shadow: var(--sl-shadow-md);
+    background: #0a0b0d;
+  }
+</style>
+
+<script>
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    for (const video of document.querySelectorAll<HTMLVideoElement>("video.clip")) {
+      video.autoplay = false;
+      video.pause();
+      video.controls = true;
+    }
+  }
+</script>

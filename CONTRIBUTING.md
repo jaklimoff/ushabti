@@ -267,16 +267,28 @@ e2e/                Playwright specs
 drizzle/            generated migrations
 ```
 
-## The clip and the board in the README
+## The clips and the stills
 
-`docs/demo.gif` shows an agent working a card, `docs/board.png` is the
-board as the seed makes it, and `docs/task.png` is the same board with one task
-open. One script takes all three again, from a board that was just seeded:
+`docs/board.png` is the board as the seed makes it, and `docs/task.png` is the
+same board with one task open. `docs/demo.gif` shows an agent working a card,
+and `docs/clips/` holds the short clips the README shows: a drag, a filter,
+search and a list. Each clip is also an mp4 in `website/public/clips/`, which
+the docs pages play through `website/src/components/Clip.astro`, along with
+one of the task panel. One script takes them all again, from a board that was
+just seeded:
 
 ```bash
 docker compose exec app npm run db:seed
 node scripts/record-demo.mjs
 ```
+
+The takes are listed in `SCENES` at the top of the script. A new clip is one
+more entry there: a name, a frame and a `play` that drives the page. The
+takes run in order on one board and some change it, so a new one has to read
+well on the board the takes before it leave. `--only drag,search` takes only
+those and leaves the stills alone, to tune one take; seed again before a run
+of all of them, and commit a run of all of them, so the clips never show two
+versions of the interface.
 
 The stills are copied to `website/src/assets/` too, and the script makes the
 seeded person a second project, so they show the sidebar.
@@ -285,10 +297,15 @@ and `USHABTI_TOKEN`, so unset them if your shell points them at a real board.
 
 Run the script on your machine, not in the container: it drives Playwright's
 Chromium and needs `ffmpeg` on the path (`brew install ffmpeg`). It plays the
-person in the browser and the seeded agent over the API, and refuses a clip of
-30 seconds or more, or of 8 MB or more. A take leaves the card with its agent,
-so seed again before the next one. `USHABTI_URL` points it at another board.
-Nothing in the tests or in CI runs it.
+person in the browser and the seeded agent over the API. Each take has a
+ceiling for its length, its gif and its mp4, and the script fails when one is
+over: 30 seconds and 8 MB for the demo, about 12 seconds and 2 MB for a short
+clip. Nothing in the tests or in CI runs it.
+
+`scripts/media.sh` makes everything again in one go: it seeds, takes the
+stills and the clips, seeds again and films and renders the film below. Run
+it whenever the film is made again, so the README and the docs never show an
+older interface than the site.
 
 ## The film on the site
 

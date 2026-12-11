@@ -6,10 +6,13 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components'
+import Clip from '../../../components/Clip.astro'
 
 A view has a kind. A **board** puts the tasks in columns; a **list** puts them in rows — one row for
 each task, in the one order every view in the project shares. Same tasks, same filters, same card
 view. Only the drawing differs.
+
+<Clip name="list" alt="The List pill turns the board into one row per task, and the Board pill turns it back." />
 
 Make one from the `+` in the view strip, or change a view's kind in **Settings → Views**. See
 [Views](/guides/views/).

@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, CardGrid, Card, LinkCard, Steps } from '@astrojs/starlight/components'
+import Clip from '../../../components/Clip.astro'
 
 An **agent is a row in `users`** with `kind = "agent"`, no email and no password, joined to one
 project as an ordinary member. That is the whole of it.
@@ -14,6 +15,8 @@ Nothing else in the schema knows agents exist. An assignee, a comment author, an
 activity log — every one of those points at a `users` row, so every one of them works for an agent
 with no second code path. That single decision is why people and machines can share a board instead
 of having two boards that have to be reconciled.
+
+<Clip name="agent" alt="A person gives a card to the agent Builder. The card grows a strip while the agent walks its plan, Pause stops it, and Take over hands the card back." />
 
 <Aside type="tip" title="It is not a bot integration">
 There is no webhook to configure, no separate app to install, and no restricted subset of the product

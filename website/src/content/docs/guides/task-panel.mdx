@@ -8,11 +8,14 @@ sidebar:
 import { Aside, LinkCard } from '@astrojs/starlight/components'
 import { Image } from 'astro:assets'
 import task from '../../../assets/task.png'
+import Clip from '../../../components/Clip.astro'
 
 Click a card, or press <kbd>Enter</kbd> on it, and the panel slides in beside the board. Below 900
 pixels wide it covers the board instead.
 
 **There are no dialogs.** Every field edits where it sits and saves when you leave it.
+
+<Clip name="panel" alt="A card opens in the panel, its priority goes from Urgent to High, a checklist item is ticked off, and the card shows two of four." />
 
 <Image src={task} alt="The Ushabti task panel: title, properties, a markdown description, a checklist with a progress bar, and tabs for comments, activity and the agent." class="shot" />
 

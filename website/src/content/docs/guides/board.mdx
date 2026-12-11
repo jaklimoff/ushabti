@@ -8,12 +8,15 @@ sidebar:
 import { Aside, LinkCard, CardGrid, Card } from '@astrojs/starlight/components'
 import { Image } from 'astro:assets'
 import board from '../../../assets/board.png'
+import Clip from '../../../components/Clip.astro'
 
 The board is the product. Everything else — settings, the panel, the API — exists to keep it honest.
 
 <Image src={board} alt="An Ushabti board with five columns and coloured tags on the cards. An agent works on one card and waits for an answer on another, and the top bar reads 1 waiting." class="shot" />
 
 ## Moving a card
+
+<Clip name="drag" alt="A card is dragged from Todo to the top of In Progress, and its neighbours slide out of the way." />
 
 Drag it. Cards move inside a column and between columns; dropping one on the free space below a
 column's cards sends it to the end of that column. A drag has to travel five pixels before it counts,
