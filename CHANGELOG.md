@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Changed
 
+- **The quick start runs the shipped image, not the dev server.** The README and the site's _Run it_ page start with one downloaded `docker-compose.prod.yml`, a password and `docker compose -f docker-compose.prod.yml up -d`, with no clone. They say that plain `http` keeps you signed in only at `localhost` in Chrome and Firefox. The development compose now comes under _Work on Ushabti_, marked as not for keeping data, and holds the demo seed.
 - **An open archived task no longer draws its whole panel every second.** Only the words saying when it was archived move, and they and the panel's "changed … ago" are read every 15 seconds, since they read in minutes.
 - **A board read no longer carries the id of every archived task under every release.** The board answer's `archivedUnder` keeps `firstAt` and `count` and drops `taskIds`. A roadmap bar's panel asks the new `GET /api/options/{optionId}/archived` when it opens, and lists the archived tasks under the live ones once it answers.
 - **An agent's watcher reads less on every ring.** A view's queue no longer reads the archive or the stopped runs, which it never used, and the watcher sends back the archived stamp of its last board read, so a long archive is not sent again while it has not changed. Run `node board.mjs update` to get it.

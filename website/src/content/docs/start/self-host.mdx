@@ -12,11 +12,15 @@ the default binding is deliberately local-only.
 
 <Steps>
 
-1. **Set a database password.**
+1. **Download the compose file and set a database password.**
 
    ```bash
-   echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+   mkdir ushabti && cd ushabti
+   curl -fsSLO https://raw.githubusercontent.com/jaklimoff/ushabti/main/docker-compose.prod.yml
+   echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
    ```
+
+   No clone is needed: this one file is all the server holds of the source.
 
    Compose refuses to start without it — `${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}`.
 
