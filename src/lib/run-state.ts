@@ -1,12 +1,6 @@
 import { longAgo } from "./board";
 import { formatterFor, todayIn } from "./day";
-import {
-  CLOSED_STATUSES,
-  type AgentRunDTO,
-  type AgentRunRowDTO,
-  type RunStatus,
-  type RunStepState,
-} from "./types";
+import { CLOSED_STATUSES, type AgentRunDTO, type AgentRunRowDTO, type RunStatus } from "./types";
 
 /** A run is open until it is done, failed, stopped, taken over or lost. */
 export function isOpen(status: RunStatus): boolean {
@@ -216,21 +210,6 @@ export function stoppedAt(endedAt: string, timeZone: string, today: string): str
     ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
   }).format(at);
   return `${said} ${time}`;
-}
-
-/**
- * An agent reports the step it is on, and everything before that is finished.
- * Keeping the rule here rather than in the route means one place decides what
- * "step 3 of 5" paints.
- */
-export function stepStates(count: number, currentIndex: number): RunStepState[] {
-  const states: RunStepState[] = [];
-  for (let i = 0; i < count; i += 1) {
-    if (i < currentIndex) states.push("done");
-    else if (i === currentIndex) states.push("active");
-    else states.push("todo");
-  }
-  return states;
 }
 
 /** How much of the plan is behind the agent, from 0 to 1. */

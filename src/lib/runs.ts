@@ -572,9 +572,11 @@ export async function replaceSteps(runId: string, texts: string[], tx?: Tx): Pro
 }
 
 /**
- * Marks everything before `index` done, `index` active, the rest still to do.
- * One statement, so a plan of fifty steps is one write and two reports cannot
- * interleave their steps.
+ * The one place that decides what "step 3 of 5" paints: everything before
+ * `index` done, `index` active, the rest still to do. An index past the end
+ * says the plan is finished, so every step is done. `replaceSteps` starts a
+ * new plan on its first step. One statement, so a plan of fifty steps is one
+ * write and two reports cannot interleave their steps.
  */
 export async function setCurrentStep(runId: string, index: number, tx?: Tx): Promise<void> {
   await (tx ?? db)
