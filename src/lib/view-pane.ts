@@ -20,7 +20,7 @@ import {
   waitingTasks,
 } from "./filters";
 import { sortLabel, sortTasks } from "./sort";
-import type { BoardData, ViewDTO, ViewKind } from "./types";
+import { GROUPED_KINDS, type BoardData, type ViewDTO, type ViewKind } from "./types";
 
 /** How many columns the pane draws before it says how many more. */
 export const MINI_COLUMNS = 4;
@@ -67,7 +67,7 @@ export function viewPane(
   items: CardItem[],
 ): ViewPane {
   const former = data.former ?? [];
-  const grouped = view.kind === "board" || view.kind === "roadmap";
+  const grouped = GROUPED_KINDS.includes(view.kind);
   const group =
     grouped && view.groupById
       ? (data.properties.find((p) => p.id === view.groupById) ?? null)
