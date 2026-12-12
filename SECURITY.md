@@ -37,18 +37,23 @@ report:
   not stop a botnet. Put Ushabti behind a proxy that limits requests as well.
 - **Nothing in the app caps the size of a request body.** Next reads a route's
   body whole. Cap it at the proxy: 10 MB fits the largest thing anybody sends,
-  a 5 MB import, with room to spare — `client_max_body_size 10m;` in nginx,
-  `request_body { max_size 10MB }` in Caddy. Attachments go straight to the
-  bucket and never cross it.
+  a 5 MB import, with room to spare. The Caddyfile and the nginx block in the
+  self-host guide both do. Attachments go straight to the bucket and never
+  cross it.
 - **One address is often many people.** Behind one NAT — an office, a VPN, a
   school — everybody shares the address, so ten failures from one desk block
   sign-in, sign-up, agent tokens and reset links for all of them for ten
   minutes. A sign-in that works clears the count for that email and not for
   the address.
-- **The address comes from `x-forwarded-for`.** Ushabti believes it, because
-  in production a proxy writes it. Make that proxy replace the header rather
-  than add to it, or a caller names its own address and the limit means
-  nothing.
+- **The address comes from `x-forwarded-for`, read from the right.** Next
+  passes a header the caller sent untouched, and a proxy that appends keeps
+  it in front, so Ushabti takes the value `USHABTI_TRUSTED_PROXIES` places
+  from the end: the one the outermost of your proxies wrote. Unset, that is
+  one proxy, which is right whether it replaces the header or appends to it.
+  Set it to the number of proxies in front of the server that write the
+  header. Set too low behind two, everybody shares the outer proxy's
+  address; set too high, a caller's own value counts again. A value that is
+  not a whole number of 1 or more reads as 1, with a warning at start.
 - **A link the server emails starts with `USHABTI_URL`.** A reset link and an
   invite go out by mail only when `SMTP_URL`, `MAIL_FROM` and `USHABTI_URL` are
   all set, and the link is built from `USHABTI_URL` whatever the request's

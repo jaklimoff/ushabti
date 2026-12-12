@@ -14,6 +14,8 @@
  * are not configurable, so a unit test drives the whole rule.
  */
 
+import { trustedProxies } from "./trusted-proxies";
+
 /** How many failures one key may carry before it is refused. */
 export const TRIES = 10;
 
@@ -153,13 +155,24 @@ export const clientErrorsByUser = (userId: string) => `client-error:user:${userI
  * Who is calling.
  *
  * In production Ushabti sits behind a proxy, which says who the client is in
- * `x-forwarded-for`; the first value is the client and the rest are the
- * proxies it came through. With no proxy Next fills the same header in from
- * the socket, so one header answers both deployments.
+ * `x-forwarded-for`. Next passes a header the caller sent untouched, and a
+ * proxy that appends keeps it at the front, so the front is the caller's own
+ * word. The address is read from the right instead: `hops` places from the
+ * end, which is the value the outermost of our proxies wrote. A header shorter
+ * than that has come through fewer proxies than we were told, so its first
+ * value is the nearest thing to the client there is. With no proxy Next fills
+ * the header in from the socket, one value, so the default of 1 answers both.
  */
-export function addressOf(headers: { get(name: string): string | null }): string {
-  const first = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return first || "unknown";
+export function addressOf(
+  headers: { get(name: string): string | null },
+  hops: number = trustedProxies(),
+): string {
+  const values = (headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (values.length === 0) return "unknown";
+  return values[Math.max(0, values.length - hops)];
 }
 
 /** What a `Retry-After` header says: whole seconds, never zero. */

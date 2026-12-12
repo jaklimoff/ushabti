@@ -31,7 +31,8 @@ the default binding is deliberately local-only.
    until you put a proxy in front.
 
 3. **Put TLS in front of it.** In production the session cookie is marked `secure`, so a browser will
-   not send it back over plain `http`. Without a proxy, nobody can stay signed in.
+   not send it back over plain `http`. Without a proxy, nobody can stay signed in. Copy the
+   Caddyfile or the nginx block from [The proxy in front](#the-proxy-in-front).
 
    A gateway such as Cloudflare Access in front of the proxy works too. Agents then need its
    headers: see [Behind a gateway](/agents/gateway/).
@@ -67,6 +68,91 @@ the default binding is deliberately local-only.
    [`USHABTI_URL`](/start/configuration/#ushabti_url).
 
 </Steps>
+
+## The proxy in front
+
+Copy one of these, put your own host name in it, and the proxy does every job Ushabti leaves to it:
+TLS, the forwarded headers, a cap on the request body, and an event stream that is not held back.
+
+<Tabs>
+<TabItem label="Caddy">
+
+```text title="Caddyfile"
+tasks.example.com {
+	# Next reads a route's body whole and caps nothing. 10 MB fits a 5 MB import.
+	request_body {
+		max_size 10MB
+	}
+
+	# The live board and Home each hold one event stream. Send every event at once.
+	@stream path_regexp ^/api/(home|projects/[^/]+)/stream$
+	handle @stream {
+		reverse_proxy 127.0.0.1:3000 {
+			flush_interval -1
+		}
+	}
+
+	# Caddy writes X-Forwarded-For, X-Forwarded-Host and X-Forwarded-Proto
+	# itself and throws away what the caller sent, as long as no
+	# trusted_proxies is set. It gets the certificate on its own.
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}
+```
+
+</TabItem>
+<TabItem label="nginx">
+
+```nginx title="/etc/nginx/conf.d/ushabti.conf"
+server {
+    listen 443 ssl;
+    server_name tasks.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/tasks.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/tasks.example.com/privkey.pem;
+
+    # Next reads a route's body whole and caps nothing. 10 MB fits a 5 MB import.
+    client_max_body_size 10m;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    # Replace these, never append: what a caller sends must not reach the app.
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # The live board and Home each hold one event stream. Send every event at once.
+    location ~ ^/api/(home|projects/[^/]+)/stream$ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1h;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Both count as one proxy, which is what Ushabti assumes. It reads the caller's address from the
+right of `X-Forwarded-For`, one place for each proxy in front of it, so a value the caller made up
+never counts, whether your proxy replaces the header or appends to it. With a second proxy in front
+of this one — a CDN, a load balancer — that appends to the header, have this one append too
+(`$proxy_add_x_forwarded_for` in nginx, `trusted_proxies` in Caddy) and tell Ushabti there are two:
+
+```bash
+echo "USHABTI_TRUSTED_PROXIES=2" >> .env
+docker compose -f docker-compose.prod.yml up -d
+```
+
+Left at one behind two, everybody counts as the outer proxy's address and shares one ten tries. See
+[`USHABTI_TRUSTED_PROXIES`](/start/configuration/#ushabti_trusted_proxies).
 
 <Aside type="caution" title="A webhook cannot reach inside your network by default">
 A [webhook](/api/webhooks/) is the one request a person tells the server to make for them,
@@ -108,20 +194,13 @@ Ushabti processes behind one address would each count to ten. This is enough for
 the image is built for; it is not a defence against a botnet. A proxy that limits requests is worth
 having in front of it.
 
-**Cap the request body** at the proxy too. Next reads a route's body whole and puts no limit on
-it, so a flood of large bodies costs the server memory. 10 MB fits the largest thing anybody sends,
-a 5 MB import, with room to spare: `client_max_body_size 10m;` in nginx, or
-`request_body { max_size 10MB }` in Caddy. Attachments go straight to the bucket and never cross it.
-
-The address is the first value of `x-forwarded-for`, which is your proxy's job to write. Have it
-**replace** the header rather than add to it — `proxy_set_header X-Forwarded-For $remote_addr;` in
-nginx — or a caller can name any address it likes and get a fresh ten tries each time.
-
-Have it replace **`X-Forwarded-Host`** as well — `proxy_set_header X-Forwarded-Host $host;`. That
-header is where a [reset link](/guides/people/#a-forgotten-password) and an invite get the
-address they carry, so a caller that names the host writes the address the owner copies out of the
-page — or the one the server emails — and sends to a colleague. The token in it is real, which is what
-makes it worth writing.
+The address is read from `x-forwarded-for`, counted from the right: the value your proxy wrote,
+never one the caller sent. [`USHABTI_TRUSTED_PROXIES`](/start/configuration/#ushabti_trusted_proxies)
+says how many proxies write it, one unless you set it. Have the proxy replace **`X-Forwarded-Host`**
+as well, as both setups in [The proxy in front](#the-proxy-in-front) do. That header is where a
+[reset link](/guides/people/#a-forgotten-password) and an invite get the address they carry, so a
+caller that names the host writes the address the owner copies out of the page and sends to a
+colleague. The token in it is real, which is what makes it worth writing.
 </Aside>
 
 ## Which image, which tag

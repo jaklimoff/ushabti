@@ -17,6 +17,7 @@ describe("register", () => {
     vi.stubEnv("MAIL_FROM", env.MAIL_FROM ?? "");
     vi.stubEnv("USHABTI_URL", env.USHABTI_URL ?? "");
     vi.stubEnv("USHABTI_GATEWAY_HEADERS", env.USHABTI_GATEWAY_HEADERS ?? "");
+    vi.stubEnv("USHABTI_TRUSTED_PROXIES", env.USHABTI_TRUSTED_PROXIES ?? "");
     for (const name of ["S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY"]) {
       vi.stubEnv(name, env[name] ?? "");
     }
@@ -53,6 +54,22 @@ describe("register", () => {
     const line = warn.mock.calls[0][0] as string;
     expect(JSON.parse(line)).toMatchObject({ level: "warn", at: "gateway" });
     expect(line).not.toContain("s3cr3t");
+  });
+
+  it("logs one line when the proxy count is not a whole number of 1 or more", async () => {
+    const { warn, done } = start({ USHABTI_TRUSTED_PROXIES: "two" });
+    await done;
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({
+      level: "warn",
+      at: "proxies",
+    });
+  });
+
+  it("says nothing about a good proxy count", async () => {
+    const { warn, done } = start({ USHABTI_TRUSTED_PROXIES: "2" });
+    await done;
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("says nothing with neither, and nothing with both", async () => {

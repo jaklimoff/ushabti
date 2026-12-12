@@ -30,7 +30,9 @@ the route below, because otherwise the page would test tokens for free. A forgot
 every time, against the calling address and against the typed email, whether or not an account
 uses that email.
 
-The address is the first value of `x-forwarded-for`. The count lives in the memory of one process,
+The address is read from the right of `x-forwarded-for`: the value the proxy in front wrote, never
+one the caller sent, one place further left for each proxy that
+[`USHABTI_TRUSTED_PROXIES`](/start/configuration/#ushabti_trusted_proxies) counts. The count lives in the memory of one process,
 so it is forgotten by a restart. See
 [Configuration](/start/configuration/#what-is-not-configurable) — neither number can be set.
 </Aside>

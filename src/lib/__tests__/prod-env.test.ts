@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { directDatabaseUrl, poolMax } from "@/db/url";
 import { gatewayHeaders } from "../gateway";
 import { signupIsOpen } from "../signup";
+import { trustedProxies, trustedProxiesConfig } from "../trusted-proxies";
 import { privateAddressesAllowed } from "../webhook-address";
 
 /**
@@ -16,6 +17,7 @@ const SETTINGS = [
   "DATABASE_POOL_MAX",
   "DATABASE_DIRECT_URL",
   "USHABTI_GATEWAY_HEADERS",
+  "USHABTI_TRUSTED_PROXIES",
 ];
 
 function appEnvironment(): string {
@@ -49,6 +51,26 @@ describe("an empty setting reads as an unset one", () => {
     expect(gatewayHeaders({})).toEqual([]);
     expect(gatewayHeaders({ USHABTI_GATEWAY_HEADERS: "X-Gate" })).toEqual(["X-Gate"]);
   });
+
+  it("reads the address behind one proxy", () => {
+    expect(trustedProxies({ USHABTI_TRUSTED_PROXIES: "" })).toBe(1);
+    expect(trustedProxies({})).toBe(1);
+    expect(trustedProxies({ USHABTI_TRUSTED_PROXIES: "2" })).toBe(2);
+    expect(trustedProxiesConfig({ USHABTI_TRUSTED_PROXIES: "" }).why).toBeNull();
+    expect(trustedProxiesConfig({ USHABTI_TRUSTED_PROXIES: " 3 " })).toEqual({
+      hops: 3,
+      why: null,
+    });
+  });
+
+  it.each(["0", "-1", "1.5", "two", "1e2", "2,3"])(
+    "reads %s as 1, with a sentence to log",
+    (value) => {
+      const config = trustedProxiesConfig({ USHABTI_TRUSTED_PROXIES: value });
+      expect(config.hops).toBe(1);
+      expect(config.why).toContain("USHABTI_TRUSTED_PROXIES");
+    },
+  );
 
   it("keeps the pool at 12", () => {
     expect(poolMax({ DATABASE_POOL_MAX: "" })).toBe(12);
