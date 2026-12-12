@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { listProjects, listProjectsWithPulse, pulseBoards } from "@/lib/queries";
-import { listSummaries } from "@/lib/lists-load";
-import { loadCharts } from "@/lib/charts-load";
+import { listProjects } from "@/lib/queries";
+import { loadHome } from "@/lib/home-load";
 import { ProjectList } from "@/components/projects/ProjectList";
 
 export const dynamic = "force-dynamic";
@@ -21,16 +20,8 @@ export default async function ProjectsPage({
 
   const projects = await listProjects(user.id);
   /* The pulse, the charts and the lists read only a part of each board, all
-     projects at once. Home reads no whole board. */
-  const parts = pulseBoards(
-    projects.map((p) => p.id),
-    user.id,
-  );
-  const [rows, lists, charts] = await Promise.all([
-    parts.then((read) => listProjectsWithPulse(user.id, projects, read)),
-    listSummaries(user.id, projects),
-    parts.then((read) => loadCharts(user.id, projects, async (row) => read.get(row.id))),
-  ]);
+     projects at once and each once. Home reads no whole board. */
+  const { rows, lists, charts } = await loadHome(user.id, projects);
   return (
     <ProjectList
       user={user}

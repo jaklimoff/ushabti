@@ -7,7 +7,7 @@ import { HttpError, requireActor } from "./auth";
 import { listGroups, sourceRules, summaryOf, type ListSummary, type StoredSource } from "./lists";
 import { isId } from "./ids";
 import { byPos } from "./order";
-import { listBoards, listProjects, loadBoard } from "./queries";
+import { listBoards, listProjects, loadBoard, type ListBoard } from "./queries";
 import type { BoardData, ViewFilters } from "./types";
 
 /**
@@ -99,10 +99,36 @@ export async function listSummaries(
   userId: string,
   projects: ProjectRow[],
 ): Promise<ListSummary[]> {
+  const mine = await listedBy(userId);
+  const read = await listBoards(namedIn(mine, projects));
+  return summariesOf(userId, mine, projects, read);
+}
+
+/** The person's lists and their sources, before any board is read. */
+export async function listedBy(userId: string) {
   const rows = await listsOf(userId);
   const sources = await sourcesOf(rows.map((l) => l.id));
+  return { rows, sources };
+}
+
+export type Listed = Awaited<ReturnType<typeof listedBy>>;
+
+/** The projects a list names, of these, so only those are read for a list. */
+export function namedIn({ sources }: Listed, projects: ProjectRow[]): string[] {
   const named = new Set(sources.map((s) => s.projectId));
-  const read = await listBoards(projects.filter((p) => named.has(p.id)).map((p) => p.id));
+  return projects.filter((p) => named.has(p.id)).map((p) => p.id);
+}
+
+/**
+ * The cards of the person's lists, from boards somebody already read. Home
+ * hands in the one read its pulse and its charts draw from.
+ */
+export function summariesOf(
+  userId: string,
+  { rows, sources }: Listed,
+  projects: ProjectRow[],
+  read: Map<string, ListBoard>,
+): ListSummary[] {
   /* In the person's project order; a project deleted between the reads is gone. */
   const boards = projects.flatMap((p) => read.get(p.id) ?? []);
   return rows.map((list) =>
