@@ -253,8 +253,10 @@ docker compose -f docker-compose.prod.yml up -d
 
 New migrations are applied when the container starts. A release with a
 migration has no rollback: some migrations drop a column, so the older image
-cannot read the database any more. The way back is to restore the dump with
-`pg_restore --clean --if-exists` and start the version you had pinned before. Run one copy
+cannot read the database any more. The way back is to restore the dump and
+start the version you had pinned before, with the steps in
+[restoring onto the live database](https://ushabti.dev/start/self-host/#restoring-onto-the-live-database).
+Run one copy
 of the app at a time: the webhook sender and the rate limit live in one
 process. Two copies that start together still migrate once, because the second
 waits for the first and then finds nothing to do.
@@ -266,10 +268,12 @@ right now. That connection comes back by itself after a drop, so a `false`
 that lasts more than a minute is the one worth a look.
 The app service in the compose file has a healthcheck that uses it.
 
-To back it up, dump the database and copy the S3 bucket named by `S3_BUCKET`,
-after the dump: the attachments live in the bucket, not in the database. The
-[self-hosting guide](https://ushabti.dev/start/self-host/#backing-it-up)
-has the commands.
+To back it up, dump the database with the same command as before an upgrade,
+and copy the S3 bucket named by `S3_BUCKET` after the dump: the attachments
+live in the bucket, not in the database. Restore the dump with `pg_restore`.
+The [self-hosting guide](https://ushabti.dev/start/self-host/#backing-it-up)
+has the commands, a test restore into a scratch database, and the steps to
+restore onto the live one.
 
 #### Using a database you already have
 

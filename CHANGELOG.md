@@ -17,6 +17,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- **Backup and restore read the same in the README and the self-host guide.** Both dump with `pg_dump -Fc` through `exec -T` to a dated `.dump` file and restore it with `pg_restore`. The guide now has the steps to restore onto the live database, which the README points to for the way back from an upgrade.
 - **A caller can no longer dodge the rate limit by naming its own address.** The address is now read from the right of `X-Forwarded-For`, the value your proxy wrote, so a proxy that appends to the header, as nginx's `$proxy_add_x_forwarded_for` does, no longer lets every request carry a fresh address and ten fresh tries. With a proxy that replaces the header nothing changes. The new `USHABTI_TRUSTED_PROXIES` says how many proxies write the header, 1 unless set. The self-host guide now has a whole Caddyfile and nginx block to copy.
 - **A stranger guessing a password from one or two addresses can no longer lock its owner out.** Sign-in still refuses an address after ten wrong passwords, but an email only after thirty, so the owner signs in from an address of their own while somebody guesses elsewhere. A guesser with three or more addresses can still keep the account shut for ten minutes at a time.
 - **A board with a listening agent no longer draws every card again on each read.** The agent's stream moves its listening moment every 25 seconds, and the next read drew every card, row and open comment again for it. Now only the listening sign and the mention list read it.
