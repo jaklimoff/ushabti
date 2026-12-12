@@ -226,6 +226,9 @@ Add `--build` to the compose command to build the image from your own checkout i
 
 ## Upgrading
 
+Dump the database first, as in [Backing it up](#backing-it-up). A release with a migration has no
+rollback: the way back is [restoring onto the live database](#restoring-onto-the-live-database).
+
 ```bash
 docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
@@ -324,12 +327,15 @@ The board is in Postgres. The files people attach to a task are not: they live i
 named by `S3_BUCKET`, and the database holds only their names and keys. A dump alone brings back
 every task with its files missing, so back up both.
 
-The database:
+The database, in Postgres's custom format, which is compressed and which `pg_restore` reads:
 
 ```bash
-docker compose -f docker-compose.prod.yml exec db \
-  pg_dump -U ushabti ushabti | gzip > ushabti-$(date +%F).sql.gz
+docker compose -f docker-compose.prod.yml exec -T db \
+  pg_dump -U ushabti -Fc ushabti > ushabti-$(date +%F).dump
 ```
+
+Keep the `-T`. Without it compose gives the command a terminal, which can change the line endings
+in the stream and spoil the file.
 
 The bucket, if you set one. Copy it to a second bucket or a disk, with any S3 tool. Take it
 after the dump, so every file the dump names is already there:
@@ -352,18 +358,63 @@ the backup is the only way back.
 A backup nobody has restored is a guess, so try one into an empty database before you need it:
 
 ```bash
-docker compose -f docker-compose.prod.yml exec db createdb -U ushabti ushabti_restore
-gunzip -c ushabti-2026-09-20.sql.gz | docker compose -f docker-compose.prod.yml exec -T db \
-  psql -U ushabti -d ushabti_restore -v ON_ERROR_STOP=1 -q
+docker compose -f docker-compose.prod.yml exec -T db createdb -U ushabti ushabti_restore
+docker compose -f docker-compose.prod.yml exec -T db \
+  pg_restore -U ushabti -d ushabti_restore --exit-on-error < ushabti-2026-09-20.dump
 ```
 
-Then count what came back — `select count(*) from tasks` — against the live database, and drop
-the scratch one.
+Then count what came back against the live database, and drop the scratch one:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T db \
+  psql -U ushabti -d ushabti_restore -c 'select count(*) from tasks'
+docker compose -f docker-compose.prod.yml exec -T db \
+  psql -U ushabti -d ushabti -c 'select count(*) from tasks'
+docker compose -f docker-compose.prod.yml exec -T db dropdb -U ushabti ushabti_restore
+```
 
 The **Export** row on Settings → Import and export is not this. It saves one project as a JSON file an owner or
 an admin can read and take away, without shell access. It leaves out the activity feed, the runs
 and every account's password, so it cannot bring an instance back. `pg_dump` stays the backup of
 the whole instance.
+
+### Restoring onto the live database
+
+This puts the instance back as it was on the day of the dump, and loses everything written since.
+It is also the way back from an upgrade that went wrong.
+
+Stop the app first, so nothing writes while the restore runs:
+
+```bash
+docker compose -f docker-compose.prod.yml stop app
+```
+
+After an upgrade that ran a migration, drop the database and make it again before the restore:
+`--clean` drops only what the dump holds, so a table only the newer release made would stay, and
+the next upgrade would stop on it:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T db dropdb -U ushabti ushabti
+docker compose -f docker-compose.prod.yml exec -T db createdb -U ushabti ushabti
+```
+
+Restore the dump over the live database. `--clean --if-exists` drops each table before it puts the
+dump's back, and `--single-transaction` keeps the database as it was if anything fails:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T db \
+  pg_restore -U ushabti -d ushabti --clean --if-exists --single-transaction \
+  < ushabti-2026-09-20.dump
+```
+
+Pin the release you had before in `.env`, if you are going back from an upgrade, then start the
+app and check that the tasks are there:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d app
+docker compose -f docker-compose.prod.yml exec -T db \
+  psql -U ushabti -d ushabti -c 'select count(*) from tasks'
+```
 
 <LinkCard
   title="Configuration"
