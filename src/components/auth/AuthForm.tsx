@@ -2,9 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, api } from "@/lib/client";
 import { readNextPath } from "@/lib/next-path";
+import { tellNobody } from "@/lib/mounted";
+import { pageAddress, signInWillNotStay } from "@/lib/plain-http";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Form";
 import { OutsideBrand, OutsideFrame, outsideCard } from "@/components/ui/OutsideFrame";
@@ -34,6 +36,7 @@ export function AuthForm({
   forgotOn = false,
   invite,
   next,
+  secureCookie = false,
 }: {
   mode: Mode;
   signupOpen?: boolean;
@@ -43,6 +46,8 @@ export function AuthForm({
   invite?: { token: string; email: string; project: string };
   /** Where a sign-in goes back to, as the login page read it. */
   next?: string;
+  /** Whether the server sets the session cookie Secure, which the browser cannot know. */
+  secureCookie?: boolean;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -60,6 +65,13 @@ export function AuthForm({
      the account exists, so it marks both. */
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
+  /* Read after the mount, so the server's paint and the browser's first one
+     agree: the server cannot see which address the page was opened on. */
+  const plainHttp = useSyncExternalStore(
+    tellNobody,
+    () => signInWillNotStay(secureCookie, pageAddress()),
+    () => false,
+  );
 
   /* An invite page draws the same form for every email and lets the person
      switch, because which one it opened on would tell the inviter, who holds
@@ -180,6 +192,13 @@ export function AuthForm({
         <p className={styles.notice}>
           This board is closed. It takes a new account only from an invite link, so open the one an
           admin of your project sent you.
+        </p>
+      )}
+
+      {plainHttp && (
+        <p className={styles.notice}>
+          A sign-in cannot stay on plain http: the browser drops it. Open this board over https
+          instead.
         </p>
       )}
 

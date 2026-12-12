@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth/AuthForm";
-import { getCurrentUser, signupIsOpen } from "@/lib/auth";
+import { getCurrentUser, sessionCookieSecure, signupIsOpen } from "@/lib/auth";
 import { forgotIsOn } from "@/lib/forgot";
 import { readNextPath } from "@/lib/next-path";
 
@@ -23,6 +23,7 @@ export default async function LoginPage({
       signupOpen={signupIsOpen()}
       forgotOn={forgotIsOn()}
       next={next ?? undefined}
+      secureCookie={sessionCookieSecure()}
     />
   );
 }

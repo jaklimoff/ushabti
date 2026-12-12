@@ -96,13 +96,21 @@ export async function insertSession(
   return { cookie, expiresAt };
 }
 
+/**
+ * Whether the session cookie carries Secure. A browser drops such a cookie
+ * on plain http, so the sign-in pages read this too and say so.
+ */
+export function sessionCookieSecure(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
 export async function setSessionCookie({ cookie, expiresAt }: NewSession): Promise<void> {
   const jar = await cookies();
   jar.set(SESSION_COOKIE, cookie, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: sessionCookieSecure(),
     expires: expiresAt,
   });
 }
