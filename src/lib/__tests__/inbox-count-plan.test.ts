@@ -1,0 +1,109 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/db", () => import("@/test/db"));
+vi.mock("next/headers", () => import("@/test/headers"));
+
+const { db, pool } = await import("@/test/db");
+const { tasks } = await import("@/db/schema");
+const { rankSpread } = await import("@/lib/rank");
+const { PgDialect } = await import("drizzle-orm/pg-core");
+const { sql } = await import("drizzle-orm");
+type SQL = import("drizzle-orm").SQL;
+const { countSql, inboxCount } = await import("@/lib/inbox-read");
+const { join, person, project, task } = await import("@/test/route");
+
+/** A long history before the cursor, enough that a walk of it would show. */
+const BEFORE = 3_000;
+const AFTER = 3;
+const EVERYTHING = { kinds: [], project: null, who: "all" as const };
+
+/** The plan of one read, run, with the scans that would hide an index switched off. */
+async function planOf(query: { sql: string; params: unknown[] }): Promise<string> {
+  await pool.query("begin");
+  try {
+    await pool.query("set local enable_seqscan = off");
+    await pool.query("set local enable_bitmapscan = off");
+    const answer = (await pool.query(
+      `explain (costs off, analyze, timing off, summary off) ${query.sql}`,
+      query.params,
+    )) as { rows: Record<string, string>[] };
+    return answer.rows.map((r) => Object.values(r)[0]).join("\n");
+  } finally {
+    await pool.query("rollback");
+  }
+}
+
+/** One person with a long history, a cursor after it, and three lines past it. */
+async function seeded() {
+  const owner = await person("Una Owner");
+  const val = await person("Val Reader");
+  const p = await project(owner);
+  await join(p.id, val, "member");
+  // A busy project the person is not in, whose new lines are not theirs to read.
+  const elsewhere = await project(owner, "Elsewhere");
+  const old = await task(owner, p.id, "Busy");
+  const busy = await task(owner, elsewhere.id, "Busy too");
+  const fresh = [];
+  for (let i = 0; i < AFTER; i++) fresh.push(await task(owner, p.id, `New ${i}`));
+  const lines = (projectId: string, taskId: string, from: SQL, n: number, mine: boolean) => sql`
+    with lines as (
+      insert into activity (project_id, task_id, actor_id, kind, created_at)
+      select ${projectId}::uuid, ${taskId}::uuid, ${owner.id}::uuid, 'comment',
+             ${from} + make_interval(secs => g)
+        from generate_series(1, ${n}) g
+      returning id)
+    insert into activity_concerns (activity_id, user_id, reason)
+    select id, ${mine ? val.id : owner.id}::uuid, 'mention' from lines`;
+  await db.execute(lines(p.id, old.id, sql`now() - interval '2 years'`, BEFORE, true));
+  // The cursor sits after the history and after the lines that made the tasks.
+  await db.execute(sql`update users set inbox_seen_at = now() where id = ${val.id}`);
+  for (const t of fresh)
+    await db.execute(lines(p.id, t.id, sql`now() + interval '1 hour'`, 1, true));
+  await db.execute(lines(elsewhere.id, busy.id, sql`now() + interval '1 hour'`, BEFORE, false));
+  // A board of a long-lived team holds far more tasks than new lines.
+  const ranks = rankSpread(null, BEFORE);
+  for (let at = 0; at < BEFORE; at += 500) {
+    await db.insert(tasks).values(
+      ranks.slice(at, at + 500).map((position, i) => ({
+        projectId: elsewhere.id,
+        number: 10_000 + at + i,
+        title: `Seed ${at + i}`,
+        position,
+        createdBy: owner.id,
+      })),
+    );
+  }
+  await pool.query("analyze tasks");
+  await pool.query("analyze activity");
+  await pool.query("analyze activity_concerns");
+  const {
+    rows: [{ seenAt }],
+  } = (await pool.query(
+    `select to_char(inbox_seen_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "seenAt"
+       from users where id = $1`,
+    [val.id],
+  )) as { rows: { seenAt: string }[] };
+  return { val, seenAt };
+}
+
+describe("The Inbox count", { timeout: 60_000 }, () => {
+  it("walks the lines after the cursor on the feed's index, not every pointer", async () => {
+    const { val, seenAt } = await seeded();
+    expect(await inboxCount(val.id)).toEqual({ count: AFTER, any: true });
+
+    const query = new PgDialect().sqlToQuery(countSql(val.id, EVERYTHING, seenAt));
+    const plan = await planOf(query);
+    expect(plan).toMatch(/Index (Only )?Scan using activity_project_time_idx on activity/);
+    expect(plan).toMatch(/Index Cond: \(\(project_id = m\.project_id\) AND \(created_at > /);
+    // Each new line asks for its one pointer by line and person, and the
+    // person's other pointers are never walked.
+    expect(plan).toMatch(
+      /Index (Only )?Scan using activity_concerns_\w+ on activity_concerns c[^\n]*\n\s*Index Cond: \(.*activity_id = a(_\d+)?\.id\)/,
+    );
+    // Every node touched about as many rows as there are lines after the cursor.
+    const touched = [...plan.matchAll(/actual rows=(\d+)/g)].map((m) => Number(m[1]));
+    expect(touched.length).toBeGreaterThan(0);
+    expect(Math.max(...touched)).toBeLessThanOrEqual(AFTER);
+  });
+});
