@@ -1878,12 +1878,34 @@ export function loadBoard(
     projectId,
     role,
     viewerId,
-    false,
+    "board",
     agentActs !== null,
     agentActs,
     shipped,
     held,
   );
+}
+
+/**
+ * What a view's queue reads: the board with no archive and no stopped run.
+ * An agent's watcher asks after every ring, so each archived row read here
+ * would be paid many times an hour, and `viewQueue` reads none of them. No
+ * lens either: the queue is the view's, whoever asks.
+ */
+export function loadQueueBoard(
+  projectId: string,
+  role: string,
+  agentActs: AgentActs | null = null,
+): Promise<BoardData> {
+  /* With no archive read the list is empty, never left out. */
+  return loadProject(
+    projectId,
+    role,
+    null,
+    "queue",
+    agentActs !== null,
+    agentActs,
+  ) as Promise<BoardData>;
 }
 
 /**
@@ -1904,7 +1926,7 @@ export function loadSettings(
     projectId,
     role,
     viewerId,
-    true,
+    "preview",
     agentActs !== null,
     agentActs,
   ) as Promise<BoardData>;
@@ -1914,7 +1936,9 @@ async function loadProject(
   projectId: string,
   role: string,
   viewerId: string | null,
-  preview: boolean,
+  /* The whole board; Settings' preview of a few tasks; or a view's queue,
+     which is the board's live half and no archive or stopped run. */
+  read: "board" | "preview" | "queue",
   /* An agent reads no email and no invite: a token that leaks must not hand
      out who is on the board or who is asked to join it. */
   forAgent: boolean,
@@ -1930,6 +1954,8 @@ async function loadProject(
   kickSender();
   // An ask that waited long enough is emailed on the same road.
   kickAskMail();
+  const preview = read === "preview";
+  const whole = read === "board";
 
   const [projectRow] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
 
@@ -1964,7 +1990,8 @@ async function loadProject(
       .innerJoin(users, eq(users.id, projectMembers.userId))
       .where(eq(projectMembers.projectId, projectId))
       .orderBy(asc(users.name)),
-    forAgent
+    /* Nothing a queue answers names an invite. */
+    forAgent || read === "queue"
       ? []
       : db
           .select({
@@ -1990,9 +2017,9 @@ async function loadProject(
       .orderBy(byPos(propertyOptions.position)),
     db.select().from(views).where(eq(views.projectId, projectId)).orderBy(byPos(views.position)),
     preview ? previewTaskRows(projectId) : liveTaskRows(projectId),
-    preview ? null : archivedRead(projectId, held, shipped),
+    whole ? archivedRead(projectId, held, shipped) : null,
     loadLenses(projectId, viewerId),
-    preview ? [] : archivedUnderRows(projectId),
+    whole ? archivedUnderRows(projectId) : [],
     /* The preview cards name a person who left as the board does. */
     formerRows(projectId),
   ]);
@@ -2005,12 +2032,13 @@ async function loadProject(
       ? db.select().from(taskValues).where(inArray(taskValues.taskId, taskIds))
       : Promise.resolve([]),
     /* Settings draws no run. The stopped ones read after the open ones,
-       because the sweep inside the first is what closes a silent run. */
+       because the sweep inside the first is what closes a silent run. A
+       queue sweeps and reads the open ones, and draws no stopped one. */
     preview
       ? { open: [], stopped: [] }
       : loadOpenRuns(projectId).then(async (open) => ({
           open,
-          stopped: await loadStoppedRuns(projectId),
+          stopped: whole ? await loadStoppedRuns(projectId) : [],
         })),
     /* Only what the cards on this board wait on. What they block is the
        panel's half of the chain, and the panel asks for it itself. */

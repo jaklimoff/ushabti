@@ -2249,10 +2249,16 @@ commands.watch = async function watch() {
      itself; the view's queue is the one answer, so it cannot disagree with
      the screen. */
   let view = null;
+  /* The stamp of the archived list the last board read carried. Sent back,
+     it spares the server the list while the archive has not moved: nothing
+     here reads it, and a long archive is paid on every ring otherwise. */
+  let archivedStamp = null;
   if (flags.view !== undefined) {
     const wanted = String(flags.view).trim();
     if (!wanted || wanted === "true") fail(`Give the view: watch --view "Agent queue"`);
-    const { views } = await call("GET", `/api/projects/${projectId}/board`);
+    const read = await call("GET", `/api/projects/${projectId}/board`);
+    const { views } = read;
+    archivedStamp = read.archivedStamp ?? null;
     const found = views.find((v) => v.name.toLowerCase() === wanted.toLowerCase());
     if (!found) {
       const names = views.map((v) => `"${v.name}"`).join(", ");
@@ -2584,8 +2590,13 @@ commands.watch = async function watch() {
   /* --- reading what the stream rang about --------------------------- */
 
   let board = null;
-  const freshBoard = async () =>
-    (board ??= await request("GET", `/api/projects/${projectId}/board`));
+  const freshBoard = async () => {
+    if (board) return board;
+    const held = archivedStamp ? `?archivedStamp=${encodeURIComponent(archivedStamp)}` : "";
+    board = await request("GET", `/api/projects/${projectId}/board${held}`);
+    archivedStamp = board.archivedStamp ?? archivedStamp;
+    return board;
+  };
 
   const assignedToMe = (b, taskId) => {
     const task = b.tasks.find((t) => t.id === taskId);
