@@ -197,8 +197,10 @@ having in front of it.
 The address is read from `x-forwarded-for`, counted from the right: the value your proxy wrote,
 never one the caller sent. [`USHABTI_TRUSTED_PROXIES`](/start/configuration/#ushabti_trusted_proxies)
 says how many proxies write it, one unless you set it. Have the proxy replace **`X-Forwarded-Host`**
-as well, as both setups in [The proxy in front](#the-proxy-in-front) do. That header is where a
-[reset link](/guides/people/#a-forgotten-password) and an invite get the address they carry, so a
+as well, as both setups in [The proxy in front](#the-proxy-in-front) do. An emailed
+[reset link](/guides/people/#a-forgotten-password) or invite is built only from
+[`USHABTI_URL`](/start/configuration/#ushabti_url), never from the request, so the header cannot
+reach it. When mail is off, that header is where the link the screen shows gets its address, so a
 caller that names the host writes the address the owner copies out of the page and sends to a
 colleague. The token in it is real, which is what makes it worth writing.
 </Aside>
