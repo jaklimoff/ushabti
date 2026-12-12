@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Changed
 
+- **An agent's watcher reads less on every ring.** A view's queue no longer reads the archive or the stopped runs, which it never used, and the watcher sends back the archived stamp of its last board read, so a long archive is not sent again while it has not changed. Run `node board.mjs update` to get it.
 - **The agent docs say what a woken agent obeys.** A new section, _What the agent will obey_, says that any member's words steer the agent, that `Bash(node:*)` is code execution, and that the watcher belongs in a container or a throwaway account with trusted members. It says to start the watcher in the repository and which tools to add for code changes. The Connect panel points to it, and `SECURITY.md` lists it as a known limit.
 
 ### Fixed

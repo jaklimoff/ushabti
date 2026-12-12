@@ -191,6 +191,8 @@ async function fake(world: Board, args: string[] = [], env: Record<string, strin
   const ends = new Map<string, string>();
   let boardReads = 0;
   let queueReads = 0;
+  /* The archived stamp each board read sent, or null for none. */
+  const stamps: (string | null)[] = [];
   let stream: import("node:http").ServerResponse | null = null;
   let feed = 0;
   const task = (id: string) => world.tasks.find((t) => t.id === id);
@@ -215,9 +217,12 @@ async function fake(world: Board, args: string[] = [], env: Record<string, strin
           agent: { id: AGENT, name: "Reis" },
           project: { id: "p1", name: "Demo", key: "T" },
         });
-      if (url === "/api/projects/p1/board") {
+      const [where, query = ""] = url.split("?");
+      if (where === "/api/projects/p1/board") {
         boardReads++;
+        stamps.push(new URLSearchParams(query).get("archivedStamp"));
         return json(200, {
+          archivedStamp: `stamp-${boardReads}`,
           views: [{ id: "v-board", name: "Board" }, VIEW],
           properties: [{ id: "p-who", name: "Assignee", type: "person", options: [] }],
           tasks: world.tasks.map((t) => ({
@@ -341,6 +346,7 @@ async function fake(world: Board, args: string[] = [], env: Record<string, strin
     ring,
     ends,
     reads: () => ({ board: boardReads, queue: queueReads }),
+    stamps,
     halt: (signal?: NodeJS.Signals) => halt(one, signal),
   };
 }
@@ -519,6 +525,21 @@ describe("board.mjs watch --view takes what the view shows", () => {
     await until(() => b.claims.length === 1);
     expect(b.claims).toEqual(["t3"]);
     expect(b.reads().board).toBeGreaterThanOrEqual(1);
+  });
+
+  it("sends back on its next board read the archived stamp its last one carried", async () => {
+    const world: Board = {
+      tasks: [{ id: "t1", key: "T-1", assignee: "u-ada" }],
+      view: ["t1"],
+      oldRows: true,
+    };
+    const b = await fake(world);
+    await until(() => b.reads().board >= 1);
+    b.ring();
+    await until(() => b.reads().board >= 2);
+    b.ring();
+    await until(() => b.reads().board >= 3);
+    expect(b.stamps.slice(0, 3)).toEqual([null, "stamp-1", "stamp-2"]);
   });
 });
 

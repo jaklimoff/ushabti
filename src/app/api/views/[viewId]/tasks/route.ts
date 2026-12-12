@@ -1,6 +1,6 @@
 import { HttpError, requireActor } from "@/lib/auth";
 import { guard, json, route } from "@/lib/api";
-import { loadBoard, viewProjectId } from "@/lib/queries";
+import { loadQueueBoard, viewProjectId } from "@/lib/queries";
 import { viewQueue } from "@/lib/queue";
 
 type Ctx = { params: Promise<{ viewId: string }> };
@@ -10,7 +10,8 @@ const GONE = "That view does not exist.";
 /**
  * The tasks a view shows right now, in its order: what an agent takes next.
  *
- * It reads the board the screen reads and asks `viewQueue`, so it answers
+ * It reads the board the screen reads, less the archive and the stopped
+ * runs nobody here draws, and asks `viewQueue`, so it answers
  * with the view's own rules and order and never a lens, and "me" is the
  * caller. An agent and a person may both ask. A view of a project the caller
  * cannot open answers as a view that is not there, so the answer does not say
@@ -27,7 +28,7 @@ export const GET = route<Ctx>(async (_req, ctx) => {
   /* No viewer: nobody's lens is read, not even the caller's. An agent's
      switches say it is an agent, so it reads the board an agent reads. */
   const acts = user.kind === "agent" ? membership.acts : null;
-  const board = await loadBoard(projectId, membership.role, null, acts);
+  const board = await loadQueueBoard(projectId, membership.role, acts);
   const queue = viewQueue(board, viewId, user.id);
   // Deleted between the two reads.
   if (!queue) throw new HttpError(404, GONE);
