@@ -179,51 +179,38 @@ recolour it or delete it. There is nothing special about Status.
 
 ## Run it
 
-You need Docker. Nothing else.
+You need Docker. Nothing else, and no clone: one file and one command start
+the shipped image.
 
 ```bash
-cp .env.example .env
-docker compose up         # the first run builds the image and installs packages
-```
-
-Open <http://localhost:3050>. The app container installs the packages, writes
-the database schema and starts the dev server on its own.
-
-Want something to look at straight away?
-
-```bash
-docker compose exec app npm run db:seed
-```
-
-That creates a filled demo project, two accounts and an agent with a run
-already open, so the board shows what an agent at work looks like:
-
-| Email                  | Password       |
-| ---------------------- | -------------- |
-| `demo@ushabti.local`   | `ushabti-demo` |
-| `friend@ushabti.local` | `ushabti-demo` |
-
-Sign in as each one in two browser windows to watch the live updates. The seed
-also prints an agent token; give it to `examples/agent.mjs` and watch a machine
-take a card:
-
-```bash
-USHABTI_URL=http://localhost:3050 \
-USHABTI_TOKEN=ush_demo_seed_token_not_for_real_use node examples/agent.mjs
-```
-
-### Host it for your team
-
-```bash
-echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+mkdir ushabti && cd ushabti
+curl -fsSLO https://raw.githubusercontent.com/jaklimoff/ushabti/main/docker-compose.prod.yml
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-This pulls [`jaklimoff/ushabti:latest`](https://hub.docker.com/r/jaklimoff/ushabti),
+Open <http://localhost:3000> on the same machine, register, and make your first
+project. It starts with a board and a list, and columns from a Status property
+you can rename or delete.
+
+On plain `http`, Chrome and Firefox keep you signed in at `localhost`. Safari,
+and every browser at any other address, does not: the session cookie is marked
+`secure`, so the browser sends it back only over TLS or to `localhost`. To
+reach the board from another machine, put the
+[proxy in front](https://ushabti.dev/start/self-host/#the-proxy-in-front) first.
+
+Looking for the demo project and the agent at work? The seed lives only in the
+development setup: see [Work on Ushabti](#work-on-ushabti) below.
+
+### Host it for your team
+
+The same file and the same command run it on a server. It pulls
+[`jaklimoff/ushabti:latest`](https://hub.docker.com/r/jaklimoff/ushabti),
 the newest release, applies the migrations and serves the app on
-`127.0.0.1:3000`. Add `--build` to build the image here instead, or pin a
-release in `.env`, as `USHABTI_VERSION=x.y.z` with a number from the
-[changelog](CHANGELOG.md), so that a `pull` moves you only when you say so.
+`127.0.0.1:3000`. Pin a release in `.env`, as `USHABTI_VERSION=x.y.z` with a
+number from the [changelog](CHANGELOG.md), so that a `pull` moves you only when
+you say so. In a clone of this repository, add `--build` to build the image
+there instead.
 
 It needs Docker and little else: one Node image and one PostgreSQL 18
 container, built for amd64 and arm64.
@@ -321,7 +308,49 @@ allows `PUT` from the board's address. SVG and anything that is not an image or
 a video always downloads, because SVG carries script. With no bucket, every
 attachment route answers 503, and **Settings → Project** says what to set.
 
-### Without Docker
+### Work on Ushabti
+
+`docker-compose.yml`, the file a plain `docker compose up` reads, is for
+working on Ushabti, not for keeping data. It runs the dev server from your
+clone and writes the tables straight from the schema with
+`drizzle-kit push --force`, which skips the data steps the migrations carry.
+A database kept on it can miss what the shipped image would have written. The
+demo seed lives here only: the image does not carry it.
+
+```bash
+git clone https://github.com/jaklimoff/ushabti
+cd ushabti
+cp .env.example .env
+docker compose up         # the first run builds the image and installs packages
+```
+
+Open <http://localhost:3050>. The app container installs the packages, writes
+the database schema and starts the dev server on its own.
+
+Want something to look at straight away? In a second terminal:
+
+```bash
+docker compose exec app npm run db:seed
+```
+
+That creates a filled demo project, two accounts and an agent with a run
+already open, so the board shows what an agent at work looks like:
+
+| Email                  | Password       |
+| ---------------------- | -------------- |
+| `demo@ushabti.local`   | `ushabti-demo` |
+| `friend@ushabti.local` | `ushabti-demo` |
+
+Sign in as each one in two browser windows to watch the live updates. The seed
+also prints an agent token; give it to `examples/agent.mjs` and watch a machine
+take a card:
+
+```bash
+USHABTI_URL=http://localhost:3050 \
+USHABTI_TOKEN=ush_demo_seed_token_not_for_real_use node examples/agent.mjs
+```
+
+#### Without Docker
 
 Point `DATABASE_URL` at any PostgreSQL 14 or later, then:
 
@@ -331,7 +360,7 @@ npm run db:migrate
 npm run dev
 ```
 
-### VS Code dev container
+#### VS Code dev container
 
 `.devcontainer/devcontainer.json` points at the same compose file. "Reopen in
 Container" puts your editor inside the `app` service.
