@@ -11,6 +11,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 ### Fixed
 
 - **A stranger guessing a password from one or two addresses can no longer lock its owner out.** Sign-in still refuses an address after ten wrong passwords, but an email only after thirty, so the owner signs in from an address of their own while somebody guesses elsewhere. A guesser with three or more addresses can still keep the account shut for ten minutes at a time.
+- **A board with a listening agent no longer draws every card again on each read.** The agent's stream moves its listening moment every 25 seconds, and the next read drew every card, row and open comment again for it. Now only the listening sign and the mention list read it.
 
 ## 0.76.0 — 2026-12-10
 

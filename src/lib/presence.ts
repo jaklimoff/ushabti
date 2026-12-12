@@ -1,3 +1,4 @@
+import { shareEqual } from "./share";
 import type { MemberDTO } from "./types";
 
 /*
@@ -162,4 +163,15 @@ function whoIsOn(
  */
 export function readClientId(value: unknown): string | null {
   return typeof value === "string" && /^[A-Za-z0-9-]{1,64}$/.test(value) ? value : null;
+}
+
+/**
+ * The members with the lease taken off, as `before` wherever nothing else of
+ * them changed. The stream moves an agent's lease every ping, so a board read
+ * brings a new member for nothing a card draws. The cards, the rows and the
+ * panel read this; the listening sign and the mention list read the lease.
+ */
+export function withoutLease(before: MemberDTO[] | null, fresh: readonly MemberDTO[]): MemberDTO[] {
+  const out = fresh.map((m) => (m.listeningAt === null ? m : { ...m, listeningAt: null }));
+  return before ? shareEqual(before, out) : out;
 }
