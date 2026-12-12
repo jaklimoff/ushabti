@@ -1476,9 +1476,10 @@ async function farEnds(ids: string[], doneWhen: DoneWhen | null) {
 
 /**
  * The archived tasks under each option with a target date, summed in the
- * database: the oldest day, the count and the ids, never the tasks. Shipping a
- * release archives its work, and the roadmap still has to say when it began
- * and what it held.
+ * database: the oldest day and the count, never the tasks. Shipping a release
+ * archives its work, and the roadmap still has to say when it began and how
+ * much it held. Which tasks they are is `archivedUnderOption`, asked when a
+ * bar's panel opens, so a long archive adds no ids to every board read.
  */
 function archivedUnderRows(projectId: string) {
   return db
@@ -1486,10 +1487,6 @@ function archivedUnderRows(projectId: string) {
       optionId: propertyOptions.id,
       firstAt: sql<Date | string>`min(${tasks.createdAt})`,
       count: sql<number>`count(*)::int`,
-      /* In board order, so the panel a bar opens lists them as the board would. */
-      taskIds: sql<
-        string[]
-      >`array_agg(${tasks.id} order by ${byPos(tasks.position)}, ${tasks.number})`,
     })
     .from(taskValues)
     .innerJoin(tasks, eq(tasks.id, taskValues.taskId))
@@ -2286,7 +2283,6 @@ async function loadProject(
         {
           firstAt: new Date(r.firstAt).toISOString(),
           count: Number(r.count),
-          taskIds: r.taskIds,
         },
       ]),
     ),
@@ -2778,6 +2774,33 @@ export async function propertyProjectId(propertyId: string): Promise<string | nu
     .where(eq(properties.id, propertyId))
     .limit(1);
   return row?.projectId ?? null;
+}
+
+/**
+ * The ids of the archived, not deleted tasks that hold one option, in board
+ * order, so the panel a bar opens lists them as the board would. It matches
+ * the value as `archivedUnderRows` does, so the list and the count agree.
+ */
+export async function archivedUnderOption(
+  projectId: string,
+  propertyId: string,
+  optionId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: tasks.id })
+    .from(taskValues)
+    .innerJoin(tasks, eq(tasks.id, taskValues.taskId))
+    .where(
+      and(
+        eq(tasks.projectId, projectId),
+        eq(taskValues.propertyId, propertyId),
+        isNotNull(tasks.archivedAt),
+        isNull(tasks.deletedAt),
+        sql`${taskValues.value} = to_jsonb(${optionId}::text)`,
+      ),
+    )
+    .orderBy(byPos(tasks.position), asc(tasks.number));
+  return rows.map((r) => r.id);
 }
 
 export async function optionPropertyId(optionId: string) {

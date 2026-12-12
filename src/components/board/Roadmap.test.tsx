@@ -10,6 +10,7 @@ import {
   propertyOf,
   renderWithBoard,
   withTask,
+  type Sent,
 } from "@/test/board";
 import { BoardShell } from "./BoardApp";
 
@@ -99,6 +100,16 @@ function versions(): BoardData {
 const versionOf = (data: BoardData, name: string) =>
   propertyOf(data, "Version").options.find((o) => o.name === name)!;
 
+/** What the option's archived read answers, per option, as the server would. */
+const heldUnder = new WeakMap<BoardData, Record<string, string[]>>();
+
+/** Answers `GET /api/options/{id}/archived` from what `archivedUnder` put there. */
+function archivedRead(data: BoardData, sent: Sent) {
+  const asked = /^\/api\/options\/([0-9a-f-]+)\/archived$/.exec(sent.path);
+  if (sent.method !== "GET" || !asked) return;
+  return { body: { taskIds: heldUnder.get(data)?.[asked[1]] ?? [] } };
+}
+
 /** Puts an archived task under an option, as a ship leaves it. */
 function archivedUnder(data: BoardData, option: string, title: string) {
   const id = crypto.randomUUID();
@@ -112,11 +123,15 @@ function archivedUnder(data: BoardData, option: string, title: string) {
     archivedAt: "2026-09-25T10:00:00.000Z",
     shippedIn: null,
   });
-  data.archivedUnder[versionOf(data, option).id] = {
-    firstAt: "2026-09-01T10:00:00.000Z",
-    count: 1,
-    taskIds: [id],
+  const optionId = versionOf(data, option).id;
+  const held = heldUnder.get(data) ?? {};
+  heldUnder.set(data, held);
+  held[optionId] = [...(held[optionId] ?? []), id];
+  data.archivedUnder[optionId] = {
+    firstAt: data.archivedUnder[optionId]?.firstAt ?? "2026-09-01T10:00:00.000Z",
+    count: held[optionId].length,
   };
+  return id;
 }
 
 const overflow = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
@@ -243,6 +258,8 @@ describe("A roadmap", () => {
     plan.filters = { rules: [{ propertyId: team.id, op: "is", values: [team.options[0].id] }] };
 
     const { ring } = await renderWithBoard(<BoardShell initialTask={null} />, data, (s) => {
+      const archived = archivedRead(data, s);
+      if (archived) return archived;
       const asked = /^\/api\/tasks\/([0-9a-f-]+)$/.exec(s.path);
       if (s.method !== "GET" || !asked) return;
       const task = data.tasks.find((t) => t.id === asked[1]);
@@ -315,6 +332,72 @@ describe("A roadmap", () => {
     rule(["Beta", "Alpha"]);
     await expect.poll(() => bars().elements()).toHaveLength(2);
     await gone(panel());
+  });
+
+  test("a bar's panel asks for its archived tasks when it opens, and lists them under the live ones", async () => {
+    const data = versions();
+    versionOf(data, "Alpha").shippedAt = null;
+    withTask(data, "Still open", { Version: "Alpha" });
+    archivedUnder(data, "Alpha", "Old work");
+    const alpha = versionOf(data, "Alpha").id;
+    const read = `/api/options/${alpha}/archived`;
+    let release: () => void = () => {};
+    const { sent, ring } = await renderWithBoard(
+      <BoardShell initialTask={null} />,
+      data,
+      (s) => archivedRead(data, s),
+      {
+        hold: (s) => (s.path === read ? new Promise<void>((done) => (release = done)) : undefined),
+      },
+    );
+    await expect.poll(() => rows().elements()).toHaveLength(2);
+    // The board read alone sends no ids, and nothing asks for them before a bar opens.
+    expect(sent().filter((s) => s.path === read)).toHaveLength(0);
+
+    await bars().nth(1).click();
+    await expect.element(panel().getByRole("heading", { name: "Alpha" })).toBeVisible();
+    const listed = () =>
+      byTestId("roadmap-panel-task")
+        .elements()
+        .map((e) => e.textContent);
+    // The live row is there at once, while the read is out.
+    await expect.poll(listed).toEqual([expect.stringMatching(/Still open/)]);
+    await expect.poll(() => sent().filter((s) => s.path === read).length).toBe(1);
+    release();
+    await expect
+      .poll(listed)
+      .toEqual([expect.stringMatching(/Still open/), expect.stringMatching(/Old work.*Archived/)]);
+
+    // A ship archives the live one; the board read moves the count, and the panel asks again.
+    const shipped = data.tasks.find((t) => t.title === "Still open")!;
+    data.tasks = data.tasks.filter((t) => t !== shipped);
+    const id = archivedUnder(data, "Alpha", "Still open");
+    data.archived = data.archived.map((t) => (t.id === id ? { ...t, key: shipped.key } : t));
+    release = () => {};
+    ring();
+    await expect.poll(() => sent().filter((s) => s.path === read).length).toBe(2);
+    release();
+    await expect
+      .poll(listed)
+      .toEqual([
+        expect.stringMatching(/Old work.*Archived/),
+        expect.stringMatching(/Still open.*Archived/),
+      ]);
+  });
+
+  test("a bar's panel that cannot read its archived tasks keeps its live rows and says so", async () => {
+    const data = versions();
+    versionOf(data, "Alpha").shippedAt = null;
+    withTask(data, "Still open", { Version: "Alpha" });
+    archivedUnder(data, "Alpha", "Old work");
+    await renderWithBoard(<BoardShell initialTask={null} />, data, (s) =>
+      s.path.endsWith("/archived") ? { status: 500, body: { error: "Server down." } } : undefined,
+    );
+    await bars().nth(1).click();
+    await expect.element(panel().getByRole("heading", { name: "Alpha" })).toBeVisible();
+    await says(byTestId("toast"), "Server down.");
+    await expect.poll(() => byTestId("roadmap-panel-task").elements()).toHaveLength(1);
+    await says(byTestId("roadmap-panel-task"), "Still open");
   });
 
   test("at phone width a bar's panel lies over the roadmap", async () => {

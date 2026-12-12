@@ -313,3 +313,46 @@ test.describe("A roadmap bar's end", () => {
     ).toContainText(formatDate(plus(today, 24)));
   });
 });
+
+/* The panel asks for its archived tasks when it opens, and again when a ship
+   moves the bar's count while it is open. */
+test("a bar's panel lists its archived tasks under the live ones, and a ship adds to them", async ({
+  page,
+}, testInfo) => {
+  await register(page);
+  const projectId = await createProject(page, unique("Archived"));
+  const { version } = await versions(page, projectId);
+  const board = await boardOf(page, projectId);
+  const status = board.properties.find((p) => p.name === "Status")!;
+  const done = status.options.find((o) => o.name === "Done")!.id;
+  const beta = version.options.find((o) => o.name === "Beta")!.id;
+  const make = async (title: string, values: Record<string, string>) => {
+    const res = await page.request.post(`/api/projects/${projectId}/tasks`, {
+      data: { title, values: { [version.id]: beta, ...values } },
+    });
+    expect(res.status()).toBe(201);
+    return ((await res.json()) as { task: { id: string } }).task.id;
+  };
+  const old = await make("Old work", {});
+  await make("Open work", {});
+  await make("Finished work", { [status.id]: done });
+  expect((await page.request.post(`/api/tasks/${old}/archive`)).status()).toBe(200);
+
+  await addRoadmap(page, projectId);
+  await page
+    .getByTestId("roadmap-row")
+    .filter({ hasText: "Beta" })
+    .getByTestId("roadmap-bar")
+    .click();
+  const listed = page.getByTestId("roadmap-panel").getByTestId("roadmap-panel-task");
+  await expect(listed).toHaveCount(3);
+  await expect(listed.nth(2)).toContainText("Old work");
+  await expect(listed.nth(2)).toContainText("Archived");
+
+  const shipped = await page.request.post(`/api/options/${beta}/ship`, { data: { rest: "leave" } });
+  expect(shipped.status()).toBe(200);
+  await expect(listed.filter({ hasText: "Finished work" })).toContainText("Archived");
+  await expect(listed.nth(0)).toContainText("Open work");
+  await expect(listed).toHaveCount(3);
+  await page.screenshot({ path: testInfo.outputPath("seen-roadmap-panel-archived.png") });
+});

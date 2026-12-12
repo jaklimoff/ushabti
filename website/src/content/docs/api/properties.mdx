@@ -163,6 +163,17 @@ How many tasks hold this option — a single-select set to it, or a multi-select
 **archived tasks included**, because the delete clears it from them too. It is what the option delete
 row asks before it names the cost. Any member, and an agent, may ask.
 
+### `GET /api/options/{optionId}/archived`
+
+```json title="200"
+{ "taskIds": ["…", "…"] }
+```
+
+The ids of the archived tasks that hold this option, in board order. A deleted task is left out. The
+board answer's `archivedUnder` carries only how many there are and when the oldest was made; the
+tasks themselves are in its `archived` list. A roadmap bar's panel asks this when it opens. Any
+member, and an agent, may ask. An option that does not exist answers `404`.
+
 ### `POST /api/options/{optionId}/ship`
 
 Ships a release, or closes a sprint: the option of a dated select or of an iteration.

@@ -422,8 +422,10 @@ list as it is now, the answer leaves `archived` out and carries the same
 stamp, so the list it kept is still right; when it differs, the answer carries
 the whole list and the new stamp. A read without the parameter always carries
 the whole list, and so does one with `shipped=1`. The stamp says nothing about
-`archivedUnder`, which is in every answer. Nothing else changes: send no stamp
-and the answer is the one you always had.
+`archivedUnder`, which is in every answer and holds only the oldest day and
+the count of each dated option; `GET /api/options/{optionId}/archived` names
+the tasks. Nothing else changes: send no stamp and the answer is the one you
+always had.
 
 You may archive the task you finished, the same way you may close your own
 run. Archiving several at once is a person's act and a person's route:
