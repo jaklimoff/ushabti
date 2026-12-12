@@ -46,9 +46,12 @@ const list = (ids: readonly string[]) =>
  */
 export async function inboxChoiceOf(
   userId: string,
-): Promise<{ choice: InboxChoice; projects: InboxProject[] }> {
+): Promise<{ choice: InboxChoice; projects: InboxProject[]; seenAt: string | null }> {
+  /* The cursor rides along to the microsecond, so the count compares the
+     moment that is stored and the sidebar keeps its two statements. */
   const result = await db.execute(sql`
     select u.inbox_choice as choice,
+      to_char(u.inbox_seen_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "seenAt",
       coalesce((
         select json_agg(json_build_object('id', p.id, 'name', p.name, 'color', p.color)
                         order by m.position collate "C" nulls last, m.created_at desc)
@@ -57,12 +60,12 @@ export async function inboxChoiceOf(
          where m.user_id = u.id
       ), '[]'::json) as projects
     from users u where u.id = ${userId}`);
-  const [row] = result.rows as { choice: unknown; projects: unknown }[];
-  if (!row) return { choice: EVERYTHING, projects: [] };
+  const [row] = result.rows as { choice: unknown; projects: unknown; seenAt: string | null }[];
+  if (!row) return { choice: EVERYTHING, projects: [], seenAt: null };
   const json = (v: unknown) => (typeof v === "string" ? JSON.parse(v) : v);
   const projects = (json(row.projects) as InboxProject[]) ?? [];
   const choice = readInboxChoice(json(row.choice), new Set(projects.map((p) => p.id)));
-  return { choice, projects };
+  return { choice, projects, seenAt: row.seenAt ?? null };
 }
 
 /** Writes the person's choice, read afresh first. Answers what was written. */
@@ -76,14 +79,15 @@ export async function writeInboxChoice(userId: string, input: unknown) {
 }
 
 /**
- * Whether a line passes the choice, over `c` the pointer and `a` the line.
+ * Whether a line passes the choice, over `a` the line and the pointer's
+ * reason, `c.reason` unless the read names it another way.
  * The choice has been read afresh, so every id in it is one the reader holds.
  */
-function passes(choice: InboxChoice): SQL {
+function passes(choice: InboxChoice, reason: SQL = sql`c.reason`): SQL {
   const parts: SQL[] = [];
   if (choice.kinds.length) {
     parts.push(
-      sql`c.reason in (${sql.join(
+      sql`${reason} in (${sql.join(
         choice.kinds.map((k) => sql`${k}`),
         sql`, `,
       )})`,
@@ -115,26 +119,47 @@ export async function inboxSeenAt(userId: string): Promise<string | null> {
  * How many rows of the Inbox are new: the tasks with a line after the
  * cursor; and whether it holds anything at all, which is what puts the
  * sidebar on a page for somebody with one project, whatever the choice. Only
- * the lines the choice shows count as new. Two statements, the choice and
- * the count, so the sidebar's read keeps its fixed count.
+ * the lines the choice shows count as new. Two statements, the choice with
+ * the cursor and the count, so the sidebar's read keeps its fixed count.
  *
- * The cursor sits in the WHERE and "anything at all" is an `exists`, so a
- * person with a year of pointers reads only the lines after their cursor and
- * stops at the first pointer, instead of joining their whole history.
+ * A pointer has no moment and line ids are random, so no walk of a person's
+ * pointers can stop at the cursor. With a cursor the count takes the projects
+ * the person is in now, walks each one's lines after the cursor
+ * on `activity_project_time_idx`, and asks for each line's one pointer by
+ * line and person, so its work grows with what is new and not with their
+ * history. With no cursor every pointer is new, so it walks the pointers.
+ * "Anything at all" is an `exists` and stops at the first pointer.
  */
 export async function inboxCount(userId: string): Promise<InboxCount> {
-  const { choice } = await inboxChoiceOf(userId);
+  const { choice, seenAt } = await inboxChoiceOf(userId);
   const result = await db.execute(sql`
-    select (
-             select count(distinct a.task_id)::int
-             ${mine(userId)}
-               and a.created_at > coalesce(
-                 (select inbox_seen_at from users where id = ${userId}), '-infinity'::timestamptz)
-               and ${passes(choice)}
-           ) as n,
+    select (${countSql(userId, choice, seenAt)}) as n,
            exists (select 1 ${mine(userId)}) as "any"`);
   const [row] = result.rows as { n: number | string; any: boolean }[];
   return { count: Number(row?.n ?? 0), any: Boolean(row?.any) };
+}
+
+/** The count of the tasks with a new line, as `inboxCount` reads it. */
+export function countSql(userId: string, choice: InboxChoice, seenAt: string | null): SQL {
+  if (seenAt === null) {
+    return sql`select count(distinct a.task_id)::int ${mine(userId)} and ${passes(choice)}`;
+  }
+  /* The planner cannot guess how few lines are new, and given the chance it
+     starts at the person's pointers. So the `offset 0` keeps the lateral
+     read apart: each project walks its own lines after the cursor on the
+     index, and each line asks for its one pointer, by line and person. */
+  return sql`
+    select count(distinct a.task_id)::int
+      from project_members m
+      cross join lateral (
+        select a.task_id, a.project_id, a.actor_id,
+               (select c.reason from activity_concerns c
+                 where c.activity_id = a.id and c.user_id = ${userId}) as reason
+          from activity a
+         where a.project_id = m.project_id and a.created_at > ${seenAt}::timestamptz
+        offset 0) a
+      join tasks t on t.id = a.task_id and t.deleted_at is null
+     where m.user_id = ${userId} and a.reason is not null and ${passes(choice, sql`a.reason`)}`;
 }
 
 /** Where Show earlier goes on from: the last row's moment and task. */

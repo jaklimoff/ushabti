@@ -388,25 +388,44 @@ describe("The Inbox's choice", () => {
     return { count: Number(row.n), any: Boolean(row.any) };
   }
 
-  it("reads the cursor in the WHERE and asks for anything at all with an exists", async () => {
+  it("reads the cursor with the choice and counts in one more statement", async () => {
     const { val } = await spread();
     const { PgDialect } = await import("drizzle-orm/pg-core");
-    const seen: string[] = [];
     const { inboxCount } = await import("@/lib/inbox-read");
     const real = db.execute.bind(db);
-    const watch = vi.spyOn(db, "execute").mockImplementation(((query: never) => {
-      seen.push(new PgDialect().sqlToQuery(query).sql);
-      return real(query);
-    }) as never);
-    try {
-      expect(await inboxCount(val.id)).toEqual({ count: 5, any: true });
-    } finally {
-      watch.mockRestore();
-    }
-    const counted = seen.find((q) => q.includes("count(distinct a.task_id)"))!;
-    const flat = counted.replace(/\s+/g, " ");
-    expect(flat).not.toMatch(/filter \(/);
-    expect(flat).toMatch(/where c\.user_id = \$\d+ and a\.created_at > coalesce\(/);
+    const counted = async () => {
+      const seen: string[] = [];
+      const watch = vi.spyOn(db, "execute").mockImplementation(((query: never) => {
+        seen.push(new PgDialect().sqlToQuery(query).sql.replace(/\s+/g, " "));
+        return real(query);
+      }) as never);
+      try {
+        return { answer: await inboxCount(val.id), seen };
+      } finally {
+        watch.mockRestore();
+      }
+    };
+    // No cursor yet: every pointer is new, so the count walks them.
+    const first = await counted();
+    expect(first.answer).toEqual({ count: 5, any: true });
+    expect(first.seen).toHaveLength(2);
+    expect(first.seen[0]).toMatch(/inbox_seen_at/);
+    expect(first.seen[1]).toMatch(/where c\.user_id = \$\d+ and /);
+    expect(first.seen[1]).not.toMatch(/inbox_seen_at/);
+
+    // With a cursor: the lines after it, project by project.
+    const rows = (await inbox(val)).rows;
+    await db.execute(
+      sql`update users set inbox_seen_at = ${rows[2].at}::timestamptz where id = ${val.id}`,
+    );
+    const later = await counted();
+    expect(later.answer).toEqual({ count: 2, any: true });
+    expect(later.seen).toHaveLength(2);
+    const flat = later.seen[1];
+    expect(flat).toMatch(
+      /from project_members m cross join lateral \( select .* from activity a where a\.project_id = m\.project_id and a\.created_at > \$\d+::timestamptz offset 0\) a/,
+    );
+    expect(flat).not.toMatch(/inbox_seen_at/);
     expect(flat).toMatch(/exists \(select 1 from activity_concerns c/);
     expect(flat).not.toMatch(/count\(\*\)/);
   });
