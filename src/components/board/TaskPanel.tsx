@@ -1427,6 +1427,9 @@ const LINK_WORDS: Record<LinkWay, { head: string; add: string; ask: string; empt
 /** The lists in the order the panel draws them. */
 const LINK_LISTS: LinkWay[] = ["blockedBy", "blocks", "parent", "children"];
 
+/** Open rows a parts or blocks list shows before Show all. */
+const LINK_CAP = 8;
+
 /** The three ways in that the task menu offers too, in its words. */
 const LINK_OFFER: { way: LinkWay; label: string }[] = [
   { way: "blockedBy", label: "Blocked by…" },
@@ -1492,6 +1495,10 @@ function Links({
   const [at, setAt] = useState(0);
   /** The sentence a refused link came back with — a circle, or itself. */
   const [refused, setRefused] = useState<string | null>(null);
+  /* How far a parts or blocks list is open: all of it, or its done rows. */
+  const [folds, setFolds] = useState<Partial<Record<LinkWay, { all?: boolean; done?: boolean }>>>(
+    {},
+  );
 
   /* Every task in the project, archived ones too, exactly as the search box
      reads them: a task off the board can still be what this one waits on. */
@@ -1621,6 +1628,32 @@ function Links({
     ];
   });
 
+  /* One row of a list. An over task still has a panel, so it opens too, and
+     a blocker that is over is struck through: it blocks nothing any more. */
+  const renderRow = (way: LinkWay, row: TaskLinkDTO) => (
+    <div key={row.id} className={styles.linkRow} data-testid="link-row">
+      <button
+        className={styles.linkOpen}
+        aria-label={`Open ${row.key} ${row.title}`}
+        onClick={() => onOpenTask({ id: row.id, key: row.key })}
+      >
+        <span className={`${styles.linkKey} mono`}>{row.key}</span>
+        <span className={`${styles.linkTitle} ${row.over ? styles.linkOver : ""}`}>
+          {row.title}
+        </span>
+      </button>
+      <IconButton
+        danger
+        className={styles.linkRemove}
+        label={`Unlink ${row.key}`}
+        title="Unlink"
+        onClick={() => void remove(way, row.id)}
+      >
+        ✕
+      </IconButton>
+    </div>
+  );
+
   const anything = LINK_LISTS.some((way) => (links?.[way] ?? []).length > 0);
   if (!anything && !adding) {
     if (pointers.length === 0) return <LinkOffer onPick={setAdding} />;
@@ -1640,6 +1673,19 @@ function Links({
         const words = LINK_WORDS[way];
         const listId = `task-links-${way}`;
 
+        /* Parts and blocks list the open rows first, eight at a time, and
+           fold the done ones behind a count. The other lists draw all. */
+        const capped = way === "children" || way === "blocks";
+        const fold = folds[way] ?? {};
+        const openRows = capped ? list.filter((r) => !r.over) : list;
+        const doneRows = capped ? list.filter((r) => r.over) : [];
+        const shownOpen = fold.all || !capped ? openRows : openRows.slice(0, LINK_CAP);
+        const shownDone = fold.done ? (fold.all ? doneRows : doneRows.slice(0, LINK_CAP)) : [];
+        const more =
+          capped &&
+          !fold.all &&
+          (openRows.length > LINK_CAP || (!!fold.done && doneRows.length > LINK_CAP));
+
         return (
           <div key={way} className={styles.block} data-testid={`links-${way}`}>
             <div className={styles.blockHead}>
@@ -1658,34 +1704,27 @@ function Links({
               </IconButton>
             </div>
 
-            {list.map((row) => (
-              <div key={row.id} className={styles.linkRow} data-testid="link-row">
-                {/* The row opens its task by the one way the panel opens
-                    another, as a key in the words does. An over task still
-                    has a panel, so it opens too. */}
-                <button
-                  className={styles.linkOpen}
-                  aria-label={`Open ${row.key} ${row.title}`}
-                  onClick={() => onOpenTask({ id: row.id, key: row.key })}
-                >
-                  <span className={`${styles.linkKey} mono`}>{row.key}</span>
-                  {/* A blocker that is over blocks nothing any more, and it is
-                      still here: struck through says both at once. */}
-                  <span className={`${styles.linkTitle} ${row.over ? styles.linkOver : ""}`}>
-                    {row.title}
-                  </span>
-                </button>
-                <IconButton
-                  danger
-                  className={styles.linkRemove}
-                  label={`Unlink ${row.key}`}
-                  title="Unlink"
-                  onClick={() => void remove(way, row.id)}
-                >
-                  ✕
-                </IconButton>
-              </div>
-            ))}
+            {shownOpen.map((row) => renderRow(way, row))}
+            {more && (
+              <button
+                type="button"
+                className={styles.linkFold}
+                onClick={() => setFolds({ ...folds, [way]: { ...fold, all: true } })}
+              >
+                Show all
+              </button>
+            )}
+            {doneRows.length > 0 && (
+              <button
+                type="button"
+                className={styles.linkFold}
+                aria-expanded={!!fold.done}
+                onClick={() => setFolds({ ...folds, [way]: { ...fold, done: !fold.done } })}
+              >
+                {doneRows.length} done
+              </button>
+            )}
+            {shownDone.map((row) => renderRow(way, row))}
 
             {adding === way && (
               <>
