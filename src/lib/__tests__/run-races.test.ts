@@ -198,4 +198,17 @@ describe("A plan's current step", () => {
     const { run: after } = await ok(bot.api.patch(`/api/runs/${run.id}`, { stepIndex: 1 }));
     expect(after.steps.map((s: { state: string }) => s.state)).toEqual(["done", "active", "todo"]);
   });
+
+  it("starts a new plan on its first step", async () => {
+    const { task: t, bot } = await setUp();
+    const run = (await ok(claim(bot, t.id))).run;
+    expect(run.steps.map((s: { state: string }) => s.state)).toEqual(["active", "todo", "todo"]);
+  });
+
+  it("has every step done and none active once the index passes the end", async () => {
+    const { task: t, bot } = await setUp();
+    const run = (await ok(claim(bot, t.id))).run;
+    const { run: after } = await ok(bot.api.patch(`/api/runs/${run.id}`, { stepIndex: 3 }));
+    expect(after.steps.map((s: { state: string }) => s.state)).toEqual(["done", "done", "done"]);
+  });
 });
