@@ -7,7 +7,9 @@ import {
   newProject,
   optionOf,
   propertyOf,
+  minutesAgo,
   renderWithBoard,
+  withAgent,
   withTask,
   type Answer,
 } from "@/test/board";
@@ -154,6 +156,41 @@ describe("on a board of two hundred cards", () => {
     await expect.element(page.getByText("Renamed elsewhere")).toBeVisible();
     await settle();
     expect(new Set(drawn)).toEqual(new Set([tasks[42].id]));
+  });
+
+  test("a read that only moved a lease draws no card, and a rename draws the agent's cards", async () => {
+    const { data, tasks } = board();
+    const agent = withAgent(data, "Reis", minutesAgo(0));
+    const assignee = propertyOf(data, "Assignee").id;
+    tasks[3].values[assignee] = agent.id;
+    tasks[8].values[assignee] = agent.id;
+    const { ring } = await draw(data, "card");
+    await expect.element(page.getByTestId("listening-agent")).toBeVisible();
+
+    /* The stream's ping moved the lease, and a report rang a read. */
+    agent.listeningAt = new Date(Date.now() + 1000).toISOString();
+    ring();
+    await settle();
+    expect(drawn).toEqual([]);
+    await expect.element(page.getByTestId("listening-agent")).toBeVisible();
+
+    agent.name = "Reis the builder";
+    ring();
+    await expect.element(page.getByLabelText(/Reis the builder/).first()).toBeInTheDocument();
+    await settle();
+    expect(drawn).toContain(tasks[3].id);
+    expect(drawn).toContain(tasks[8].id);
+  });
+
+  test("a read that only moved a lease draws no row", async () => {
+    const { data } = board(true);
+    const agent = withAgent(data, "Reis", minutesAgo(0));
+    const { ring } = await draw(data, "list-row");
+
+    agent.listeningAt = new Date(Date.now() + 1000).toISOString();
+    ring();
+    await settle();
+    expect(drawn).toEqual([]);
   });
 
   test("renaming a parent draws it and its parts' cards again, and no other card", async () => {

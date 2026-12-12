@@ -46,6 +46,7 @@ import {
   peopleOn,
   type PresenceSaid,
   type Room,
+  withoutLease,
 } from "@/lib/presence";
 import { batchesSaid, changed, inBatches, type Change } from "@/lib/bulk";
 import { rankBetween } from "@/lib/rank";
@@ -64,6 +65,7 @@ import type {
   CardView,
   ColumnWidths,
   FilterRule,
+  MemberDTO,
   PropertyDTO,
   PropertyType,
   RunControl,
@@ -455,6 +457,7 @@ const ToastsContext = createContext<Toast[]>([]);
  */
 export type CardLook = {
   items: CardItem[];
+  /** With `listeningAt` always null: the lease is read from the board's own members. */
   members: BoardData["members"];
   former: BoardData["former"];
   timeZone: string;
@@ -2178,14 +2181,20 @@ export function BoardProvider({
   );
 
   const picking = pickedHere.length > 0;
+  /* Without the lease, which moves every ping and no card draws. */
+  const leaseless = useRef<MemberDTO[] | null>(null);
+  const members = useMemo(() => {
+    leaseless.current = withoutLease(leaseless.current, data.members);
+    return leaseless.current;
+  }, [data.members]);
   const people = useMemo<MentionPeople>(
-    () => ({ members: data.members, former: data.former, me: user.id }),
-    [data.members, data.former, user.id],
+    () => ({ members, former: data.former, me: user.id }),
+    [members, data.former, user.id],
   );
   const look = useMemo<CardLook>(
     () => ({
       items,
-      members: data.members,
+      members,
       former: data.former,
       timeZone: data.project.timeZone,
       today: data.today,
@@ -2193,7 +2202,7 @@ export function BoardProvider({
       picking,
       people,
     }),
-    [items, data.members, data.former, data.project.timeZone, data.today, keys, picking, people],
+    [items, members, data.former, data.project.timeZone, data.today, keys, picking, people],
   );
 
   return (

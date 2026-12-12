@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { minutesAgo, newProject, renderWithBoard, withAgent } from "@/test/board";
+import { LISTEN_LEASE_MS } from "@/lib/presence";
 import { BoardShell } from "./BoardApp";
 
 /*
@@ -24,6 +25,18 @@ function tapRule(face: Element, tip: Element): CSSStyleRule | null {
 }
 
 describe("A listening agent", () => {
+  test("goes from the bar when its lease runs out, with no read of the board", async () => {
+    const data = newProject();
+    /* Three seconds of its lease left. */
+    withAgent(data, "Refiner", new Date(Date.now() - LISTEN_LEASE_MS + 3000).toISOString());
+    await renderWithBoard(<BoardShell initialTask={null} />, data);
+
+    await expect.element(page.getByTestId("listening-agent")).toBeVisible();
+    await expect
+      .element(page.getByTestId("listening-agents"), { timeout: 6000 })
+      .not.toBeInTheDocument();
+  });
+
   /* Was e2e/listening.spec.ts "a listening agent says its name on hover and on
      focus". The tap on a phone is not done here: this page has hover, and only
      a `.touch.test.tsx` file is drawn in one without. So the test reads the
