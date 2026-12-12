@@ -27,8 +27,12 @@ report:
 
 - **The rate limit is one process deep.** Ten failed sign-ins, sign-ups, agent
   tokens, reset links or password changes in ten minutes are answered `429`,
-  counted per address and, for sign-in, per email, and for a password change,
-  per account. The count is held in memory, at most 10,000 keys, so a restart
+  counted per address and, for a password change, per account. Sign-in counts
+  ten failures per address and thirty per email, three addresses' worth, so a
+  guesser on one or two addresses cannot shut the owner out. A guesser with
+  three or more addresses still can: thirty failures for one email refuse it,
+  the right password included, for ten minutes at a time, and the owner's way
+  back in is a reset link. The count is held in memory, at most 10,000 keys, so a restart
   forgets it and a second process counts separately. It slows a guess; it does
   not stop a botnet. Put Ushabti behind a proxy that limits requests as well.
 - **Nothing in the app caps the size of a request body.** Next reads a route's

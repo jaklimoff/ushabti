@@ -30,7 +30,9 @@ export const POST = route(async (req: Request) => {
 
   /* Two keys, because an attack comes either way: one address trying many
      accounts, or many addresses trying one. Both are counted before the
-     password is checked, so a spent key costs nothing to refuse. */
+     password is checked, so a spent key costs nothing to refuse. A spent
+     email shuts its owner out too, so its cap is three addresses' worth:
+     a guesser on one or two addresses spends only their own. */
   const byAddress = loginByAddress(addressOf(req.headers));
   const byEmail = loginByEmail(email);
   refuseIfLimited(byAddress);

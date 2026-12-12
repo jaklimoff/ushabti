@@ -101,6 +101,98 @@ describe("A guessing attack", () => {
   });
 });
 
+describe("An owner whose account is being guessed at", () => {
+  /** An owner with a real password, and a way to try it from an address. */
+  async function owner() {
+    const who = await person("Owner Person");
+    const email = `${who.id.slice(0, 8)}-owner@example.com`;
+    await db
+      .update(users)
+      .set({ email, passwordHash: await hashPassword("the-owner-secret") })
+      .where(eq(users.id, who.id));
+    const from = (address: string) =>
+      api({ id: "", name: "", headers: { "x-forwarded-for": address } });
+    const guess = async (address: string, times: number) => {
+      for (let i = 0; i < times; i += 1) {
+        const wrong = await from(address).post("/api/auth/login", { email, password: `g-${i}` });
+        expect(wrong.status).toBe(401);
+      }
+    };
+    return { email, from, guess };
+  }
+
+  it("signs in from another address after ten wrong passwords from one", async () => {
+    const { email, from, guess } = await owner();
+    await guess("198.51.100.21", 10);
+    // The guesser's own address is spent.
+    const spent = await from("198.51.100.21").post("/api/auth/login", { email, password: "x" });
+    expect(spent.status).toBe(429);
+
+    await ok(from("203.0.113.21").post("/api/auth/login", { email, password: "the-owner-secret" }));
+  });
+
+  it("signs in from a third address after twenty wrong passwords from two", async () => {
+    const { email, from, guess } = await owner();
+    await guess("198.51.100.31", 10);
+    await guess("198.51.100.32", 10);
+
+    await ok(from("203.0.113.31").post("/api/auth/login", { email, password: "the-owner-secret" }));
+  });
+
+  it("is refused with Retry-After after thirty failures, even with the right password", async () => {
+    const { email, from, guess } = await owner();
+    await guess("198.51.100.41", 10);
+    await guess("198.51.100.42", 10);
+    await guess("198.51.100.43", 10);
+
+    const refused = await from("203.0.113.41").post("/api/auth/login", {
+      email,
+      password: "the-owner-secret",
+    });
+    expect(refused.status).toBe(429);
+    const retryAfter = Number(refused.headers.get("retry-after"));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(600);
+  });
+
+  it("clears the email on a success, and leaves the address its count", async () => {
+    const { email, from, guess } = await owner();
+    await guess("198.51.100.51", 9);
+    await guess("198.51.100.52", 10);
+    await guess("198.51.100.53", 10);
+    // Twenty-nine on the email; the right password from the first address clears it.
+    await ok(
+      from("198.51.100.51").post("/api/auth/login", { email, password: "the-owner-secret" }),
+    );
+    await guess("198.51.100.54", 10);
+    await ok(from("203.0.113.51").post("/api/auth/login", { email, password: "the-owner-secret" }));
+    // The first address still carries its nine, so one more spends it.
+    await guess("198.51.100.51", 1);
+    const spent = await from("198.51.100.51").post("/api/auth/login", {
+      email,
+      password: "the-owner-secret",
+    });
+    expect(spent.status).toBe(429);
+  });
+
+  it("refuses one address after ten failures, whatever emails it tried", async () => {
+    const { email, from } = await owner();
+    for (let i = 0; i < 10; i += 1) {
+      const wrong = await from("198.51.100.61").post("/api/auth/login", {
+        email: `stranger-${i}@example.com`,
+        password: "nope",
+      });
+      expect(wrong.status).toBe(401);
+    }
+    const refused = await from("198.51.100.61").post("/api/auth/login", {
+      email,
+      password: "the-owner-secret",
+    });
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+});
+
 /** An owner, and a member who forgot their password. */
 async function forgot(name: string) {
   const owner = await person("Owner Person");

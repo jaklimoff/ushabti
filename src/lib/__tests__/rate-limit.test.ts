@@ -3,6 +3,7 @@ import {
   addressOf,
   createLimiter,
   loginByAddress,
+  LOGIN_EMAIL_TRIES,
   loginByEmail,
   MAX_KEYS,
   passwordByAddress,
@@ -13,6 +14,7 @@ import {
   SWEEP_MS,
   tokenByAddress,
   TRIES,
+  triesOf,
   tooManyMessage,
   WINDOW_MS,
 } from "../rate-limit";
@@ -38,9 +40,9 @@ describe("the limiter", () => {
 
   it("counts each key on its own", () => {
     const limiter = createLimiter();
-    fail(limiter, "login:email:ada@example.com", TRIES, T0);
-    expect(limiter.limited("login:email:ada@example.com", T0)).toBe(true);
-    expect(limiter.limited("login:email:grace@example.com", T0)).toBe(false);
+    fail(limiter, "signup:ip:10.0.0.9", TRIES, T0);
+    expect(limiter.limited("signup:ip:10.0.0.9", T0)).toBe(true);
+    expect(limiter.limited("signup:ip:10.0.0.8", T0)).toBe(false);
     expect(limiter.limited("login:ip:10.0.0.1", T0)).toBe(false);
   });
 
@@ -120,6 +122,47 @@ describe("the limiter", () => {
     limiter.clear("login:email:ada@example.com");
     expect(limiter.limited("login:email:ada@example.com", T0)).toBe(false);
     expect(limiter.size()).toBe(0);
+  });
+});
+
+describe("the cap of sign-in by email", () => {
+  const email = loginByEmail("ada@example.com");
+
+  it("is three addresses' worth, and every other key keeps ten", () => {
+    expect(LOGIN_EMAIL_TRIES).toBe(30);
+    expect(triesOf(email)).toBe(LOGIN_EMAIL_TRIES);
+    for (const key of [
+      loginByAddress("10.0.0.1"),
+      signupByAddress("10.0.0.1"),
+      tokenByAddress("10.0.0.1"),
+      resetByAddress("10.0.0.1"),
+      passwordByUser("u1"),
+      passwordByAddress("10.0.0.1"),
+    ])
+      expect(triesOf(key)).toBe(TRIES);
+  });
+
+  it("is not spent by one or two addresses' worth of failures", () => {
+    const limiter = createLimiter();
+    fail(limiter, email, 2 * TRIES, T0);
+    expect(limiter.limited(email, T0)).toBe(false);
+    expect(limiter.waitMs(email, T0)).toBe(0);
+  });
+
+  it("refuses the try after thirty, and waits for the oldest of them", () => {
+    const limiter = createLimiter();
+    fail(limiter, email, LOGIN_EMAIL_TRIES - 1, T0);
+    expect(limiter.limited(email, T0 + MINUTE)).toBe(false);
+    limiter.hit(email, T0 + MINUTE);
+    expect(limiter.limited(email, T0 + MINUTE)).toBe(true);
+    expect(limiter.waitMs(email, T0 + MINUTE)).toBe(WINDOW_MS - MINUTE);
+  });
+
+  it("keeps thirty in its row when it is hammered, not ten", () => {
+    const limiter = createLimiter();
+    fail(limiter, email, LOGIN_EMAIL_TRIES * 2, T0);
+    expect(limiter.limited(email, T0)).toBe(true);
+    expect(limiter.waitMs(email, T0)).toBe(WINDOW_MS);
   });
 });
 

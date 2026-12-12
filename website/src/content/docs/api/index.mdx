@@ -47,7 +47,8 @@ password, **Sign out everywhere** and a spent reset link revoke every personal t
 
 <Aside type="caution" title="Ten failures in ten minutes">
 A wrong password, a refused sign-up and a token that opens nothing are counted per calling address —
-and a wrong password also per email. The eleventh answers `429` with a `Retry-After` in seconds and
+and a wrong password also per email, where the cap is thirty. The eleventh from one address, or
+the thirty-first for one email, answers `429` with a `Retry-After` in seconds and
 `{"error": "Too many tries. Wait 8 minutes and try again."}`. **A token that works is never counted
 and never waits.** The count is held in the memory of one process, so put a proxy in front of
 anything reachable from the internet.
