@@ -751,7 +751,7 @@ describe("The changelog", () => {
 type RoadmapBoard = {
   today: string;
   properties: { id: string; name: string; options: { id: string; name: string }[] }[];
-  archivedUnder: Record<string, { firstAt: string; count: number; taskIds: string[] }>;
+  archivedUnder: Record<string, { firstAt: string; count: number }>;
 };
 
 async function versions() {
@@ -815,8 +815,36 @@ describe("A roadmap", () => {
     await ok(me.post(`/api/tasks/${made.task.id}/archive`));
 
     const under = (await read()).archivedUnder[id("Alpha")];
-    expect(under).toMatchObject({ count: 1, taskIds: [made.task.id] });
+    expect(under).toEqual({ firstAt: expect.any(String), count: 1 });
     expect(under.firstAt.slice(0, 10) <= today).toBe(true);
+  });
+
+  it("an option's archived read answers its archived ids in board order, and 404 for none", async () => {
+    const { project: p, me, version, id } = await versions();
+    const make = async (title: string, option: string) =>
+      (
+        await ok<{ task: { id: string } }>(
+          me.post(`/api/projects/${p.id}/tasks`, {
+            title,
+            values: { [version.id]: id(option) },
+          }),
+        )
+      ).task.id;
+    const first = await make("First", "Alpha");
+    const second = await make("Second", "Alpha");
+    await make("Live", "Alpha");
+    const elsewhere = await make("Elsewhere", "Beta");
+    const gone = await make("Gone", "Alpha");
+    // Second goes in front of First, so board order is not the order of making.
+    await ok(me.post(`/api/tasks/${second}/move`, { beforeId: first }));
+    for (const t of [first, second, elsewhere, gone]) await ok(me.post(`/api/tasks/${t}/archive`));
+    await ok(me.del(`/api/tasks/${gone}`));
+
+    const said = await ok<{ taskIds: string[] }>(me.get(`/api/options/${id("Alpha")}/archived`));
+    expect(said.taskIds).toEqual([second, first]);
+
+    const missing = await me.get(`/api/options/${crypto.randomUUID()}/archived`);
+    expect(missing.status).toBe(404);
   });
 });
 

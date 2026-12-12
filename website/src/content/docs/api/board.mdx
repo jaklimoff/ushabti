@@ -122,8 +122,9 @@ curl -s "$USHABTI_URL/api/projects/$PROJECT/board" \
                              // ?archivedStamp= and archived is left out while it still holds
 
   "archivedUnder": {         // the archived tasks under each option with a target date
-    "<optionId>": { "firstAt": "…", "count": 12, "taskIds": ["…"] }
-  },                         // firstAt is when the oldest was made; a roadmap reads it
+    "<optionId>": { "firstAt": "…", "count": 12 }
+  },                         // firstAt is when the oldest was made; a roadmap reads it.
+                             // Which tasks they are: GET /api/options/{optionId}/archived
 
   "runs": [                  // OPEN runs only, at most one per task
     {

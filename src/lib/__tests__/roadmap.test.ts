@@ -340,23 +340,23 @@ describe("optionTasks", () => {
 
   it("keeps the live tasks under the option, in the order it is given", () => {
     const [first, , third] = live;
-    expect(optionTasks("p-version", "v1", [third, ...live], [], undefined).live).toEqual([
+    expect(optionTasks("p-version", "v1", [third, ...live], [], []).live).toEqual([
       third,
       first,
       third,
     ]);
   });
 
-  it("lists the archived ones in the order the board sent, skipping any it lost", () => {
-    const under = { firstAt: "2026-09-01T00:00:00Z", count: 3, taskIds: ["a2", "gone", "a1"] };
-    expect(optionTasks("p-version", "v1", live, archived, under).archived).toEqual([
+  it("lists the archived ones in the order the read answered, skipping any it lost", () => {
+    const ids = ["a2", "gone", "a1"];
+    expect(optionTasks("p-version", "v1", live, archived, ids).archived).toEqual([
       archived[1],
       archived[0],
     ]);
   });
 
   it("lists no archived task for an option that holds none", () => {
-    expect(optionTasks("p-version", "v2", live, archived, undefined).archived).toEqual([]);
+    expect(optionTasks("p-version", "v2", live, archived, []).archived).toEqual([]);
   });
 });
 
