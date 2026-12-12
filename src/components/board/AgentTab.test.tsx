@@ -529,6 +529,21 @@ describe("The Agent tab", () => {
     await expect.element(page.getByText("Line Owner set Assignee to Reis")).toBeVisible();
     await gone(page.getByText(reis.id));
   });
+
+  test("a run's elapsed time ticks every second", async () => {
+    const data = newProject();
+    const task = withTask(data, "Being timed", { Status: "Todo" });
+    const startedAt = new Date(Date.now() - 5_000).toISOString();
+    const run = withRun(data, task, agentIn(data, "Worker"), { startedAt, updatedAt: startedAt });
+    const fake: Fake = { task, open: run, past: [], plans: {}, logs: {} };
+    await draw(data, serve(fake), task.key);
+
+    const since = byTestId("panel-run").getByText(/^started \d+s ago$/);
+    await expect.element(since).toBeVisible();
+    const first = since.element().textContent;
+    // A second later the words have moved, well before a quarter minute.
+    await expect.poll(() => since.element().textContent, { timeout: 2500 }).not.toBe(first);
+  });
 });
 
 /* Was e2e/run-history.spec.ts. Its paging through the API, the cursors that

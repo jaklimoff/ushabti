@@ -56,7 +56,7 @@ import type {
 import { Avatar } from "@/components/ui/Avatar";
 import { Button, IconButton } from "@/components/ui/Button";
 import { PencilIcon } from "@/components/ui/Marks";
-import { useNow } from "@/components/ui/useElapsed";
+import { MINUTE_TICK, useNow } from "@/components/ui/useElapsed";
 import { useDismiss } from "@/components/ui/useDismiss";
 import { useMenu } from "@/components/ui/useMenu";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
@@ -310,11 +310,6 @@ export function TaskPanel({
     detail?.comments,
     detail?.attachments,
   );
-
-  /* The clock the archived row reads. It ticks only while that row is drawn,
-     so "just now" becomes "1 minute ago" without a reload and nothing else
-     re-renders for it. */
-  const now = useNow(!!shown?.archivedAt);
 
   /*
    * Every write this panel makes, watched until it is answered, exactly as the
@@ -856,10 +851,7 @@ export function TaskPanel({
           archived task is a whole task that no view is drawing. */}
       {shown.archivedAt && (
         <div className={styles.archivedRow} data-testid="archived-row">
-          {/* The words come from a clock, and the server reads its clock a
-              moment before the browser reads its own. React is told so, rather
-              than being left to find the two texts disagree on a boundary. */}
-          <span suppressHydrationWarning>Archived {longAgo(shown.archivedAt, now)}</span>
+          <ArchivedAgo archivedAt={shown.archivedAt} />
           <span className={styles.archivedSep}>·</span>
           <button
             className={styles.archivedBack}
@@ -2684,6 +2676,19 @@ function PastRuns({
 type Saved = "saved" | "changed" | "failed";
 
 /**
+ * How long ago an archived task was archived. Its own component, so the clock
+ * it reads draws these words and not the panel. "just now" becomes "1 minute
+ * ago" without a reload.
+ */
+function ArchivedAgo({ archivedAt }: { archivedAt: string }) {
+  const now = useNow(true, MINUTE_TICK);
+  /* The words come from a clock, and the server reads its clock a moment
+     before the browser reads its own. React is told so, rather than being
+     left to find the two texts disagree on a boundary. */
+  return <span suppressHydrationWarning>Archived {longAgo(archivedAt, now)}</span>;
+}
+
+/**
  * When the task was made, by whom, and when somebody last did something to
  * it. Its own component, so the clock it reads re-renders this line and not
  * the panel. The hovers give the whole moment in the project's zone, because
@@ -2700,7 +2705,7 @@ function TaskStamp({
   creator: string | null;
   timeZone: string;
 }) {
-  const now = useNow();
+  const now = useNow(true, MINUTE_TICK);
   return (
     <div className={styles.stamp} data-testid="task-stamp">
       <span title={fullTime(createdAt, timeZone)} data-testid="task-made">
