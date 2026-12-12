@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Changed
+
+- **The agent docs say what a woken agent obeys.** A new section, _What the agent will obey_, says that any member's words steer the agent, that `Bash(node:*)` is code execution, and that the watcher belongs in a container or a throwaway account with trusted members. It says to start the watcher in the repository and which tools to add for code changes. The Connect panel points to it, and `SECURITY.md` lists it as a known limit.
+
 ### Fixed
 
 - **A stranger guessing a password from one or two addresses can no longer lock its owner out.** Sign-in still refuses an address after ten wrong passwords, but an email only after thirty, so the owner signs in from an address of their own while somebody guesses elsewhere. A guesser with three or more addresses can still keep the account shut for ten minutes at a time.
