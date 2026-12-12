@@ -34,10 +34,19 @@ async function project(page: Page) {
   return { task };
 }
 
-/** Records how each card that lands on the board is animated, as it lands. */
+type Insertion = Seen & { at: number; element: number; text: string };
+
+/**
+ * Records how each card that lands on the board is animated, as it lands.
+ * Every insertion is kept, with its time and which element it was, so a card
+ * mounted a second time shows up rather than replacing the first.
+ */
 async function watchCards(page: Page) {
   await page.evaluate(() => {
-    const seen: Record<string, Seen> = {};
+    const seen: Insertion[] = [];
+    const ids = new WeakMap<Element, number>();
+    let elements = 0;
+    const start = performance.now();
     (window as unknown as { seenCards: typeof seen }).seenCards = seen;
     new MutationObserver((records) => {
       for (const record of records) {
@@ -47,16 +56,20 @@ async function watchCards(page: Page) {
             ? [node]
             : [...node.querySelectorAll<HTMLElement>("[data-testid=card]")];
           for (const el of cards) {
+            if (!ids.has(el)) ids.set(el, ++elements);
             const style = getComputedStyle(el);
             const frames = el.getAnimations()[0] as CSSAnimation | undefined;
             const first = frames?.effect && (frames.effect as KeyframeEffect).getKeyframes()[0];
-            seen[el.textContent ?? ""] = {
+            seen.push({
+              at: Math.round(performance.now() - start),
+              element: ids.get(el)!,
+              text: el.textContent ?? "",
               className: el.className,
               name: style.animationName,
               duration: style.animationDuration,
               easing: style.animationTimingFunction,
               from: first ? String(first.transform) : "",
-            };
+            });
           }
         }
       }
@@ -64,13 +77,25 @@ async function watchCards(page: Page) {
   });
 }
 
-async function seenCard(page: Page, title: string): Promise<Seen> {
+/**
+ * The first time the card landed, which is the one that rises, and a line for
+ * every time it landed, to print when an assertion fails.
+ */
+async function seenCard(page: Page, title: string): Promise<{ first: Seen; log: string }> {
   await expect(card(page, title)).toBeVisible();
-  return page.evaluate((t) => {
-    const seen = (window as unknown as { seenCards: Record<string, Seen> }).seenCards;
-    const key = Object.keys(seen).find((k) => k.includes(t));
-    return seen[key!];
+  const all = await page.evaluate((t) => {
+    const seen = (window as unknown as { seenCards: Insertion[] }).seenCards;
+    return seen.filter((s) => s.text.includes(t));
   }, title);
+  const log = [
+    `${all.length} insertion(s) of "${title}":`,
+    ...all.map(
+      (s) =>
+        `  +${s.at}ms element #${s.element}: ${s.name} ${s.duration} ${s.easing} from "${s.from}" class="${s.className}"`,
+    ),
+  ].join("\n");
+  expect(all.length, log).toBeGreaterThan(0);
+  return { first: all[0], log };
 }
 
 async function openViewMenu(page: Page) {
@@ -96,11 +121,11 @@ test.describe("Motion", () => {
 
     await watchCards(page);
     await task("Arrives while watched");
-    const arrived = await seenCard(page, "Arrives while watched");
-    expect(arrived.name).toBe("ushabti-card-in");
-    expect(arrived.duration).toBe("0.32s");
-    expect(arrived.easing).toBe("cubic-bezier(0.34, 1.3, 0.64, 1)");
-    expect(arrived.from).toBe("translateY(8px)");
+    const { first: arrived, log } = await seenCard(page, "Arrives while watched");
+    expect(arrived.name, log).toBe("ushabti-card-in");
+    expect(arrived.duration, log).toBe("0.32s");
+    expect(arrived.easing, log).toBe("cubic-bezier(0.34, 1.3, 0.64, 1)");
+    expect(arrived.from, log).toBe("translateY(8px)");
     await page.screenshot({ path: testInfo.outputPath("seen-card-arrives.png") });
 
     const menu = await openViewMenu(page);
@@ -166,10 +191,10 @@ test.describe("Motion", () => {
     await page.reload();
     await watchCards(page);
     await task("Arrives quietly");
-    const arrived = await seenCard(page, "Arrives quietly");
-    expect(arrived.name).toBe("ushabti-card-in");
+    const { first: arrived, log } = await seenCard(page, "Arrives quietly");
+    expect(arrived.name, log).toBe("ushabti-card-in");
     /* The page's one reduced-motion rule ends every animation before a frame. */
-    expect(parseFloat(arrived.duration)).toBeLessThan(0.001);
+    expect(parseFloat(arrived.duration), log).toBeLessThan(0.001);
 
     const menu = await openViewMenu(page);
     const duration = await menu.evaluate((el) => getComputedStyle(el).animationDuration);
