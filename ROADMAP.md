@@ -36,6 +36,8 @@ Ushabti stays small. These do not fit it, however often they are asked for.
 
 ## 0.1 — the first board (2026-08-22)
 
+This section records the 0.1 release as it shipped. The sections after it replace what it says.
+
 Everything below works, is tested, and runs in the dev container.
 
 **Accounts and projects**
@@ -96,6 +98,8 @@ Everything below works, is tested, and runs in the dev container.
 ---
 
 ## 0.2 — everything off the board (2026-08-22)
+
+This section records the 0.2 release as it shipped. The sections after it replace what it says.
 
 Everything off the board, brought up to the board's standard.
 
@@ -239,7 +243,8 @@ CHANGELOG says which.
   `deleted` feed line carries `action`, `key` and `goesAt`, and there are two
   new routes: `POST /api/tasks/{id}/restore` and
   `GET /api/projects/{id}/deleted`. The sweep runs on a delete and on a read
-  of that list, because there is no timer in Ushabti. Thirty days is one
+  of that list, because this sweep has no timer of its own. Only the sweep
+  of archived files runs on one, about hourly. Thirty days is one
   number in the docs, not a project setting.
 
 - **Pick several cards and set one property on all of them.** Moving ten cards
@@ -308,8 +313,9 @@ These are consequences of the design, not defects. Read them before you build on
 - **A board loads all its tasks at once.** Fine for a few thousand. It needs paging above that.
 - **A deleted row waits for somebody to look.** The sweep that takes a task
   past its thirty days runs on a delete in that project and on a read of the
-  deleted list. There is no timer in Ushabti and this is not the reason to
-  build the first one. So a project that deletes one task and then never
+  deleted list. It has no timer of its own, and this is not the reason to
+  give it one; the one timer there is sweeps the files of archived tasks,
+  about hourly. So a project that deletes one task and then never
   deletes another keeps that row past its window until somebody opens the
   archive page — hidden from every read the whole time, and gone the moment
   anybody looks.
@@ -342,12 +348,12 @@ These are consequences of the design, not defects. Read them before you build on
   and could send one delivery twice. Every body carries a `delivery` id for
   exactly that, and a receiver is told to skip an id it has seen.
 - **A webhook keeps its last 20 deliveries.** Older ones go as new ones
-  arrive, on the write and with no timer — the same sweep a new reset link
+  arrive, on the write and with no timer of their own — the same sweep a new reset link
   does on the spent ones. The record is for reading, not for auditing; the
   feed is the record.
 - **A delivery that fails four times is dropped.** By then it is old news, and
   the way to catch up is `/activity?after=…`, which is what the feed is for.
-- **Only select, person and checkbox properties can group a board.** A multi-select would put one task in several columns, which the drag logic does not handle. A list groups by nothing, so this does not reach it.
+- **Only Select, Sprint, Person and Checkbox properties can group a board.** A multi-select would put one task in several columns, which the drag logic does not handle. A list groups by nothing, so this does not reach it.
 - **A property cannot be deleted while a view groups by it.** Point the view at another property first. This is on purpose: a view without its property is meaningless.
 - **One open run per task.** A second agent that claims the same task gets a 409. Two agents on one card would need a lock nobody can hold.
 - **A waiting run holds its card until somebody answers or takes it over.** The

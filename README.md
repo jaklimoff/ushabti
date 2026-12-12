@@ -118,17 +118,17 @@ Board  ·  List  ·  By assignee              ← views you create
   says who is working, what it is doing and for how long, and the task panel
   grows an **Agent** tab with the plan and the run log. Pause and Stop ask;
   **Take over** ends the run and hands the card back.
-- **Ten property types.** Select, multi-select, iteration (a sprint), person,
-  text, number, date, checkbox, link and relation, which points at other tasks.
+- **Ten property types.** Select, Multi-select, Sprint, Person, Text, Number,
+  Date, Checkbox, Link and Tasks, which points at other tasks.
   Create, rename, recolour, reorder and delete any of
   them, including the ones a new project starts with.
-- **Four kinds of view.** A board grouped by one select, person or checkbox
-  property; a list, which is the same tasks lying down; a roadmap, a row per
+- **Four kinds of view.** A board grouped by one Select, Sprint, Person or
+  Checkbox property; a list, which is the same tasks lying down; a roadmap, a row per
   dated release with its progress; and a timeline, a bar per task between two
   date properties.
 - **Releases and sprints.** Give a release a date and **Ship** it: the finished
   tasks are archived under it and the changelog remembers the day. Sprints are
-  short dated iterations made by a cadence.
+  short dated options of a Sprint property, made by a cadence.
 - **Filters, lenses and sort.** A view's filter is the team's. A filter you add
   is yours alone, and so is the order you sort by.
 - **Search.** Press `/` or ⌘K and a palette in the middle of the board finds any
