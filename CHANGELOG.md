@@ -8,6 +8,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Fixed
+
+- **A stranger guessing a password from one or two addresses can no longer lock its owner out.** Sign-in still refuses an address after ten wrong passwords, but an email only after thirty, so the owner signs in from an address of their own while somebody guesses elsewhere. A guesser with three or more addresses can still keep the account shut for ten minutes at a time.
+
 ## 0.76.0 — 2026-12-10
 
 ### Changed

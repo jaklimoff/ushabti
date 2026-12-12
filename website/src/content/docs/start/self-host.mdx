@@ -90,10 +90,13 @@ of its routes. This flag decides how far a webhook may reach once one exists.
 
 <Aside type="caution" title="What the rate limit does, and what it does not">
 Ushabti counts **ten failures in ten minutes** and then answers `429` with a `Retry-After` header,
-for a wrong password by address and by email, for a refused sign-up by address, for a bad agent
-token by address, and for a dead [reset link](/guides/people/#a-forgotten-password) by
-address. A sign-in that works counts nothing and clears the count for that email, so nobody is
-locked out by their own team.
+for a wrong password by address, for a refused sign-up by address, for a bad agent token by
+address, and for a dead [reset link](/guides/people/#a-forgotten-password) by address. A wrong
+password is also counted by email, and there the cap is **thirty**, three addresses' worth, so a
+stranger guessing from one or two addresses cannot lock the owner out. A guesser with three or
+more addresses still can, for ten minutes at a time, right password and all; a reset link still
+gets the owner in. A sign-in that works counts nothing and clears the count for that email, so
+nobody is locked out by their own team.
 
 One address is often **many people**. Behind one NAT — an office, a VPN, a school — everybody
 shares the address, so ten failures from one desk answer `429` to all of them for ten minutes, on

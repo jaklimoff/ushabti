@@ -17,6 +17,12 @@
 /** How many failures one key may carry before it is refused. */
 export const TRIES = 10;
 
+/** How many failed sign-ins one email may carry: three addresses' worth.
+    Refusing an email shuts its owner out too, even with the right password,
+    so it must take more than one or two addresses to do it. Each address is
+    still held to `TRIES` by its own key. */
+export const LOGIN_EMAIL_TRIES = 3 * TRIES;
+
 /** How long one failure is remembered. */
 export const WINDOW_MS = 10 * 60 * 1000;
 
@@ -39,8 +45,16 @@ export const MAX_KEYS = 10_000;
 /** How often the expired keys are swept out, at most. */
 export const SWEEP_MS = 60 * 1000;
 
+const LOGIN_EMAIL = "login:email:";
+
+/** How many failures this key may carry. Read off the key, so no caller can
+    count one key against two caps. */
+export function triesOf(key: string): number {
+  return key.startsWith(LOGIN_EMAIL) ? LOGIN_EMAIL_TRIES : TRIES;
+}
+
 export function createLimiter(): Limiter {
-  /** A key, and the moments it failed: oldest first, at most `TRIES` of them.
+  /** A key, and the moments it failed: oldest first, at most its cap of them.
       The map's own order is the order the keys were last hit, oldest first. */
   const failures = new Map<string, number[]>();
   let sweptAt = -Infinity;
@@ -71,7 +85,7 @@ export function createLimiter(): Limiter {
       // Moved to the end, so the first key is always the one hit longest ago.
       failures.delete(key);
       // The count never has to climb above the limit, and this bounds the row.
-      failures.set(key, times.slice(-TRIES));
+      failures.set(key, times.slice(-triesOf(key)));
       while (failures.size > MAX_KEYS) {
         const oldest = failures.keys().next().value as string;
         failures.delete(oldest);
@@ -79,14 +93,15 @@ export function createLimiter(): Limiter {
     },
 
     limited(key, now = Date.now()) {
-      return within(key, now).length >= TRIES;
+      return within(key, now).length >= triesOf(key);
     },
 
     waitMs(key, now = Date.now()) {
       const times = within(key, now);
-      if (times.length < TRIES) return 0;
+      const tries = triesOf(key);
+      if (times.length < tries) return 0;
       // The key has a try again when the oldest of the tries is forgotten.
-      return times[times.length - TRIES] + WINDOW_MS - now;
+      return times[times.length - tries] + WINDOW_MS - now;
     },
 
     clear(key) {
@@ -108,7 +123,7 @@ export const limiter =
 
 /* The keys. They live together so that nothing else invents another. */
 export const loginByAddress = (address: string) => `login:ip:${address}`;
-export const loginByEmail = (email: string) => `login:email:${email}`;
+export const loginByEmail = (email: string) => `${LOGIN_EMAIL}${email}`;
 export const signupByAddress = (address: string) => `signup:ip:${address}`;
 export const tokenByAddress = (address: string) => `token:ip:${address}`;
 /* A reset link is a long random token, so this counts a stranger walking the

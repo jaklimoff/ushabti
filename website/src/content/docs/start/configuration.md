@@ -225,8 +225,8 @@ ignored, and the server logs one line at start that says so without repeating it
 
 Worth stating plainly, so you do not go looking:
 
-- **The rate limit** is ten failures in ten minutes, per key, and there is no variable for either
-  number. The keys are the address for sign-in, sign-up, agent tokens, reset links and forgot
+- **The rate limit** is ten failures in ten minutes, per key, except that the email key of
+  sign-in counts thirty, three addresses' worth, and there is no variable for either number. The keys are the address for sign-in, sign-up, agent tokens, reset links and forgot
   requests, and the email address for sign-in and for a forgot request. A forgot request counts
   every time, whether or not an account uses the email. A sign-in that works counts nothing and clears the count for that email. Over the limit
   the answer is `429` with `Retry-After`. The count is held in the memory of one process, so a
