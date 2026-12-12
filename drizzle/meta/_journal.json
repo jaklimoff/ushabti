@@ -351,6 +351,13 @@
       "when": 1796741071867,
       "tag": "0049_bright_naoko",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797091914448,
+      "tag": "0050_youthful_strong_guy",
+      "breakpoints": true
     }
   ]
 }
