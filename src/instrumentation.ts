@@ -32,6 +32,9 @@ export async function register() {
   const { gatewayConfig } = await import("./lib/gateway");
   const gateway = gatewayConfig();
   if (!gateway.on && gateway.why) log("warn", "gateway", { message: gateway.why });
+  const { trustedProxiesConfig } = await import("./lib/trusted-proxies");
+  const proxies = trustedProxiesConfig();
+  if (proxies.why) log("warn", "proxies", { message: proxies.why });
   const { attachmentConfig } = await import("./lib/attachments");
   const files = attachmentConfig();
   if (!files.on && files.why) log("warn", "attachments", { message: files.why });

@@ -206,9 +206,39 @@ describe("the keys", () => {
 describe("the address", () => {
   const headers = (value: string | null) => ({ get: () => value });
 
-  it("takes the client, which is the first value", () => {
-    expect(addressOf(headers("203.0.113.7, 70.41.3.18, 150.172.238.178"))).toBe("203.0.113.7");
+  it("takes the one value a proxy that replaces the header wrote", () => {
     expect(addressOf(headers("203.0.113.7"))).toBe("203.0.113.7");
+    expect(addressOf(headers("203.0.113.7"), 1)).toBe("203.0.113.7");
+  });
+
+  it("takes the value our proxy appended, never the one the caller made up", () => {
+    // nginx with $proxy_add_x_forwarded_for keeps the caller's header in front.
+    expect(addressOf(headers("198.51.100.1, 203.0.113.7"))).toBe("203.0.113.7");
+    expect(addressOf(headers("198.51.100.2, 203.0.113.7"))).toBe("203.0.113.7");
+    expect(addressOf(headers("10.0.0.1, 198.51.100.1, 203.0.113.7"))).toBe("203.0.113.7");
+    expect(addressOf(headers("198.51.100.1,, 203.0.113.7"))).toBe("203.0.113.7");
+  });
+
+  it("gives a made-up first address no fresh ten tries behind an appending proxy", () => {
+    const limits = createLimiter();
+    for (let i = 0; i < TRIES; i++) {
+      const key = loginByAddress(addressOf(headers(`198.51.100.${i}, 203.0.113.7`)));
+      limits.hit(key, T0);
+    }
+    const fresh = loginByAddress(addressOf(headers("198.51.100.99, 203.0.113.7")));
+    expect(limits.limited(fresh, T0)).toBe(true);
+  });
+
+  it("counts one place further left for each proxy more", () => {
+    // The caller, the outer proxy, the inner proxy: the inner one wrote the last value.
+    expect(addressOf(headers("198.51.100.1, 203.0.113.7, 10.0.0.2"), 2)).toBe("203.0.113.7");
+    expect(addressOf(headers("203.0.113.7, 10.0.0.2"), 2)).toBe("203.0.113.7");
+    expect(addressOf(headers("198.51.100.1, 203.0.113.7, 10.0.0.2"), 3)).toBe("198.51.100.1");
+  });
+
+  it("takes the first value when the header is shorter than the proxies", () => {
+    expect(addressOf(headers("203.0.113.7"), 2)).toBe("203.0.113.7");
+    expect(addressOf(headers("203.0.113.7, 10.0.0.2"), 3)).toBe("203.0.113.7");
   });
 
   it("answers something rather than nothing when the header is missing", () => {
