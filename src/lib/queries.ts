@@ -85,7 +85,7 @@ import {
   loadStoppedRuns,
   loadTaskRuns,
   ON_A_TASK_YOU_CAN_SEE,
-  sweepLostIn,
+  sweepLostOnce,
 } from "./runs";
 import {
   agentsAtWork,
@@ -455,7 +455,7 @@ export function pulseBoards(
   projectIds: string[],
   viewerId: string,
 ): Promise<Map<string, PulseBoard>> {
-  return readParts(projectIds, viewerId, false);
+  return readParts(projectIds, viewerId, []).then((read) => read.pulse);
 }
 
 /**
@@ -470,7 +470,30 @@ export function pulseBoards(
  * A fixed number of statements, however many projects there are.
  */
 export function listBoards(projectIds: string[]): Promise<Map<string, ListBoard>> {
-  return readParts(projectIds, null, true);
+  return readParts(projectIds, null, projectIds).then((read) => read.lists);
+}
+
+/**
+ * Everything Home draws, in one read: the pulse of every project, and the
+ * list's part of each project a list names. A project's live tasks, values
+ * and links are read once for the pulse, the charts and the lists together;
+ * the titles and the archived keys only for `listed`, as `listBoards` reads
+ * them. `pulse` holds every project as `pulseBoards` reads it, and `lists`
+ * the listed ones as `listBoards` would, plus their views. The two share
+ * their rows and differ only in who left: a list names anybody a person
+ * property holds, a pulse only who its columns follow.
+ */
+export function homeBoards(
+  projectIds: string[],
+  viewerId: string,
+  listed: string[],
+): Promise<HomeBoards> {
+  const here = new Set(projectIds);
+  return readParts(
+    projectIds,
+    viewerId,
+    listed.filter((id) => here.has(id)),
+  );
 }
 
 /** A board as a list on Home reads it. */
@@ -479,13 +502,23 @@ export type ListBoard = Omit<PulseBoard, "project"> & {
   archived: TaskName[];
 };
 
+/**
+ * `viewerId` null reads no view: only a list asks that way. `listed` are the
+ * projects a list draws, which also read their titles, their archived keys
+ * and the people who left of every person property.
+ */
+export type HomeBoards = { pulse: Map<string, PulseBoard>; lists: Map<string, ListBoard> };
+
 async function readParts(
   projectIds: string[],
   viewerId: string | null,
-  forList: boolean,
-): Promise<Map<string, ListBoard>> {
-  const out = new Map<string, ListBoard>();
+  listed: string[],
+): Promise<HomeBoards> {
+  const out = { pulse: new Map<string, PulseBoard>(), lists: new Map<string, ListBoard>() };
   if (projectIds.length === 0) return out;
+  const forList = new Set(listed);
+  const anyListed = forList.size > 0;
+  const noViews = viewerId === null;
   const live = and(
     inArray(tasks.projectId, projectIds),
     isNull(tasks.archivedAt),
@@ -493,7 +526,7 @@ async function readParts(
   );
 
   /* The board sweeps before it reads its runs, so this does too. */
-  const runs = sweepLostIn(projectIds).then(() =>
+  const runs = sweepLostOnce(projectIds).then(() =>
     db
       .select({
         projectId: agentRuns.projectId,
@@ -521,7 +554,7 @@ async function readParts(
   /* A chip names a task by its key, and the task may be archived. Only the
      key is read, never the words, so this stays small however long the
      archive is. */
-  const archived = forList
+  const archived = anyListed
     ? db
         .select({
           id: tasks.id,
@@ -532,7 +565,7 @@ async function readParts(
         .from(tasks)
         .where(
           and(
-            inArray(tasks.projectId, projectIds),
+            inArray(tasks.projectId, listed),
             isNotNull(tasks.archivedAt),
             isNull(tasks.deletedAt),
           ),
@@ -565,14 +598,14 @@ async function readParts(
       .where(inArray(properties.projectId, projectIds))
       .orderBy(byPos(propertyOptions.position)),
     /* A list reads no view. */
-    forList
+    noViews
       ? []
       : db
           .select()
           .from(views)
           .where(inArray(views.projectId, projectIds))
           .orderBy(byPos(views.position)),
-    forList || !viewerId
+    noViews
       ? []
       : db
           .select({ viewId: viewLenses.viewId, filters: viewLenses.filters })
@@ -599,8 +632,12 @@ async function readParts(
         id: tasks.id,
         projectId: tasks.projectId,
         number: tasks.number,
-        /* A pulse draws no title, so it reads none. */
-        title: forList ? tasks.title : sql<string>`''`,
+        /* A pulse draws no title, so only a listed project reads one. */
+        title: !anyListed
+          ? sql<string>`''`
+          : forList.size === projectIds.length
+            ? tasks.title
+            : sql<string>`case when ${inArray(tasks.projectId, listed)} then ${tasks.title} else '' end`,
         position: tasks.position,
         createdAt: tasks.createdAt,
         updatedAt: tasks.updatedAt,
@@ -647,14 +684,18 @@ async function readParts(
 
   /* The people who left are only ever drawn as a column of the main board,
      so only its person property is asked about. */
+  const projectOf = new Map(propRows.map((p) => [p.id, p.projectId]));
+  const optionsIn = new Map<string, typeof optRows>();
+  for (const o of optRows) {
+    const at = projectOf.get(o.propertyId);
+    if (at === undefined) continue;
+    const list = optionsIn.get(at);
+    if (list) list.push(o);
+    else optionsIn.set(at, [o]);
+  }
   const shaped = projectRows.map((row) => {
     const propertyList = readDefaults(
-      withOptions(
-        inProject(propRows, row.id),
-        optRows.filter((o) =>
-          propRows.some((p) => p.id === o.propertyId && p.projectId === row.id),
-        ),
-      ),
+      withOptions(inProject(propRows, row.id), optionsIn.get(row.id) ?? []),
       row.typeBy,
     );
     const viewList = inProject(viewRows, row.id).map((v) =>
@@ -662,15 +703,33 @@ async function readParts(
     );
     return { row, propertyList, viewList };
   });
-  const personGroups = shaped.flatMap(({ propertyList, viewList }) => {
-    /* A list's chip may name anybody a person property holds, as the board
-       does, so a list asks about every one. */
-    if (forList) return propertyList.filter((p) => p.type === "person").map((p) => p.id);
-    const main = viewList.find((v) => v.isDefault) ?? viewList[0];
-    const by = main?.kind === "board" ? propertyList.find((p) => p.id === main.groupById) : null;
-    return by?.type === "person" ? [by.id] : [];
-  });
-  const formerList = personGroups.length ? await formerOf(personGroups) : [];
+  /* A pulse names who left only in the person property its columns follow;
+     a list's chip may name anybody a person property holds, as the board
+     does, so a list asks about every one. One read answers both. */
+  const pulseGroups = new Set(
+    shaped.flatMap(({ propertyList, viewList }) => {
+      if (noViews) return [];
+      const main = viewList.find((v) => v.isDefault) ?? viewList[0];
+      const by = main?.kind === "board" ? propertyList.find((p) => p.id === main.groupById) : null;
+      return by?.type === "person" ? [by.id] : [];
+    }),
+  );
+  const listGroups = new Set(
+    shaped.flatMap(({ row, propertyList }) =>
+      forList.has(row.id) ? propertyList.filter((p) => p.type === "person").map((p) => p.id) : [],
+    ),
+  );
+  const asked = [...new Set([...pulseGroups, ...listGroups])];
+  const formerRead = asked.length ? await formerOf(asked) : [];
+  /* A person named in two properties comes once, in the order of names. */
+  const formerIn = (groups: Set<string>, projectId: string) => {
+    const seen = new Set<string>();
+    return formerRead.flatMap(({ projectId: at, propertyId, ...f }) => {
+      if (at !== projectId || !groups.has(propertyId) || seen.has(f.id)) return [];
+      seen.add(f.id);
+      return [{ ...f, kind: f.kind === "agent" ? ("agent" as const) : ("human" as const) }];
+    });
+  };
 
   for (const { row, propertyList, viewList } of shaped) {
     const doneWhen = readDoneWhen(row.doneWhen, propertyList);
@@ -695,7 +754,7 @@ async function readParts(
       waitsOn.set(link.toId, [...(waitsOn.get(link.toId) ?? []), blocker.number]);
     }
     const key = (n: number) => `${row.key}-${n}`;
-    out.set(row.id, {
+    const board: ListBoard = {
       project: {
         id: row.id,
         key: row.key,
@@ -714,9 +773,7 @@ async function readParts(
         /* Nothing on Home asks whether an agent listens. */
         listeningAt: null,
       })),
-      former: formerList
-        .filter((f) => f.projectId === row.id)
-        .map(({ projectId: _, ...f }) => ({ ...f, kind: f.kind === "agent" ? "agent" : "human" })),
+      former: [],
       properties: propertyList,
       views: viewList,
       /* The words of a task are left out: no filter and no count reads them.
@@ -752,7 +809,10 @@ async function readParts(
         title: "",
         archivedAt: t.archivedAt!.toISOString(),
       })),
-    });
+    };
+    if (!noViews) out.pulse.set(row.id, { ...board, former: formerIn(pulseGroups, row.id) });
+    if (forList.has(row.id))
+      out.lists.set(row.id, { ...board, former: formerIn(listGroups, row.id) });
   }
   return out;
 }
@@ -815,6 +875,7 @@ function formerOf(propertyIds: string[]) {
   return db
     .selectDistinct({
       projectId: properties.projectId,
+      propertyId: properties.id,
       id: users.id,
       name: users.name,
       color: users.color,
@@ -886,7 +947,7 @@ export async function listProjectsNow(userId: string): Promise<ProjectNow[]> {
 
   /* The board sweeps before it reads its runs, so this does too: a run past
      its lease is gone from Home, and must be gone here. */
-  await sweepLostIn(ids);
+  await sweepLostOnce(ids);
   const runs = await db
     .select({
       projectId: agentRuns.projectId,

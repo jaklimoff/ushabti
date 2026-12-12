@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import {
   and,
   asc,
@@ -279,6 +280,21 @@ export const ON_A_TASK_YOU_CAN_SEE = sql`exists (select 1 from ${tasks} where ${
 /** The lease of every open run in these projects, in one statement. */
 export async function sweepLostIn(projectIds: string[]): Promise<void> {
   if (projectIds.length > 0) await sweepLost(inArray(agentRuns.projectId, projectIds));
+}
+
+/* Keyed by the ids as words, because `cache` compares its arguments by
+   identity and two reads never hand it the same array. */
+const sweepKeyed = cache((key: string) => sweepLostIn(key.split(" ")));
+
+/**
+ * The lease of every open run in these projects, once in a render. Home's
+ * layout and page both read the person's projects, and both would sweep
+ * them; Next memoises `cache` for one render, so the second asks nothing.
+ * Outside a render it sweeps on every call.
+ */
+export function sweepLostOnce(projectIds: string[]): Promise<void> {
+  if (projectIds.length === 0) return Promise.resolve();
+  return sweepKeyed([...projectIds].sort().join(" "));
 }
 
 /**
