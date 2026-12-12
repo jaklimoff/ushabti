@@ -1663,6 +1663,16 @@ label.act > input {
   flex: 0 0 auto;
 }
 
+.connectObey {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--muted);
+}
+
+.connectObey a {
+  color: var(--text);
+}
+
 .waiting {
   display: flex;
   align-items: center;

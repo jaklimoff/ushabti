@@ -1266,6 +1266,17 @@ function Connect({
           Keep it listening, so a task assigned to {agentName} starts it by itself.
         </span>
         <CopyField value={watch} label="the watch command" />
+        <p className={styles.connectObey} data-testid="agent-obeys">
+          {agentName} acts on what any member writes, and this command lets it run code. Read{" "}
+          <a
+            href="https://ushabti.dev/agents/connect/#what-the-agent-will-obey"
+            target="_blank"
+            rel="noreferrer"
+          >
+            what the agent will obey
+          </a>{" "}
+          before you start it.
+        </p>
       </div>
 
       <div className={`${styles.waiting} ${answered ? styles.answered : ""}`}>

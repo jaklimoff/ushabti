@@ -1553,6 +1553,36 @@ Without `--state`, a watcher that restarts begins at the server's clock and
 misses what happened while it was down. Give it a file when it runs under
 launchd, systemd or a container that restarts it.
 
+#### What the agent will obey
+
+The agent reads what members write and acts on it. The prompt carries the
+task's title, its description and its comments, and any member of the project
+writes those. So a member can steer the agent: a line in a description is an
+instruction to it, just as yours are.
+
+`Bash(node:*)` lets the agent run any Node code, `node -e` too. That is code
+execution on the machine the watcher runs on, as the user who started it. Run
+the watcher in a container or under a throwaway account that holds nothing
+else you care about, and add to the project only members you trust.
+
+`--allowedTools` is your limit on the harness. It says which tools the harness
+offers the agent. It is not a promise that words in a task cannot find a way
+around it, so treat each tool you allow as a tool every member can use.
+
+The watcher starts the command in the folder you started the watcher in, and
+the agent works there. Start it inside the repository the agent should work
+in. With `Bash(node:*)` alone the agent can read the board and report, but it
+cannot change a file, so a task like "fix X" ends with a report and no change.
+When a task should change code, add the tools the job needs: `Edit` and
+`Write`, and the shell commands it runs, such as `Bash(git:*)` and
+`Bash(npm test:*)`.
+
+```bash
+cd ~/src/your-repo
+node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
+  --run 'claude -p {prompt} --allowedTools "Bash(node:*) Edit Write Bash(git:*) Bash(npm test:*)"'
+```
+
 #### Take only what a view shows
 
 `--view "<name>"` names one view of the project, without regard to case, and

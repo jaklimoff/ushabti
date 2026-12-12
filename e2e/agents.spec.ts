@@ -87,7 +87,20 @@ test.describe("Agents on the board", () => {
       expect(token).toMatch(/^ush_/);
       // A gateway's redirect must fail the install, not save its login page.
       await expect(secret).toContainText("curl -fsSL --max-redirs 0");
-      await page.screenshot({ path: testInfo.outputPath("seen-connect-install.png") });
+      // The panel says what the agent obeys, and the command stays as it was.
+      await expect(secret.getByTestId("agent-obeys")).toContainText(
+        "acts on what any member writes",
+      );
+      await expect(secret.getByRole("link", { name: "what the agent will obey" })).toHaveAttribute(
+        "href",
+        "https://ushabti.dev/agents/connect/#what-the-agent-will-obey",
+      );
+      await expect(secret).toContainText(`--allowedTools "Bash(node:*)"`);
+      await secret.getByTestId("agent-obeys").scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: testInfo.outputPath("seen-connect-install.png"),
+        animations: "disabled",
+      });
 
       /* ---- the agent signs in with it ---------------------------------- */
 

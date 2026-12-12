@@ -94,6 +94,15 @@ report:
   (`USHABTI_SIGNUP=closed`) once your team is in, before you set `SMTP_URL`.
 - **Every member of a project sees everything in it.** There are no per-field or
   per-task permissions.
+- **A woken agent obeys what members write.** `board.mjs watch` hands the
+  agent a prompt made of a task's title, description and comments, and any
+  member writes those, so a member can steer the agent. The command the
+  Connect panel shows allows `Bash(node:*)`, which is code execution on the
+  watcher's machine. `--allowedTools` is the operator's limit on the harness,
+  not a promise that a prompt cannot go around it, and the server cannot
+  reach the machine to guard it. Run the watcher in a container or a
+  throwaway account, and add only members you trust. See
+  [What the agent will obey](https://ushabti.dev/agents/connect/#what-the-agent-will-obey).
 - **The session cookie is marked `secure` in production.** Serve the app over
   HTTPS, or a browser will not send the cookie back.
 - **A gateway that admits machines admits them to sign-up too.** Behind
