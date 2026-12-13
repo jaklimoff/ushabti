@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { addTask, card, createProject, addMember, register, unique } from "./helpers";
+import { addTask, card, createProject, addMember, holdsStill, register, unique } from "./helpers";
 
 /*
  * Who else has a task open. Nothing stores it: a tab says where it is, the
@@ -81,8 +81,7 @@ test.describe("Who else has the task open", () => {
     await card(second, "Looked at by two").click();
     await expect(faces(second)).toHaveCount(1, { timeout: 2_000 });
     await expect(faces(second)).toHaveAttribute("data-name", "Owner Person");
-    await owner.page.waitForTimeout(1_000);
-    await expect(faces(owner.page)).toHaveCount(1);
+    expect(await holdsStill(owner.page, () => faces(owner.page).count())).toBe(1);
     await second.close();
 
     await owner.page.getByRole("button", { name: "Close task" }).click();

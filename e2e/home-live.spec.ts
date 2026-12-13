@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { backdateRun, createProject, gotoSettings, register, unique } from "./helpers";
+import { backdateRun, createProject, gotoSettings, holdsStill, register, unique } from "./helpers";
 
 /*
  * Home follows every project without a reload: one stream for all of them,
@@ -73,7 +73,7 @@ test.describe("Home follows every project live", () => {
     ).toBeVisible();
     /* The read on `ready` comes and goes before the test starts counting. */
     await expect.poll(() => reads.count).toBe(1);
-    await page.waitForTimeout(1000);
+    await holdsStill(page, () => Promise.resolve(reads.count));
     reads.count = 0;
 
     const card = page.locator(`[data-testid="project-card"] > a[href="/p/${second}"]`);
@@ -89,8 +89,7 @@ test.describe("Home follows every project live", () => {
     expect(started.ok()).toBeTruthy();
 
     await expect(card.getByTestId("project-agents")).toHaveText("Worker working");
-    await page.waitForTimeout(1500);
-    expect(reads.count).toBe(1);
+    expect(await holdsStill(page, () => Promise.resolve(reads.count), 1500)).toBe(1);
     expect(streams).toEqual(["/api/home/stream"]);
     await page.screenshot({ path: testInfo.outputPath("seen-home-live.png") });
   });
@@ -117,7 +116,7 @@ test.describe("Home follows every project live", () => {
     /* The read on `ready` is over before the run goes quiet, so only Home's
        own look can find it. */
     await expect.poll(() => reads.count).toBe(1);
-    await page.waitForTimeout(1000);
+    await holdsStill(page, () => Promise.resolve(reads.count));
 
     /* Past the six minutes that make a run silent, written straight to the
        table, so nothing rings. */
