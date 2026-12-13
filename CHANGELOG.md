@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.78.0 — 2026-12-13
+
 ### Added
 
 - A double click on a view's pill renames it, in the same box **⋯ → Rename**
