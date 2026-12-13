@@ -66,8 +66,29 @@ async function expectCentred(box: Locator, where: string) {
     // The face stands inside the pill, so it adds nothing to the line.
     expect(disc.y).toBeGreaterThanOrEqual(pill.y - 0.5);
     expect(disc.y + disc.height).toBeLessThanOrEqual(pill.y + pill.height + 0.5);
+    // The name keeps clear of the round end: half an em of air at least.
+    const { gap, em } = await chip.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el.lastChild!);
+      const name = range.getBoundingClientRect();
+      const rects = el.getClientRects();
+      return {
+        gap: rects[rects.length - 1].right - name.right,
+        em: parseFloat(getComputedStyle(el).fontSize),
+      };
+    });
+    expect(gap, `${where}: the air after ${faces.at(-1)}`).toBeGreaterThanOrEqual(0.5 * em - 0.5);
   }
   expect(faces).toEqual(["😎", "◆", "TP"]);
+}
+
+/** Each chip's width in ems of its own text. */
+function chipWidths(box: Locator) {
+  return box
+    .locator("[data-mention]")
+    .evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().width / parseFloat(getComputedStyle(el).fontSize)),
+    );
 }
 
 /** The line that holds a chip is as tall as it is with the faces taken out. */
@@ -129,6 +150,18 @@ test("a mention chip's face sits in the middle of its pill", async ({ page }, te
   await expect(live).toBeFocused();
   await expectCentred(live, "live box");
   await expectSameHeight(live.locator(".cm-line").first());
+
+  // The rendered Markdown draws each chip as wide as the live box did, so
+  // nothing jumps as a line leaves the cursor.
+  const inBox = await chipWidths(live);
+  await page.getByRole("button", { name: "Read mode" }).click();
+  const read = page.getByTestId("description-read");
+  await expect(read.getByTestId("markdown")).toHaveAttribute("data-rendered", "true");
+  await expectCentred(read, "read mode");
+  const inRead = await chipWidths(read);
+  expect(inRead).toHaveLength(inBox.length);
+  inRead.forEach((w, i) => expect(w).toBeCloseTo(inBox[i], 1));
+  await page.getByRole("button", { name: "Read mode" }).click();
 
   await comment.locator("[data-mention]").first().scrollIntoViewIfNeeded();
   await page.screenshot({
