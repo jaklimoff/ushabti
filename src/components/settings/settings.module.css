@@ -3110,6 +3110,54 @@ div.hookRow {
   overflow: visible;
 }
 
+/* The board's Layout drawer: a section headed Card, its switch at the right. */
+.layoutHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.layoutHeadName {
+  flex: 1;
+  margin: 0;
+  font-size: var(--t-ui);
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* The sample stays in view while the drawing scrolls under it. It spans the
+   drawer, so nothing shows past its sides, and says it is held with a
+   hairline rather than a shadow. */
+.sampleHeld {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: -12px -16px;
+  padding: 12px 16px;
+  background: var(--bg-top);
+  border-bottom: 1px solid transparent;
+}
+
+.sampleHeld[data-stuck] {
+  border-bottom-color: var(--line);
+}
+
+.sampleHeld .sampleCard {
+  margin-bottom: 0;
+}
+
+/* A window this low has no room to hold it: it scrolls away with the rest. */
+@media (max-height: 679.98px) {
+  .sampleHeld {
+    position: static;
+  }
+}
+
+/* A lifted chip rides over the held sample, so the drawing must not clip it. */
+.drawingCardHeld {
+  overflow: visible;
+}
+
 .drawing {
   container: drawing / inline-size;
   display: flex;

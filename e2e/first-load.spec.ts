@@ -42,15 +42,19 @@ test("the server draws a list, a timeline and a roadmap view", async ({ page }) 
   }
 });
 
-/* A Card drawer whose chunk was fetched on the hover opens with the press. */
-test("the Card drawer opens after a hover", async ({ page }, testInfo) => {
+/* A Layout drawer whose chunk was fetched on the hover opens with the press. */
+test("the Layout drawer opens after a hover", async ({ page }, testInfo) => {
   await register(page);
-  const projectId = await createProject(page, unique("Card drawer"));
+  const projectId = await createProject(page, unique("Layout drawer"));
   await page.goto(`/p/${projectId}`);
   const button = page.getByTestId("card-button");
+  await expect(button).toHaveText("Layout");
   await button.hover();
   await button.click();
   await expect(page.getByTestId("card-panel")).toBeVisible();
+  await expect(
+    page.getByTestId("card-panel").getByRole("heading", { name: "Layout", level: 2 }),
+  ).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("seen-card-drawer.png") });
 });
 

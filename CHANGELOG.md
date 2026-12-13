@@ -8,6 +8,12 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Changed
+
+- A board's Card drawer is now the Layout drawer. It says who sees the card,
+  the Drawing and Rows switch sits in the Card heading, and the sample card
+  stays in view while you scroll the drawing.
+
 ### Fixed
 
 - A filled chip stays readable while the card editor lights another chip.

@@ -41,6 +41,7 @@ import {
   DROP_ZONES,
   spotId,
   spotItem,
+  shieldedCollision,
   zoneCollision,
   zoneToward,
   type DropZone,
@@ -87,7 +88,10 @@ export function CardDrawing({
   onNear,
   onPlace,
   onMode,
+  shield,
 }: {
+  /** A box drawn over the drawing, under which no zone takes a drop. */
+  shield?: React.RefObject<HTMLElement | null>;
   items: CardItem[];
   open: string | null;
   onOpen: (id: string | null) => void;
@@ -155,6 +159,8 @@ export function CardDrawing({
       keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space"] },
     }),
   );
+
+  const collision = useMemo(() => (shield ? shieldedCollision(shield) : zoneCollision), [shield]);
 
   const nameOf = (id: string | number) => items.find((i) => i.id === id)?.name ?? "The chip";
   const zoneOf = (id: string | number | undefined) =>
@@ -257,7 +263,7 @@ export function CardDrawing({
     <DndContext
       id="ushabti-card-drawing"
       sensors={sensors}
-      collisionDetection={zoneCollision}
+      collisionDetection={collision}
       onDragStart={start}
       onDragEnd={end}
       onDragCancel={() => {

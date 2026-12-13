@@ -48,7 +48,7 @@ describe("The board for a keyboard and a screen reader", () => {
     expect(bar.element().querySelectorAll("[role=status]")).toHaveLength(1);
   });
 
-  test("the Card drawer gives the focus back to its button", async () => {
+  test("the Layout drawer gives the focus back to its button", async () => {
     await draw(project());
     const button = byTestId("card-button");
     await button.click();
@@ -58,7 +58,7 @@ describe("The board for a keyboard and a screen reader", () => {
     await expect.element(button).toHaveFocus();
 
     await button.click();
-    await page.getByRole("button", { name: "Close the card" }).click();
+    await page.getByRole("button", { name: "Close the layout" }).click();
     await expect.element(byTestId("card-panel")).not.toBeInTheDocument();
     await expect.element(button).toHaveFocus();
   });

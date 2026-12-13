@@ -190,7 +190,7 @@ and what is easy to get wrong.
   list, even when the card leaves it off, because it is what somebody pastes
   to name a task.
   A list arranges its columns in the **Columns** drawer, where a board has its
-  **Card** drawer, and it writes the same card view: a tick is a place off or
+  **Layout** drawer, and it writes the same card view: a tick is a place off or
   on, a look is a mode. So the drawer offers only the looks a row draws,
   `listLooks()`, and never Colour or Avatar alone. It always writes the list's
   own copy and never asks about the default card, because a list draws no
