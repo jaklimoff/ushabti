@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.79.0 — 2026-12-13
+
 ### Added
 
 - A lock in the description's head turns on read mode: the description reads
