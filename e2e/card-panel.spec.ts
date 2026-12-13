@@ -7,7 +7,7 @@ import { addListView, addTask, card, createProject, dragOnto, register, unique }
  */
 
 /**
- * A mouse press on the Card button, in the browser's order: pointerdown, then
+ * A mouse press on the Layout button, in the browser's order: pointerdown, then
  * click a moment later. An open drawer lies over the button, so the press is
  * sent to the button itself, and like a press in Safari it moves no focus.
  */
@@ -19,8 +19,8 @@ async function pressCardButton(page: Page) {
   await button.dispatchEvent("click", { button: 0 });
 }
 
-test.describe("Card panel", () => {
-  test("the Card button arranges the open view's card from the board", async ({
+test.describe("Layout drawer", () => {
+  test("the Layout button arranges the open view's card from the board", async ({
     page,
   }, testInfo) => {
     await register(page);
@@ -40,14 +40,23 @@ test.describe("Card panel", () => {
     const tools = page.locator('[data-testid="card-button"], [data-testid="sort-button"]');
     await expect(tools.first()).toHaveAttribute("data-testid", "card-button");
 
+    await expect(page.getByTestId("card-button")).toHaveText("Layout");
+    await expect(page.getByTestId("card-button")).toHaveAttribute(
+      "title",
+      `Arrange how ${boardName} is drawn`,
+    );
     await page.getByTestId("card-button").click();
     const panel = page.getByTestId("card-panel");
-    await expect(panel.getByRole("heading", { name: "Card" })).toBeVisible();
-    await expect(panel.getByText(`How a card reads on ${boardName}`)).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Layout", level: 2 })).toBeVisible();
+    await expect(panel.getByText(`How ${boardName} is drawn`)).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Card", level: 3 })).toBeVisible();
     const note = page.getByTestId("card-panel-note");
     await expect(note).toContainText(
-      `${boardName} follows the default card, with List and Rows. Your first change here gives ${boardName} a card of its own.`,
+      `Everyone on ${boardName} sees this card. It is the default one, also on List and Rows. Your first change gives ${boardName} its own.`,
     );
+    await expect(
+      panel.getByText("Drag a chip to move it. Click one to change how it reads."),
+    ).toBeVisible();
     await expect(note.getByRole("button", { name: "Change the default instead" })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("seen-card-panel.png") });
 
@@ -59,7 +68,7 @@ test.describe("Card panel", () => {
       .click();
     await expect(key).toHaveCount(0);
     await expect(note).toContainText(
-      `${boardName} has a card of its own. A change to the default does not reach it.`,
+      `Everyone on ${boardName} sees this card. It is ${boardName}'s own, so a change to the default does not reach it.`,
     );
     await page.screenshot({ path: testInfo.outputPath("seen-card-panel-own.png") });
 
@@ -82,12 +91,12 @@ test.describe("Card panel", () => {
     await note.getByRole("button", { name: "Use the default" }).click();
     await note.getByRole("button", { name: "Yes, use the default" }).click();
     await expect(key).toBeVisible();
-    await expect(note).toContainText("follows the default card");
+    await expect(note).toContainText("It is the default one");
 
     // The default can be edited from here too, and it names who draws it.
     await note.getByRole("button", { name: "Change the default instead" }).click();
     await expect(note).toContainText(
-      `This is the default card. ${boardName}, List and Rows draw it.`,
+      `Everyone on ${boardName}, List and Rows sees this card. It is the default one.`,
     );
     await expect(note.getByRole("button", { name: `Back to ${boardName}` })).toBeVisible();
 
@@ -101,6 +110,40 @@ test.describe("Card panel", () => {
     await page.reload();
     await expect(card(page, "Arranged on the board")).toBeVisible();
     await expect(key).toHaveCount(0);
+  });
+
+  test("the sample card stays in view while the drawing scrolls, and scrolls away in a low window", async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await register(page);
+    await createProject(page, unique("Held"));
+
+    await page.getByTestId("card-button").click();
+    const panel = page.getByTestId("card-panel");
+    const held = panel.getByTestId("card-sample-held");
+    await expect(held).toBeVisible();
+    await expect(held).not.toHaveAttribute("data-stuck");
+
+    // The drawer's body scrolls the drawing under the held card.
+    const scroll = (top: number) =>
+      held.evaluate((el, to) => {
+        const body = el.closest('[data-testid="card-panel"] > div:last-child') as HTMLElement;
+        body.scrollTop = to;
+      }, top);
+    await scroll(400);
+    await expect(held).toHaveAttribute("data-stuck", "");
+    await expect(held).toHaveCSS("border-bottom-width", "1px");
+    await expect(held).toHaveCSS("box-shadow", "none");
+    await page.screenshot({ path: testInfo.outputPath("seen-layout-scrolled.png") });
+
+    // A window under 680px high has no room to hold it.
+    await scroll(0);
+    await page.setViewportSize({ width: 1280, height: 640 });
+    await expect(held).toHaveCSS("position", "static");
+    await scroll(300);
+    await expect(held).not.toHaveAttribute("data-stuck");
+    await page.screenshot({ path: testInfo.outputPath("seen-layout-short.png") });
   });
 
   test("one board card on the stand-in task sits above the drawing", async ({ page }, testInfo) => {
@@ -217,10 +260,10 @@ test.describe("Card panel", () => {
       .evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).title));
     expect(footer.indexOf("Due")).toBe(footer.indexOf("Estimate") - 1);
 
-    // The List shape redraws it too, and a row under the pointer lights its part.
+    // The Rows shape redraws it too, and a row under the pointer lights its part.
     await panel
       .getByRole("group", { name: "Arrange the card as" })
-      .getByRole("button", { name: "List", exact: true })
+      .getByRole("button", { name: "Rows", exact: true })
       .click();
     const row = panel.getByRole("button", { name: /^Priority on the card/ });
     await row.hover();
@@ -330,10 +373,10 @@ test.describe("Card panel", () => {
       "Status reads as Filled",
     );
 
-    // A press outside puts the drawer away, and on a board the same button opens the card.
+    // A press outside puts the drawer away, and on a board the same button opens the layout.
     await page.getByTestId("view-pill").filter({ hasText: "Board" }).click();
     await expect(drawer).toHaveCount(0);
-    await expect(page.getByTestId("card-button")).toContainText("Card");
+    await expect(page.getByTestId("card-button")).toContainText("Layout");
     await page.getByTestId("card-button").click();
     await expect(page.getByTestId("card-panel")).toBeVisible();
   });

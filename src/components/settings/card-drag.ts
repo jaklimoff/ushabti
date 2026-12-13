@@ -75,6 +75,21 @@ export const zoneCollision: CollisionDetection = (args) => {
   return rectIntersection({ ...args, droppableContainers: zones });
 };
 
+/**
+ * The zones, except under a box drawn over them: the drawer's held sample
+ * covers the zones that scroll under it, and a drop nobody can see lands
+ * nowhere, so the chip goes back.
+ */
+export function shieldedCollision(shield: { current: HTMLElement | null }): CollisionDetection {
+  return (args) => {
+    const at = args.pointerCoordinates;
+    const box = shield.current?.getBoundingClientRect();
+    if (at && box && at.x >= box.left && at.x <= box.right && at.y >= box.top && at.y <= box.bottom)
+      return [];
+    return zoneCollision(args);
+  };
+}
+
 /* A chip of the order is a target of its own, beside the zone it sits in:
    landing on it moves the lifted chip along the one order. */
 const SPOT = "spot:";

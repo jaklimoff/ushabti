@@ -16,7 +16,8 @@ function namesSaid(names: string[]): string {
 }
 
 /**
- * The card editor, beside the board it arranges. One board card on the
+ * The Layout drawer: how the open view is drawn, starting with its card. The
+ * card editor sits beside the board it arranges. One board card on the
  * stand-in task sits above it, because the cards behind may hold too little
  * to show a row, and the drawing alone reads as a card twice their size. It
  * edits the open view's card, or the project's when asked to,
@@ -57,6 +58,50 @@ export function CardPanel({ onClose }: { onClose: () => void }) {
     .filter((v) => v.id !== view.id && drawsCards(v.kind) && v.cardView == null)
     .map((v) => v.name);
 
+  const note = (
+    <div className={styles.cardPanelNote} data-testid="card-panel-note">
+      {confirm.asking ? (
+        <ConfirmRow
+          question={`Use the default for ${view.name}? Its own card goes, and it draws the default again.`}
+          confirmLabel="Yes, use the default"
+          onConfirm={() => confirm.confirm(() => void resetCardView(view.id))}
+          onCancel={confirm.cancel}
+        />
+      ) : project ? (
+        <>
+          <span>
+            <strong>Everyone on {namesSaid([view.name, ...others])}</strong> sees this card. It is
+            the default one.
+          </span>
+          <Button variant="ghost" onClick={() => setOnDefault(null)}>
+            Back to {view.name}
+          </Button>
+        </>
+      ) : own ? (
+        <>
+          <span>
+            <strong>Everyone on {view.name}</strong> sees this card. It is {view.name}&apos;s own,
+            so a change to the default does not reach it.
+          </span>
+          <Button variant="ghost" onClick={confirm.ask}>
+            Use the default
+          </Button>
+        </>
+      ) : (
+        <>
+          <span>
+            <strong>Everyone on {view.name}</strong> sees this card. It is the default one
+            {others.length > 0 ? `, also on ${namesSaid(others)}` : ""}. Your first change gives{" "}
+            {view.name} its own.
+          </span>
+          <Button variant="ghost" onClick={() => setOnDefault(view.id)}>
+            Change the default instead
+          </Button>
+        </>
+      )}
+    </div>
+  );
+
   return (
     <aside
       className={`${styles.panel} ${styles.cardPanel}`}
@@ -64,70 +109,31 @@ export function CardPanel({ onClose }: { onClose: () => void }) {
       data-drawer-panel
       ref={panelRef}
       tabIndex={-1}
-      aria-label="Card"
+      aria-label="Layout"
     >
       <div className={styles.head}>
         <div className={styles.headRow}>
-          <h2 className={styles.optionName}>Card</h2>
+          <h2 className={styles.optionName}>Layout</h2>
           <span style={{ flex: 1 }} />
-          <IconButton size={28} label="Close the card" title="Close (Esc)" onClick={onClose}>
+          <IconButton size={28} label="Close the layout" title="Close (Esc)" onClick={onClose}>
             ✕
           </IconButton>
         </div>
-        <div className={styles.cardPanelSub}>How a card reads on {view.name}</div>
+        <div className={styles.cardPanelSub}>How {view.name} is drawn</div>
       </div>
 
       <div className={styles.body}>
-        <div className={styles.cardPanelNote} data-testid="card-panel-note">
-          {confirm.asking ? (
-            <ConfirmRow
-              question={`Use the default for ${view.name}? Its own card goes, and it draws the default again.`}
-              confirmLabel="Yes, use the default"
-              onConfirm={() => confirm.confirm(() => void resetCardView(view.id))}
-              onCancel={confirm.cancel}
-            />
-          ) : project ? (
-            <>
-              <span>
-                This is the default card. {namesSaid([view.name, ...others])}{" "}
-                {others.length === 0 ? "draws" : "draw"} it.
-              </span>
-              <Button variant="ghost" onClick={() => setOnDefault(null)}>
-                Back to {view.name}
-              </Button>
-            </>
-          ) : own ? (
-            <>
-              <span>
-                {view.name} has a card of its own. A change to the default does not reach it.
-              </span>
-              <Button variant="ghost" onClick={confirm.ask}>
-                Use the default
-              </Button>
-            </>
-          ) : (
-            <>
-              <span>
-                {view.name} follows the default card
-                {others.length > 0 ? `, with ${namesSaid(others)}` : ""}. Your first change here
-                gives {view.name} a card of its own.
-              </span>
-              <Button variant="ghost" onClick={() => setOnDefault(view.id)}>
-                Change the default instead
-              </Button>
-            </>
-          )}
-        </div>
-        <div className={styles.cardPanelEditor}>
+        <section className={styles.cardPanelEditor} aria-label="Card">
           {/* Keyed, so a chip menu open on one card does not stay open on the other. */}
           <CardEditor
             key={project ? "default" : view.id}
             viewId={project ? null : view.id}
             bare
             sample
+            drawer={{ note }}
             startOn={!project && view.kind === "list" ? "list" : "card"}
           />
-        </div>
+        </section>
       </div>
     </aside>
   );

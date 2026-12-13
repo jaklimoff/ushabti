@@ -275,7 +275,7 @@ describe("The Columns drawer", () => {
   test("a board still opens its card", async () => {
     const data = newProject();
     await draw(data);
-    await says(byTestId("card-button"), "Card");
+    await says(byTestId("card-button"), "Layout");
     await byTestId("card-button").click();
     await expect.element(byTestId("card-panel")).toBeVisible();
     await gone(drawer());

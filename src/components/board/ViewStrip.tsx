@@ -241,7 +241,7 @@ export function ViewStrip({
           title={
             view.kind === "list"
               ? `Choose the columns of ${view.name}`
-              : `Arrange what a card on ${view.name} carries`
+              : `Arrange how ${view.name} is drawn`
           }
           onClick={onCard}
           /* The drawer comes in its own chunk: fetch it on the way to a press. */
@@ -251,7 +251,7 @@ export function ViewStrip({
           <span className={styles.toolMark}>
             {view.kind === "list" ? <ColumnsIcon size={13} /> : <CardIcon size={13} />}
           </span>
-          <span className={styles.toolWord}>{view.kind === "list" ? "Columns" : "Card"}</span>
+          <span className={styles.toolWord}>{view.kind === "list" ? "Columns" : "Layout"}</span>
         </button>
       )}
       {view?.kind === "board" && <SortButton open={sortOpen} setOpen={setSortOpen} />}
@@ -695,7 +695,7 @@ function ViewMenu({
                 onPointerEnter={() => warmDrawer(view.kind)}
                 onFocus={() => warmDrawer(view.kind)}
               >
-                {view.kind === "list" ? "Columns" : "Card"}
+                {view.kind === "list" ? "Columns" : "Layout"}
               </button>
             )}
             <button

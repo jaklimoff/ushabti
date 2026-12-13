@@ -36,7 +36,7 @@ describe("The menu of the open view", () => {
     await draw(data);
     await openMenu("Phases");
 
-    expect(words()).toEqual(["Rename", "Card", "Copy link", "Make main", "Delete"]);
+    expect(words()).toEqual(["Rename", "Layout", "Copy link", "Make main", "Delete"]);
     const columns = page.getByRole("group", { name: "Columns by" });
     await expect.element(columns).toBeVisible();
     await expect
@@ -70,7 +70,7 @@ describe("The menu of the open view", () => {
     await expect.element(page.getByRole("group", { name: "Columns by" })).not.toBeInTheDocument();
     /* A list arranges its columns where a board arranges its card. */
     expect(words()).toContain("Columns");
-    expect(words()).not.toContain("Card");
+    expect(words()).not.toContain("Layout");
     await first.screen.unmount();
 
     const road = withPhases(newProject());
@@ -78,14 +78,14 @@ describe("The menu of the open view", () => {
     await draw(road);
     await openMenu("Phases");
     await expect.element(page.getByRole("group", { name: "Rows from" })).toBeVisible();
-    expect(words()).not.toContain("Card");
+    expect(words()).not.toContain("Layout");
   });
 
   test("Card opens the card panel", async () => {
     const data = withPhases(newProject());
     await draw(data);
     await openMenu("Phases");
-    await item("Card").click();
+    await item("Layout").click();
     await expect.element(page.getByTestId("card-button")).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -245,14 +245,14 @@ describe("Make main and Delete", () => {
     // Now it is the main view, so neither is offered.
     await pill("Phases").hover();
     await more("Phases").click();
-    expect(words()).toEqual(["Rename", "Card", "Copy link"]);
+    expect(words()).toEqual(["Rename", "Layout", "Copy link"]);
   });
 
   test("are not offered on the main view", async () => {
     const data = withPhases(newProject());
     await draw(data);
     await openMenu("Board");
-    expect(words()).toEqual(["Rename", "Card", "Copy link"]);
+    expect(words()).toEqual(["Rename", "Layout", "Copy link"]);
   });
 
   test("are not offered to a member", async () => {
@@ -260,6 +260,6 @@ describe("Make main and Delete", () => {
     data.project.role = "member";
     await draw(data);
     await openMenu("Phases");
-    expect(words()).toEqual(["Rename", "Card", "Copy link"]);
+    expect(words()).toEqual(["Rename", "Layout", "Copy link"]);
   });
 });
