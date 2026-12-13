@@ -292,15 +292,51 @@ export async function columnOrder(page: Page, columnName: string): Promise<strin
   return column(page, columnName).getByTestId("card-title").allInnerTexts();
 }
 
-/** Runs `action` and waits for the matching request to come back. */
-export async function settles(page: Page, url: RegExp, action: () => Promise<void>) {
+/**
+ * Runs `action` and waits for the write it starts to come back ok.
+ *
+ * A write that never comes, or that answers an error, fails the test here:
+ * a broken drag or save must not let the spec go on to check that nothing
+ * moved. A caller that means to be refused passes `{ refused: true }` and says
+ * why beside the call. A caller that means no write at all does not call this;
+ * it proves the quiet with `holdsStill`.
+ */
+export async function settles(
+  page: Page,
+  url: RegExp,
+  action: () => Promise<void>,
+  { refused = false }: { refused?: boolean } = {},
+) {
+  const timeout = 15_000;
   const response = page
     .waitForResponse((r) => url.test(new URL(r.url()).pathname) && r.request().method() !== "GET", {
-      timeout: 15_000,
+      timeout,
     })
-    .catch(() => null);
-  await action();
-  await response;
+    .catch(() => {
+      throw new Error(`No write to ${url} came back within ${timeout / 1000} s`);
+    });
+  const [answer] = await Promise.all([response, action()]);
+  const said = `${answer.request().method()} ${new URL(answer.url()).pathname} answered ${answer.status()}`;
+  if (refused) expect(answer.ok(), `${said}, and it should have been refused`).toBe(false);
+  else expect(answer.ok(), said).toBe(true);
+}
+
+/**
+ * Proves that something does not happen: reads `read` again and again for
+ * `ms` and fails the moment it differs from the first reading.
+ *
+ * An absence has no event to wait for, so this is the one honest fixed wait:
+ * a board that must not move is watched for a window, never slept through.
+ * It hands back the reading, which held the whole time.
+ */
+export async function holdsStill<T>(page: Page, read: () => Promise<T>, ms = 1_000): Promise<T> {
+  const first = await read();
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    await page.waitForTimeout(100);
+    expect((await read()) as unknown, "it should not have changed").toEqual(first);
+  }
+  return first;
 }
 
 export async function centreOf(page: Page, columnName: string) {
