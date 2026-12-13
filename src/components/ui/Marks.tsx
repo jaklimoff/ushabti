@@ -150,3 +150,18 @@ export function PencilIcon() {
     </svg>
   );
 }
+
+/** Read mode: shut when the description is locked, open when it is not. */
+export function LockIcon({ shut }: { shut: boolean }) {
+  return (
+    <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="none">
+      <rect x="2.4" y="5.4" width="7.2" height="5" rx="1" stroke="currentColor" strokeWidth="1.2" />
+      <path
+        d={shut ? "M4 5.4V3.8a2 2 0 014 0v1.6" : "M4 5.4V3.8a2 2 0 013.9-.6"}
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}

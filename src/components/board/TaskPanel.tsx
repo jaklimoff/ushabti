@@ -1,6 +1,15 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { api, ApiError } from "@/lib/client";
 import { reverseNameOf } from "@/lib/related";
 import { copyText } from "@/lib/clipboard";
@@ -55,7 +64,8 @@ import type {
 } from "@/lib/types";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button, IconButton } from "@/components/ui/Button";
-import { PencilIcon } from "@/components/ui/Marks";
+import { LockIcon, PencilIcon } from "@/components/ui/Marks";
+import { onReadMode, readModeOn, readModeOnServer, setReadMode } from "@/lib/read-mode";
 import { MINUTE_TICK, useNow } from "@/components/ui/useElapsed";
 import { useDismiss } from "@/components/ui/useDismiss";
 import { useMenu } from "@/components/ui/useMenu";
@@ -3051,6 +3061,12 @@ function Description({
   /* Words the server refused because the description changed under them. */
   const [mine, setMine] = useState<string | null>(null);
   const ref = useRef<TextBox>(null);
+  /* Read mode is the person's, for every task, until the tab closes. */
+  const locked = useSyncExternalStore(onReadMode, readModeOn, readModeOnServer);
+  /* A press on the locked words says why nothing types. */
+  const [asked, setAsked] = useState(false);
+  /* Edit puts the caret in the box the editor draws next. */
+  const wake = useRef(false);
   /* Another task in the panel starts the box over: a key clicked in the
      words opens it here, and nothing typed for this task may follow. */
   const [of, setOf] = useState(taskId);
@@ -3063,6 +3079,7 @@ function Description({
     setDraft(value);
     setSending(null);
     setMine(null);
+    setAsked(false);
     base.current = value;
   }
   const shown = sending ?? value;
@@ -3146,19 +3163,56 @@ function Description({
     if (words !== undefined && !ref.current?.owns?.(document.activeElement)) close(words);
   }
 
+  /* A file on its way lives in the editor, so the box stays open for it. */
+  const reading = locked && uploading === 0;
+
+  function lock() {
+    // The words typed are saved first, as a blur saves them.
+    if (owes) close();
+    setAsked(false);
+    setReadMode(true);
+  }
+  function unlock() {
+    setAsked(false);
+    wake.current = true;
+    setReadMode(false);
+  }
+
   return (
     <div className={`${styles.block} ${styles.descBlock}`}>
       <div className={styles.blockHead}>
         <Label>Description</Label>
         <span className={styles.spacer} />
-        <span className={styles.hint}>
-          {/* Shown with the focus, so the browser has the word by then.
-              The words come first, so the MD that stays holds the edge. */}
-          <span className={styles.hintWords}>{`${mod ?? "Ctrl"} + Enter saves`}</span>
-          <span className={styles.kbd} title="Written in Markdown">
-            MD
+        {reading && asked && (
+          <span className={styles.readSaid} role="status" data-testid="read-mode-said">
+            Read mode ·{" "}
+            <button type="button" className={styles.readEdit} onClick={unlock}>
+              Edit
+            </button>
           </span>
-        </span>
+        )}
+        <IconButton
+          label="Read mode"
+          title={locked ? "Edit description" : "Read mode"}
+          aria-pressed={locked}
+          disabled={uploading > 0}
+          className={`${styles.readLock} ${locked ? styles.iconButtonOn : ""}`}
+          data-testid="read-mode"
+          onClick={() => (locked ? unlock() : lock())}
+        >
+          <LockIcon shut={locked} />
+        </IconButton>
+        {/* Locked, there is nothing to save and nothing written in Markdown. */}
+        {!reading && (
+          <span className={styles.hint}>
+            {/* Shown with the focus, so the browser has the word by then.
+                The words come first, so the MD that stays holds the edge. */}
+            <span className={styles.hintWords}>{`${mod ?? "Ctrl"} + Enter saves`}</span>
+            <span className={styles.kbd} title="Written in Markdown">
+              MD
+            </span>
+          </span>
+        )}
       </div>
       {mine !== null ? (
         <ChangedWhileTyping
@@ -3171,9 +3225,24 @@ function Description({
           }}
           onTake={() => setMine(null)}
         />
+      ) : reading ? (
+        <div
+          className={`${styles.descEditor} ${styles.descLive} ${styles.descRead}`}
+          data-testid="description-read"
+          onClick={(e) => {
+            // A link, a file or a picture answers the press itself.
+            if ((e.target as Element).closest?.("a, img, video, button, summary, input")) return;
+            // Somebody selecting words to copy is reading.
+            if (window.getSelection()?.toString()) return;
+            setAsked(true);
+          }}
+        >
+          {shown.trim() && <Markdown text={shown} links={links} files={files} people={people} />}
+        </div>
       ) : (
         <MarkdownBox
           key={taskId}
+          autoFocus={() => wake.current}
           boxRef={ref}
           live
           preview={preview}
@@ -3194,6 +3263,7 @@ function Description({
           onUploaded={() => void reload()}
           onFocus={() => {
             held.current = false;
+            wake.current = false;
             setFocused(true);
           }}
           onBlur={() => {

@@ -8,6 +8,12 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Added
+
+- A lock in the description's head turns on read mode: the description reads
+  as the page draws it, a link in it opens, and a stray click or key changes
+  nothing. It holds on every task until the tab closes.
+
 ### Fixed
 
 - The face in a mention chip sits in the middle of its pill, level with the
