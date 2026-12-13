@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.80.0 — 2026-12-13
+
 - A mention chip leaves more room after the name, so the last letter no longer presses against its round end.
 - The read-mode lock sits by the word Description, with a quiet Read mode beside it while it is on. A press on the locked words answers with a strip above them and an **Edit** button.
 
