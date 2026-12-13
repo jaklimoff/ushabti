@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { PROPERTY_TYPES, VIEW_KINDS, VIEW_KIND_LABEL } from "../types";
+import { PROPERTY_TYPES, PROPERTY_TYPE_LABEL, VIEW_KINDS, VIEW_KIND_LABEL } from "../types";
 
 const read = (file: string) => readFileSync(path.resolve(process.cwd(), file), "utf8");
 
@@ -73,10 +73,12 @@ const says = (text: string, word: string) =>
 describe("the README and the guides follow the code", () => {
   const readme = read("README.md");
 
+  /* The README is read by people, so it names a type as Settings does:
+     Sprint and Tasks, never iteration and relation (USH-663). */
   it("count and name every property type", () => {
     const { count, text } = bullet(readme, "property types");
     if (count !== null) expect(count).toBe(PROPERTY_TYPES.length);
-    expect(PROPERTY_TYPES.filter((t) => !says(text, t))).toEqual([]);
+    expect(PROPERTY_TYPES.filter((t) => !says(text, PROPERTY_TYPE_LABEL[t]))).toEqual([]);
   });
 
   it("count and name every kind of view", () => {
