@@ -48,6 +48,20 @@ test("the lock holds the description still, on every task and through a reload",
   expect((await saved).ok()).toBe(true);
   await expect(lock).toHaveAttribute("aria-pressed", "true");
 
+  // The lock sits right after the label, the word beside it, and the head's right end is empty.
+  const head = page.getByText("Description", { exact: true });
+  const word = page.getByTestId("read-mode-word");
+  await expect(word).toHaveText("Read mode");
+  const [label, lockBox, wordBox] = await Promise.all([
+    head.boundingBox(),
+    lock.boundingBox(),
+    word.boundingBox(),
+  ]);
+  expect(lockBox!.x - (label!.x + label!.width)).toBeLessThan(16);
+  expect(lockBox!.x).toBeGreaterThan(label!.x);
+  expect(wordBox!.x).toBeGreaterThan(lockBox!.x + lockBox!.width - 1);
+  expect(wordBox!.x - (lockBox!.x + lockBox!.width)).toBeLessThan(16);
+
   // Locked, the words are the page's Markdown, with no editor in them.
   const read = page.getByTestId("description-read");
   await expect(read.getByTestId("markdown")).toHaveAttribute("data-rendered", "true");
@@ -66,10 +80,32 @@ test("the lock holds the description still, on every task and through a reload",
   await page.keyboard.type("oops");
   await page.keyboard.press("Backspace");
   await expect(read.locator("strong")).toHaveText("first");
-  const said = page.getByTestId("read-mode-said");
-  await expect(said).toHaveText("Read mode · Edit");
+  const said = page.getByRole("status").filter({ hasText: "Read mode is on" });
+  await expect(said).toHaveText(/Read mode is on, so this can.t be edited\.\s*Edit/);
   await expect(said).toHaveCSS("opacity", "1");
+  await expect(said).toHaveCSS("animation-name", /.+/);
+  const strip = (await said.boundingBox())!;
+  const below = (await read.boundingBox())!;
+  expect(strip.y + strip.height).toBeLessThanOrEqual(below.y + 1);
+  await expect(said.getByRole("button", { name: "Edit" }).locator("svg")).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath("seen-read-mode-said.png") });
+
+  // Escape on the strip takes it away and leaves the panel open.
+  await said.getByRole("button", { name: "Edit" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("read-mode-said")).toHaveCount(0);
+  await expect(page.getByTestId("task-title")).toHaveText("Read me");
+
+  // Pressing the lock takes it away too.
+  await read.locator("strong").click();
+  await expect(page.getByTestId("read-mode-said")).toBeVisible();
+  await lock.click();
+  await expect(page.getByTestId("read-mode-said")).toHaveCount(0);
+  await expect(page.getByTestId("read-mode-word")).toHaveCount(0);
+  await lock.click();
+  await expect(lock).toHaveAttribute("aria-pressed", "true");
+  await read.locator("strong").click();
+  await expect(page.getByTestId("read-mode-said")).toBeVisible();
 
   // A reload keeps it.
   await page.reload();
@@ -81,6 +117,9 @@ test("the lock holds the description still, on every task and through a reload",
   await expect(page.getByTestId("live-editor")).toHaveCount(0);
 
   // A link in the words opens on a click: here the key of another task, which reads locked too.
+  // The strip a stray press drew does not follow it there.
+  await page.getByTestId("description-read").locator("strong").click();
+  await expect(page.getByTestId("read-mode-said")).toBeVisible();
   await page.getByTestId("description-read").getByRole("link", { name: second.key }).click();
   await expect(page.getByTestId("task-title")).toHaveText("The second one");
   await expect(page.getByRole("button", { name: "Read mode" })).toHaveAttribute(
@@ -110,6 +149,13 @@ test("the lock holds the description still, on every task and through a reload",
     "aria-pressed",
     "false",
   );
+  // Open, the save hint holds the right end of the head, away from the lock.
+  const hint = page.getByTitle("Written in Markdown");
+  const [lockOpen, hintBox] = await Promise.all([
+    page.getByRole("button", { name: "Read mode" }).boundingBox(),
+    hint.boundingBox(),
+  ]);
+  expect(hintBox!.x - (lockOpen!.x + lockOpen!.width)).toBeGreaterThan(100);
   await page.screenshot({ path: testInfo.outputPath("seen-read-mode-edit.png") });
 
   // A new tab starts unlocked, and its first load carries neither marked nor DOMPurify.

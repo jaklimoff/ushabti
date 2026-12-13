@@ -3182,15 +3182,7 @@ function Description({
     <div className={`${styles.block} ${styles.descBlock}`}>
       <div className={styles.blockHead}>
         <Label>Description</Label>
-        <span className={styles.spacer} />
-        {reading && asked && (
-          <span className={styles.readSaid} role="status" data-testid="read-mode-said">
-            Read mode ·{" "}
-            <button type="button" className={styles.readEdit} onClick={unlock}>
-              Edit
-            </button>
-          </span>
-        )}
+        {/* By the word it locks, so it reads as part of the heading. */}
         <IconButton
           label="Read mode"
           title={locked ? "Edit description" : "Read mode"}
@@ -3202,6 +3194,12 @@ function Description({
         >
           <LockIcon shut={locked} />
         </IconButton>
+        {reading && (
+          <span className={styles.readWord} data-testid="read-mode-word">
+            Read mode
+          </span>
+        )}
+        <span className={styles.spacer} />
         {/* Locked, there is nothing to save and nothing written in Markdown. */}
         {!reading && (
           <span className={styles.hint}>
@@ -3226,19 +3224,43 @@ function Description({
           onTake={() => setMine(null)}
         />
       ) : reading ? (
-        <div
-          className={`${styles.descEditor} ${styles.descLive} ${styles.descRead}`}
-          data-testid="description-read"
-          onClick={(e) => {
-            // A link, a file or a picture answers the press itself.
-            if ((e.target as Element).closest?.("a, img, video, button, summary, input")) return;
-            // Somebody selecting words to copy is reading.
-            if (window.getSelection()?.toString()) return;
-            setAsked(true);
-          }}
-        >
-          {shown.trim() && <Markdown text={shown} links={links} files={files} people={people} />}
-        </div>
+        <>
+          {asked && (
+            <div
+              className={styles.readStrip}
+              role="status"
+              data-testid="read-mode-said"
+              onKeyDown={(e) => {
+                if (e.key !== "Escape") return;
+                // The strip is answered: the panel stays open.
+                e.preventDefault();
+                e.stopPropagation();
+                setAsked(false);
+              }}
+            >
+              <span className={styles.readStripWords}>
+                Read mode is on, so this can&apos;t be edited.
+              </span>
+              <Button variant="ghost" className={styles.readEdit} onClick={unlock}>
+                <PencilIcon />
+                Edit
+              </Button>
+            </div>
+          )}
+          <div
+            className={`${styles.descEditor} ${styles.descLive} ${styles.descRead}`}
+            data-testid="description-read"
+            onClick={(e) => {
+              // A link, a file or a picture answers the press itself.
+              if ((e.target as Element).closest?.("a, img, video, button, summary, input")) return;
+              // Somebody selecting words to copy is reading.
+              if (window.getSelection()?.toString()) return;
+              setAsked(true);
+            }}
+          >
+            {shown.trim() && <Markdown text={shown} links={links} files={files} people={people} />}
+          </div>
+        </>
       ) : (
         <MarkdownBox
           key={taskId}
