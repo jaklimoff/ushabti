@@ -111,6 +111,7 @@ function ValueChip({ chip }: { chip: CardChip }) {
       data-tip={chip.tip}
       data-testid="card-chip"
       data-item={chip.item}
+      data-fill={chip.fill ? "" : undefined}
       onPointerEnter={
         wordless
           ? (e) => {
