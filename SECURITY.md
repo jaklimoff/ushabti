@@ -35,11 +35,14 @@ report:
   back in is a reset link. The count is held in memory, at most 10,000 keys, so a restart
   forgets it and a second process counts separately. It slows a guess; it does
   not stop a botnet. Put Ushabti behind a proxy that limits requests as well.
-- **Nothing in the app caps the size of a request body.** Next reads a route's
-  body whole. Cap it at the proxy: 10 MB fits the largest thing anybody sends,
-  a 5 MB import, with room to spare. The Caddyfile and the nginx block in the
-  self-host guide both do. Attachments go straight to the bucket and never
-  cross it.
+- **The app caps a request body, but only once a route reads it.** A JSON
+  body stops at 1 MiB and an import at 5 MB plus its envelope: the server
+  reads the stream and answers 413 at the cap, whether or not the request
+  says its length. What reaches the server before a route reads it, and the
+  number of such requests at once, is the proxy's to cap: 10 MB fits the
+  largest thing anybody sends, a 5 MB import, with room to spare. The
+  Caddyfile and the nginx block in the self-host guide both do. Attachments
+  go straight to the bucket and never cross it.
 - **One address is often many people.** Behind one NAT — an office, a VPN, a
   school — everybody shares the address, so ten failures from one desk block
   sign-in, sign-up, agent tokens and reset links for all of them for ten

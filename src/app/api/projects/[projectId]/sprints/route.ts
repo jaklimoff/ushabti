@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { byPos } from "@/lib/order";
 import { projects, properties, propertyOptions, views } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import { adminOnly, broadcast, clientIdOf, guard, json, route } from "@/lib/api";
+import { adminOnly, broadcast, clientIdOf, guard, json, optionalBody, route } from "@/lib/api";
 import { CADENCE_DEFAULT, firstSprints, readCadenceInput } from "@/lib/cadence";
 import { nextPaletteColor } from "@/lib/colors";
 import { todayIn } from "@/lib/day";
@@ -129,18 +129,7 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
 
 /** The body, which may be empty: a press with no answers takes the defaults. */
 async function readSetUp(req: Request): Promise<{ length: number; startAt: string | null }> {
-  const text = await req.text();
-  let input: { length?: unknown; startAt?: unknown } = {};
-  if (text.trim()) {
-    try {
-      input = JSON.parse(text) as typeof input;
-    } catch {
-      throw new HttpError(400, "The request body must be JSON.");
-    }
-    if (!input || typeof input !== "object") {
-      throw new HttpError(400, "The request body must be an object.");
-    }
-  }
+  const input = (await optionalBody<{ length?: unknown; startAt?: unknown }>(req)) ?? {};
   const read = readCadenceInput({ length: input.length });
   if ("error" in read) throw new HttpError(400, read.error);
   let startAt: string | null = null;
