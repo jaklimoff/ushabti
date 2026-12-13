@@ -354,7 +354,8 @@ test.describe("A date rule that names a window of days", () => {
     // A name this server does not know is refused in one line, and nothing
     // is saved: a zone that quietly became UTC would move every card.
     await zone.fill("Europe/Atlantis");
-    await settles(page, zoneSaved, () => zone.blur());
+    // Refused on purpose: the server does not know the zone.
+    await settles(page, zoneSaved, () => zone.blur(), { refused: true });
     await expect(page.getByTestId("toast")).toContainText("No time zone is called Europe/Atlantis");
     await page.reload();
     await expect(zone).toHaveValue("UTC");
