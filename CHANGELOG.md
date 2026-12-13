@@ -38,6 +38,13 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
   key link or a mention chip written by hand in the text is plain text or a
   plain link now, and cannot open a stranger's page dressed as a task.
 
+### Security
+
+- The demo seed refuses to run with `NODE_ENV=production`, and on a database
+  that holds accounts other than the demo's, unless it is given `--anyway`.
+- `.env.example` no longer sets `POSTGRES_PASSWORD=change-me`, so a copy of it
+  makes `docker-compose.prod.yml` stop and ask for a password.
+
 ## 0.77.0 — 2026-12-13
 
 ### Changed

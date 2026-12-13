@@ -7,7 +7,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 unset USHABTI_URL USHABTI_TOKEN PROMO_URL
 
-seed() { docker compose exec -T app npm run db:seed >/dev/null; }
+# --anyway, because a developer's own board holds accounts of its own and
+# this only ever reaches the local one.
+seed() { docker compose exec -T app npm run db:seed -- --anyway >/dev/null; }
 
 seed
 node scripts/record-demo.mjs
