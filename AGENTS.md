@@ -735,6 +735,14 @@ and what is easy to get wrong.
   the sanitiser together, and `Markdown` imports it only after it mounts, so
   no first load carries marked or DOMPurify. `task-keys.ts` stays free of
   marked, because the board and the live box read it.
+- **Read mode is the person's, and lasts the tab.** The lock in the
+  description's head draws the words as the page's `Markdown`, so a stray
+  click or key changes nothing and a link opens. A lock on the task would be
+  a fixed field, and it would stand in the agents' way, so it is one switch
+  in `sessionStorage`, read by `src/lib/read-mode.ts`, for every task: a
+  reload keeps it and a new tab starts open, so a lock forgotten costs one
+  click and never a day. A press on the locked words says so by the lock,
+  with **Edit**. Nothing reaches the server.
 - **A fold is the person's; a view's starting fold is only where a browser
   starts.** `views.config.startFolded` names the options whose columns a
   browser draws folded while it has never folded or opened a column on that

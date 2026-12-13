@@ -2793,3 +2793,34 @@
   font-size: var(--t-micro);
   color: var(--text-meta);
 }
+
+/* Read mode: the description as the page draws it, so a link opens, and
+   nothing in it takes the caret. */
+.descLive.descRead {
+  cursor: default;
+  background: transparent;
+  border-color: transparent;
+}
+.descRead:empty {
+  min-height: 42px;
+}
+
+.readLock {
+  align-self: center;
+}
+
+/* Why nothing types, by the lock that did it. */
+.readSaid {
+  font-size: var(--t-chip);
+  color: var(--text-meta);
+  animation: var(--fade-in-keyframes) 140ms var(--ease);
+}
+.readEdit {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent-soft);
+  cursor: pointer;
+  text-decoration: underline;
+}
