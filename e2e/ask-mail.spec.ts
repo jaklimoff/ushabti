@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addTask, createProject, inDatabase, letterTo, register, unique } from "./helpers";
+import {
+  addTask,
+  createProject,
+  holdsStill,
+  inDatabase,
+  letterTo,
+  register,
+  unique,
+} from "./helpers";
 import { smtpReceiver } from "../src/lib/__tests__/smtp";
 
 /**
@@ -191,9 +199,10 @@ function mailOn() {
         // The ask is still taken once; it simply goes to nobody.
         await askedAgo(runId, 16);
         await untilTaken(page, projectId, runId);
-        // The send would follow the claim at once; give it room to arrive.
-        await page.waitForTimeout(2_000);
-        expect(mail.letters.filter((l) => l.to.includes(account.email))).toEqual([]);
+        // The send would follow the claim at once, so no letter comes in that time.
+        const letters = () =>
+          Promise.resolve(mail.letters.filter((l) => l.to.includes(account.email)).length);
+        expect(await holdsStill(page, letters, 2_000)).toBe(0);
       } finally {
         await mail.stop();
       }

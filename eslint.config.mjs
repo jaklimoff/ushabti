@@ -48,9 +48,9 @@ export default tseslint.config(
     ...playwright.configs["flat/recommended"],
     rules: {
       ...playwright.configs["flat/recommended"].rules,
-      // A drag has an animation. The suite must let it finish before it looks
-      // at the result, and there is no event that says "the card stopped".
-      "playwright/no-wait-for-timeout": "off",
+      // A spec waits for an event, never a time. The few waits that have no
+      // event, as a drag's animation, say why on their own line.
+      "playwright/no-wait-for-timeout": "error",
       "playwright/no-conditional-in-test": "off",
     },
   },

@@ -258,14 +258,17 @@ export async function dragCard(
       from.x + ((target.x - from.x) * i) / steps,
       from.y + ((target.y - from.y) * i) / steps,
     );
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- the pointer moves at a hand's pace, so the drag sees each step
     if (i % 6 === 0) await page.waitForTimeout(24);
   }
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- a drag has an animation, and nothing says the card stopped
   await page.waitForTimeout(140);
 
   // The board updates the moment the card is dropped, so a test that reloads
   // straight afterwards can outrun the write. Wait for the server to answer.
   if (wrote) await settles(page, wrote, () => page.mouse.up());
   else await page.mouse.up();
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- a drag has an animation, and nothing says the card stopped
   await page.waitForTimeout(220);
 }
 
@@ -333,6 +336,7 @@ export async function holdsStill<T>(page: Page, read: () => Promise<T>, ms = 1_0
   const first = await read();
   const until = Date.now() + ms;
   while (Date.now() < until) {
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- an absence has no event; this is the one window that watches for it
     await page.waitForTimeout(100);
     expect((await read()) as unknown, "it should not have changed").toEqual(first);
   }
@@ -482,10 +486,13 @@ export async function dragOnto(page: Page, handle: Locator, target: Locator, wro
       start.x + ((end.x - start.x) * i) / steps,
       start.y + ((end.y - start.y) * i) / steps,
     );
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- the pointer moves at a hand's pace, so the drag sees each step
     if (i % 5 === 0) await page.waitForTimeout(24);
   }
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- a drag has an animation, and nothing says the card stopped
   await page.waitForTimeout(140);
   await settles(page, wrote, () => page.mouse.up());
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- a drag has an animation, and nothing says the card stopped
   await page.waitForTimeout(220);
 }
 

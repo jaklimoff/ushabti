@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addListView, columnPill, createProject, register, unique } from "./helpers";
+import { addListView, columnPill, createProject, holdsStill, register, unique } from "./helpers";
 
 /**
  * A mention chip stands a little taller than the line it sits on. A card
@@ -81,8 +81,21 @@ async function setUp(page: Page) {
     const pill = columnPill(page, "Todo");
     if (await pill.isVisible()) await pill.click();
     await expect(plain).toBeInViewport({ timeout: 1000 });
-    await page.waitForTimeout(300);
-    await expect(plain).toBeInViewport({ timeout: 100 });
+    // The page's own start must not scroll it away again.
+    const inView = () =>
+      plain.evaluate(
+        (el) =>
+          new Promise<boolean>((done) => {
+            const seen = new IntersectionObserver(([entry]) => {
+              seen.disconnect();
+              done(entry.isIntersecting);
+            });
+            seen.observe(el);
+          }),
+        null,
+        { timeout: 100 },
+      );
+    expect(await holdsStill(page, inView, 300)).toBe(true);
   }).toPass();
 }
 
