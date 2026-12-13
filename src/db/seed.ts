@@ -440,6 +440,6 @@ async function seedAgent(projectId: string, ownerId: string) {
 const refused = await main();
 await pool.end();
 if (refused) {
-  console.error(refused);
+  process.stderr.write(`${refused}\n`);
   process.exitCode = 1;
 }
