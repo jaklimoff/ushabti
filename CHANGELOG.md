@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.77.0 — 2026-12-13
+
 ### Changed
 
 - **The quick start runs the shipped image, not the dev server.** The README and the site's _Run it_ page start with one downloaded `docker-compose.prod.yml`, a password and `docker compose -f docker-compose.prod.yml up -d`, with no clone. They say that plain `http` keeps you signed in only at `localhost` in Chrome and Firefox. The development compose now comes under _Work on Ushabti_, marked as not for keeping data, and holds the demo seed.
