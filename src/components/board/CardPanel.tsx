@@ -4,9 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { CardEditor } from "@/components/settings/CardViewPanel";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
+import {
+  BOARD_WIDTH_DEFAULT,
+  BOARD_WIDTH_MAX,
+  BOARD_WIDTH_MIN,
+  BOARD_WIDTH_STEP,
+} from "@/lib/board-width";
 import { drawsCards } from "@/lib/types";
 import { isTyping } from "./keys";
-import { useBoard } from "./store";
+import { useBoard, useBoardActions } from "./store";
 import styles from "./panel.module.css";
 
 /** "A", "A and B", "A, B and C". */
@@ -123,6 +129,7 @@ export function CardPanel({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className={styles.body}>
+        {view.kind === "board" && <BoardWidth viewName={view.name} />}
         <section className={styles.cardPanelEditor} aria-label="Card">
           {/* Keyed, so a chip menu open on one card does not stay open on the other. */}
           <CardEditor
@@ -136,5 +143,76 @@ export function CardPanel({ onClose }: { onClose: () => void }) {
         </section>
       </div>
     </aside>
+  );
+}
+
+/** Where the default stands on the track, as a share of it. */
+const DEFAULT_AT = (BOARD_WIDTH_DEFAULT - BOARD_WIDTH_MIN) / (BOARD_WIDTH_MAX - BOARD_WIDTH_MIN);
+
+/**
+ * How wide the columns of this board are, for the person looking. It is
+ * theirs, kept in their lens, so the line under it says so. The columns
+ * follow the slider at once, and the lens is written only when it is let go:
+ * a write a step would be twenty writes a drag. CSS hides it on a phone,
+ * where one column is the width of the screen.
+ */
+function BoardWidth({ viewName }: { viewName: string }) {
+  const { boardWidth } = useBoard();
+  const { drawBoardWidth, setBoardWidth } = useBoardActions();
+  const input = useRef<HTMLInputElement>(null);
+
+  /* React's onChange is the input event, a step at a time. The native change
+     is the release, and the one the lens is written on. */
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    const release = () => void setBoardWidth(Number(el.value));
+    el.addEventListener("change", release);
+    return () => el.removeEventListener("change", release);
+  }, [setBoardWidth]);
+
+  const at = (boardWidth - BOARD_WIDTH_MIN) / (BOARD_WIDTH_MAX - BOARD_WIDTH_MIN);
+  const off = boardWidth !== BOARD_WIDTH_DEFAULT;
+
+  return (
+    <section className={styles.boardSection} aria-label="Board" data-testid="layout-board">
+      <h3 className={styles.layoutSectionName}>Board</h3>
+      <div className={styles.widthRow}>
+        <label className={styles.widthLabel} htmlFor="board-column-width">
+          Column width
+        </label>
+        <div
+          className={styles.widthTrack}
+          style={{ "--at": at, "--default-at": DEFAULT_AT } as React.CSSProperties}
+        >
+          {off && <span className={styles.widthNotch} data-testid="width-notch" aria-hidden />}
+          <input
+            ref={input}
+            id="board-column-width"
+            className={styles.widthSlider}
+            type="range"
+            min={BOARD_WIDTH_MIN}
+            max={BOARD_WIDTH_MAX}
+            step={BOARD_WIDTH_STEP}
+            value={boardWidth}
+            aria-valuetext={`${boardWidth}px`}
+            onChange={(event) => drawBoardWidth(Number(event.currentTarget.value))}
+          />
+        </div>
+        <output className={`${styles.widthValue} mono`} htmlFor="board-column-width">
+          {boardWidth}px
+        </output>
+      </div>
+      <div className={styles.cardPanelNote}>
+        <span>
+          <strong>Only you</strong> see this width, and only on {viewName}.
+        </span>
+        {off && (
+          <Button variant="ghost" onClick={() => void setBoardWidth(BOARD_WIDTH_DEFAULT)}>
+            Reset my width
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }

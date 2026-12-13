@@ -575,6 +575,12 @@ export type ViewDTO = {
    */
   lensWidths: ColumnWidths;
   /**
+   * How wide the person asking draws the columns of this board, in pixels,
+   * read afresh by `readLensBoardWidth`. Kept in the lens beside the order, so
+   * an agent reads the default here. A list ignores it.
+   */
+  lensBoardWidth: number;
+  /**
    * The options of the grouping property whose columns start folded, in the
    * option order. Only where a browser that never folded on this view starts:
    * a fold of the person's own wins.

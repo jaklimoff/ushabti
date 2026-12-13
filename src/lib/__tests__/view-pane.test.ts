@@ -115,6 +115,7 @@ function view(kind: ViewKind, rules: FilterRule[] = [], lens: FilterRule[] = [])
     sort: null,
     lensSort: null,
     lensWidths: {},
+    lensBoardWidth: 272,
     startFolded: [],
     nested: false,
     cardView: null,

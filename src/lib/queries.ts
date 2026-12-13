@@ -70,6 +70,7 @@ import { isRelease } from "./changelog";
 import { readSprintBy } from "./sprints";
 import { readLensSort, readSort } from "./sort";
 import { readLensWidths } from "./list-view";
+import { readLensBoardWidth } from "./board-width";
 import { isId } from "./ids";
 import {
   MORE,
@@ -1202,6 +1203,7 @@ export function toViewDTO(row: ViewRow, propertyList: PropertyDTO[], lens?: unkn
     sort: readSort((row.config as { sort?: unknown } | null)?.sort, propertyList),
     lensSort: readLensSort(lens, propertyList),
     lensWidths: readLensWidths(lens, propertyList),
+    lensBoardWidth: readLensBoardWidth(lens),
     startFolded: readStartFolded(
       (row.config as { startFolded?: unknown } | null)?.startFolded,
       row.groupById,

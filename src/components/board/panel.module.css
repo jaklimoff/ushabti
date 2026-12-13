@@ -2238,6 +2238,138 @@
   padding: 12px 16px 16px;
 }
 
+/* How wide my columns are: the Layout drawer's Board section, above Card. */
+.boardSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* A phone draws one column the width of the screen, so there is no width to pick. */
+@media (max-width: 560px) {
+  .boardSection {
+    display: none;
+  }
+}
+
+.layoutSectionName {
+  margin: 0;
+  font-size: var(--t-ui);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.widthRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.widthLabel {
+  flex: none;
+  font-size: var(--t-small);
+  color: var(--text);
+}
+
+/* The track is drawn here, behind a native range whose own track is clear,
+   so the notch at the default sits on the track and under the thumb. The
+   thumb is 16 wide, so its centre runs from 8 to the width less 8. */
+.widthTrack {
+  --thumb: 16px;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+}
+
+.widthTrack::before,
+.widthTrack::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.widthTrack::before {
+  left: 0;
+  right: 0;
+  background: var(--line-strong);
+}
+
+.widthTrack::after {
+  left: 0;
+  width: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at));
+  background: var(--accent);
+}
+
+.widthNotch {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--default-at) - 1px);
+  width: 2px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 1px;
+  background: var(--text-meta);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.widthSlider {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  border-radius: 4px;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.widthSlider::-webkit-slider-runnable-track {
+  height: 24px;
+  background: transparent;
+}
+
+.widthSlider::-moz-range-track {
+  height: 24px;
+  background: transparent;
+}
+
+.widthSlider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--text);
+  border: 2px solid var(--accent);
+}
+
+.widthSlider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text);
+  border: 2px solid var(--accent);
+}
+
+.widthValue {
+  flex: none;
+  min-width: 48px;
+  text-align: right;
+  font-size: var(--t-small);
+  color: var(--text);
+}
+
 /* ------------------------------------------------------------------ */
 /* The Columns drawer: the Card drawer's sibling on a list              */
 /* ------------------------------------------------------------------ */

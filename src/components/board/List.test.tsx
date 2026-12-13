@@ -107,6 +107,7 @@ function serving(data: BoardData): Answer {
         sort: null,
         lensSort: null,
         lensWidths: {},
+        lensBoardWidth: 272,
         startFolded: [],
         cardView: null,
       };

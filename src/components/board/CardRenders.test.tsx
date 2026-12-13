@@ -293,6 +293,30 @@ describe("on a board of two hundred cards", () => {
     await settle();
     expect(new Set(drawn)).toEqual(new Set([tasks[4].id]));
   });
+
+  test("moving the column width slider and letting it go draws no card", async () => {
+    const { data } = board();
+    await draw(data, "card");
+    await page.getByTestId("card-button").click();
+    const slider = page.getByRole("slider", { name: "Column width" });
+    await expect.element(slider).toBeVisible();
+    await settle();
+    drawn.length = 0;
+
+    const el = slider.element() as HTMLInputElement;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    for (const value of [280, 288, 296, 304, 336]) {
+      set.call(el, String(value));
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((done) => requestAnimationFrame(done));
+    }
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(page.getByTestId("column").first().element().getBoundingClientRect().width).toBe(336);
+    // The drawer's sample card is no card of the board, and may draw for the write.
+    const ids = new Set(data.tasks.map((t) => t.id));
+    expect(drawn.filter((id) => ids.has(id))).toEqual([]);
+  });
 });
 
 describe("on a list of two hundred rows", () => {

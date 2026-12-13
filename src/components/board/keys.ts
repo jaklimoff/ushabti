@@ -11,9 +11,10 @@ export function isTyping(target: EventTarget | null): boolean {
   if (!element) return false;
   /* A box that a key just closed is already off the page when the key reaches
      the window, and WebKit then calls it not editable. CodeMirror's box is
-     still inside its editor, so that is asked too. */
+     still inside its editor, so that is asked too. A slider takes no words:
+     its keys are arrows, so Escape after touching one still closes a drawer. */
   return (
-    element.tagName === "INPUT" ||
+    (element.tagName === "INPUT" && (element as HTMLInputElement).type !== "range") ||
     element.tagName === "TEXTAREA" ||
     element.isContentEditable ||
     !!element.closest?.(".cm-editor")

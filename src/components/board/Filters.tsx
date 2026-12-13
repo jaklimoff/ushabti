@@ -122,18 +122,23 @@ const ASK: Record<PropertyType, string> = {
  * says here what the write it owes would have been; see `useSaveOnLeave`.
  * The team's rules are patched onto the view and mine are put on my lens,
  * which is the only difference between the two. A lens is put whole, so mine
- * carry my order and my widths with them, or a tab closed on the box would
+ * carry my order, my widths and my board width with them, or a tab closed on the box would
  * take them away.
  */
 function viewSend(viewId: string, rules: FilterRule[]): LeaveSend {
   return { method: "PATCH", url: `/api/views/${viewId}`, body: { filters: { rules } } };
 }
 
-function lensSend(view: ViewDTO, rules: FilterRule[]): LeaveSend {
+export function lensSend(view: ViewDTO, rules: FilterRule[]): LeaveSend {
   return {
     method: "PUT",
     url: `/api/views/${view.id}/lens`,
-    body: { filters: { rules }, sort: view.lensSort, widths: view.lensWidths },
+    body: {
+      filters: { rules },
+      sort: view.lensSort,
+      widths: view.lensWidths,
+      board: { width: view.lensBoardWidth },
+    },
   };
 }
 

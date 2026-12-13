@@ -249,9 +249,18 @@ and what is easy to get wrong.
   wins over the view's while it exists, and the store's `sort` is that one
   answer, so everything that orders or holds still asks it and a board holds
   still only for the person whose order it is. A lens is put whole, so every
-  write of it — the rules, the order, the widths, and the filter box's
-  `useSaveOnLeave` — carries all three; a write that left one out would take
-  it away.
+  write of it — the rules, the order, the widths, the board width, and the
+  filter box's `useSaveOnLeave` — carries all four; a write that left one out
+  would take it away. The lens writes go out one at a time, in order, because
+  a slider walked with the arrows puts one a key.
+  The board width is how wide one person draws a board's open columns,
+  `board: { width }`, read afresh by `readLensBoardWidth()` in
+  `src/lib/board-width.ts`: off the range or the step reads as the nearest
+  width the slider can stand on, and anything else as 272. It is one
+  variable, `--column-w`, on the board canvas, never a prop of a column or a
+  card, so the slider in the Layout drawer moves no card. The slider draws as
+  it moves and writes on its release. A folded column keeps its 40, and a
+  phone ignores it. A lens of the default width alone is deleted.
   The widths a person drags a list's columns to sit in the lens too, as
   `widths`, read afresh by `readLensWidths()`, for the same reason as the
   order: what fits one screen does not fit the next. They are shares of the
@@ -262,7 +271,8 @@ and what is easy to get wrong.
   and stops at their floor. The page listens for the release, not the edge,
   because an edge that missed it kept resizing under a plain hover. Promote
   leaves the widths in the lens, and Clear leaves them alone, because they
-  hide and order nothing.
+  hide and order nothing. The board width stays through both, for the same
+  reason.
   **Save for everyone** moves the order with the rules in the one transaction
   it already has. `pressSort()` is the one place a press is worked out against
   the view's order: mine never repeats the view's, and a press that would fall
