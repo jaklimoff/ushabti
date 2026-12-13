@@ -24,6 +24,9 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- A crash on a reset or an invite page no longer writes the link's token
+  into the server log. The log names the page as `/reset/…` or `/invite/…`,
+  so whoever reads it cannot open the account or join the project.
 - The server stops reading a request body at a fixed size: 1 MiB for a JSON
   body and 5 MB for an import, answered 413, even when the request does not
   say its length. Before, anybody could send sign-in a body of any size and

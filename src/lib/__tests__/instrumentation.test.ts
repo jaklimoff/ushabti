@@ -145,4 +145,22 @@ describe("onRequestError", () => {
       error: "boom",
     });
   });
+
+  it("logs a reset page's path without its token or its query", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await onRequestError(
+      new Error("boom"),
+      { path: "/reset/ushr_s3cr3tt0ken?t=ushr_s3cr3tt0ken", method: "GET", headers: {} },
+      {
+        routerKind: "App Router",
+        routePath: "/reset/[token]",
+        routeType: "render",
+        renderSource: "react-server-components",
+        revalidateReason: undefined,
+      },
+    );
+    const line = error.mock.calls[0][0] as string;
+    expect(JSON.parse(line)).toMatchObject({ path: "/reset/…", route: "/reset/[token]" });
+    expect(line).not.toContain("ushr_s3cr3tt0ken");
+  });
 });

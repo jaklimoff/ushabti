@@ -1,5 +1,6 @@
 import type { Instrumentation } from "next";
 import { log } from "./lib/log";
+import { loggablePath } from "./lib/log-path";
 
 /**
  * Runs once as the server starts.
@@ -60,7 +61,7 @@ export const onRequestError: Instrumentation.onRequestError = (err, request, con
   const digest = (err as { digest?: unknown } | null)?.digest;
   log("error", "request", {
     method: request.method,
-    path: request.path,
+    path: loggablePath(request.path),
     route: context.routePath,
     routeType: context.routeType,
     digest: typeof digest === "string" ? digest : undefined,

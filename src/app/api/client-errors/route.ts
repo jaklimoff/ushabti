@@ -2,6 +2,7 @@ import { refuseIfLimited, requireActor, requireUser } from "@/lib/auth";
 import { body, humanOnly, route } from "@/lib/api";
 import { CLIENT_ERROR_LIMITS } from "@/lib/client-error";
 import { log } from "@/lib/log";
+import { loggablePath } from "@/lib/log-path";
 import { clientErrorsByUser, limiter } from "@/lib/rate-limit";
 import { requestId } from "@/lib/via";
 
@@ -25,6 +26,8 @@ export const POST = route(async (req: Request) => {
     const value = (input as Record<string, unknown> | null)?.[name];
     if (typeof value === "string" && value) fields[name] = value.slice(0, max);
   }
+  /* A browser of an older release still sends the token itself. */
+  if (fields.path) fields.path = loggablePath(fields.path);
   log("error", "client", { id: requestId(), user: user.id, ...fields });
   return new Response(null, { status: 204 });
 });

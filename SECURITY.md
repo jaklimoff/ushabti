@@ -100,6 +100,20 @@ report:
   per calling address, and a refused send is written as "Could not email". That
   slows a relay; it does not stop one made of many addresses. Close sign-up
   (`USHABTI_SIGNUP=closed`) once your team is in, before you set `SMTP_URL`.
+- **Sign-up says when an email already has an account.** Sign-in and
+  **Forgot password?** never say whether an email is known, but sign-up
+  answers `409` for one that is taken, because a person who mistyped or forgot
+  they joined needs to be told. So a stranger can learn whether an address
+  has an account. Every refused sign-up spends one of the address's ten tries
+  in ten minutes, which slows a walk through a list of emails; it does not
+  stop one made of many addresses. Close sign-up once your team is in.
+- **A file's bytes are checked once, when the uploader says it is ready.**
+  The browser puts a file straight into the bucket with a link good for ten
+  minutes, signed for one key, one type and one length. The server checks
+  the bytes when the uploader reports the upload done, and not again. Until
+  the link runs out, the uploader can put other bytes of the same type and
+  size under the same key, past that check. Only the uploader holds the
+  link, and they can already change the task's text.
 - **Every member of a project sees everything in it.** There are no per-field or
   per-task permissions.
 - **A woken agent obeys what members write.** `board.mjs watch` hands the
