@@ -8,6 +8,11 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Fixed
+
+- The face in a mention chip sits in the middle of its pill, level with the
+  name, in a comment, the description and a card. It used to hang low.
+
 ## 0.78.0 — 2026-12-13
 
 ### Added
