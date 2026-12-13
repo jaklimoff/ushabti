@@ -121,18 +121,84 @@ export function crossSite(req: Request): boolean {
   return from.toLowerCase() !== to.toLowerCase();
 }
 
-/* Every route reads its fields off an object; a body of `null`, a number or
-   an array would throw on the first read and answer 500. */
-export async function body<T = Record<string, unknown>>(req: Request): Promise<T> {
+/** The largest JSON body a route reads. The largest field is a 20,000
+ * character text, which is at most 80 KB of UTF-8, so this leaves room. */
+export const MAX_BODY_BYTES = 1024 * 1024;
+
+const BODY_TOO_LARGE = "That request is larger than 1 MB.";
+
+/**
+ * The bytes of a body, up to `max`, refused with 413 past it.
+ *
+ * It reads the stream and stops at the cap, because `Content-Length` is a
+ * claim: a chunked body or an HTTP/2 one need not carry it, and `req.json()`
+ * would hold whatever arrives. A length that says too much is refused before
+ * anything is read.
+ */
+export async function readCapped(
+  req: Request,
+  max: number,
+  tooLarge: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const said = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(said) && said > max) throw new HttpError(413, tooLarge);
+  if (!req.body) return new Uint8Array(0);
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      throw new HttpError(413, tooLarge);
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return all;
+}
+
+async function bodyText(req: Request): Promise<string> {
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = await readCapped(req, MAX_BODY_BYTES, BODY_TOO_LARGE);
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(400, "The request body must be JSON.");
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+function asObject<T>(text: string): T {
   let parsed: unknown;
   try {
-    parsed = await req.json();
+    parsed = JSON.parse(text);
   } catch {
     throw new HttpError(400, "The request body must be JSON.");
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
     throw new HttpError(400, "The body must be a JSON object.");
   return parsed as T;
+}
+
+/* Every route reads its fields off an object; a body of `null`, a number or
+   an array would throw on the first read and answer 500. */
+export async function body<T = Record<string, unknown>>(req: Request): Promise<T> {
+  return asObject<T>(await bodyText(req));
+}
+
+/** As `body`, for a route whose body may be left out: an empty one reads as
+ * null, so the route can take its defaults. */
+export async function optionalBody<T = Record<string, unknown>>(req: Request): Promise<T | null> {
+  const text = await bodyText(req);
+  return text.trim() ? asObject<T>(text) : null;
 }
 
 export function str(

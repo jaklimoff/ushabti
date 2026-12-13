@@ -24,6 +24,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Fixed
 
+- The server stops reading a request body at a fixed size: 1 MiB for a JSON
+  body and 5 MB for an import, answered 413, even when the request does not
+  say its length. Before, anybody could send sign-in a body of any size and
+  the server held all of it.
 - A filled chip stays readable while the card editor lights another chip.
   It steps back onto the plain chip ground, as the other chips do.
 - Text on the board loads no image from another site. Such an image shows

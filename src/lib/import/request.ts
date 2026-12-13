@@ -1,5 +1,5 @@
 import "server-only";
-import { HttpError } from "@/lib/auth";
+import { HttpError, readCapped } from "@/lib/api";
 import type { MappingAsk } from "./plan";
 import { readExport } from "./read";
 import { MAX_FILE_BYTES, TOO_LARGE, type SourceBoard } from "./source";
@@ -23,16 +23,20 @@ const ENVELOPE_BYTES = 64 * 1024;
 export type ImportRequest = { board: SourceBoard; ask: MappingAsk };
 
 export async function readImportRequest(req: Request): Promise<ImportRequest> {
-  /* Before the body is read, not after. `formData()` holds the whole request
-     in memory, so a file nobody may send has to be refused by its header. */
-  const length = Number(req.headers.get("content-length") ?? "0");
-  if (Number.isFinite(length) && length > MAX_FILE_BYTES + ENVELOPE_BYTES) {
-    throw new HttpError(413, TOO_LARGE);
+  /* `formData()` holds the whole request in memory, so the bytes are read
+     first, up to the cap, whether or not the request says its length. */
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = await readCapped(req, MAX_FILE_BYTES + ENVELOPE_BYTES, TOO_LARGE);
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(400, "Send the export as a file.");
   }
 
   let form: FormData;
   try {
-    form = await req.formData();
+    const type = req.headers.get("content-type") ?? "";
+    form = await new Response(bytes, { headers: { "content-type": type } }).formData();
   } catch {
     throw new HttpError(400, "Send the export as a file.");
   }

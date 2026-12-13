@@ -83,7 +83,8 @@ TLS, the forwarded headers, a cap on the request body, and an event stream that 
 
 ```text title="Caddyfile"
 tasks.example.com {
-	# Next reads a route's body whole and caps nothing. 10 MB fits a 5 MB import.
+	# The app stops a body at 1 MiB, or 5 MB for an import, once a route reads it.
+	# Cap it here too, before it reaches the app. 10 MB fits a 5 MB import.
 	request_body {
 		max_size 10MB
 	}
@@ -116,7 +117,8 @@ server {
     ssl_certificate     /etc/letsencrypt/live/tasks.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/tasks.example.com/privkey.pem;
 
-    # Next reads a route's body whole and caps nothing. 10 MB fits a 5 MB import.
+    # The app stops a body at 1 MiB, or 5 MB for an import, once a route reads it.
+    # Cap it here too, before it reaches the app. 10 MB fits a 5 MB import.
     client_max_body_size 10m;
 
     proxy_http_version 1.1;
