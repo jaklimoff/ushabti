@@ -465,16 +465,28 @@ body.ushabti-resizing * {
   height: 2.2em;
   margin-right: 0.56em;
   border-radius: 50%;
-  /* The bottom of the face on the bottom of the letters, so it stands inside
-     the pill, centred on the name. The baseline an inline-flex box is set
-     by is its own small initials, which hung it under the line. */
-  vertical-align: text-bottom;
+  /* The pill is the content area of the name's font, so its centre sits
+     half of ascent less descent above the baseline. The face's baseline is
+     the strut below, a line of the name's own size, centred in the face: so
+     the face's centre lands on the pill's in any font, with no number for
+     it. Text-bottom put the face on the descenders and hung it low. */
+  vertical-align: baseline;
   font-family: var(--font-sans);
   font-size: 0.5em;
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0;
   user-select: none;
+}
+/* The first flex item gives an inline-flex box its baseline. Twice the
+   face's letters is the name's size, and a line height of 1 makes its box
+   the em square, centred as the face is. */
+[data-mention-face]::before {
+  content: "\200b";
+  width: 0;
+  overflow: hidden;
+  font-size: 2em;
+  line-height: 1;
 }
 [data-tone="former"] [data-mention-face] {
   opacity: 0.5;
