@@ -7,7 +7,7 @@ vi.mock("next/headers", () => import("@/test/headers"));
 
 const { db } = await import("@/db");
 const { viewLenses } = await import("@/db/schema");
-const { api, board, ok, person, project } = await import("@/test/route");
+const { api, board, join, ok, person, project } = await import("@/test/route");
 
 /*
  * What the lens routes refuse, keep and read back. Each test here was a test
@@ -24,6 +24,7 @@ type View = {
   sort: unknown;
   lensSort: unknown;
   lensWidths: Record<string, number>;
+  lensBoardWidth: number;
 };
 
 const CLASH = "The view already filters Priority. Remove it for everyone first.";
@@ -52,6 +53,7 @@ async function savedLens(viewId: string) {
     rules: unknown[];
     sort?: unknown;
     widths?: unknown;
+    board?: unknown;
   } | null;
 }
 
@@ -226,5 +228,92 @@ describe("An order in a lens", () => {
     );
     await ok(me.del(`/api/properties/${effort.id}`));
     expect((await viewNow()).lensWidths).toEqual({});
+  });
+});
+
+/* How wide a person draws a board's columns lives in their lens too, beside
+   the rules, the order and the widths, and is read afresh the same way. */
+describe("A board width in a lens", () => {
+  it("is kept alone, read back, and leaves no row at the default", async () => {
+    const { me, view, viewNow } = await setUp();
+    expect((await viewNow()).lensBoardWidth).toBe(272);
+
+    await ok(
+      me.put(`/api/views/${view.id}/lens`, { filters: { rules: [] }, board: { width: 336 } }),
+    );
+    expect(await savedLens(view.id)).toEqual({ rules: [], board: { width: 336 } });
+    expect((await viewNow()).lensBoardWidth).toBe(336);
+
+    // The default alone is no lens.
+    await ok(
+      me.put(`/api/views/${view.id}/lens`, { filters: { rules: [] }, board: { width: 272 } }),
+    );
+    expect(await savedLens(view.id)).toBeNull();
+  });
+
+  it("reads a width off the range or the step as the nearest valid one, and junk as 272", async () => {
+    const { me, view, viewNow } = await setUp();
+    const put = (board: unknown) =>
+      ok(me.put(`/api/views/${view.id}/lens`, { filters: { rules: [] }, board }));
+
+    for (const [sent, read] of [
+      [999, 400],
+      [12, 240],
+      [341, 344],
+      [339, 336],
+    ] as const) {
+      await put({ width: sent });
+      expect((await viewNow()).lensBoardWidth).toBe(read);
+    }
+    for (const junk of [{ width: "wide" }, { width: null }, "336", [336], { width: Infinity }]) {
+      await put(junk);
+      expect((await viewNow()).lensBoardWidth).toBe(272);
+      expect(await savedLens(view.id)).toBeNull();
+    }
+
+    // A row written by hand with junk, past the route, reads as the default.
+    await put({ width: 336 });
+    await db
+      .update(viewLenses)
+      .set({ filters: { rules: [], board: { width: "huge" } } })
+      .where(eq(viewLenses.viewId, view.id));
+    expect((await viewNow()).lensBoardWidth).toBe(272);
+    await db
+      .update(viewLenses)
+      .set({ filters: { rules: [], board: { width: 1000 } } })
+      .where(eq(viewLenses.viewId, view.id));
+    expect((await viewNow()).lensBoardWidth).toBe(400);
+  });
+
+  it("stays through Save for everyone, and only the person who set it sees it", async () => {
+    const { owner, project: p, me, view, property, option, viewNow } = await setUp();
+    const priority = property("Priority");
+    const mine = { propertyId: priority.id, op: "is", values: [option("Priority", "High")] };
+    await ok(
+      me.put(`/api/views/${view.id}/lens`, {
+        filters: { rules: [mine] },
+        sort: { columnId: "_title", direction: "asc" },
+        board: { width: 336 },
+      }),
+    );
+    await ok(me.post(`/api/views/${view.id}/lens/promote`));
+    const promoted = await viewNow();
+    expect(promoted.filters.rules).toEqual([mine]);
+    expect(promoted.lens.rules).toEqual([]);
+    expect(promoted.lensBoardWidth).toBe(336);
+    expect(await savedLens(view.id)).toEqual({ rules: [], board: { width: 336 } });
+
+    // Another view of the same board reads the default.
+    await ok(
+      me.post(`/api/projects/${p.id}/views`, { name: "Second", groupById: property("Status").id }),
+    );
+    const views = (await board(owner, p.id)).views as (View & { name: string })[];
+    expect(views.find((v) => v.name === "Second")!.lensBoardWidth).toBe(272);
+
+    // Another person on the same view reads the default.
+    const other = await person("Lens Other");
+    await join(p.id, other, "member");
+    const theirs = (await board(other, p.id)).views as View[];
+    expect(theirs.find((v) => v.id === view.id)!.lensBoardWidth).toBe(272);
   });
 });

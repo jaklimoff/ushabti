@@ -279,7 +279,14 @@ export function BoardCanvas({
     controlRun,
     notify,
     user,
+    boardWidth,
   } = useBoard();
+  /* One variable on the canvas, so the width reaches every column without a
+     prop: a card holds still while the slider moves. */
+  const widthStyle = useMemo(
+    () => ({ "--column-w": `${boardWidth}px` }) as React.CSSProperties,
+    [boardWidth],
+  );
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [activeColumnId, setActiveColumnId] = useState<string | null>(null);
   const [preview, setPreview] = useState<BoardColumn[] | null>(null);
@@ -829,6 +836,7 @@ export function BoardCanvas({
         <div
           className={styles.canvas}
           data-testid="board-canvas"
+          style={widthStyle}
           ref={scrollRef}
           onFocus={onCardFocus}
           onKeyDown={onCardKeys}
@@ -888,7 +896,7 @@ export function BoardCanvas({
           />
         )}
         {activeColumn && (
-          <div className={styles.column} style={{ boxShadow: "var(--shadow-drag)" }}>
+          <div className={styles.column} style={{ ...widthStyle, boxShadow: "var(--shadow-drag)" }}>
             <div className={styles.colHead}>
               <span style={{ width: 10 }} />
               <span className={styles.colTitle}>
@@ -920,7 +928,7 @@ function AddColumn() {
   }
 
   return (
-    <div className={styles.addColumn}>
+    <div className={styles.addColumn} data-testid="add-column">
       {adding ? (
         <div className={styles.addColumnForm}>
           <input

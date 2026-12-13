@@ -8,6 +8,12 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Added
+
+- A board's columns can be made wider or narrower with **Column width** in
+  the Layout drawer, from 240 to 400 pixels. The width is yours and kept per
+  board, so nobody else's board changes. **Reset my width** puts 272 back.
+
 ### Changed
 
 - A board's Card drawer is now the Layout drawer. It says who sees the card,

@@ -889,11 +889,13 @@
 
 /* ------------------------------------------------------------- columns */
 
+/* How wide an open column is, for the person looking: `--column-w` is set on
+   the canvas from their lens. A folded column keeps its own 40. */
 .column {
   display: flex;
   flex-direction: column;
-  width: 272px;
-  flex: 0 0 272px;
+  width: var(--column-w, 272px);
+  flex: 0 0 var(--column-w, 272px);
   min-height: 0;
   background: var(--bg-column);
   /* A tray, not a box: no border, only a faint ring inside, so the cards
@@ -1833,8 +1835,8 @@ button.cardParent:hover .cardParentTitle {
 .addColumn {
   display: flex;
   flex-direction: column;
-  width: 272px;
-  flex: 0 0 272px;
+  width: var(--column-w, 272px);
+  flex: 0 0 var(--column-w, 272px);
   align-self: flex-start;
 }
 

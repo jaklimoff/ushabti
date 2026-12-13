@@ -4,6 +4,7 @@ import { viewLenses, views } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { body, guard, humanOnly, json, readId, route } from "@/lib/api";
 import { clashOf, clashSaid, filtersTooBig, readFilters } from "@/lib/filters";
+import { BOARD_WIDTH_DEFAULT, readLensBoardWidth } from "@/lib/board-width";
 import { readLensWidths } from "@/lib/list-view";
 import { loadProperties } from "@/lib/queries";
 import { readSort } from "@/lib/sort";
@@ -11,10 +12,11 @@ import { readSort } from "@/lib/sort";
 type Ctx = { params: Promise<{ viewId: string }> };
 
 /**
- * The rules this person added to this view, the order they picked and the
- * widths they dragged the columns of a list to. Nobody else reads them.
+ * The rules this person added to this view, the order they picked, the
+ * widths they dragged the columns of a list to and how wide they draw the
+ * columns of a board. Nobody else reads them.
  *
- * It puts the whole lens: `filters`, `sort` and `widths` together. A lens is
+ * It puts the whole lens: `filters`, `sort`, `widths` and `board` together. A lens is
  * one row, and a write that left a part out would take that part away. The
  * order and the widths are kept in the row's `filters` beside the rules, so
  * the lens stays one row.
@@ -23,7 +25,7 @@ type Ctx = { params: Promise<{ viewId: string }> };
  * about it would wake every other browser to fetch a board that has not
  * moved — and the stream is for what the team shares.
  *
- * An empty lens — no rule, no order and no width — removes the row rather
+ * An empty lens — no rule, no order, no width and the default board width — removes the row rather
  * than saving an empty one, so a person who cleared all three leaves nothing
  * behind.
  *
@@ -49,7 +51,12 @@ export const PUT = route<Ctx>(async (req, ctx) => {
   // Only a person has a screen of their own to narrow.
   humanOnly(user);
 
-  const input = await body<{ filters?: unknown; sort?: unknown; widths?: unknown }>(req);
+  const input = await body<{
+    filters?: unknown;
+    sort?: unknown;
+    widths?: unknown;
+    board?: unknown;
+  }>(req);
   const properties = await loadProperties(view.projectId);
   // The same reading the board does, so a rule this cannot make sense of is
   // dropped here rather than saved and ignored for ever afterwards.
@@ -59,6 +66,8 @@ export const PUT = route<Ctx>(async (req, ctx) => {
   const sort = readSort(input.sort, properties);
   const widths = readLensWidths({ widths: input.widths }, properties);
   const wide = Object.keys(widths).length > 0;
+  const boardWidth = readLensBoardWidth({ board: input.board });
+  const sized = boardWidth !== BOARD_WIDTH_DEFAULT;
 
   /* One property, one rule, whoever asked. The view's rules are read afresh
      here too, so what this compares against is what the screen shows.
@@ -68,7 +77,7 @@ export const PUT = route<Ctx>(async (req, ctx) => {
   const clash = clashOf(ofView, filters, properties);
   if (clash) throw new HttpError(409, clashSaid(clash));
 
-  if (filters.rules.length === 0 && !sort && !wide) {
+  if (filters.rules.length === 0 && !sort && !wide && !sized) {
     await db
       .delete(viewLenses)
       .where(and(eq(viewLenses.userId, user.id), eq(viewLenses.viewId, viewId)));
@@ -77,7 +86,12 @@ export const PUT = route<Ctx>(async (req, ctx) => {
 
   // Only a lens that holds an order or a width says so, so a lens of rules
   // reads as it always did.
-  const lens = { ...filters, ...(sort ? { sort } : {}), ...(wide ? { widths } : {}) };
+  const lens = {
+    ...filters,
+    ...(sort ? { sort } : {}),
+    ...(wide ? { widths } : {}),
+    ...(sized ? { board: { width: boardWidth } } : {}),
+  };
   await db
     .insert(viewLenses)
     .values({ userId: user.id, viewId, filters: lens })

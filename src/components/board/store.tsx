@@ -83,6 +83,7 @@ import type { OptionIcon } from "@/lib/option-icons";
 import type { ShipDone, ShipRest } from "@/lib/ship";
 import { personOf } from "@/lib/people";
 import { landedAfter } from "@/lib/landed";
+import { BOARD_WIDTH_DEFAULT, boardWidthOf } from "@/lib/board-width";
 import { planMove, rowOrder, type MovePlan, type Ranked, type RowRanks } from "@/lib/row-order";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import { Toasts, useToasts, type Notify, type Toast } from "@/components/ui/Toasts";
@@ -149,6 +150,15 @@ type Store = {
   lensWidths: ColumnWidths;
   /** Writes the widths of my columns on this view, in my lens. */
   setWidths: (widths: ColumnWidths) => Promise<void>;
+  /**
+   * How wide this board's columns are drawn for me: the slider's while it is
+   * held, and my lens's otherwise. Only I see it.
+   */
+  boardWidth: number;
+  /** Draws the columns at a width while the slider moves, and writes nothing. */
+  drawBoardWidth: (width: number) => void;
+  /** Writes how wide I draw this board's columns, in my lens. */
+  setBoardWidth: (width: number) => Promise<void>;
   /** Writes the order of the view, for everybody. */
   setViewSort: (sort: ViewSort | null) => Promise<void>;
   /** Every row of the card this view draws, in order, with its property. */
@@ -397,6 +407,8 @@ const ACTION_KEYS = [
   "promoteLens",
   "setSort",
   "setWidths",
+  "drawBoardWidth",
+  "setBoardWidth",
   "setViewSort",
   "setCardView",
   "resetCardView",
@@ -999,6 +1011,12 @@ export function BoardProvider({
   const viewSort = view?.sort ?? null;
   const lensSort = view?.lensSort ?? null;
   const lensWidths = view?.lensWidths ?? NO_WIDTHS;
+  /* The slider's width, for the view it was moved on, until it is let go. */
+  const [widthDraft, setWidthDraft] = useState<{ viewId: string; width: number } | null>(null);
+  const boardWidth =
+    widthDraft && widthDraft.viewId === view?.id
+      ? widthDraft.width
+      : (view?.lensBoardWidth ?? BOARD_WIDTH_DEFAULT);
   /* Mine wins while it exists, exactly as the lens is the last word on what
      this screen shows. */
   const sort = lensSort ?? viewSort;
@@ -1723,29 +1741,40 @@ export function BoardProvider({
    * changes one screen, so no other browser is told. The board still redraws
    * here at once, because the view it belongs to is carrying it.
    *
-   * The route puts the whole lens, so my rules, my order and my widths
-   * always go together: a write that left one out would take it away.
+   * The route puts the whole lens, so my rules, my order, my widths and my
+   * board width always go together: a write that left one out would take it
+   * away.
    */
+  const lensLine = useRef<Promise<unknown>>(Promise.resolve());
   const putLens = useCallback(
     async (
       id: string,
       rules: FilterRule[],
       lensSort: ViewSort | null,
       lensWidths: ColumnWidths,
+      lensBoardWidth: number,
     ) => {
       setData((current) => ({
         ...current,
         views: current.views.map((v) =>
-          v.id === id ? { ...v, lens: { rules }, lensSort, lensWidths } : v,
+          v.id === id ? { ...v, lens: { rules }, lensSort, lensWidths, lensBoardWidth } : v,
         ),
       }));
-      await guarded(async () => {
-        await tracked.put(`/api/views/${id}/lens`, {
-          filters: { rules },
-          sort: lensSort,
-          widths: lensWidths,
-        });
-      });
+      /* One at a time, in the order they were made. A slider walked with the
+         arrows puts a lens a key, and two puts in flight can land the wrong
+         way round and keep a width the screen has already left. */
+      const turn = lensLine.current.then(() =>
+        guarded(async () => {
+          await tracked.put(`/api/views/${id}/lens`, {
+            filters: { rules },
+            sort: lensSort,
+            widths: lensWidths,
+            board: { width: lensBoardWidth },
+          });
+        }),
+      );
+      lensLine.current = turn.catch(() => undefined);
+      await turn;
     },
     [guarded, tracked],
   );
@@ -1753,7 +1782,7 @@ export function BoardProvider({
   const setLens = useCallback<Store["setLens"]>(
     async (rules) => {
       if (!view) return;
-      await putLens(view.id, rules, view.lensSort, view.lensWidths);
+      await putLens(view.id, rules, view.lensSort, view.lensWidths, view.lensBoardWidth);
     },
     [putLens, view],
   );
@@ -1788,18 +1817,18 @@ export function BoardProvider({
     });
   }, [data.properties, guarded, notify, refresh, tracked, view]);
 
-  /* Clear takes away what narrows and orders the screen. The widths stay:
-     they hide nothing, and nobody pressing Clear on a filter meant to lose
+  /* Clear takes away what narrows and orders the screen. The widths, of a
+     list's columns and of a board's, stay: they hide nothing, and nobody pressing Clear on a filter meant to lose
      the columns they dragged. */
   const clearLens = useCallback<Store["clearLens"]>(async () => {
     if (!view) return;
-    await putLens(view.id, [], null, view.lensWidths);
+    await putLens(view.id, [], null, view.lensWidths, view.lensBoardWidth);
   }, [putLens, view]);
 
   const setSort = useCallback<Store["setSort"]>(
     async (next) => {
       if (!view) return;
-      await putLens(view.id, view.lens.rules, next, view.lensWidths);
+      await putLens(view.id, view.lens.rules, next, view.lensWidths, view.lensBoardWidth);
     },
     [putLens, view],
   );
@@ -1807,7 +1836,26 @@ export function BoardProvider({
   const setWidths = useCallback<Store["setWidths"]>(
     async (next) => {
       if (!view) return;
-      await putLens(view.id, view.lens.rules, view.lensSort, next);
+      await putLens(view.id, view.lens.rules, view.lensSort, next, view.lensBoardWidth);
+    },
+    [putLens, view],
+  );
+
+  const drawBoardWidth = useCallback<Store["drawBoardWidth"]>(
+    (width) => {
+      if (!view) return;
+      setWidthDraft({ viewId: view.id, width: boardWidthOf(width) });
+    },
+    [view],
+  );
+
+  const setBoardWidth = useCallback<Store["setBoardWidth"]>(
+    async (width) => {
+      if (!view) return;
+      setWidthDraft(null);
+      const next = boardWidthOf(width);
+      if (next === view.lensBoardWidth) return;
+      await putLens(view.id, view.lens.rules, view.lensSort, view.lensWidths, next);
     },
     [putLens, view],
   );
@@ -2079,6 +2127,8 @@ export function BoardProvider({
     promoteLens,
     setSort,
     setWidths,
+    drawBoardWidth,
+    setBoardWidth,
     setViewSort,
     setCardView,
     resetCardView,
@@ -2143,6 +2193,7 @@ export function BoardProvider({
       viewSort,
       lensSort,
       lensWidths,
+      boardWidth,
       cardItems: items,
       cardItemsOf,
       keys,
@@ -2167,6 +2218,7 @@ export function BoardProvider({
       viewSort,
       lensSort,
       lensWidths,
+      boardWidth,
       items,
       cardItemsOf,
       keys,
