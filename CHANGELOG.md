@@ -26,6 +26,10 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 - A filled chip stays readable while the card editor lights another chip.
   It steps back onto the plain chip ground, as the other chips do.
+- Text on the board loads no image from another site. Such an image shows
+  as a link to it, so opening a task tells no stranger who read it. A task
+  key link or a mention chip written by hand in the text is plain text or a
+  plain link now, and cannot open a stranger's page dressed as a task.
 
 ## 0.77.0 — 2026-12-13
 

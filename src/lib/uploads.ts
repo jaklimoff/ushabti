@@ -62,13 +62,16 @@ export function lookOf(file: FileFacts): FileLook {
 
 /**
  * The HTML that draws a file, or null when the image marked draws is right.
- * The caller sanitises it, as it does all markdown.
+ * The caller sanitises it, as it does all markdown. `mark` is the renderer's
+ * own mark, written first, by which the sanitiser keeps its `data-*`
+ * attributes.
  */
-export function fileHtml(file: FileFacts): string | null {
+export function fileHtml(file: FileFacts, mark = ""): string | null {
   const look = lookOf(file);
   const src = `/api/attachments/${file.id}`;
   if (look.kind === "image") return null;
-  if (look.kind === "removed") return `<span data-file-removed="">${escapeHtml(look.words)}</span>`;
+  if (look.kind === "removed")
+    return `<span${mark} data-file-removed="">${escapeHtml(look.words)}</span>`;
   if (look.kind === "video")
     return `<video controls preload="metadata" src="${src}" title="${escapeHtml(look.name)}"></video>`;
   return `<a href="${src}">${escapeHtml(look.words)}</a>`;

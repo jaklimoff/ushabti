@@ -31,8 +31,24 @@ const escapeHtml = (s: string) =>
  * drawn over the app.
  */
 export function taskBox({ checked }: { checked: boolean }): string {
-  return `<span data-task-box role="checkbox" aria-checked="${checked ? "true" : "false"}" aria-disabled="true"></span> `;
+  return `<span${mine()} data-task-box role="checkbox" aria-checked="${checked ? "true" : "false"}" aria-disabled="true"></span> `;
 }
+
+/*
+ * The sanitiser drops every `data-*` attribute somebody wrote, because one
+ * can fake a task link or a mention chip. It keeps the renderer's own by this
+ * mark: a secret the caller makes for one render, which no text can guess,
+ * and which the sanitiser takes off again. A render is synchronous, so the
+ * mark of one cannot reach another.
+ *
+ * The mark is always the first attribute, and the sanitiser keeps it only
+ * there. A tag left open in text that marked passes raw, inside a `<kbd>` or
+ * across a block, can swallow a tag drawn after it, and the swallowed tag's
+ * attributes then join the open one. The open tag's own attributes come
+ * first, so the mark is never first on a tag somebody wrote.
+ */
+let own = "";
+const mine = () => (own ? ` data-own="${own}"` : "");
 
 const markdown = new Marked(
   { gfm: true, breaks: true },
@@ -42,7 +58,7 @@ const markdown = new Marked(
         name: "taskKey",
         renderer(token) {
           const { text, key, href } = token as unknown as TaskKeyToken;
-          return `<a href="${escapeHtml(href)}" data-task-key="${escapeHtml(key)}">${escapeHtml(text)}</a>`;
+          return `<a${mine()} href="${escapeHtml(href)}" data-task-key="${escapeHtml(key)}">${escapeHtml(text)}</a>`;
         },
       },
       {
@@ -53,9 +69,9 @@ const markdown = new Marked(
           const { chip } = token as unknown as MentionToken;
           const tip = chip.tone === "former" ? LEFT_TIP : chip.name;
           return (
-            `<span data-mention="${escapeHtml(chip.id)}" data-tone="${chip.tone}"` +
+            `<span${mine()} data-mention="${escapeHtml(chip.id)}" data-tone="${chip.tone}"` +
             ` data-written="${escapeHtml(chip.written)}" title="${escapeHtml(tip)}">` +
-            `<span data-mention-face="" aria-hidden="true">${escapeHtml(faceOf(chip))}</span>` +
+            `<span${mine()} data-mention-face="" aria-hidden="true">${escapeHtml(faceOf(chip))}</span>` +
             `${escapeHtml(chip.name)}</span>`
           );
         },
@@ -80,8 +96,26 @@ const CLOSES = /^<\/(a|code|pre)\s*>/i;
  *
  * `files` is the task's own file list. A file the markdown names is drawn by
  * its mime from there, never by its address; see `uploads.ts`.
+ *
+ * `mark` is the secret the sanitiser keeps the renderer's own `data-*`
+ * attributes by; with none, they carry no mark.
  */
 export function renderMarkdown(
+  text: string,
+  links?: TaskLinks | null,
+  files?: Iterable<FileFacts> | null,
+  mentions?: MentionsIn | null,
+  mark = "",
+): string {
+  own = mark;
+  try {
+    return render(text, links, files, mentions);
+  } finally {
+    own = "";
+  }
+}
+
+function render(
   text: string,
   links?: TaskLinks | null,
   files?: Iterable<FileFacts> | null,
@@ -153,7 +187,7 @@ function drawFiles(tokens: Token[], files: Iterable<FileFacts>) {
     if (token.type !== "image") return;
     const id = attachmentIdOf((token as Tokens.Image).href);
     const file = id ? byId.get(id.toLowerCase()) : undefined;
-    const html = file ? fileHtml(file) : null;
+    const html = file ? fileHtml(file, mine()) : null;
     if (html === null) return;
     const drawn: Tokens.HTML = {
       type: "html",
@@ -175,7 +209,10 @@ function quietRemovedTags(token: Tokens.HTML, byId: Map<string, FileFacts>) {
     const id = attachmentIdOf(tag.src);
     const file = id ? byId.get(id.toLowerCase()) : undefined;
     if (!file || lookOf(file).kind !== "removed") continue;
-    text = text.slice(0, tag.index) + fileHtml(file)! + text.slice(tag.index + tag.written.length);
+    text =
+      text.slice(0, tag.index) +
+      fileHtml(file, mine())! +
+      text.slice(tag.index + tag.written.length);
   }
   token.text = text;
 }
