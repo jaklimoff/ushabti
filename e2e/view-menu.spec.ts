@@ -32,7 +32,7 @@ test.describe("View menu", () => {
     const menu = page.getByRole("menu", { name: "More for Priorities" });
     await expect(menu.getByRole("menuitem")).toHaveText([
       "Rename",
-      "Card",
+      "Layout",
       "Copy link",
       "Make main",
       "Delete",
@@ -75,5 +75,59 @@ test.describe("View menu", () => {
     await page.reload();
     await expect(pill("Board")).toBeVisible();
     await expect(pill("Stages")).toHaveCount(0);
+  });
+
+  test("a double click on a pill renames it, and a drag never does", async ({ page }, testInfo) => {
+    await register(page);
+    const projectId = await createProject(page, unique("Twice"));
+    const board = (await (await page.request.get(`/api/projects/${projectId}/board`)).json()) as {
+      properties: { id: string; name: string }[];
+    };
+    const priority = board.properties.find((p) => p.name === "Priority")!;
+    for (const name of ["Priorities", "Later"]) {
+      const made = await page.request.post(`/api/projects/${projectId}/views`, {
+        data: { name, kind: "board", groupById: priority.id },
+      });
+      expect(made.status()).toBe(201);
+    }
+    await page.reload();
+    const pill = (name: string) => page.getByTestId("view-pill").filter({ hasText: name });
+    const box = (name: string) => page.getByRole("textbox", { name: `Name of the view ${name}` });
+
+    // The open view: the same box ⋯ → Rename opens, and Enter saves.
+    await expect(pill("Board")).toHaveAttribute("aria-current", "true");
+    await pill("Board").dblclick();
+    await expect(box("Board")).toBeFocused();
+    await box("Board").fill("Stages");
+    await page.keyboard.press("Enter");
+    await expect(pill("Stages")).toBeFocused();
+
+    // Another view: the double click picks it and opens its box. Escape puts
+    // the name back.
+    await pill("Priorities").dblclick();
+    await expect(pill("Priorities")).toHaveCount(0);
+    await expect(box("Priorities")).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath("seen-view-double-click.png") });
+    await page.keyboard.type("Gone");
+    await page.keyboard.press("Escape");
+    await expect(pill("Priorities")).toHaveAttribute("aria-current", "true");
+
+    // A press that drags the pill is no rename, even as the second of two.
+    const at = (await pill("Later").boundingBox())!;
+    const x = at.x + at.width / 2;
+    const y = at.y + at.height / 2;
+    await page.mouse.click(x, y);
+    await expect(pill("Later")).toHaveAttribute("aria-current", "true");
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.move(x - 20, y, { steps: 4 });
+    await page.mouse.move(x - 40, y, { steps: 4 });
+    await page.mouse.up({ clickCount: 2 });
+    await expect(page.getByRole("textbox", { name: /^Name of the view/ })).toHaveCount(0);
+    await expect(pill("Later")).toBeVisible();
+
+    // The name survives a reload, because it is the menu's own write.
+    await page.reload();
+    await expect(pill("Stages")).toBeVisible();
+    await expect(pill("Priorities")).toBeVisible();
   });
 });

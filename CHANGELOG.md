@@ -10,6 +10,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ### Added
 
+- A double click on a view's pill renames it, in the same box **⋯ → Rename**
+  opens. On another view's pill it opens that view first.
 - A board's columns can be made wider or narrower with **Column width** in
   the Layout drawer, from 240 to 400 pixels. The width is yours and kept per
   board, so nobody else's board changes. **Reset my width** puts 272 back.
