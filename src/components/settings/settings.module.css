@@ -2109,11 +2109,21 @@ label.act > input {
   color: var(--text-meta);
 }
 
+/* A filled chip paints its fill and ink inline, so grey alone would leave
+   grey words on a grey fill. It steps back onto the ground every other chip
+   stands on. */
+.previewCards[data-lighting] [data-testid="card-chip"][data-fill]:not([data-lit]),
+.sampleCard[data-lighting] [data-testid="card-chip"][data-fill]:not([data-lit]) {
+  background: var(--bg-chip) !important;
+  color: var(--text-meta) !important;
+}
+
 .previewCards [data-testid="card-chip"],
 .sampleCard [data-testid="card-chip"] {
   transition:
     filter 140ms var(--ease),
-    color 140ms var(--ease);
+    color 140ms var(--ease),
+    background-color 140ms var(--ease);
 }
 
 /* ---- a page under another page --------------------------------------- */

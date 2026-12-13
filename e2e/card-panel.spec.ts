@@ -231,6 +231,69 @@ test.describe("Card panel", () => {
     await page.screenshot({ path: testInfo.outputPath("seen-card-panel-list.png") });
   });
 
+  test("a filled chip stays readable while another chip is lit", async ({ page }, testInfo) => {
+    await register(page);
+    await createProject(page, unique("Filled"));
+    await addTask(page, "Todo", "Filled on the board");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("task-panel")).toHaveCount(0);
+
+    await page.getByTestId("card-button").click();
+    const panel = page.getByTestId("card-panel");
+    const sample = panel.getByTestId("card-sample");
+    const priority = panel.getByRole("button", { name: /^Priority, / });
+    const id = (await priority.getAttribute("data-item"))!;
+    await priority.click();
+    await page
+      .getByRole("dialog", { name: "Priority on the card" })
+      .getByRole("button", { name: "Filled" })
+      .click();
+    await page.keyboard.press("Escape");
+    await page.mouse.move(0, 0);
+
+    const chip = sample.locator(`[data-item="${id}"]`);
+    await expect(chip).toHaveAttribute("data-fill", "");
+    const look = () =>
+      chip.evaluate(async (el) => {
+        // A colour read in the middle of its transition is neither end.
+        await Promise.all(el.getAnimations().map((a) => a.finished));
+        const probe = document.createElement("span");
+        probe.style.background = "var(--bg-chip)";
+        probe.style.color = "var(--text-meta)";
+        el.appendChild(probe);
+        const want = getComputedStyle(probe);
+        const got = getComputedStyle(el);
+        const out = {
+          background: got.backgroundColor,
+          color: got.color,
+          ground: want.backgroundColor,
+          meta: want.color,
+        };
+        probe.remove();
+        return out;
+      });
+    // Its own look, read while it is the one lit.
+    await priority.hover();
+    await expect(chip).toHaveAttribute("data-lit", "");
+    const own = await look();
+    expect(own.background).not.toBe(own.ground);
+
+    // Another chip lit: the filled one steps back onto the chip ground.
+    await panel.getByRole("button", { name: /^Task ID, / }).hover();
+    await expect(chip).not.toHaveAttribute("data-lit");
+    await expect(sample).toHaveAttribute("data-lighting", "");
+    await expect.poll(async () => (await look()).background).toBe(own.ground);
+    expect((await look()).color).toBe(own.meta);
+    await page.screenshot({ path: testInfo.outputPath("seen-card-panel-filled-back.png") });
+
+    // Lit itself, it keeps its own fill and ink.
+    await priority.hover();
+    await expect(chip).toHaveAttribute("data-lit", "");
+    await expect.poll(async () => (await look()).background).toBe(own.background);
+    expect((await look()).color).toBe(own.color);
+    await page.screenshot({ path: testInfo.outputPath("seen-card-panel-filled-lit.png") });
+  });
+
   test("a list opens its Columns, and a board its card", async ({ page }, testInfo) => {
     await register(page);
     await createProject(page, unique("Columns"));

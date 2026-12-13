@@ -8,6 +8,11 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+### Fixed
+
+- A filled chip stays readable while the card editor lights another chip.
+  It steps back onto the plain chip ground, as the other chips do.
+
 ## 0.77.0 — 2026-12-13
 
 ### Changed

@@ -368,6 +368,72 @@ describe("The card view preview", () => {
   });
 });
 
+describe("A filled chip while another is lit", () => {
+  /* What a colour computes to, read off a span that wears it. */
+  function computed(host: Element, prop: "background" | "color", value: string) {
+    const probe = document.createElement("span");
+    probe.style[prop] = value;
+    host.appendChild(probe);
+    const got =
+      prop === "background"
+        ? getComputedStyle(probe).backgroundColor
+        : getComputedStyle(probe).color;
+    probe.remove();
+    return got;
+  }
+
+  test.each([
+    { where: "Settings → Card's preview cards", settings: <CardEditor />, box: "preview" },
+    { where: "the drawer's sample card", settings: <CardEditor bare sample />, box: "sample" },
+  ])(
+    "in $where it steps back onto the chip ground, and keeps its fill while lit",
+    async ({ settings, box }) => {
+      const data = newProject();
+      withTask(data, "Filled", { Status: "Todo", Priority: "Urgent" });
+      const priority = data.properties.find((p) => p.name === "Priority")!;
+      const urgent = priority.options!.find((o) => o.name === "Urgent")!;
+      data.cardView!.rows[priority.id] = { ...data.cardView!.rows[priority.id]!, mode: "fill" };
+      await draw(data, settings);
+      const host = (
+        box === "sample"
+          ? byTestId("card-sample")
+          : page.getByRole("complementary", { name: "What a card looks like" })
+      ).element();
+      const chip = host.querySelector(`[data-item="${priority.id}"]`) as HTMLElement;
+      const onBoard = card("Filled")
+        .element()
+        .querySelector(`[data-item="${priority.id}"]`) as HTMLElement;
+      expect(chip.hasAttribute("data-fill")).toBe(true);
+      const fill = getComputedStyle(chip).backgroundColor;
+      const ink = getComputedStyle(chip).color;
+      const boardFill = computed(onBoard, "background", urgent.color);
+      const boardInk = getComputedStyle(onBoard).color;
+      expect(getComputedStyle(onBoard).backgroundColor).toBe(boardFill);
+
+      // Another row lit: the filled chip reads as every other stepped-back chip.
+      await row("Title").hover();
+      await expect
+        .poll(() => host.querySelector("[data-lighting]") ?? host.closest("[data-lighting]"))
+        .not.toBeNull();
+      expect(chip.hasAttribute("data-lit")).toBe(false);
+      await expect
+        .poll(() => getComputedStyle(chip).backgroundColor)
+        .toBe(computed(chip, "background", "var(--bg-chip)"));
+      expect(getComputedStyle(chip).color).toBe(computed(chip, "color", "var(--text-meta)"));
+      expect(getComputedStyle(chip).backgroundColor).not.toBe(fill);
+      // The board's own card is not lit, and keeps its fill and ink.
+      expect(getComputedStyle(onBoard).backgroundColor).toBe(boardFill);
+      expect(getComputedStyle(onBoard).color).toBe(boardInk);
+
+      // Lit itself, it keeps its own fill and ink.
+      await row("Priority").hover();
+      await expect.poll(() => chip.hasAttribute("data-lit")).toBe(true);
+      await expect.poll(() => getComputedStyle(chip).backgroundColor).toBe(fill);
+      await expect.poll(() => getComputedStyle(chip).color).toBe(ink);
+    },
+  );
+});
+
 describe("The card drawn big", () => {
   const zone = (place: string) => page.getByTestId(`card-zone-${place}`);
   const drawn = (name: string) =>
