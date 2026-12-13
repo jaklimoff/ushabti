@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -19,12 +19,45 @@ const VIEW = { id: "v-queue", name: "Agent queue" };
    and that test failed too. */
 type Live = { server: Server; child?: ReturnType<typeof spawn> };
 const live = new Set<Live>();
+/* The watcher starts a command in a group of its own, and only the watcher
+   stops that group. A SIGKILL to the watcher leaves the command running, so
+   the sweep stops each pid a stubborn command wrote, and its group. */
+const trapped = new Set<string>();
+const made = new Set<string>();
+/** A temp folder that `afterEach` removes. */
+function tempDir(prefix: string) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
+  made.add(dir);
+  return dir;
+}
+const kill = (pid: number) => {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    // Already gone.
+  }
+};
 afterEach(() => {
   for (const one of live) {
     one.child?.kill("SIGKILL");
     one.server.close();
   }
   live.clear();
+  for (const file of trapped) {
+    let pids: number[] = [];
+    try {
+      pids = readFileSync(file, "utf8").split("\n").filter(Boolean).map(Number);
+    } catch {
+      // No pid was written.
+    }
+    for (const pid of pids) {
+      kill(-pid);
+      kill(pid);
+    }
+  }
+  trapped.clear();
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+  made.clear();
 });
 
 /** Stops one watcher and its board, as a machine going down would. */
@@ -47,7 +80,7 @@ type World = {
 };
 
 async function restart(world: World) {
-  const state = path.join(mkdtempSync(path.join(os.tmpdir(), "ushabti-view-")), "watch.json");
+  const state = path.join(tempDir("ushabti-view-"), "watch.json");
   writeFileSync(
     state,
     JSON.stringify({
@@ -554,8 +587,7 @@ describe("board.mjs watch --view takes what the view shows", () => {
 const START_MS = 8_000;
 const TWO_STARTS = 2 * START_MS + 4_000;
 
-const stateFile = () =>
-  path.join(mkdtempSync(path.join(os.tmpdir(), "ushabti-aside-")), "watch.json");
+const stateFile = () => path.join(tempDir("ushabti-aside-"), "watch.json");
 type Aside = { taskId: string; key: string; noted: boolean; updatedAt: string | null };
 const asideIn = (file: string): Aside[] => {
   try {
@@ -686,11 +718,19 @@ describe("board.mjs watch stops a command that ignores SIGTERM", () => {
       return false;
     }
   };
-  /** A shell that ignores TERM and writes its pid, so the test can look for it. */
+  /** A shell that ignores TERM and writes its pid, so the test can look for
+      it. It ends by itself within 29 s, longer than each test's 20 s, so a
+      shell nothing could stop, as when vitest itself dies, still goes. */
   function stubborn() {
-    const pids = path.join(mkdtempSync(path.join(os.tmpdir(), "ushabti-trap-")), "pids");
+    const pids = path.join(tempDir("ushabti-trap-"), "pids");
     writeFileSync(pids, "");
-    return { pids, run: `trap '' TERM; echo $$ >> ${pids}; while :; do sleep 0.1; done` };
+    trapped.add(pids);
+    return {
+      pids,
+      run:
+        `trap '' TERM; echo $$ >> ${pids}; end=$(( $(date +%s) + 29 )); ` +
+        `while [ "$(date +%s)" -lt "$end" ]; do sleep 0.1; done`,
+    };
   }
   const fast = { USHABTI_WATCH_LOOK_MS: "200", USHABTI_WATCH_GRACE_MS: "1000" };
 
