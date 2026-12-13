@@ -341,6 +341,10 @@ already open, so the board shows what an agent at work looks like:
 | `demo@ushabti.local`   | `ushabti-demo` |
 | `friend@ushabti.local` | `ushabti-demo` |
 
+The seed refuses to run with `NODE_ENV=production`, and on a database that
+holds anybody else's account. Pass `npm run db:seed -- --anyway` to seed a
+development database you have signed up on yourself.
+
 Sign in as each one in two browser windows to watch the live updates. The seed
 also prints an agent token; give it to `examples/agent.mjs` and watch a machine
 take a card:
