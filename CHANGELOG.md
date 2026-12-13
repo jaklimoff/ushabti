@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- The read-mode lock sits by the word Description, with a quiet Read mode beside it while it is on. A press on the locked words answers with a strip above them and an **Edit** button.
+
 ## 0.79.0 — 2026-12-13
 
 ### Added

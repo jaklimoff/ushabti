@@ -2809,18 +2809,32 @@
   align-self: center;
 }
 
-/* Why nothing types, by the lock that did it. */
-.readSaid {
+/* Locked, the state shows without a press. */
+.readWord {
   font-size: var(--t-chip);
   color: var(--text-meta);
+}
+
+/* Why nothing types, above the words a press landed on. It takes its own
+   height and no more, so the words move down by that and stop. */
+.readStrip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--r-md);
+  background: var(--accent-bg);
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
   animation: var(--fade-in-keyframes) 140ms var(--ease);
 }
+.readStripWords {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-body);
+  color: var(--text);
+}
 .readEdit {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--accent-soft);
-  cursor: pointer;
-  text-decoration: underline;
+  flex: none;
+  gap: 6px;
 }
