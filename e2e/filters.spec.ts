@@ -6,6 +6,7 @@ import {
   column,
   createProject,
   gotoSettings,
+  holdsStill,
   putFilterOnView,
   register,
   saved,
@@ -243,7 +244,8 @@ test.describe("Filters inside a view", () => {
 
     // The other tab's answer stands, in this tab and on the board.
     await expect(chip(page, "Due is on 2026-11-01")).toBeVisible();
-    await other.waitForTimeout(2_000);
+    // Nothing this tab sends on the way out puts the old day back.
+    await holdsStill(page, () => page.getByTestId("filter-chip").allInnerTexts(), 2_000);
     await other.reload();
     await expect(other.getByTestId("filter-chip")).toHaveText("Due is on 2026-11-01");
   });

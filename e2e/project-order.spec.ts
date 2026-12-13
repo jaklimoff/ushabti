@@ -46,6 +46,7 @@ test("a project dragged on Home stays there, and the sidebar and the API agree",
       start.y + ((to.y - start.y) * i) / steps,
     );
   }
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- a drag has an animation, and nothing says the card stopped
   await page.waitForTimeout(150);
   await settles(page, /\/api\/projects\/[0-9a-f-]+\/position$/, () => page.mouse.up());
   await expect.poll(() => homeOrder(page, names)).toEqual([a, c, b]);

@@ -57,6 +57,7 @@ test.describe("Card drawing", () => {
     await page.keyboard.press("Space");
     await expect(zone("body")).toHaveAttribute("data-open", "");
     // dnd-kit hears the arrows from a timer after the lift.
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- a lifted card's columns are measured after the lift, and nothing says when
     await page.waitForTimeout(150);
     await page.keyboard.press("ArrowDown");
     await expect(page.getByTestId("card-off")).toHaveAttribute("data-over", "");

@@ -1,5 +1,13 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addTask, card, createProject, gotoSettings, register, unique } from "./helpers";
+import {
+  addTask,
+  card,
+  createProject,
+  gotoSettings,
+  holdsStill,
+  register,
+  unique,
+} from "./helpers";
 
 /** The calls an agent makes, each token from an address of its own. */
 function agentApi(request: APIRequestContext, token: string) {
@@ -149,10 +157,9 @@ test.describe("A link to a comment", () => {
     await expect(page.getByTestId("task-title")).toHaveText("A long talk");
     await expect(tab(page, "Comments")).toHaveAttribute("aria-selected", "true");
     await expect(page.getByTestId("toast")).toHaveText("That comment was deleted.");
-    await page.waitForTimeout(500);
-    await expect(
-      page.getByTestId("toast").filter({ hasText: "That comment was deleted." }),
-    ).toHaveCount(1);
+    // It is said once, and a second one never follows.
+    const said = page.getByTestId("toast").filter({ hasText: "That comment was deleted." });
+    expect(await holdsStill(page, () => said.count(), 500)).toBe(1);
     await page.screenshot({ path: testInfo.outputPath("seen-comment-deleted.png") });
   });
 });

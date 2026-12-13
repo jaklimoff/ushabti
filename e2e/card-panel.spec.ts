@@ -1,5 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addListView, addTask, card, createProject, dragOnto, register, unique } from "./helpers";
+import {
+  addListView,
+  addTask,
+  card,
+  createProject,
+  dragOnto,
+  holdsStill,
+  register,
+  settles,
+  unique,
+} from "./helpers";
 
 /*
  * The card editor in a panel on the board. One board card on the stand-in
@@ -14,7 +24,8 @@ import { addListView, addTask, card, createProject, dragOnto, register, unique }
 async function pressCardButton(page: Page) {
   const button = page.getByTestId("card-button");
   await button.dispatchEvent("pointerdown", { button: 0, isPrimary: true, pointerType: "mouse" });
-  await page.waitForTimeout(50);
+  // A frame apart, as a hand is: the page draws what the pointerdown did first.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
   await button.dispatchEvent("pointerup", { button: 0, isPrimary: true, pointerType: "mouse" });
   await button.dispatchEvent("click", { button: 0 });
 }
@@ -233,23 +244,27 @@ test.describe("Layout drawer", () => {
     await expect(lit).toHaveAttribute("data-lit", "");
     await page.keyboard.press("Space");
     await expect(zone("body")).toHaveAttribute("data-open", "");
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- a lifted card's columns are measured after the lift, and nothing says when
     await page.waitForTimeout(150);
     await page.keyboard.press("ArrowDown");
     await expect(panel.getByTestId("card-off")).toHaveAttribute("data-over", "");
-    await page.keyboard.press("Space");
+    await settles(page, /\/card-view$/, () => page.keyboard.press("Space"));
     await expect(
       panel.getByTestId("card-off").getByRole("button", { name: "Priority, not on the card" }),
     ).toBeVisible();
     await expect(lit).toHaveCount(0);
 
     // A click opens the chip's menu, and its place redraws the card.
-    // A click just after a drop is the drop's own, so it waits that out.
-    await page.waitForTimeout(500);
-    await panel.getByRole("button", { name: "Priority, not on the card" }).click();
-    await page
-      .getByRole("dialog", { name: "Priority on the card" })
-      .getByRole("button", { name: "Put Priority in the header left" })
-      .click();
+    // A click just after a drop is the drop's own and does nothing, so it is
+    // pressed again until the menu opens.
+    const menu = page.getByRole("dialog", { name: "Priority on the card" });
+    await expect(async () => {
+      if (!(await menu.isVisible())) {
+        await panel.getByRole("button", { name: "Priority, not on the card" }).click();
+      }
+      await expect(menu).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+    await menu.getByRole("button", { name: "Put Priority in the header left" }).click();
     await expect(lit).toBeVisible();
 
     // A chip dragged along its place moves the property, as on Settings.
@@ -402,8 +417,7 @@ test.describe("Layout drawer", () => {
     // A second press shuts it, and it stays shut.
     await pressCardButton(page);
     await expect(panel).toHaveCount(0);
-    await page.waitForTimeout(200);
-    await expect(panel).toHaveCount(0);
+    expect(await holdsStill(page, () => panel.count(), 300)).toBe(0);
     await expect(page.getByTestId("card-button")).toHaveAttribute("aria-expanded", "false");
 
     // With cards picked, the first Escape puts the drawer away and the second the picks.
@@ -432,7 +446,6 @@ test.describe("Layout drawer", () => {
     await expect(columns).toBeVisible();
     await pressCardButton(page);
     await expect(columns).toHaveCount(0);
-    await page.waitForTimeout(200);
-    await expect(columns).toHaveCount(0);
+    expect(await holdsStill(page, () => columns.count(), 300)).toBe(0);
   });
 });

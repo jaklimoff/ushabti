@@ -6,6 +6,7 @@ import {
   columnOrder,
   createProject,
   gotoSettings,
+  holdsStill,
   register,
   settles,
   showColumn,
@@ -244,8 +245,10 @@ test("a board read that crosses the import is not drawn", async ({ page }, testI
     expect(made.ok()).toBe(true);
     await expect.poll(() => crossed, { timeout: 2000 }).toBeGreaterThan(0);
   }).toPass();
-  await page.waitForTimeout(300);
-  await expect(page.getByTestId("project-crumb")).toHaveText(name);
+  // The crossed read is thrown away, so the name never changes under it.
+  expect(await holdsStill(page, () => page.getByTestId("project-crumb").innerText(), 300)).toBe(
+    name,
+  );
   await expect(page.getByText("From before the import")).toHaveCount(0);
 
   crossing = false;
