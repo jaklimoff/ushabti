@@ -20,6 +20,7 @@ import {
   type DragStartEvent,
   type DropAnimation,
   type KeyboardCoordinateGetter,
+  type UniqueIdentifier,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -76,6 +77,39 @@ const dropAnimation: DropAnimation = {
 };
 
 /** Columns and cards live in one context, so each kind gets its own targets. */
+/**
+ * The card nearest the pointer when it sits in the gap between two cards of
+ * one column, or null. In that gap only the column's body is under the
+ * pointer, and dnd-kit scrolls only the ancestors of what a card is over,
+ * never that node itself: a card held at the bottom edge of a long column
+ * stopped scrolling for good the moment the pointer fell between two cards.
+ * Below the last card the body stays the target, which is how a card reaches
+ * the end of a column.
+ */
+function cardAcrossGap(args: Parameters<CollisionDetection>[0], overId: UniqueIdentifier) {
+  const pointer = args.pointerCoordinates;
+  const body = args.droppableContainers.find((c) => c.id === overId);
+  if (!pointer || body?.data.current?.type !== "container") return null;
+  const columnId = body.data.current.columnId;
+  type Near = { card: (typeof args.droppableContainers)[number]; by: number };
+  let above: Near | null = null as Near | null;
+  let below: Near | null = null as Near | null;
+  for (const card of args.droppableContainers) {
+    if (card.data.current?.type !== "card" || card.data.current.columnId !== columnId) continue;
+    const rect = args.droppableRects.get(card.id);
+    if (!rect) continue;
+    if (rect.bottom <= pointer.y) {
+      const by = pointer.y - rect.bottom;
+      if (!above || by < above.by) above = { card, by };
+    } else if (rect.top >= pointer.y) {
+      const by = rect.top - pointer.y;
+      if (!below || by < below.by) below = { card, by };
+    }
+  }
+  if (!above || !below) return null;
+  return (above.by <= below.by ? above : below).card;
+}
+
 const collision: CollisionDetection = (args) => {
   const isColumn = args.active.data.current?.type === "column";
   const containers = args.droppableContainers.filter((c) =>
@@ -90,6 +124,10 @@ const collision: CollisionDetection = (args) => {
   // closestCorners always preferred a small card in the column next door and
   // an empty column could never be dropped into.
   const under = pointerWithin(scoped);
+  if (under.length === 1) {
+    const gap = cardAcrossGap(scoped, under[0].id);
+    if (gap) return [{ id: gap.id, data: { droppableContainer: gap, value: 0 } }];
+  }
   if (under.length) return under;
 
   // The keyboard sensor moves a card with no pointer at all, so it needs

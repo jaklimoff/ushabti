@@ -292,7 +292,11 @@ export async function sortBoard(page: Page, columnName: string) {
 
 /** The titles of one column's cards, top to bottom. */
 export async function columnOrder(page: Page, columnName: string): Promise<string[]> {
-  return column(page, columnName).getByTestId("card-title").allInnerTexts();
+  /* By the words in the page and not by what is drawn: a card off screen is
+     skipped in layout (USH-655), and `innerText` reads a skipped card as
+     empty. */
+  const titles = await column(page, columnName).getByTestId("card-title").allTextContents();
+  return titles.map((t) => t.trim());
 }
 
 /**

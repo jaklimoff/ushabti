@@ -1381,6 +1381,23 @@
     background 140ms var(--ease),
     box-shadow 140ms var(--ease);
   will-change: transform;
+  /* A card off screen is skipped in layout and paint until it comes near, so
+     a column of five hundred scrolls as one of twenty. Find in page still
+     reaches it. Its own ring and shadow are not its contents, so the paint
+     containment clips neither, and it clips its overflow already. The height
+     is a guess until the card has been drawn once; from then on `auto` keeps
+     the one it had, so a column does not jump as cards come back in. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 88px;
+}
+
+/* A carried card's drop is worked out from rects measured as it is lifted,
+   and a card measured at its guessed height would put the marker in one place
+   and the drop in another once auto-scroll brings it in. So while anything is
+   carried every card is drawn, which is what every frame paid before. */
+:global(body.ushabti-dragging) .card,
+.cardOverlay {
+  content-visibility: visible;
 }
 
 .card:hover {
