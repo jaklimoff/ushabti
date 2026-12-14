@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
-import { getCurrentUser, requireMembership, HttpError } from "@/lib/auth";
+import { HttpError } from "@/lib/auth";
+import { renderMembership, renderUser } from "@/lib/auth-render";
 import { loadSettings } from "@/lib/queries";
 import { SettingsShell } from "@/components/settings/SettingsShell";
 import { version } from "../../../../../../package.json";
@@ -15,14 +16,14 @@ export default async function SettingsLayout({
   params: Promise<{ projectId: string }>;
   children: React.ReactNode;
 }) {
-  const user = await getCurrentUser();
+  const user = await renderUser();
   if (!user) redirect("/login");
 
   const { projectId } = await params;
 
   let role: string;
   try {
-    role = (await requireMembership(user.id, projectId)).role;
+    role = (await renderMembership(user.id, projectId)).role;
   } catch (err) {
     if (err instanceof HttpError) notFound();
     throw err;

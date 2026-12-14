@@ -8,7 +8,7 @@ import { followMemberships, type Following } from "@/lib/following";
 import { streamPingMs } from "@/lib/intervals";
 import { readClientId } from "@/lib/presence";
 import { holdStream, isStopping } from "@/lib/shutdown";
-import { holderOf, stillAllowed, type Holder } from "@/lib/stream-access";
+import { holderOf, stillAllowed, stillListening, type Holder } from "@/lib/stream-access";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -157,12 +157,13 @@ export async function GET(req: Request, ctx: Ctx) {
 
       heartbeat = setInterval(() => {
         send(`: ping\n\n`);
-        /* The lease is touched only once the token is known to still open
-           this board, so a revoked token is not counted as listening again. */
-        void stillAllowed(holder, projectId)
+        /* An agent's lease is touched in the same statement that finds its
+           token still opens this board, so a revoked token is not counted as
+           listening again. A stream that closed meanwhile says so again. */
+        void (tokenId ? stillListening(holder, projectId) : stillAllowed(holder, projectId))
           .then((ok) => {
             if (!ok) end();
-            else if (tokenId && !closed) void markListening(tokenId, true);
+            else if (tokenId && closed) void markListening(tokenId, false);
           })
           .catch(() => {
             /* a database that does not answer is not a no; the next ping asks */

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { renderUser } from "@/lib/auth-render";
 
 export default async function Home() {
-  const user = await getCurrentUser();
+  const user = await renderUser();
   redirect(user ? "/projects" : "/login");
 }

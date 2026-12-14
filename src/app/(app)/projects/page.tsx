@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { renderUser } from "@/lib/auth-render";
 import { listProjects } from "@/lib/queries";
 import { loadHome } from "@/lib/home-load";
 import { ProjectList } from "@/components/projects/ProjectList";
@@ -15,7 +15,7 @@ export default async function ProjectsPage({
   searchParams: Promise<{ new?: string }>;
 }) {
   if ((await searchParams).new !== undefined) redirect("/projects/new");
-  const user = await getCurrentUser();
+  const user = await renderUser();
   if (!user) redirect("/login");
 
   const projects = await listProjects(user.id);
