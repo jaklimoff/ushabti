@@ -1,27 +1,17 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent,
-  type PointerEvent,
-} from "react";
-import { Avatar } from "@/components/ui/Avatar";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useStable } from "@/components/ui/useStable";
 import { Chevron } from "@/components/ui/Marks";
 import { formatDate, sortByPosition } from "@/lib/board";
-import { cardFace, cardStripe } from "@/lib/card-view";
+import { cardFace } from "@/lib/card-view";
 import { seedNote, seedValues } from "@/lib/filters";
 import { startsWith } from "@/lib/when";
 import { isOver } from "@/lib/links";
-import { personName, personOf } from "@/lib/people";
 import { sortTasks } from "@/lib/sort";
 import { dayOf } from "@/lib/roadmap";
 import {
   changedDates,
-  lateWords,
   movedDates,
   NO_DATES,
   spanOf,
@@ -34,18 +24,16 @@ import {
 } from "@/lib/timeline";
 import type { TaskDTO } from "@/lib/types";
 import { Composer } from "./Column";
-import { Days, daysStyle, MONO_CH, useDays } from "./Days";
+import { Days, daysStyle, useDays } from "./Days";
 import { useCursorBack, useNewTask } from "./keys";
 import { TimelineDatesChips } from "./TimelineDates";
+import { DatedRow, EmptyRow } from "./TimelineRows";
 import { useBoard } from "./store";
 import styles from "./board.module.css";
 
 function sameDays(a: HeldDays, b: HeldDays): boolean {
   return a.start === b.start && a.end === b.end;
 }
-
-/* A task whose card wears no stripe: the neutral grey of a built-in row. */
-const NEUTRAL = "#8b8f98";
 
 /**
  * The timeline.
@@ -142,7 +130,7 @@ export function TimelineCanvas({
     !!dates.endBy,
   );
 
-  const face = cardFace(cardItems);
+  const face = useMemo(() => cardFace(cardItems), [cardItems]);
 
   /* Escape puts a dragged bar back, wherever the pointer is. */
   const pointerDrag = (!!moving && !moving.keys) || !!sweep;
@@ -194,25 +182,6 @@ export function TimelineCanvas({
     if (task) onOpenTask(task);
   }
 
-  if (!view) return null;
-
-  const endName = data.properties.find((p) => p.id === dates.endBy)?.name;
-  if (!endName) {
-    return (
-      <div className={styles.timelineBlank} data-testid="timeline-view">
-        <p className={styles.timelineBlankLead}>Pick the date the bars end on.</p>
-        <div className={styles.timelineBlankPick}>
-          <TimelineDatesChips
-            properties={data.properties}
-            dates={dates}
-            onChange={(next) => void updateView(view.id, { dates: next })}
-          />
-        </div>
-      </div>
-    );
-  }
-  const startName = data.properties.find((p) => p.id === dates.startBy)?.name;
-
   /* Moving dates is content, as the task panel's date boxes are: anybody
      who may write a value may drag. A backwards row has no bar to hold. */
   const movable = (r: TimelineRow<TaskDTO>) => r.shape !== "backwards";
@@ -241,7 +210,9 @@ export function TimelineCanvas({
     return writeDates(r.task, { start: r.start, end: r.end }, days, r.shape === "bar");
   }
 
-  function grab(e: PointerEvent<HTMLElement>, r: TimelineRow<TaskDTO>, grip: Grip) {
+  /* Every handler a row is handed is one function for the canvas's life, so
+     a day crossed on one row leaves every other row's props as they were. */
+  const grab = useStable((e: PointerEvent<HTMLElement>, r: TimelineRow<TaskDTO>, grip: Grip) => {
     dragged.current = false;
     if (e.button !== 0 || writing.current || !movable(r)) return;
     /* An end is only a grip; the body is also the button that opens the task. */
@@ -254,9 +225,9 @@ export function TimelineCanvas({
       moved: false,
       days: { start: r.start, end: r.end },
     };
-  }
+  });
 
-  function pull(e: PointerEvent<HTMLElement>, r: TimelineRow<TaskDTO>) {
+  const pull = useStable((e: PointerEvent<HTMLElement>, r: TimelineRow<TaskDTO>) => {
     const held = drag.current;
     if (!held || held.id !== r.task.id) return;
     /* A press that wanders a pixel or two is still a click. */
@@ -266,33 +237,35 @@ export function TimelineCanvas({
     if (moving?.id === r.task.id && sameDays(held.days, days)) return;
     held.days = days;
     setMoving({ id: r.task.id, days, keys: false });
-  }
+  });
 
-  function letGo(r: TimelineRow<TaskDTO>) {
+  const letGo = useStable((r: TimelineRow<TaskDTO>) => {
     const held = drag.current;
     if (!held || held.id !== r.task.id) return;
     drag.current = null;
     if (!held.moved) return;
     dragged.current = held.grip === "body" || r.shape === "point";
     void write(r, held.days);
-  }
+  });
 
-  function drop() {
+  const drop = useStable(() => {
     drag.current = null;
     setMoving(null);
-  }
+  });
 
-  function open(task: TaskDTO) {
+  const openTask = useStable((task: TaskDTO) => onOpenTask(task));
+
+  const press = useStable((task: TaskDTO) => {
     if (dragged.current) {
       dragged.current = false;
       return;
     }
     onOpenTask(task);
-  }
+  });
 
   /* Left and Right move the whole bar, Shift with them only its end. Enter
      writes and Escape puts it back, as on the roadmap. */
-  function onBarKey(e: KeyboardEvent<HTMLButtonElement>, r: TimelineRow<TaskDTO>) {
+  const onBarKey = useStable((e: KeyboardEvent<HTMLButtonElement>, r: TimelineRow<TaskDTO>) => {
     if (!movable(r)) return;
     const held = moving?.id === r.task.id && moving.keys ? moving.days : null;
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
@@ -317,7 +290,12 @@ export function TimelineCanvas({
       e.stopPropagation();
       setMoving(null);
     }
-  }
+  });
+
+  /* Leaving the bar keeps the days, as a field saves on blur. */
+  const onBarBlur = useStable((r: TimelineRow<TaskDTO>) => {
+    if (moving?.id === r.task.id && moving.keys) void write(r, moving.days);
+  });
 
   /* The day under the pointer on a row's track. */
   function dayUnder(e: PointerEvent<HTMLElement>): string {
@@ -327,13 +305,13 @@ export function TimelineCanvas({
     return dayOf(axis.first + i);
   }
 
-  function sweepFrom(e: PointerEvent<HTMLElement>, task: TaskDTO) {
+  const sweepFrom = useStable((e: PointerEvent<HTMLElement>, task: TaskDTO) => {
     if (e.button !== 0 || writing.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     sweeping.current = { id: task.id, from: dayUnder(e), x: e.clientX, moved: false };
-  }
+  });
 
-  function sweepOver(e: PointerEvent<HTMLElement>, task: TaskDTO) {
+  const sweepOver = useStable((e: PointerEvent<HTMLElement>, task: TaskDTO) => {
     const held = sweeping.current;
     if (!held || held.id !== task.id) {
       if (e.pointerType === "mouse" && !writing.current) {
@@ -347,9 +325,9 @@ export function TimelineCanvas({
     const to = dayUnder(e);
     if (sweep?.id === task.id && sweep.to === to) return;
     setSweep({ id: task.id, from: held.from, to });
-  }
+  });
 
-  function sweepEnd(e: PointerEvent<HTMLElement>, task: TaskDTO) {
+  const sweepEnd = useStable((e: PointerEvent<HTMLElement>, task: TaskDTO) => {
     const held = sweeping.current;
     sweeping.current = null;
     setSweep(null);
@@ -357,287 +335,46 @@ export function TimelineCanvas({
     const days = sweptDates(held.from, dayUnder(e), !!dates.startBy);
     setHover(null);
     void writeDates(task, { start: null, end: null }, days, true);
-  }
+  });
 
-  /** The name cell: the title, and under it the key and the stripe's value. */
-  function name(task: TaskDTO) {
-    const stripe = cardStripe(cardItems, task, data.members, data.former);
+  const sweepCancel = useStable(() => {
+    sweeping.current = null;
+    setSweep(null);
+  });
+
+  const leave = useStable((taskId: string) => {
+    if (hover?.id === taskId) setHover(null);
+  });
+
+  if (!view) return null;
+
+  const endName = data.properties.find((p) => p.id === dates.endBy)?.name;
+  if (!endName) {
     return (
-      <button
-        type="button"
-        className={styles.roadmapName}
-        data-testid="timeline-name"
-        onClick={() => onOpenTask(task)}
-      >
-        <span className={styles.roadmapSwatch} style={{ background: stripe?.color ?? NEUTRAL }} />
-        <span className={styles.roadmapWords}>
-          <span className={styles.roadmapTitle} title={task.title}>
-            {task.title}
-          </span>
-          <span className={styles.roadmapCount}>
-            {task.key}
-            {stripe && ` · ${stripe.word}`}
-          </span>
-        </span>
-      </button>
-    );
-  }
-
-  /* An empty row's days: the pointer over them says what a drag will do, and
-     a drag across them draws the bar it will write. */
-  function empty(task: TaskDTO) {
-    const swept = sweep?.id === task.id ? sweptDates(sweep.from, sweep.to, !!dates.startBy) : null;
-    const over = !swept && hover?.id === task.id ? hover.day : null;
-    const said = dates.startBy
-      ? "Drag across the days to give it a start and an end"
-      : "Drag to the day it ends on";
-    const left = swept ? at(swept.start) : over ? at(over) : 0;
-    const width = swept ? at(swept.end) - left + day : day;
-    const words = swept ? spanWords(swept, formatDate) : said;
-    const before = left + width + 6 + words.length * MONO_CH > track;
-    return (
-      <div
-        className={`${styles.roadmapTrack} ${styles.timelineEmpty}`}
-        data-testid="timeline-empty"
-        onPointerDown={(e) => sweepFrom(e, task)}
-        onPointerMove={(e) => sweepOver(e, task)}
-        onPointerUp={(e) => sweepEnd(e, task)}
-        onPointerCancel={() => {
-          sweeping.current = null;
-          setSweep(null);
-        }}
-        onPointerLeave={() => {
-          if (hover?.id === task.id) setHover(null);
-        }}
-      >
-        {(swept || over) && (
-          <>
-            <span
-              className={swept ? styles.timelineSweep : styles.timelineHoverDay}
-              data-testid={swept ? "timeline-sweep" : "timeline-hover"}
-              style={{ left, width }}
-              aria-hidden
-            />
-            <span
-              className={`${styles.timelineAfter} ${swept ? "" : styles.timelineHint}`}
-              data-testid="timeline-hint"
-              style={before ? { right: track - left + 6 } : { left: left + width + 6 }}
-            >
-              {words}
-            </span>
-          </>
-        )}
-      </div>
-    );
-  }
-
-  function row(r: TimelineRow<TaskDTO>) {
-    const task = r.task;
-    const color = cardStripe(cardItems, task, data.members, data.former)?.color ?? NEUTRAL;
-    const person = face?.property
-      ? personOf(task.values[face.property.id], data.members, data.former)
-      : null;
-    /* A held bar is drawn where it will land: the bar, its days on the axis
-       and its words all read the days it is held at. */
-    const held = moving?.id === task.id ? moving : null;
-    const shown = held?.days ?? { start: r.start, end: r.end };
-    const left = at(shown.start);
-    const width = at(shown.end) - left + day;
-    const wasLeft = at(r.start);
-    const wasWidth = at(r.end) - wasLeft + day;
-    const spoken = `${task.key} ${task.title}`;
-
-    /* What is said after the bar: the face, then the end day and its state.
-       A held bar says the days it will stand on instead. */
-    const said = formatDate(r.end);
-    const state = r.over ? "done" : r.late ? lateWords(r.late) : "";
-    const span = held ? spanWords(held.days, formatDate) : null;
-    const hint = held?.keys ? "Enter to save, Esc to undo" : null;
-    const words = span ? (hint ? `${span} · ${hint}` : span) : state ? `${said} · ${state}` : said;
-    const wordsWidth = words.length * MONO_CH + (person ? 22 : 0);
-
-    const hold = (grip: Grip) => ({
-      onPointerDown: (e: PointerEvent<HTMLElement>) => grab(e, r, grip),
-      onPointerMove: (e: PointerEvent<HTMLElement>) => pull(e, r),
-      onPointerUp: () => letGo(r),
-      onPointerCancel: drop,
-    });
-    const keys = {
-      "aria-keyshortcuts": "ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight",
-      onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => onBarKey(e, r),
-      /* Leaving the bar keeps the days, as a field saves on blur. */
-      onBlur: () => {
-        if (held?.keys) void write(r, held.days);
-      },
-    };
-
-    let shape: React.ReactNode;
-    let after = left + width + 6;
-    let start = left;
-    if (r.shape === "bar") {
-      const share = r.over ? 1 : r.checklist ? r.checklist.done / r.checklist.total : 0;
-      shape = (
-        <>
-          {held && (
-            <span
-              className={styles.timelineGhost}
-              data-testid="timeline-ghost"
-              style={{ left: wasLeft, width: wasWidth }}
-              aria-hidden
-            />
-          )}
-          <button
-            type="button"
-            className={`${styles.roadmapBar} ${styles.timelineBar}`}
-            data-testid="timeline-bar"
-            data-over={r.over || undefined}
-            data-movable=""
-            data-held={held ? "" : undefined}
-            style={{ left, width, "--c": color } as CSSProperties}
-            aria-label={`${spoken}: ${formatDate(shown.start)} to ${formatDate(shown.end)}${state && !held ? `, ${state}` : ""}`}
-            title={`${formatDate(r.start)} – ${said}`}
-            onClick={() => open(task)}
-            {...hold("body")}
-            {...keys}
-          >
-            <span className={styles.roadmapFill} style={{ width: `${share * 100}%` }} />
-            {r.checklist && !r.over && (
-              <span className={styles.timelineCount}>
-                {r.checklist.done}/{r.checklist.total}
-              </span>
-            )}
-          </button>
-          <span
-            className={`${styles.roadmapGrip} ${styles.timelineGripStart}`}
-            style={{ left: left - 7 }}
-            title="Drag to move the start"
-            aria-hidden
-            data-testid="timeline-grip-start"
-            data-held={held ? "" : undefined}
-            {...hold("start")}
+      <div className={styles.timelineBlank} data-testid="timeline-view">
+        <p className={styles.timelineBlankLead}>Pick the date the bars end on.</p>
+        <div className={styles.timelineBlankPick}>
+          <TimelineDatesChips
+            properties={data.properties}
+            dates={dates}
+            onChange={(next) => void updateView(view.id, { dates: next })}
           />
-          <span
-            className={styles.roadmapGrip}
-            style={{ left: left + width - 7 }}
-            title="Drag to move the end"
-            aria-hidden
-            data-testid="timeline-grip-end"
-            data-held={held ? "" : undefined}
-            {...hold("end")}
-          />
-        </>
-      );
-    } else if (r.shape === "point") {
-      const x = left + day / 2;
-      after = x + 12;
-      start = x - 8;
-      shape = (
-        <>
-          {held && (
-            <span
-              className={`${styles.timelineGhost} ${styles.timelineGhostPoint}`}
-              data-testid="timeline-ghost"
-              style={{ left: wasLeft + day / 2 }}
-              aria-hidden
-            />
-          )}
-          <button
-            type="button"
-            className={styles.timelineDiamond}
-            data-testid="timeline-point"
-            data-over={r.over || undefined}
-            data-movable=""
-            data-held={held ? "" : undefined}
-            style={{ left: x, "--c": color } as CSSProperties}
-            aria-label={`${spoken}: ${formatDate(shown.end)}${state && !held ? `, ${state}` : ""}`}
-            title={said}
-            onClick={() => open(task)}
-            {...hold("body")}
-            {...keys}
-          />
-        </>
-      );
-    } else {
-      const text = `Starts ${formatDate(r.said ?? r.end)}, after its end ${said}`;
-      const chipWidth = (text.length + 3) * MONO_CH + 12;
-      return (
-        <div
-          key={task.id}
-          className={styles.roadmapRow}
-          data-testid="timeline-row"
-          data-task-id={task.id}
-          data-open={selectedTaskId === task.id || undefined}
-        >
-          {name(task)}
-          <div className={styles.roadmapTrack}>
-            <button
-              type="button"
-              className={styles.timelineBackwards}
-              data-testid="timeline-backwards"
-              style={left + chipWidth > track ? { right: 4 } : { left }}
-              onClick={() => onOpenTask(task)}
-            >
-              <span aria-hidden>! </span>
-              {text}
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    /* After the bar where the axis has room, else before it. */
-    const before = after + wordsWidth > track && start - 6 - wordsWidth >= 0;
-    return (
-      <div
-        key={task.id}
-        className={styles.roadmapRow}
-        data-testid="timeline-row"
-        data-task-id={task.id}
-        data-open={selectedTaskId === task.id || undefined}
-      >
-        {name(task)}
-        <div className={styles.roadmapTrack}>
-          {shape}
-          <span
-            className={styles.timelineAfter}
-            data-testid="timeline-end"
-            data-held={held ? "" : undefined}
-            style={before ? { right: track - start + 6 } : { left: after }}
-          >
-            {person && (
-              <Avatar
-                name={personName(person)}
-                color={person.color}
-                emoji={person.emoji}
-                kind={person.kind}
-                gone={person.gone}
-                size={16}
-              />
-            )}
-            {span ? (
-              <>
-                <span>{span}</span>
-                {hint && (
-                  <>
-                    <span aria-hidden> · </span>
-                    <span className={styles.timelineHint}>{hint}</span>
-                  </>
-                )}
-              </>
-            ) : (
-              <span>{said}</span>
-            )}
-            {!span && state && (
-              <>
-                <span aria-hidden> · </span>
-                <span className={r.over ? undefined : styles.timelineLate}>{state}</span>
-              </>
-            )}
-          </span>
         </div>
       </div>
     );
   }
+  const startName = data.properties.find((p) => p.id === dates.startBy)?.name;
+
+  /* What every row shares. Each holds still while the pointer moves. */
+  const shared = {
+    cardItems,
+    members: data.members,
+    former: data.former,
+    at,
+    day,
+    track,
+    onOpenTask: openTask,
+  };
 
   const heldTask = moving?.keys ? data.tasks.find((t) => t.id === moving.id) : undefined;
   const heldSaid =
@@ -667,7 +404,23 @@ export function TimelineCanvas({
             }
           />
 
-          {dated.map(row)}
+          {dated.map((r) => (
+            <DatedRow
+              key={r.task.id}
+              {...shared}
+              r={r}
+              face={face}
+              open={selectedTaskId === r.task.id}
+              held={moving?.id === r.task.id ? moving : null}
+              onGrab={grab}
+              onPull={pull}
+              onLetGo={letGo}
+              onDrop={drop}
+              onPress={press}
+              onBarKey={onBarKey}
+              onBarBlur={onBarBlur}
+            />
+          ))}
 
           {unscheduled.length > 0 && (
             <>
@@ -689,17 +442,20 @@ export function TimelineCanvas({
               </div>
               {!folded &&
                 unscheduled.map((task) => (
-                  <div
+                  <EmptyRow
                     key={task.id}
-                    className={styles.roadmapRow}
-                    data-testid="timeline-row"
-                    data-task-id={task.id}
-                    data-unscheduled=""
-                    data-open={selectedTaskId === task.id || undefined}
-                  >
-                    {name(task)}
-                    {empty(task)}
-                  </div>
+                    {...shared}
+                    task={task}
+                    open={selectedTaskId === task.id}
+                    withStart={!!dates.startBy}
+                    sweep={sweep?.id === task.id ? sweep : null}
+                    hover={hover?.id === task.id ? hover.day : null}
+                    onSweepFrom={sweepFrom}
+                    onSweepOver={sweepOver}
+                    onSweepEnd={sweepEnd}
+                    onSweepCancel={sweepCancel}
+                    onLeave={leave}
+                  />
                 ))}
             </>
           )}

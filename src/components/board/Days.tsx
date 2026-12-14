@@ -1,6 +1,13 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useState, type CSSProperties, type RefObject } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import { formatDate } from "@/lib/board";
 import {
   daysIn,
@@ -80,6 +87,8 @@ export function useDays(
   }, [scrollRef, corner, shown]);
 
   const track = axis.weeks.length * 7 * day;
+  /* The same function while the axis holds, so a memo row handed it holds still. */
+  const at = useCallback((d: string) => daysIn(axis, d) * day, [axis, day]);
   return {
     axis,
     day,
@@ -87,7 +96,7 @@ export function useDays(
     track,
     scrolls: room !== null && track > room + 1,
     measured: room !== null,
-    at: (d: string) => daysIn(axis, d) * day,
+    at,
   };
 }
 

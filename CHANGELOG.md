@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- A timeline of a few hundred tasks keeps up with the pointer: a hover or a drag draws only the row under it, not every row.
+
 ## 0.81.0 — 2026-12-14
 
 - A release no longer moves the `:0` image tag, because in 0.x a minor release may break: pin `x.y.z` or `x.y`. The image names its Node base by digest, so two builds of one commit are the same.
