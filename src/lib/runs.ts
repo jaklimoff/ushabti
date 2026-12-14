@@ -224,6 +224,32 @@ async function sweepLost(scope: SQL | undefined): Promise<void> {
 const LOST_LINE = "no word from the agent, so the board closed the run";
 
 /**
+ * The newest log line of each run, one probe of the log index per run.
+ *
+ * A `distinct on` over the runs walks every line each of them ever wrote and
+ * keeps the first, so a talkative agent made every board read slower as its
+ * run went on. A lateral `limit 1` stops at the first line of each run. Lines
+ * of one moment are a few, and the small sort that settles them by id is the
+ * same order the log pages read. A run with no line yields no row.
+ */
+export function newestLines(ids: string[]): SQL {
+  const list = sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  return sql`
+    select r.id as "runId", l.text
+    from unnest(array[${list}]::uuid[]) as r(id)
+    cross join lateral (
+      select ${agentRunLog.text}
+      from ${agentRunLog}
+      where ${agentRunLog.runId} = r.id
+      order by ${sql.join(LOG_ORDER, sql`, `)}
+      limit 1
+    ) as l`;
+}
+
+/**
  * The open runs, with the plan counts and the newest log line of each. A card
  * draws all three; a history row draws none of them and is shaped by `shapeRow`.
  *
@@ -241,11 +267,7 @@ async function shapeMany(rows: RunRow[]): Promise<AgentRunDTO[]> {
       .from(agentRunSteps)
       .where(inArray(agentRunSteps.runId, ids))
       .orderBy(asc(agentRunSteps.index)),
-    db
-      .selectDistinctOn([agentRunLog.runId], { runId: agentRunLog.runId, text: agentRunLog.text })
-      .from(agentRunLog)
-      .where(inArray(agentRunLog.runId, ids))
-      .orderBy(agentRunLog.runId, ...LOG_ORDER),
+    db.execute(newestLines(ids)),
   ]);
 
   const stepsByRun = new Map<string, AgentRunStepDTO[]>();
@@ -256,7 +278,7 @@ async function shapeMany(rows: RunRow[]): Promise<AgentRunDTO[]> {
   }
 
   const newestLog = new Map<string, string>();
-  for (const l of logRows) newestLog.set(l.runId, l.text);
+  for (const l of logRows.rows as { runId: string; text: string }[]) newestLog.set(l.runId, l.text);
 
   return rows.map((row) => shape(row, stepsByRun.get(row.id) ?? [], newestLog.get(row.id) ?? null));
 }

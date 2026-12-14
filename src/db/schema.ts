@@ -872,9 +872,11 @@ export const agentRunLog = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    // The tail of one run's log, and the newest line of twenty runs at once,
-    // both read this table by run and newest first. Without the second column
-    // the newest line of a busy run is a sort of everything that run ever said.
+    // The tail of one run's log, and the newest line of each open run, both
+    // read this table by run and newest first: the newest line is a lateral
+    // `limit 1` per run, so it touches about one row of each. Without the
+    // second column the newest line of a busy run is a sort of everything that
+    // run ever said.
     index("agent_run_log_run_time_idx").on(t.runId, desc(t.createdAt)),
   ],
 );
