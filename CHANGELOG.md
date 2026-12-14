@@ -9,6 +9,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 ## Unreleased
 
 - A large board pauses less: a change draws the columns once, the sidebar's clock no longer draws the board while an agent works, and a new or deleted task draws only its own card.
+- An open task with a long thread of comments stays quick while the team works elsewhere: somebody opening another task, or a change to another task, no longer draws its comments, its activity or its description again.
 
 ## 0.80.0 — 2026-12-13
 

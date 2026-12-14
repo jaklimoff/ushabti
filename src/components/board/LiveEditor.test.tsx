@@ -53,7 +53,10 @@ async function saveBox(known: { id: string; key: string }[] = []) {
   const host = document.body.appendChild(document.createElement("div"));
   await render(
     <div className={`${styles.descEditor} ${styles.descLive}`} style={{ width, margin: 0 }}>
-      <Markdown text={text} links={{ ...project, tasks: known, open: () => {} }} />
+      <Markdown
+        text={text}
+        links={{ ...project, keys: known.map((t) => t.key).join(" "), open: () => false }}
+      />
     </div>,
     { container: host },
   );
