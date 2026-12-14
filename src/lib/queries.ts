@@ -15,6 +15,7 @@ import {
   ne,
   or,
   sql,
+  type SQLWrapper,
 } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -873,30 +874,27 @@ export async function chartBoards(
 
 /** `formerRows` for these person properties, of every project at once. */
 function formerOf(propertyIds: string[]) {
-  return db
+  /* Distinct first, as `formerRows` reads it, so Home and the board name the
+     same people for the same cost. */
+  const named = db
     .selectDistinct({
       projectId: properties.projectId,
       propertyId: properties.id,
-      id: users.id,
-      name: users.name,
-      color: users.color,
-      emoji: users.avatarEmoji,
-      kind: users.kind,
+      value: sql<string>`${taskValues.value} #>> '{}'`.as("value"),
     })
     .from(taskValues)
     .innerJoin(properties, eq(properties.id, taskValues.propertyId))
     .innerJoin(tasks, and(eq(tasks.id, taskValues.taskId), isNull(tasks.deletedAt)))
-    .innerJoin(
-      users,
-      sql`${users.id} = case when jsonb_typeof(${taskValues.value}) = 'string'
-        and (${taskValues.value} #>> '{}') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-        then (${taskValues.value} #>> '{}')::uuid end`,
-    )
     .where(
-      and(
-        inArray(properties.id, propertyIds),
-        sql`not exists (select 1 from ${projectMembers} where ${projectMembers.projectId} = ${properties.projectId} and ${projectMembers.userId} = ${users.id})`,
-      ),
+      and(inArray(properties.id, propertyIds), sql`jsonb_typeof(${taskValues.value}) = 'string'`),
+    )
+    .as("named");
+  return db
+    .selectDistinct({ projectId: named.projectId, propertyId: named.propertyId, ...formerColumns })
+    .from(named)
+    .innerJoin(users, sql`${users.id} = ${asUserId(named.value)}`)
+    .where(
+      sql`not exists (select 1 from ${projectMembers} where ${projectMembers.projectId} = ${named.projectId} and ${projectMembers.userId} = ${users.id})`,
     )
     .orderBy(asc(users.name));
 }
@@ -1343,6 +1341,11 @@ function rawWithOptions(propRows: PropRow[], optRows: OptRow[]): PropertyDTO[] {
 /* ------------------------------------------------------------------ */
 /* Board                                                               */
 /* ------------------------------------------------------------------ */
+
+/** A task of this project that is neither archived nor deleted. */
+function liveIn(projectId: string) {
+  return and(eq(tasks.projectId, projectId), isNull(tasks.archivedAt), isNull(tasks.deletedAt));
+}
 
 /**
  * The live tasks of one project, in the rank order every view shares.
@@ -1868,38 +1871,52 @@ async function loadLenses(
  * offer somebody who left. A person who rejoins is a member again and drops
  * out of this list with nothing written.
  */
-function formerRows(projectId: string) {
+export function formerRows(projectId: string) {
+  /* Most of a long-lived project is archived, and its archive holds most of
+     its person values, so the values are made distinct first. The pattern,
+     the cast, the users join and the membership then run once a person. */
+  const named = db
+    .selectDistinct({ value: sql<string>`${taskValues.value} #>> '{}'`.as("value") })
+    .from(taskValues)
+    .innerJoin(properties, eq(properties.id, taskValues.propertyId))
+    /* A deleted task reaches no screen, so a name only it holds is offered
+       nowhere. An archived task still counts: its work was done. */
+    .innerJoin(tasks, and(eq(tasks.id, taskValues.taskId), isNull(tasks.deletedAt)))
+    .where(
+      and(
+        eq(properties.projectId, projectId),
+        eq(properties.type, "person"),
+        sql`jsonb_typeof(${taskValues.value}) = 'string'`,
+      ),
+    )
+    .as("named");
   return (
     db
-      .selectDistinct({
-        id: users.id,
-        name: users.name,
-        color: users.color,
-        emoji: users.avatarEmoji,
-        kind: users.kind,
-      })
-      .from(taskValues)
-      .innerJoin(properties, eq(properties.id, taskValues.propertyId))
-      /* A deleted task reaches no screen, so a name only it holds is offered
-       nowhere. An archived task still counts: its work was done. */
-      .innerJoin(tasks, and(eq(tasks.id, taskValues.taskId), isNull(tasks.deletedAt)))
+      .selectDistinct(formerColumns)
+      .from(named)
       /* The value is read as a uuid so the join can use the users key. A
        string that is not one reads as null and joins nothing, as before. */
-      .innerJoin(
-        users,
-        sql`${users.id} = case when jsonb_typeof(${taskValues.value}) = 'string'
-        and (${taskValues.value} #>> '{}') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-        then (${taskValues.value} #>> '{}')::uuid end`,
-      )
+      .innerJoin(users, sql`${users.id} = ${asUserId(named.value)}`)
       .where(
-        and(
-          eq(properties.projectId, projectId),
-          eq(properties.type, "person"),
-          sql`not exists (select 1 from ${projectMembers} where ${projectMembers.projectId} = ${projectId} and ${projectMembers.userId} = ${users.id})`,
-        ),
+        sql`not exists (select 1 from ${projectMembers} where ${projectMembers.projectId} = ${projectId} and ${projectMembers.userId} = ${users.id})`,
       )
       .orderBy(asc(users.name))
   );
+}
+
+const formerColumns = {
+  id: users.id,
+  name: users.name,
+  color: users.color,
+  emoji: users.avatarEmoji,
+  kind: users.kind,
+};
+
+/* Two spellings of one uuid are one person, which is why the outer reads
+   stay distinct. */
+function asUserId(text: SQLWrapper) {
+  return sql`case when ${text} ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    then (${text})::uuid end`;
 }
 
 /**
@@ -2030,6 +2047,8 @@ async function loadProject(
     lenses,
     underRows,
     formerList,
+    liveValues,
+    liveWaits,
   ] = await Promise.all([
     db
       .select({
@@ -2082,15 +2101,43 @@ async function loadProject(
     whole ? archivedUnderRows(projectId) : [],
     /* The preview cards name a person who left as the board does. */
     formerRows(projectId),
+    /* The values and the blockers of the live tasks, joined to them on the
+       same predicate, as `readParts` reads them: no list of ids goes back to
+       the database, and Postgres refuses a statement past 65,535 of them.
+       Nothing draws an archived task, so its values are fetched when its
+       panel asks for them and not before. The preview reads its few by id. */
+    preview
+      ? null
+      : db
+          .select({
+            taskId: taskValues.taskId,
+            propertyId: taskValues.propertyId,
+            value: taskValues.value,
+          })
+          .from(taskValues)
+          .innerJoin(tasks, eq(tasks.id, taskValues.taskId))
+          .where(liveIn(projectId)),
+    /* Only what the cards on this board wait on. What they block is the
+       panel's half of the chain, and the panel asks for it itself. */
+    preview
+      ? null
+      : db
+          .select({ fromId: taskLinks.fromId, toId: taskLinks.toId })
+          .from(taskLinks)
+          .innerJoin(tasks, eq(tasks.id, taskLinks.toId))
+          .where(and(liveIn(projectId), eq(taskLinks.kind, BLOCKS))),
   ]);
 
-  /* Only the live ones. Nothing draws an archived task, so its values are
-     fetched when its panel asks for them and not before. */
   const taskIds = taskRows.map((t) => t.id);
+  /* A task archived between the two reads is in one and not the other, so
+     what is not in the task rows adds nothing. */
+  const drawn = new Set(taskIds);
   const [valueRows, runs, linkRows, parentRows, taskCount] = await Promise.all([
-    taskIds.length
-      ? db.select().from(taskValues).where(inArray(taskValues.taskId, taskIds))
-      : Promise.resolve([]),
+    liveValues
+      ? liveValues.filter((v) => drawn.has(v.taskId))
+      : taskIds.length
+        ? db.select().from(taskValues).where(inArray(taskValues.taskId, taskIds))
+        : Promise.resolve([]),
     /* Settings draws no run. The stopped ones read after the open ones,
        because the sweep inside the first is what closes a silent run. A
        queue sweeps and reads the open ones, and draws no stopped one. */
@@ -2100,9 +2147,11 @@ async function loadProject(
           open,
           stopped: whole ? await loadStoppedRuns(projectId) : [],
         })),
-    /* Only what the cards on this board wait on. What they block is the
-       panel's half of the chain, and the panel asks for it itself. */
-    taskIds.length ? waitingLinks(taskIds) : Promise.resolve([]),
+    liveWaits
+      ? liveWaits.filter((l) => drawn.has(l.toId))
+      : taskIds.length
+        ? waitingLinks(taskIds)
+        : Promise.resolve([]),
     /* Every parent row, because a parent counts its archived parts too, and
        each says whether its part is archived, so the count needs no archived
        row of its own. The preview needs only the parts of its own few. */
