@@ -6,6 +6,9 @@ import {
   listeningAgents,
   mergePresence,
   peopleOn,
+  sameSeats,
+  seatsOn,
+  whoSits,
   checklistField,
   editingSaid,
   editorsOf,
@@ -174,5 +177,37 @@ describe("a person on a task", () => {
     expect(editingSaid(["Anna", "Ben", "Cy"], "this item")).toBe(
       "Anna, Ben and Cy are editing this item",
     );
+  });
+});
+
+describe("the seats on one task", () => {
+  const said = (clientId: string, userId: string, taskId: string, field: string | null = null) =>
+    ({ clientId, userId, taskId, field }) satisfies PresenceSaid;
+
+  it("are equal again when a tab only says where it already is", () => {
+    let room: Room = {};
+    room = mergePresence(room, said("a", "ada", "t1"), now - 1000).room;
+    room = mergePresence(room, said("b", "bo", "t2"), now - 1000).room;
+    const before = seatsOn(room, "t1", "me", now);
+    const again = mergePresence(room, said("a", "ada", "t1"), now).room;
+    const elsewhere = mergePresence(again, said("b", "bo", "t3"), now).room;
+    expect(sameSeats(before, seatsOn(elsewhere, "t1", "me", now))).toBe(true);
+  });
+
+  it("change when somebody comes, starts typing or goes", () => {
+    let room: Room = mergePresence({}, said("a", "ada", "t1"), now - 1000).room;
+    const before = seatsOn(room, "t1", "me", now);
+    room = mergePresence(room, said("a", "ada", "t1", "title"), now).room;
+    const typing = seatsOn(room, "t1", "me", now);
+    expect(sameSeats(before, typing)).toBe(false);
+    expect(whoSits(typing, "title")).toEqual(["ada"]);
+    room = mergePresence(room, said("a", "ada", "t2"), now).room;
+    expect(seatsOn(room, "t1", "me", now)).toEqual([]);
+  });
+
+  it("leave out my own tabs and those past the lease", () => {
+    let room: Room = mergePresence({}, said("a", "me", "t1"), now).room;
+    room = mergePresence(room, said("b", "bo", "t1"), now - LISTEN_LEASE_MS).room;
+    expect(seatsOn(room, "t1", "me", now)).toEqual([]);
   });
 });

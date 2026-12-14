@@ -2,6 +2,7 @@
 
 import {
   Fragment,
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -20,7 +21,6 @@ import {
   PANEL_MIN_WIDTH,
   relativeTime,
   shortDay,
-  taskByAddress,
 } from "@/lib/board";
 import { cardAccent } from "@/lib/card-view";
 import { ink } from "@/lib/colors";
@@ -76,7 +76,7 @@ import { AskBox, Rows, type Row } from "./Ask";
 import { PropertyControl } from "./controls/PropertyControl";
 import { RunRow, useRunNow } from "./RunRow";
 import { isTyping } from "./keys";
-import { Markdown, type TaskKeyLinks } from "./Markdown";
+import { Markdown, type TaskKeyLinks, useKeyLinks } from "./Markdown";
 import { FilesStrip } from "./FilesStrip";
 import { loadLiveEditor, MarkdownBox } from "./MarkdownBox";
 import { withoutUploadLines, type FileFacts } from "@/lib/uploads";
@@ -90,6 +90,7 @@ import boardStyles from "./board.module.css";
 import styles from "./panel.module.css";
 import controlStyles from "./controls/controls.module.css";
 import { hasOptions } from "@/lib/types";
+import { useStable } from "@/components/ui/useStable";
 import { changeAsked, droppedBy, droppedSaid, isShown, withoutHidden } from "@/lib/when";
 import { ConfirmRow } from "@/components/ui/ConfirmRow";
 import {
@@ -111,6 +112,9 @@ const WIDTH_KEY = "ushabti:panel-width";
 
 /* Sends one write of the panel's, watched until it is answered. */
 type Counted = <T>(write: () => Promise<T>) => Promise<T>;
+
+/** What a comment reads of its project, held still while those words do. */
+type PanelProject = { id: string; name: string; role: string };
 
 type PanelTab = "comments" | "activity" | "agent";
 
@@ -170,14 +174,12 @@ export function TaskPanel({
   const { faces, inField, editing } = usePresence(taskId);
   /* A key in the words below opens its task. An archived task still has a
      panel, so the archive answers a key as the board does. */
-  const links = useMemo<TaskKeyLinks>(
-    () => ({
-      projectId: data.project.id,
-      projectKey: data.project.key,
-      tasks: [...data.tasks, ...data.archived],
-      open: onOpenTask,
-    }),
-    [data.project.id, data.project.key, data.tasks, data.archived, onOpenTask],
+  const links = useKeyLinks(
+    data.project.id,
+    data.project.key,
+    data.tasks,
+    data.archived,
+    onOpenTask,
   );
   /*
    * What the last read answered, and the task it was asked about. Only a
@@ -647,6 +649,26 @@ export function TaskPanel({
       else notify("The link did not copy. The address bar holds it.");
     },
     [data.project.id, notify, shown, taskId],
+  );
+
+  /* The comments, the activity and the description are memo, and each prop
+     they take holds still while their task does, so a board read about
+     another task, or a face on another task, draws none of them again. */
+  const stillReload = useStable(reload);
+  const stillCounted = useStable(counted) as Counted;
+  const stillDirect = useStable(direct) as Counted;
+  const stillNotify = useStable(notify);
+  const stillCopyLink = useStable((commentId: string) => copyLink(commentId));
+  const stillPutBack = useStable(putBack);
+  const commitDescription = useStable((description: string, base: string) =>
+    patch({ description }, { description: base }),
+  );
+  const answerFocused = useStable(() => setOwed(false));
+  /* The members without the lease an agent's stream moves every ping. */
+  const look = useCardLook();
+  const panelProject = useMemo<PanelProject>(
+    () => ({ id: data.project.id, name: data.project.name, role: data.project.role }),
+    [data.project.id, data.project.name, data.project.role],
   );
 
   /* The band takes the colour the card wears: its edge stripe, or the first
@@ -1177,10 +1199,10 @@ export function TaskPanel({
                 sign={editingSaid(editing("description"), "the description")}
                 inField={inField}
                 links={links}
-                counted={counted}
+                counted={stillCounted}
                 files={files}
-                reload={reload}
-                onCommit={(description, base) => patch({ description }, { description: base })}
+                reload={stillReload}
+                onCommit={commitDescription}
               />
 
               <FilesStrip
@@ -1241,13 +1263,14 @@ export function TaskPanel({
                   files={files}
                   me={user}
                   links={links}
-                  reload={reload}
-                  counted={direct}
-                  onError={notify}
+                  reload={stillReload}
+                  counted={stillDirect}
+                  onError={stillNotify}
                   focus={owed}
-                  onFocused={() => setOwed(false)}
+                  onFocused={answerFocused}
                   marked={marked}
-                  onCopyLink={copyLink}
+                  onCopyLink={stillCopyLink}
+                  project={panelProject}
                 />
               )}
 
@@ -1258,12 +1281,12 @@ export function TaskPanel({
                   lines={detail.activity}
                   more={detail.activityMore}
                   projectName={data.project.name}
-                  members={data.members}
-                  former={data.former}
+                  members={look.members}
+                  former={look.former}
                   meId={user.id}
                   current={shown.description}
                   versions={versions}
-                  putBack={putBack}
+                  putBack={stillPutBack}
                 />
               )}
 
@@ -2331,7 +2354,7 @@ function withActor(said: Said[], actor: { name: string } | null): (Said | { who:
  * The task's activity, newest first: a face on every line, a choice of whose
  * lines to read, and the older lines on a press.
  */
-function ActivityFeed({
+const ActivityFeed = memo(function ActivityFeed({
   taskId,
   lines,
   more,
@@ -2534,7 +2557,7 @@ function ActivityFeed({
       )}
     </div>
   );
-}
+});
 
 /**
  * The runs that are over, newest first.
@@ -3020,7 +3043,7 @@ function TitleField({
   );
 }
 
-function Description({
+const Description = memo(function Description({
   taskId,
   value,
   changedBy,
@@ -3328,7 +3351,7 @@ function Description({
       <EditingSign said={sign} />
     </div>
   );
-}
+});
 
 /** Two links of a chain: the offer is a link, not one more checklist box. */
 function LinkIcon({ bare = false }: { bare?: boolean }) {
@@ -3619,24 +3642,23 @@ function Checklist({
 /* The page draws files and keys from these, so a live box does too. Both
    lists change with a board read, not with a key pressed in the box. */
 function usePreview(files: FileFacts[], links: TaskKeyLinks) {
-  const { projectId, projectKey, tasks, open } = links;
+  const { projectId, projectKey, keys, open } = links;
   const { people } = useCardLook();
   return useMemo(
     () =>
       previewContextFor(
         files,
-        { projectId, projectKey, keys: tasks.map((t) => t.key) },
+        { projectId, projectKey, keys: keys ? keys.split(" ") : [] },
         (key) => {
-          const task = taskByAddress(tasks, key);
-          if (task) open(task);
+          open(key);
         },
         people,
       ),
-    [files, projectId, projectKey, tasks, open, people],
+    [files, projectId, projectKey, keys, open, people],
   );
 }
 
-function Comments({
+const Comments = memo(function Comments({
   taskId,
   detail,
   files,
@@ -3649,6 +3671,7 @@ function Comments({
   onFocused,
   marked,
   onCopyLink,
+  project,
 }: {
   taskId: string;
   detail: TaskDetailDTO;
@@ -3664,12 +3687,12 @@ function Comments({
   /** The comment a link opened the task at, and which reading asked. */
   marked: { id: string; n: number } | null;
   onCopyLink: (commentId: string) => Promise<void>;
+  project: PanelProject;
 }) {
-  const { data } = useBoard();
   const mod = useModKey();
   /* A note can be long, and a create is not a save, so the words wait in the
      browser until you send them rather than being sent when the tab goes. */
-  const [draft, setDraft] = useDraft(commentDraftKey(data.project.id, taskId));
+  const [draft, setDraft] = useDraft(commentDraftKey(project.id, taskId));
   const [busy, setBusy] = useState(false);
   const box = useRef<TextBox>(null);
   const preview = usePreview(files, links);
@@ -3723,6 +3746,7 @@ function Comments({
           onError={onError}
           marked={marked?.id === comment.id ? marked.n : 0}
           onCopyLink={onCopyLink}
+          project={project}
         />
       ))}
 
@@ -3782,7 +3806,7 @@ function Comments({
       </div>
     </div>
   );
-}
+});
 
 /**
  * One comment. A comment is a comment: the description is edited in its own
@@ -3793,7 +3817,7 @@ function Comments({
  * sentence somebody signed, and a misclick must not rewrite it. Only the
  * author, because an admin may take a comment down but never put words in it.
  */
-function CommentItem({
+const CommentItem = memo(function CommentItem({
   taskId,
   comment,
   mine,
@@ -3804,6 +3828,7 @@ function CommentItem({
   onError,
   marked,
   onCopyLink,
+  project,
 }: {
   taskId: string;
   comment: TaskDetailDTO["comments"][number];
@@ -3816,8 +3841,8 @@ function CommentItem({
   /** Above zero while a link points here; a new number points again. */
   marked: number;
   onCopyLink: (commentId: string) => Promise<void>;
+  project: PanelProject;
 }) {
-  const { data } = useBoard();
   /* A link brought somebody here: the comment comes into view and wears the
      accent for a moment, which the end of its fade takes off. */
   const self = useRef<HTMLDivElement>(null);
@@ -3827,7 +3852,7 @@ function CommentItem({
     if (marked !== 0) self.current?.scrollIntoView({ block: "center" });
   }, [marked]);
   // A comment the project wrote names the project; a null author otherwise left.
-  const author = comment.byProject ? data.project.name : (comment.author?.name ?? "Removed user");
+  const author = comment.byProject ? project.name : (comment.author?.name ?? "Removed user");
   const mod = useModKey();
   const [editing, setEditing] = useState(false);
   const preview = usePreview(files, links);
@@ -3847,7 +3872,7 @@ function CommentItem({
   /* Files still on their way: Update waits for them, as the composer does. */
   const [uploading, setUploading] = useState(0);
   /* An owner or an admin may take anybody's comment down, as the route says. */
-  const admin = canManage(data.project.role);
+  const admin = canManage(project.role);
   const [asking, setAsking] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -4042,7 +4067,7 @@ function CommentItem({
       </div>
     </div>
   );
-}
+});
 
 /* A state word reads in a sentence elsewhere; standing alone as a label it
    opens with a capital. */

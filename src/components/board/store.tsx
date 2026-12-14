@@ -39,13 +39,15 @@ import {
   waitingTasks,
 } from "@/lib/filters";
 import {
-  editorsOf,
   expirePresence,
   LISTEN_TOUCH_MS,
   mergePresence,
-  peopleOn,
   type PresenceSaid,
   type Room,
+  sameSeats,
+  type Seat,
+  seatsOn,
+  whoSits,
   withoutLease,
 } from "@/lib/presence";
 import { batchesSaid, changed, inBatches, type Change } from "@/lib/bulk";
@@ -591,7 +593,21 @@ function makePresence(projectId: string): Presence {
  */
 export function usePresence(taskId: string) {
   const { presence, data, user } = useBoard();
-  const room = useSyncExternalStore(presence.watch, presence.room, emptyRoom);
+  /* Every tab in the project says where it is every 25 seconds, and the room
+     is new each time. The panel reads only the seats on its own task, and
+     the same seats while nobody on it moved, so a tab on another task, or
+     one saying again where it already is, draws nothing here. */
+  const last = useRef<{ taskId: string; meId: string; seats: Seat[] } | null>(null);
+  const seatsNow = useCallback(() => {
+    const seats = seatsOn(presence.room(), taskId, user.id);
+    const was = last.current;
+    if (was && was.taskId === taskId && was.meId === user.id && sameSeats(was.seats, seats)) {
+      return was.seats;
+    }
+    last.current = { taskId, meId: user.id, seats };
+    return seats;
+  }, [presence, taskId, user.id]);
+  const seats = useSyncExternalStore(presence.watch, seatsNow, noSeatsNow);
   /* A field that closes as the panel closes says so after the panel said
      goodbye, and would open the task again on every other screen. */
   const open = useRef<string | null>(null);
@@ -607,10 +623,10 @@ export function usePresence(taskId: string) {
 
   const faces = useMemo(
     () =>
-      peopleOn(room, taskId, user.id)
+      whoSits(seats)
         .map((id) => personOf(id, data.members, data.former))
         .filter((m) => m !== null),
-    [data.members, data.former, room, taskId, user.id],
+    [data.members, data.former, seats],
   );
   const inField = useCallback(
     (field: string | null) => {
@@ -621,16 +637,16 @@ export function usePresence(taskId: string) {
   /** Who else is typing in one field of this task, as their names. */
   const editing = useCallback(
     (field: string) =>
-      editorsOf(room, taskId, field, user.id)
+      whoSits(seats, field)
         .map((id) => personOf(id, data.members, data.former)?.name)
         .filter((name) => name !== undefined),
-    [data.members, data.former, room, taskId, user.id],
+    [data.members, data.former, seats],
   );
   return { faces, inField, editing };
 }
 
-const noRoom: Room = {};
-const emptyRoom = () => noRoom;
+const noSeats: Seat[] = [];
+const noSeatsNow = () => noSeats;
 
 /** The actions only. A component that reads this draws again for nothing the board does. */
 export function useBoardActions(): BoardActions {

@@ -19,6 +19,7 @@ import { markFound } from "@/lib/mark-found";
 import { personOf } from "@/lib/people";
 import type { FileFacts } from "@/lib/uploads";
 import { watchVideo } from "@/lib/video-fallback";
+import { useStable } from "@/components/ui/useStable";
 import styles from "./panel.module.css";
 
 /** A task a key can open: which one, and the key its link carries. */
@@ -28,10 +29,39 @@ type Openable = { id: string; key: string };
 export type TaskKeyLinks = {
   projectId: string;
   projectKey: string;
-  /** Every task a key may name: the board and the archive. */
-  tasks: Openable[];
-  open: (task: Openable) => void;
+  /** Every key a link may name, the board's and the archive's, joined by a space. */
+  keys: string;
+  /** Opens the task a key names, and says whether there was one. */
+  open: (key: string | null) => boolean;
 };
+
+/**
+ * The links of every Markdown under one owner. The keys are joined once per
+ * board read, and the answer is the same object while they are the same
+ * keys, so a read that only moved a value draws no comment again. `open`
+ * looks the key up when it is pressed, in the tasks of the latest read.
+ */
+export function useKeyLinks(
+  projectId: string,
+  projectKey: string,
+  tasks: readonly Openable[],
+  archived: readonly Openable[],
+  open: (task: Openable) => void,
+): TaskKeyLinks {
+  const keys = useMemo(
+    () => [...tasks.map((t) => t.key), ...archived.map((t) => t.key)].join(" "),
+    [tasks, archived],
+  );
+  const openKey = useStable((key: string | null) => {
+    const task = taskByAddress([...tasks, ...archived], key);
+    if (task) open(task);
+    return task !== null;
+  });
+  return useMemo(
+    () => ({ projectId, projectKey, keys, open: openKey }),
+    [projectId, projectKey, keys, openKey],
+  );
+}
 
 type Render = typeof import("./markdown-html").markdownHtml;
 
@@ -94,9 +124,9 @@ export function Markdown({
   const draw = useSyncExternalStore(subscribe, renderNow, renderOnServer);
   const projectId = links?.projectId;
   const projectKey = links?.projectKey;
-  /* Every board read brings a new list of tasks. The keys in it rarely
-     change, so the text is parsed again only when they do. */
-  const keys = useMemo(() => links?.tasks.map((t) => t.key).join(" ") ?? null, [links?.tasks]);
+  /* The owner joins the keys once for every Markdown it draws, and the
+     text is parsed again only when they change. */
+  const keys = links?.keys ?? null;
 
   /* The same for the files: a read brings a new list, and what a file looks
      like changes only when one comes, goes or is removed. */
@@ -167,10 +197,7 @@ export function Markdown({
     const a = (e.target as Element).closest?.("a[data-task-key]");
     if (!a || !links) return;
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const task = taskByAddress(links.tasks, a.getAttribute("data-task-key"));
-    if (!task) return;
-    e.preventDefault();
-    links.open(task);
+    if (links.open(a.getAttribute("data-task-key"))) e.preventDefault();
   };
 
   if (html === null) {

@@ -12,7 +12,7 @@ import { optionTasks } from "@/lib/roadmap";
 import { sortTasks } from "@/lib/sort";
 import { isTyping } from "./keys";
 import { countOf, useRoadmap } from "./RoadmapCanvas";
-import { Markdown, type TaskKeyLinks } from "./Markdown";
+import { Markdown, useKeyLinks } from "./Markdown";
 import { useBoard } from "./store";
 import boardStyles from "./board.module.css";
 import styles from "./panel.module.css";
@@ -94,14 +94,12 @@ export function RoadmapPanel({
     [groupProperty, optionId, ordered, data.archived, archivedIds],
   );
 
-  const links = useMemo<TaskKeyLinks>(
-    () => ({
-      projectId: data.project.id,
-      projectKey: data.project.key,
-      tasks: [...data.tasks, ...data.archived],
-      open: onOpenTask,
-    }),
-    [data.project.id, data.project.key, data.tasks, data.archived, onOpenTask],
+  const links = useKeyLinks(
+    data.project.id,
+    data.project.key,
+    data.tasks,
+    data.archived,
+    onOpenTask,
   );
 
   /* Otherwise the panel would come back by itself when the filter goes, and

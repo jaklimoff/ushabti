@@ -145,13 +145,53 @@ function whoIsOn(
   meId: string,
   now: number,
 ): string[] {
-  const first = new Map<string, number>();
+  return whoSits(seatsOn(room, taskId, meId, now), field);
+}
+
+/** One other tab on one task, without the moment it was last heard. */
+export type Seat = { clientId: string; userId: string; field: string | null; since: number };
+
+/**
+ * The other tabs on one task that are still within the lease, in client id
+ * order. A tab says where it is every 25 seconds, and that moves only its
+ * `heardAt`, so this leaves it out: two readings of a room where nobody on
+ * the task moved are equal by `sameSeats`, and a panel holds still.
+ */
+export function seatsOn(
+  room: Room,
+  taskId: string,
+  meId: string,
+  now: number = Date.now(),
+): Seat[] {
+  const out: Seat[] = [];
   for (const e of Object.values(room)) {
     if (e.taskId !== taskId || e.userId === meId) continue;
-    if (field !== undefined && e.field !== field) continue;
     if (now - e.heardAt >= LISTEN_LEASE_MS) continue;
-    const at = first.get(e.userId);
-    if (at === undefined || e.since < at) first.set(e.userId, e.since);
+    out.push({ clientId: e.clientId, userId: e.userId, field: e.field, since: e.since });
+  }
+  return out.sort((a, b) => (a.clientId < b.clientId ? -1 : a.clientId > b.clientId ? 1 : 0));
+}
+
+export function sameSeats(a: readonly Seat[], b: readonly Seat[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (s, i) =>
+        s.clientId === b[i].clientId &&
+        s.userId === b[i].userId &&
+        s.field === b[i].field &&
+        s.since === b[i].since,
+    )
+  );
+}
+
+/** The people in the seats, once each, in the order they came; in one field when named. */
+export function whoSits(seats: readonly Seat[], field?: string): string[] {
+  const first = new Map<string, number>();
+  for (const s of seats) {
+    if (field !== undefined && s.field !== field) continue;
+    const at = first.get(s.userId);
+    if (at === undefined || s.since < at) first.set(s.userId, s.since);
   }
   return [...first.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
 }
