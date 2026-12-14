@@ -8,6 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- The sign-in page and Home load faster: they no longer wait on the board's stylesheet, which they never draw.
 - A large board pauses less: a change draws the columns once, the sidebar's clock no longer draws the board while an agent works, and a new or deleted task draws only its own card.
 - An open task with a long thread of comments stays quick while the team works elsewhere: somebody opening another task, or a change to another task, no longer draws its comments, its activity or its description again.
 

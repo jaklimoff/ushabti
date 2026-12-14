@@ -64,6 +64,10 @@ const nextConfig = {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
   experimental: {
+    // The default merge put the board's rules in a sheet the sign-in page and
+    // Home waited on. The graph groups sheets by the routes that import them
+    // (USH-653). Turbopack only, which is what `next build` uses.
+    cssChunking: "graph",
     optimizePackageImports: ["@dnd-kit/core", "@dnd-kit/sortable"],
   },
 };
