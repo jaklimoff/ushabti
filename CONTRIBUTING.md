@@ -412,8 +412,10 @@ When Setmaat is not running, do it by hand:
 The tag does the rest. It refuses to release if the tag, `package.json` and the
 changelog disagree. When they agree it publishes:
 
-- `jaklimoff/ushabti:X.Y.Z`, `:X.Y`, `:X` and `:latest` on Docker Hub and on
-  `ghcr.io`, for amd64 and arm64
+- `jaklimoff/ushabti:X.Y.Z`, `:X.Y`, `:latest` and `:sha-<short sha>` on
+  Docker Hub and on `ghcr.io`, for amd64 and arm64. `:X` comes too from 1.0
+  on; while the version is 0.x a minor release may break, so no tag names
+  the major alone
 - a GitHub release whose notes are that section of the changelog
 
 `:edge` is built once a night from `main`, and only if `main` moved. It is the

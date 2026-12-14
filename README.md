@@ -209,8 +209,10 @@ The same file and the same command run it on a server. It pulls
 the newest release, applies the migrations and serves the app on
 `127.0.0.1:3000`. Pin a release in `.env`, as `USHABTI_VERSION=x.y.z` with a
 number from the [changelog](CHANGELOG.md), so that a `pull` moves you only when
-you say so. In a clone of this repository, add `--build` to build the image
-there instead.
+you say so. Each release is also tagged `x.y`, and each build `sha-<short sha>`;
+`edge` is `main`. While the version is 0.x no tag names the major alone, because
+a minor release may break. In a clone of this repository, add `--build` to
+build the image there instead.
 
 It needs Docker and little else: one Node image and one PostgreSQL 18
 container, built for amd64 and arm64.

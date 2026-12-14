@@ -72,6 +72,9 @@ updates:
         patterns: ["*"]
         update-types: ["major"]
 
+  # The Dockerfile names each base by tag and digest. A new digest under the
+  # same tag comes as a pull request here, so a rebuilt base reaches the image
+  # on purpose and never between two builds of one commit.
   - package-ecosystem: docker
     directory: /
     schedule:
