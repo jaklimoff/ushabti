@@ -1,14 +1,18 @@
+# syntax=docker/dockerfile:1
 # Production image. `docker-compose.yml` builds Dockerfile.dev instead.
 # Node 24 is the current LTS. Do not move to an odd or a non-LTS major here.
-# syntax=docker/dockerfile:1
+# The directive above only counts on the first line, so nothing goes before it.
+# Each base names the digest of the multi-arch index, not of one platform, so
+# a build of one commit repeats on both architectures. Dependabot moves the
+# digest; keep the three lines the same.
 
-FROM node:24-bookworm-slim AS deps
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci
 
-FROM node:24-bookworm-slim AS build
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production
 COPY --from=deps /app/node_modules ./node_modules
@@ -22,7 +26,7 @@ RUN mkdir -p public && npm run build
 # the server really touches and write them to .next/standalone, its own
 # node_modules included. So the runner installs nothing: no npm, no registry,
 # no second dependency tree. Only the traced files reach the image.
-FROM node:24-bookworm-slim AS runner
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS runner
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 # The standalone server serves `.next/static` and `public` out of its own

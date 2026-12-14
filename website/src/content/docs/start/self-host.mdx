@@ -220,7 +220,12 @@ commit by the same workflow. Pick either.
 | ---------- | ------------------------------------------------ | ------------------------------ |
 | `:latest`  | The newest release                               | Production. The default.       |
 | `x.y.z`    | One release, by its number                       | Production, pinned.            |
+| `x.y`      | The newest patch of one minor                    | Production, taking fixes.      |
 | `:edge`    | `main`, rebuilt each night                        | Trying things. **Not** production. |
+| `sha-abc1234` | One commit, by its short sha                  | Finding which build broke.     |
+
+While the version is 0.x a minor release may break, so no tag names the major alone. A `:0`
+left from an older release no longer moves.
 
 `docker-compose.prod.yml` pulls `:latest` unless `USHABTI_VERSION` says otherwise, so every
 `pull` takes the newest release. Pin one in `.env` to choose when you move. Put the number of a
