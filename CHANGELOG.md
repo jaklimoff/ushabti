@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.81.0 — 2026-12-14
+
 - A release no longer moves the `:0` image tag, because in 0.x a minor release may break: pin `x.y.z` or `x.y`. The image names its Node base by digest, so two builds of one commit are the same.
 - Search stays instant on a project with thousands of tasks: each key shows at once, a task's words are read once rather than on every key, and a closed search does no work when the board changes.
 - The sign-in page and Home load faster: they no longer wait on the board's stylesheet, which they never draw.
