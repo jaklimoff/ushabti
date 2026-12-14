@@ -94,3 +94,22 @@
   background: var(--warn-soft);
   color: var(--warn-text);
 }
+
+/* A row off screen is skipped in layout and paint until it comes near, so a
+   project that kept years of work opens and scrolls as a short one does, and
+   Find in page still reaches it. The size is the content box, under the
+   row's padding and rule: a row is one line, so the guess is its real height
+   and the scroll bar holds still as rows come in, and `auto` keeps the height
+   a row had once it has been drawn. The focus ring is inset, so the paint
+   containment clips nothing of it. */
+.row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 30px;
+}
+
+/* On a phone the name takes a line of its own. */
+@media (max-width: 560px) {
+  .row {
+    contain-intrinsic-size: auto 52px;
+  }
+}

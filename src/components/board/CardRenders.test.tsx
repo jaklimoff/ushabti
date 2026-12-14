@@ -13,6 +13,7 @@ import {
   withRun,
   withTask,
   type Answer,
+  type Drawing,
 } from "@/test/board";
 import { SidebarProvider, useSidebar } from "@/components/ui/SidebarProvider";
 import { BoardShell } from "./BoardApp";
@@ -171,6 +172,7 @@ async function draw(
   data: BoardData,
   testId: "card" | "list-row",
   around?: (board: ReactNode) => ReactNode,
+  hold?: Drawing["hold"],
 ) {
   const screen = await renderWithBoard(
     <>
@@ -179,7 +181,7 @@ async function draw(
     </>,
     data,
     serving(data),
-    { around },
+    { around, hold },
   );
   await expect
     .element(page.getByTestId(testId).filter({ hasText: "Card number 1" }).first())
@@ -412,15 +414,22 @@ describe("the columns of a board inside the sidebar", () => {
   test("the sidebar's waiting count follows the board's in the same read", async () => {
     const { data, tasks } = board();
     const agent = withAgent(data, "Reis", minutesAgo(0));
-    const { ring } = await draw(data, "card", inSidebar(data, 60_000));
+    /* The sidebar reads its projects again on every ring, the board's own
+       too. Here that read never answers, so a count of 1 can only be the
+       board's. Asserting that no read went out raced its burst wait. */
+    const never = new Promise<void>(() => {});
+    const { ring } = await draw(data, "card", inSidebar(data, 60_000), (sent) =>
+      sent.path === "/api/home/projects" ? never : undefined,
+    );
     await expect.element(page.getByTestId("waiting-count")).not.toBeInTheDocument();
     expect(sidebarDraws.waiting.at(-1)).toBe(0);
 
     withRun(data, tasks[5], agent, { status: "waiting", step: "Which one?" });
     ring(tasks[5].id);
     await expect.element(page.getByTestId("waiting-count")).toHaveTextContent("1 for you");
-    /* The board hands it over in its own effect, before the next frame. */
-    await expect.poll(() => sidebarDraws.waiting.at(-1), { timeout: 50 }).toBe(1);
+    /* The board hands it over in its own effect. Not timed: a 50 ms bound
+       failed under a full run's load while the count was right. */
+    await expect.poll(() => sidebarDraws.waiting.at(-1)).toBe(1);
   });
 });
 

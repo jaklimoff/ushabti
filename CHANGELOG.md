@@ -9,6 +9,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 ## Unreleased
 
 - A timeline of a few hundred tasks keeps up with the pointer: a hover or a drag draws only the row under it, not every row.
+- The Archived page and a tall column scroll smoothly at thousands of tasks: a row or card off screen is skipped until it comes near, and Find in page still finds it. A change on the board no longer draws every archived row again.
 
 ## 0.81.0 — 2026-12-14
 
