@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { HttpError } from "@/lib/auth";
 import { renderMembership, renderUser } from "@/lib/auth-render";
 import { loadBoard } from "@/lib/queries";
+import { firstPageBoard } from "@/lib/archived-named";
 import { BoardApp } from "@/components/board/BoardApp";
 import { loginFor } from "@/lib/next-path";
 
@@ -54,9 +55,12 @@ export default async function BoardPage({
   }
 
   const board = await loadBoard(projectId, role, user.id);
+  /* A task in the address may be archived, and its panel's words link keys,
+     so that first page keeps the whole list. */
+  const opensTask = typeof task === "string" || typeof comment === "string";
   return (
     <BoardApp
-      initial={board}
+      initial={opensTask ? board : firstPageBoard(board)}
       user={user}
       initialTask={task ?? null}
       initialComment={typeof comment === "string" ? comment : null}

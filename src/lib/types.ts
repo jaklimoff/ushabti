@@ -968,6 +968,11 @@ export type BoardData = {
    * because a link to an archived task has to open its panel. Keeping them in
    * a list of their own, in a lighter shape, means no screen can draw one by
    * forgetting to ask.
+   *
+   * The board page's first answer carries only the ones its first paint
+   * names, through `firstPageBoard()`, and no stamp, so the stream's first
+   * read brings the rest: a long archive no longer weighs on the first HTML.
+   * A page opened on a task carries them all, since that task may be one.
    */
   archived: ArchivedTaskDTO[];
   /**
