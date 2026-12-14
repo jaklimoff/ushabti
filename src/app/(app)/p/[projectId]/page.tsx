@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { getCurrentUser, requireMembership, HttpError } from "@/lib/auth";
+import { HttpError } from "@/lib/auth";
+import { renderMembership, renderUser } from "@/lib/auth-render";
 import { loadBoard } from "@/lib/queries";
 import { BoardApp } from "@/components/board/BoardApp";
 import { loginFor } from "@/lib/next-path";
@@ -13,11 +14,11 @@ export async function generateMetadata({
 }: {
   params: Promise<{ projectId: string }>;
 }): Promise<Metadata> {
-  const user = await getCurrentUser();
+  const user = await renderUser();
   if (!user) return { title: "Ushabti" };
   const { projectId } = await params;
   try {
-    const { projectName } = await requireMembership(user.id, projectId);
+    const { projectName } = await renderMembership(user.id, projectId);
     return { title: `${projectName} · Ushabti` };
   } catch {
     return { title: "Ushabti" };
@@ -31,7 +32,7 @@ export default async function BoardPage({
   params: Promise<{ projectId: string }>;
   searchParams: Promise<{ task?: string; view?: string; comment?: string }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await renderUser();
   const { projectId } = await params;
   const { task, view, comment } = await searchParams;
   if (!user) {
@@ -46,7 +47,7 @@ export default async function BoardPage({
 
   let role: string;
   try {
-    role = (await requireMembership(user.id, projectId)).role;
+    role = (await renderMembership(user.id, projectId)).role;
   } catch (err) {
     if (err instanceof HttpError) notFound();
     throw err;

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { renderUser } from "@/lib/auth-render";
 import { forgotIsOn } from "@/lib/forgot";
 import { gatewayHeaders } from "@/lib/gateway";
 import { Account } from "@/components/account/Account";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Account · Ushabti" };
 
 export default async function AccountPage() {
-  const user = await getCurrentUser();
+  const user = await renderUser();
   if (!user) redirect("/login");
   // An ask is emailed only when the server can build its link, as a forgot email is.
   return (

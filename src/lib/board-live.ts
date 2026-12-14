@@ -11,7 +11,9 @@
  * reads once when it is shown again.
  *
  * `ready` reads after a small random wait: after a restart every tab gets it
- * in the same moment, and would all read the board at once.
+ * in the same moment, and would all read the board at once. A burst of rings
+ * waits a random share too, drawn once on its first ring, for the same reason:
+ * one change rings every open board in the same moment.
  */
 
 /** How long a ring waits for the rest of its burst. */
@@ -20,6 +22,8 @@ export const RING_BURST_MS = 140;
 export const RING_MAX_WAIT_MS = 2_000;
 /** The most `ready` waits before it reads. */
 export const READY_JITTER_MS = 600;
+/** The most a burst of rings waits beyond `RING_BURST_MS`. */
+export const RING_JITTER_MS = 300;
 
 /**
  * Which tasks a read was rung for: their ids, or null when a ring named none
@@ -59,6 +63,7 @@ export function boardReader({
   burst = RING_BURST_MS,
   most = RING_MAX_WAIT_MS,
   jitter = READY_JITTER_MS,
+  spread = RING_JITTER_MS,
 }: {
   /** Reads the board. */
   read: () => void;
@@ -70,9 +75,12 @@ export function boardReader({
   burst?: number;
   most?: number;
   jitter?: number;
+  spread?: number;
 }): BoardReader {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let first = 0;
+  /* This burst's random share, drawn on its first ring. */
+  let extra = 0;
   /* Rings not answered yet, and whether any of them named no task. */
   let named = new Set<string>();
   let any = false;
@@ -102,9 +110,11 @@ export function boardReader({
       note(taskId);
       if (hidden()) return;
       const at = now();
-      if (!timer) first = at;
-      else clearTimeout(timer);
-      timer = setTimeout(fire, Math.max(0, Math.min(burst, first + most - at)));
+      if (!timer) {
+        first = at;
+        extra = Math.floor(random() * spread);
+      } else clearTimeout(timer);
+      timer = setTimeout(fire, Math.max(0, Math.min(burst + extra, first + most - at)));
     },
     ready() {
       /* What was missed may be anything, so it names no task. */

@@ -536,7 +536,11 @@ describe("Following the projects", () => {
     board.ring(task.id);
     await expect.element(square("Lantern").getByTestId("sidebar-dot")).toBeInTheDocument();
     await expect.element(square("Lantern")).toHaveAccessibleName(/Scout on /);
-    expect(projectReads()).toBe(before);
+    /* The ring reads the projects too, and that read knows no run of the
+       open project; the dot stays. */
+    await expect.poll(projectReads).toBe(before + 1);
+    await expect.element(square("Lantern").getByTestId("sidebar-dot")).toBeInTheDocument();
+    await expect.element(square("Lantern")).toHaveAccessibleName(/Scout on /);
   });
 
   test("holds the board's own stream and opens none of its own", async () => {

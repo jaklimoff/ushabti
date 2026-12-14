@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { agentTokens, personalTokens, projectMembers, sessions } from "@/db/schema";
 import { currentSessionId, type Actor } from "./auth";
@@ -27,14 +27,26 @@ export async function holderOf(actor: Actor): Promise<Holder> {
   };
 }
 
+/** The holder is still a member of the project, as a condition of one statement. */
+function stillMember(userId: string, projectId: string) {
+  return exists(
+    db
+      .select({ one: sql`1` })
+      .from(projectMembers)
+      .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId))),
+  );
+}
+
 /**
  * Whether the session or token that opened a stream still holds, and, with a
  * project, whether its holder is still a member. A stream asks on every ping
  * and closes on a no, so a removed member or a revoked token stops hearing
- * rings and presence within one.
+ * rings and presence within one. It is one statement: the ping is the
+ * commonest request a busy server answers.
  */
 export async function stillAllowed(holder: Holder, projectId?: string): Promise<boolean> {
   const now = new Date();
+  const member = projectId ? stillMember(holder.userId, projectId) : undefined;
   let held: unknown[];
   if (holder.agentTokenId) {
     held = await db
@@ -45,6 +57,7 @@ export async function stillAllowed(holder: Holder, projectId?: string): Promise<
           eq(agentTokens.id, holder.agentTokenId),
           eq(agentTokens.agentId, holder.userId),
           isNull(agentTokens.revokedAt),
+          member,
         ),
       )
       .limit(1);
@@ -58,6 +71,7 @@ export async function stillAllowed(holder: Holder, projectId?: string): Promise<
           eq(personalTokens.userId, holder.userId),
           isNull(personalTokens.revokedAt),
           or(isNull(personalTokens.expiresAt), gt(personalTokens.expiresAt, now)),
+          member,
         ),
       )
       .limit(1);
@@ -70,18 +84,35 @@ export async function stillAllowed(holder: Holder, projectId?: string): Promise<
           eq(sessions.id, holder.sessionId),
           eq(sessions.userId, holder.userId),
           gt(sessions.expiresAt, now),
+          member,
         ),
       )
       .limit(1);
   } else {
     return false;
   }
-  if (held.length === 0) return false;
-  if (!projectId) return true;
-  const member = await db
-    .select({ id: projectMembers.userId })
-    .from(projectMembers)
-    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, holder.userId)))
-    .limit(1);
-  return member.length > 0;
+  return held.length > 0;
+}
+
+/**
+ * An agent's ping: whether its token still opens the board, and, only if it
+ * does, a touch of the token's listening moment, in one statement. The check
+ * and the touch are one write, so a revoked token or a removed agent is never
+ * counted as listening again.
+ */
+export async function stillListening(holder: Holder, projectId: string): Promise<boolean> {
+  if (!holder.agentTokenId) return stillAllowed(holder, projectId);
+  const touched = await db
+    .update(agentTokens)
+    .set({ listeningAt: new Date() })
+    .where(
+      and(
+        eq(agentTokens.id, holder.agentTokenId),
+        eq(agentTokens.agentId, holder.userId),
+        isNull(agentTokens.revokedAt),
+        stillMember(holder.userId, projectId),
+      ),
+    )
+    .returning({ id: agentTokens.id });
+  return touched.length > 0;
 }

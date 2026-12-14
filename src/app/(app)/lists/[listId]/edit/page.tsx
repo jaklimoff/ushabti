@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { renderUser } from "@/lib/auth-render";
 import { boardsOnce, findList, sourceShape, sourcesOf } from "@/lib/lists-load";
 import { listProjects } from "@/lib/queries";
 import { ListEditor } from "@/components/lists/ListEditor";
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Edit list · Ushabti" };
  * when they rejoin.
  */
 export default async function EditListRoute({ params }: { params: Promise<{ listId: string }> }) {
-  const user = await getCurrentUser();
+  const user = await renderUser();
   if (!user) redirect("/login");
   const list = await findList((await params).listId, user.id);
   if (!list) notFound();

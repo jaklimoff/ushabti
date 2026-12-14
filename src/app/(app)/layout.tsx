@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { getCurrentUser } from "@/lib/auth";
+import { renderUser } from "@/lib/auth-render";
 import { inboxCount } from "@/lib/inbox-read";
 import { silenceCheckMs } from "@/lib/intervals";
 import { listsOf } from "@/lib/lists-load";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
  * first paint already has it right and the board never jumps.
  */
 export default async function SignedInLayout({ children }: { children: React.ReactNode }) {
-  const user = await getCurrentUser();
+  const user = await renderUser();
   /* The page sends a stranger to sign in. */
   if (!user) return children;
   const [projects, inbox, lists, jar] = await Promise.all([

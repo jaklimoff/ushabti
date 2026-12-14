@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth/AuthForm";
-import { getCurrentUser, sessionCookieSecure, signupIsOpen } from "@/lib/auth";
+import { sessionCookieSecure, signupIsOpen } from "@/lib/auth";
+import { renderUser } from "@/lib/auth-render";
 import { forgotIsOn } from "@/lib/forgot";
 import { readNextPath } from "@/lib/next-path";
 
@@ -15,7 +16,7 @@ export default async function LoginPage({
 }) {
   // Where the person was when the session ran out, if it is a path on this site.
   const next = readNextPath((await searchParams).next);
-  if (await getCurrentUser()) redirect(next ?? "/projects");
+  if (await renderUser()) redirect(next ?? "/projects");
   // A closed board says so here, rather than on a page one press away.
   return (
     <AuthForm
