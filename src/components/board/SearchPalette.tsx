@@ -35,6 +35,7 @@ const LIST = "board-search-hits";
  */
 export function SearchPalette({
   query,
+  sought,
   onQuery,
   sections,
   openView,
@@ -44,6 +45,9 @@ export function SearchPalette({
   onClose,
 }: {
   query: string;
+  /** The words `sections` answer. They trail `query` by a render while the
+      hits catch up with what was typed. */
+  sought: string;
   onQuery: (query: string) => void;
   sections: JumpSection[];
   /** The view the board is drawing, whose mark is in its colour. */
@@ -63,7 +67,10 @@ export function SearchPalette({
   /* A row can go: somebody else deletes the task, or a late archived answer
      arrives under a highlight that was near the bottom. */
   const highlighted = rows.length ? Math.min(at, rows.length - 1) : 0;
-  const words = wordsOf(query);
+  /* The marks read the words the rows were found by, so a row never lights
+     up words it was not found for. */
+  const words = wordsOf(sought);
+  const fresh = sought === query;
   const asking = words.length > 0;
   const list = useRowInView(highlighted, rows.length);
   const wide = useWide();
@@ -115,8 +122,18 @@ export function SearchPalette({
     onPick(jump);
   }
 
-  const latest = useRef({ rows, highlighted, pick, onClose });
-  latest.current = { rows, highlighted, pick, onClose };
+  const latest = useRef({ rows, highlighted, pick, onClose, fresh });
+  latest.current = { rows, highlighted, pick, onClose, fresh };
+
+  /* An Enter pressed before the hits caught up with the box waits for them,
+     so it opens a hit for the words the box holds and never for older ones.
+     A key typed after it drops it, because those words were not asked. */
+  const heldEnter = useRef(false);
+  useEffect(() => {
+    if (!heldEnter.current || !fresh) return;
+    heldEnter.current = false;
+    latest.current.pick(rows[highlighted]);
+  }, [fresh, rows, highlighted]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -124,7 +141,7 @@ export function SearchPalette({
       if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) return;
       event.stopPropagation();
       if (event.isComposing) return;
-      const { rows, highlighted, pick, onClose } = latest.current;
+      const { rows, highlighted, pick, onClose, fresh } = latest.current;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -138,7 +155,8 @@ export function SearchPalette({
         setAt((highlighted + way + rows.length) % rows.length);
       } else if (event.key === "Enter") {
         event.preventDefault();
-        pick(rows[highlighted]);
+        if (fresh) pick(rows[highlighted]);
+        else heldEnter.current = true;
       }
     }
     window.addEventListener("keydown", onKey, true);
@@ -215,6 +233,7 @@ export function SearchPalette({
             spellCheck={false}
             value={query}
             onChange={(e) => {
+              heldEnter.current = false;
               onQuery(e.target.value);
               setAt(0);
             }}

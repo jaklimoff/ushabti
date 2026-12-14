@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { api } from "@/lib/client";
@@ -11,6 +11,7 @@ import {
   searchCounted,
   type ArchivedFound,
   type Searchable,
+  type SearchResult,
   wordsOf,
 } from "@/lib/search";
 import { useSidebar } from "@/components/ui/SidebarProvider";
@@ -36,6 +37,8 @@ import styles from "./board.module.css";
  * The words live here and not in the palette, so the palette opened again
  * holds the last words and their hits.
  */
+const NOTHING: SearchResult = { hits: [], total: 0 };
+
 export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void }) {
   const { data, view, visibleTasks, picked, clearPicks, setViewId } = useBoard();
   const sidebar = useSidebar();
@@ -44,11 +47,22 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
   const [open, setOpen] = useState(false);
   const modKey = useModKey();
 
+  /* The box draws each key at once and the hits follow when React has a
+     moment, so a long board never holds a key back. Everything worked out
+     from the words reads this one, so the hits, their marks and the
+     server's half always answer the same words. */
+  const sought = useDeferredValue(query);
+
   /* The archived tasks join the live ones here and nowhere else on the board.
-     A search is what makes an archived task reachable again. */
+     A search is what makes an archived task reachable again. A closed
+     palette searches nothing, so a board read while the words are kept
+     costs no search; opened again, the same words answer from the cache. */
   const local = useMemo(
-    () => searchCounted([...data.tasks, ...data.archived], query, data.project.doneWhen),
-    [data.archived, data.tasks, data.project.doneWhen, query],
+    () =>
+      open
+        ? searchCounted([...data.tasks, ...data.archived], sought, data.project.doneWhen)
+        : NOTHING,
+    [open, data.archived, data.tasks, data.project.doneWhen, sought],
   );
 
   /*
@@ -58,7 +72,7 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
    * is never drawn. A closed palette asks nothing, and opened again on the
    * same words it draws the answer it already has.
    */
-  const asked = query.trim().toLowerCase();
+  const asked = sought.trim().toLowerCase();
   const askArchive = open && asked !== "" && data.archived.length > 0;
   const [found, setFound] = useState<{ asked: string; result: ArchivedFound } | null>(null);
   useEffect(() => {
@@ -210,7 +224,7 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
         ? [{ kind: "action" as const, action: "new" as const, name: "New task" }]
         : [];
     return jumpSections({
-      words: wordsOf(query),
+      words: wordsOf(sought),
       recent: recentHits(recentIds, [...data.tasks, ...data.archived]),
       hits,
       total,
@@ -229,7 +243,7 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
     inbox,
     others,
     view,
-    query,
+    sought,
     recentIds,
     hits,
     total,
@@ -271,6 +285,7 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
       {open && (
         <SearchPalette
           query={query}
+          sought={sought}
           onQuery={setQuery}
           sections={sections}
           openView={view?.id ?? null}
