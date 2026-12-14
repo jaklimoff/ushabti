@@ -20,7 +20,7 @@ import {
   mainBoardGroupById,
   readCardView,
   taskKeys,
-  sameKeys,
+  keepKeys,
   type TaskKeys,
   type TaskName,
 } from "@/lib/card-view";
@@ -1054,16 +1054,17 @@ export function BoardProvider({
     [cardView, data.properties, data.rowRanks],
   );
   /* Every chip of every card reads this, so it stays the same Map until a
-     key itself changes: a value written on one task is no reason to draw
+     key itself changes or a Tasks value names a task it lacks or no longer
+     has: a value written on one task, or a task made, is no reason to draw
      the other cards again. */
   const keysRef = useRef<TaskKeys | null>(null);
   const keys = useMemo(() => {
     const next = taskKeys(data.tasks, data.archived);
     const last = keysRef.current;
-    if (last && sameKeys(last, next)) return last;
+    if (last && keepKeys(last, next, data.tasks, data.properties)) return last;
     keysRef.current = next;
     return next;
-  }, [data.tasks, data.archived]);
+  }, [data.tasks, data.archived, data.properties]);
 
   const names = useMemo(() => {
     const map = new Map<string, TaskName>();

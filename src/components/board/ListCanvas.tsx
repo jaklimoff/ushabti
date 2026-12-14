@@ -55,7 +55,7 @@ import { seedNote, seedValues } from "@/lib/filters";
 import { startsWith } from "@/lib/when";
 import { canSort, pressSort, sortTasks, sortWayInline } from "@/lib/sort";
 import type { AgentRunDTO, TaskDTO } from "@/lib/types";
-import { useSameIds, useStable } from "@/components/ui/useStable";
+import { useMoveStyle, useSameIds, useStable } from "@/components/ui/useStable";
 import { useCursorBack, useNewTask, useShortcut } from "./keys";
 import { Composer } from "./Column";
 import { useBoard } from "./store";
@@ -1180,10 +1180,7 @@ const SortableRow = memo(function SortableRow({
     attributes: HOLDER,
   });
   const moved = CSS.Translate.toString(transform);
-  const style = useMemo(
-    () => ({ transform: moved, transition: transition ?? undefined }),
-    [moved, transition],
-  );
+  const style = useMoveStyle(moved, transition);
   /* A held row still opens its task, so it is not disabled. dnd-kit says it
      is, and a reader then reads the chevron and the check inside it as
      disabled too. */

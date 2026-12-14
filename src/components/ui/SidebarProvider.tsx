@@ -51,7 +51,9 @@ type Sidebar = {
    * What the board knows of the open project, which the sidebar reads for it:
    * the count, and the open runs its dot and agents are worked out from.
    */
-  own: (projectId: string, waiting: number, handedOver: number, runs: OwnRun[]) => () => void;
+  own: (projectId: string, waiting: number, handedOver: number, runs: OwnRun[]) => void;
+  /** The board of the project left: the sidebar reads its own answer again. */
+  disown: (projectId: string) => void;
   /** A page that already holds a stream lends it, so a tab holds one. */
   lend: (source: EventSource) => () => void;
   hear: (listener: Hear) => () => void;
@@ -61,8 +63,42 @@ type Sidebar = {
 
 const SidebarContext = createContext<Sidebar | null>(null);
 
+/* What never changes once the provider is up, apart from what changes with
+   a count, a run or a clock: the board shell reads only this and `shown`,
+   so the sidebar's own clock draws no column. */
+type SidebarActions = Pick<Sidebar, "own" | "disown" | "lend" | "hear" | "look">;
+const ActionsContext = createContext<SidebarActions | null>(null);
+/* Null is no provider, so no sidebar. */
+const ShownContext = createContext<boolean | null>(null);
+
 export function useSidebar(): Sidebar | null {
   return useContext(SidebarContext);
+}
+
+/** Whether the sidebar is drawn, or null with no provider. Changes only with it. */
+export function useSidebarShown(): boolean | null {
+  return useContext(ShownContext);
+}
+
+/** Two hands of the board's counts and runs read the same to the sidebar. */
+export function sameOwned(
+  a: { projectId: string; waiting: number; handedOver: number; runs: OwnRun[] },
+  b: { projectId: string; waiting: number; handedOver: number; runs: OwnRun[] },
+): boolean {
+  if (a.projectId !== b.projectId || a.waiting !== b.waiting || a.handedOver !== b.handedOver)
+    return false;
+  if (a.runs.length !== b.runs.length) return false;
+  return a.runs.every((run, i) => {
+    const other = b.runs[i];
+    return (
+      run.status === other.status &&
+      run.updatedAt === other.updatedAt &&
+      run.beatAt === other.beatAt &&
+      run.taskKey === other.taskKey &&
+      run.agent.id === other.agent.id &&
+      run.agent.name === other.agent.name
+    );
+  });
 }
 
 /**
@@ -250,13 +286,15 @@ export function SidebarProvider({
 
   const own = useCallback(
     (projectId: string, waiting: number, handedOver: number, runs: OwnRun[]) => {
-      setOwned({ projectId, waiting, handedOver, runs, now: Date.now() });
-      return () => {
-        setOwned((was) => (was?.projectId === projectId ? null : was));
-      };
+      const next = { projectId, waiting, handedOver, runs };
+      setOwned((was) => (was && sameOwned(was, next) ? was : { ...next, now: Date.now() }));
     },
     [],
   );
+
+  const disown = useCallback((projectId: string) => {
+    setOwned((was) => (was?.projectId === projectId ? null : was));
+  }, []);
 
   const lend = useCallback((source: EventSource) => {
     lentNow.current = source;
@@ -321,14 +359,26 @@ export function SidebarProvider({
       folded,
       toggle,
       own,
+      disown,
       lend,
       hear,
       look,
     }),
-    [drawn, inbox, inboxSeen, lists, current, folded, toggle, own, lend, hear, look],
+    [drawn, inbox, inboxSeen, lists, current, folded, toggle, own, disown, lend, hear, look],
   );
 
-  return <SidebarContext.Provider value={value}>{children}</SidebarContext.Provider>;
+  const actions = useMemo<SidebarActions>(
+    () => ({ own, disown, lend, hear, look }),
+    [own, disown, lend, hear, look],
+  );
+
+  return (
+    <ActionsContext.Provider value={actions}>
+      <ShownContext.Provider value={value.shown}>
+        <SidebarContext.Provider value={value}>{children}</SidebarContext.Provider>
+      </ShownContext.Provider>
+    </ActionsContext.Provider>
+  );
 }
 
 /**
@@ -336,7 +386,7 @@ export function SidebarProvider({
  * without the sidebar, as in a component test, lends nothing.
  */
 export function useLendStream(): Sidebar["lend"] | null {
-  return useSidebar()?.lend ?? null;
+  return useContext(ActionsContext)?.lend ?? null;
 }
 
 /**
@@ -344,7 +394,7 @@ export function useLendStream(): Sidebar["lend"] | null {
  * test or a page drawn alone, it holds Home's stream itself.
  */
 export function useTabRings(listener: Hear) {
-  const sidebar = useSidebar();
+  const sidebar = useContext(ActionsContext);
   const latest = useRef(listener);
   useEffect(() => {
     latest.current = listener;
@@ -372,7 +422,12 @@ export function useOwnProject(
   handedOver: number,
   runs: OwnRun[],
 ) {
-  const own = useSidebar()?.own;
+  const sidebar = useContext(ActionsContext);
+  const own = sidebar?.own;
+  const disown = sidebar?.disown;
+  /* Let go only when the board leaves its project, never between two reads,
+     or every read would hand the sidebar a new value to draw. */
+  useEffect(() => () => disown?.(projectId), [disown, projectId]);
   useEffect(
     () => own?.(projectId, waiting, handedOver, runs),
     [own, projectId, waiting, handedOver, runs],

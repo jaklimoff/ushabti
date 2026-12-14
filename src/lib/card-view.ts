@@ -659,10 +659,32 @@ function keyOf(id: string, keys: TaskKeys, parent: TaskName | null): string | un
   return keys.get(id) ?? (parent?.id === id ? parent.key : undefined);
 }
 
-/** Whether two answers of `taskKeys` name the same key for every task. */
-export function sameKeys(a: TaskKeys, b: TaskKeys): boolean {
-  if (a.size !== b.size) return false;
-  for (const [id, key] of a) if (b.get(id) !== key) return false;
+/**
+ * Whether the board may keep handing the cards the last lookup. Only a Tasks
+ * value reads it, so a task made or deleted changes nothing a card draws
+ * unless a Tasks value names it; every card would draw again for a new Map.
+ * A key that changed, as under a renamed project key, always lets it go.
+ */
+export function keepKeys(
+  last: TaskKeys,
+  next: TaskKeys,
+  live: readonly Pick<TaskDTO, "values">[],
+  properties: readonly Pick<PropertyDTO, "id" | "type">[],
+): boolean {
+  for (const [id, key] of next) {
+    const was = last.get(id);
+    if (was !== undefined && was !== key) return false;
+  }
+  const linked = properties.filter((p) => KIND_OF_TYPE[p.type] === "tasks").map((p) => p.id);
+  if (!linked.length) return true;
+  /* An id in only one lookup is a task made or deleted since. */
+  const apart = (id: string) => last.has(id) !== next.has(id);
+  for (const task of live)
+    for (const propertyId of linked) {
+      const value = task.values[propertyId];
+      if (Array.isArray(value) && value.some((id) => typeof id === "string" && apart(id)))
+        return false;
+    }
   return true;
 }
 
