@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { ME, newProject, renderWithBoard, withTask } from "@/test/board";
 import { serving } from "@/test/panel";
@@ -178,6 +178,12 @@ test("an open panel ignores a ring that names another task", async () => {
  * now has one out at a time, and the asks made meanwhile share one after it.
  */
 test("rings during a held board read start no second read, and one after it", async () => {
+  /* A burst waits a random spread on top of its gap, and the rings below are
+     a gap apart: a spread past it fires the last one after the release, and
+     that read waits behind the next held one. No spread, so each ring is read
+     inside its own wait. */
+  const random = vi.spyOn(Math, "random").mockReturnValue(0);
+  onTestFinished(() => random.mockRestore());
   const data = newProject();
   const open = withTask(data, "Open", { Status: "Todo" });
   const server = serving(data, ME);

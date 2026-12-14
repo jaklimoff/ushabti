@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { memo, useEffect, type ReactNode } from "react";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import type { BoardData, TaskDTO } from "@/lib/types";
@@ -10,9 +10,11 @@ import {
   minutesAgo,
   renderWithBoard,
   withAgent,
+  withRun,
   withTask,
   type Answer,
 } from "@/test/board";
+import { SidebarProvider, useSidebar } from "@/components/ui/SidebarProvider";
 import { BoardShell } from "./BoardApp";
 import { useBoardActions, type BoardActions } from "./store";
 import { TaskCard } from "./TaskCard";
@@ -51,6 +53,7 @@ beforeAll(() => {
   for (const { inner, original } of patched) {
     inner.render = (props, ref) => {
       if (!props.overlay) drawn.push(props.task.id);
+
       return original(props, ref);
     };
   }
@@ -103,7 +106,14 @@ function board(list = false): { data: BoardData; tasks: TaskDTO[] } {
 /* An opened task is read on its own. Left unanswered, the read reads as a
    task that is gone, and the panel closes the moment it lands. */
 function serving(data: BoardData): Answer {
-  return ({ method, path }) => {
+  return ({ method, path, body }) => {
+    /* A new task is kept by the server, so the next read still holds it. */
+    if (method === "POST" && /^\/api\/projects\/[^/]+\/tasks$/.test(path)) {
+      const sent = body as { title: string; values?: TaskDTO["values"] };
+      const task = withTask(data, sent.title);
+      Object.assign(task.values, sent.values ?? {});
+      return { body: { task } };
+    }
     const asked = /^\/api\/tasks\/([0-9a-f-]+)$/.exec(path);
     if (method === "GET" && asked) {
       const task = data.tasks.find((t) => t.id === asked[1]);
@@ -115,7 +125,53 @@ function serving(data: BoardData): Answer {
 /** Lets the stream's first read and every write's answer land. */
 const settle = () => new Promise((done) => setTimeout(done, 300));
 
-async function draw(data: BoardData, testId: "card" | "list-row") {
+/* Counts every draw of what reads the whole sidebar, so a test can say the
+   sidebar was handed nothing new. */
+const sidebarDraws = { n: 0, waiting: [] as number[] };
+const SidebarProbe = memo(function SidebarProbe({ projectId }: { projectId: string }) {
+  const sidebar = useSidebar();
+  const waiting = sidebar?.projects.find((p) => p.id === projectId)?.waiting ?? -1;
+  /* An effect with no deps runs once a commit, so it counts each draw. */
+  useEffect(() => {
+    sidebarDraws.n++;
+    sidebarDraws.waiting.push(waiting);
+  });
+  return null;
+});
+
+/** The board inside the sidebar, as the layout draws it, looking every `look` ms. */
+function inSidebar(data: BoardData, look: number) {
+  return function Around(board: ReactNode) {
+    return (
+      <SidebarProvider
+        projects={[
+          {
+            id: data.project.id,
+            key: data.project.key,
+            name: data.project.name,
+            color: "#7c8cff",
+            waiting: 0,
+            handedOver: 0,
+            agents: [],
+            lastAt: null,
+          },
+        ]}
+        lists={[]}
+        folded
+        look={look}
+      >
+        {board}
+        <SidebarProbe projectId={data.project.id} />
+      </SidebarProvider>
+    );
+  };
+}
+
+async function draw(
+  data: BoardData,
+  testId: "card" | "list-row",
+  around?: (board: ReactNode) => ReactNode,
+) {
   const screen = await renderWithBoard(
     <>
       <BoardShell initialTask={null} />
@@ -123,6 +179,7 @@ async function draw(data: BoardData, testId: "card" | "list-row") {
     </>,
     data,
     serving(data),
+    { around },
   );
   await expect
     .element(page.getByTestId(testId).filter({ hasText: "Card number 1" }).first())
@@ -316,6 +373,155 @@ describe("on a board of two hundred cards", () => {
     // The drawer's sample card is no card of the board, and may draw for the write.
     const ids = new Set(data.tasks.map((t) => t.id));
     expect(drawn.filter((id) => ids.has(id))).toEqual([]);
+  });
+});
+
+/** How many columns a board draws that hold cards. */
+const columnsDrawn = () => document.querySelectorAll('[data-testid="column"]').length;
+
+describe("the columns of a board inside the sidebar", () => {
+  test("a value written on one task draws each column once, and hands the sidebar nothing", async () => {
+    const { data, tasks } = board();
+    await draw(data, "card", inSidebar(data, 60_000));
+    const priority = propertyOf(data, "Priority");
+    canvas.draws = 0;
+    sidebarDraws.n = 0;
+
+    await held.actions!.setValue(tasks[7].id, priority.id, optionOf(data, "Priority", "High"));
+    await settle();
+    expect(new Set(drawn)).toEqual(new Set([tasks[7].id]));
+    expect(canvas.draws).toBe(columnsDrawn());
+    expect(sidebarDraws.n).toBe(0);
+  });
+
+  test("while an agent works and nothing changes, the sidebar's clock draws no column", async () => {
+    const { data, tasks } = board();
+    const agent = withAgent(data, "Reis", minutesAgo(0));
+    withRun(data, tasks[3], agent);
+    await draw(data, "card", inSidebar(data, 150));
+    canvas.draws = 0;
+    sidebarDraws.n = 0;
+
+    /* Several looks of the clock. */
+    await new Promise((done) => setTimeout(done, 700));
+    expect(sidebarDraws.n).toBeGreaterThan(0);
+    expect(canvas.draws).toBe(0);
+    expect(drawn).toEqual([]);
+  });
+
+  test("the sidebar's waiting count follows the board's in the same read", async () => {
+    const { data, tasks } = board();
+    const agent = withAgent(data, "Reis", minutesAgo(0));
+    const { ring } = await draw(data, "card", inSidebar(data, 60_000));
+    await expect.element(page.getByTestId("waiting-count")).not.toBeInTheDocument();
+    expect(sidebarDraws.waiting.at(-1)).toBe(0);
+
+    withRun(data, tasks[5], agent, { status: "waiting", step: "Which one?" });
+    ring(tasks[5].id);
+    await expect.element(page.getByTestId("waiting-count")).toHaveTextContent("1 for you");
+    /* The board hands it over in its own effect, before the next frame. */
+    await expect.poll(() => sidebarDraws.waiting.at(-1), { timeout: 50 }).toBe(1);
+  });
+});
+
+describe("making and deleting a task", () => {
+  test("creating a task draws the new card and no other", async () => {
+    const { data } = board();
+    await draw(data, "card");
+    const status = propertyOf(data, "Status");
+
+    const made = await held.actions!.createTask({
+      title: "A fresh one",
+      values: { [status.id]: optionOf(data, "Status", "Todo") },
+    });
+    await expect.element(page.getByText("A fresh one")).toBeVisible();
+    await settle();
+    expect(new Set(drawn)).toEqual(new Set([made!.id]));
+  });
+
+  test("deleting a task no Tasks value names draws no other card", async () => {
+    const { data, tasks } = board();
+    await draw(data, "card");
+    const gone = tasks[9];
+    data.tasks = data.tasks.filter((t) => t.id !== gone.id);
+
+    await held.actions!.deleteTask(gone.id);
+    await expect.element(page.getByText("Card number 10", { exact: true })).not.toBeInTheDocument();
+    await settle();
+    expect(drawn).toEqual([]);
+  });
+});
+
+/** A Tasks property, drawn at the foot of every card. */
+function withLinks(data: BoardData) {
+  const dup = {
+    id: "00000000-0000-4000-8000-0000000000dd",
+    name: "Duplicate of",
+    type: "relation" as const,
+    position: "z0000000",
+    config: {},
+    options: [],
+  };
+  data.properties.push(dup);
+  data.cardView = {
+    rows: { ...data.cardView!.rows, [dup.id]: { place: "footerR", mode: "text" } },
+  };
+  return dup;
+}
+
+describe("a Tasks value on a board of two hundred cards", () => {
+  const cardOf = (title: string) =>
+    page
+      .getByTestId("card")
+      .filter({ has: page.getByText(title, { exact: true }) })
+      .first();
+  /* A chip may join a key with a hyphen that does not break. */
+  const keyed = (key: string) => new RegExp(key.replace("-", "."));
+
+  test("names a task made after the board was drawn, and the other side names it back", async () => {
+    const { data, tasks } = board();
+    const dup = withLinks(data);
+    const { ring } = await draw(data, "card");
+
+    const made = await held.actions!.createTask({ title: "Made just now" });
+    await expect.element(cardOf("Made just now")).toBeVisible();
+    await settle();
+    expect(new Set(drawn)).toEqual(new Set([made!.id]));
+
+    await held.actions!.setValue(tasks[0].id, dup.id, [made!.id]);
+    await expect
+      .poll(() => cardOf("Card number 1").element().textContent)
+      .toMatch(keyed(made!.key));
+
+    /* The server writes the other side, and the next read carries it. */
+    data.tasks.find((t) => t.id === made!.id)!.values[dup.id] = [tasks[0].id];
+    data.tasks.find((t) => t.id === tasks[0].id)!.values[dup.id] = [made!.id];
+    ring();
+    await expect
+      .poll(() => cardOf("Made just now").element().textContent)
+      .toMatch(keyed(tasks[0].key));
+  });
+
+  test("a renamed project key reads on every card and in every Tasks value", async () => {
+    const { data, tasks } = board();
+    const dup = withLinks(data);
+    tasks[0].values[dup.id] = [tasks[1].id];
+    const { ring } = await draw(data, "card");
+    await expect
+      .poll(() => cardOf("Card number 1").element().textContent)
+      .toMatch(keyed(tasks[1].key));
+
+    data.project.key = "MART";
+    for (const task of data.tasks) task.key = `MART-${task.number}`;
+    ring();
+    await expect
+      .poll(() => cardOf("Card number 1").element().textContent)
+      .toMatch(/MART.1.*MART.2/);
+    await settle();
+    expect(new Set(drawn).size).toBe(200);
+    expect(document.querySelectorAll('[data-testid="card"]').length).toBe(200);
+    for (const card of document.querySelectorAll('[data-testid="card"]'))
+      expect(card.textContent).toMatch(/MART.\d+/);
   });
 });
 

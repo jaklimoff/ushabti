@@ -30,7 +30,7 @@ import { ArchiveIcon, CheckIcon, FoldIcon, PlusIcon } from "./icons";
 import { MentionList, useMentions } from "./Mentions";
 import { TaskCard } from "./TaskCard";
 import { useBoard, useBoardState } from "./store";
-import { useSameIds, useStable } from "@/components/ui/useStable";
+import { useMoveStyle, useSameIds, useStable } from "@/components/ui/useStable";
 import { useEscapeCancels } from "@/components/ui/escape-cancels";
 import styles from "./board.module.css";
 
@@ -85,10 +85,7 @@ const SortableTask = memo(function SortableTask({
     attributes: HOLDER,
   });
   const moved = CSS.Translate.toString(transform);
-  const style = useMemo(
-    () => ({ transform: moved, transition: transition ?? undefined }),
-    [moved, transition],
-  );
+  const style = useMoveStyle(moved, transition);
   const dragProps = useMemo(() => ({ ...attributes, ...listeners }), [attributes, listeners]);
   const id = task.id;
   const open = useCallback(() => onOpen(id), [onOpen, id]);

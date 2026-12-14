@@ -32,3 +32,18 @@ export function useSameIds(items: readonly { id: string }[]): string[] {
     return ids;
   }, [items]);
 }
+
+/**
+ * The style a sortable card or row wears, as the same object for as long as
+ * its transform holds. dnd-kit hands every item a new transition for a frame
+ * whenever the ids change, as when a task is made or deleted, and a new style
+ * would draw every card again. A transition only acts when the transform
+ * changes, so the one read with that change is the one that counts.
+ */
+export function useMoveStyle(
+  moved: string | undefined,
+  transition: string | undefined | null,
+): { transform: string | undefined; transition: string | undefined } {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => ({ transform: moved, transition: transition ?? undefined }), [moved]);
+}

@@ -20,6 +20,7 @@ import {
   sampleParent,
   setCardMode,
   setCardPlace,
+  keepKeys,
   taskKeys,
   viewOf,
 } from "../card-view";
@@ -1449,5 +1450,56 @@ describe("buildPane", () => {
     const pane = buildPane(items, task(values), [ADA]);
     expect(pane.lines).toHaveLength(PANE_LINES);
     expect(pane.more).toBe(3);
+  });
+});
+
+describe("keepKeys", () => {
+  const DUP: PropertyDTO = {
+    id: "p-dup",
+    name: "Duplicate of",
+    type: "relation",
+    position: "z",
+    config: {},
+    options: [],
+  };
+  const WITH = [...PROPERTIES, DUP];
+  const A = { id: "a", key: "SHOP-1" };
+  const B = { id: "b", key: "SHOP-2" };
+  const C = { id: "c", key: "SHOP-3" };
+  const on = (values: TaskDTO["values"] = {}) => ({ values });
+
+  it("keeps the lookup when a task is made that no Tasks value names", () => {
+    expect(keepKeys(taskKeys([A, B]), taskKeys([A, B, C]), [on(), on(), on()], WITH)).toBe(true);
+  });
+
+  it("keeps it when a task is deleted that no Tasks value names", () => {
+    expect(
+      keepKeys(taskKeys([A, B, C]), taskKeys([A, B]), [on(), on({ "p-dup": ["a"] })], WITH),
+    ).toBe(true);
+  });
+
+  it("lets it go once a Tasks value names a task made since", () => {
+    expect(keepKeys(taskKeys([A, B]), taskKeys([A, B, C]), [on({ "p-dup": ["c"] })], WITH)).toBe(
+      false,
+    );
+  });
+
+  it("lets it go when a Tasks value still names a task deleted since", () => {
+    expect(keepKeys(taskKeys([A, B, C]), taskKeys([A, B]), [on({ "p-dup": ["c"] })], WITH)).toBe(
+      false,
+    );
+  });
+
+  it("does not read a value of a property that is not a Tasks one", () => {
+    expect(keepKeys(taskKeys([A]), taskKeys([A, C]), [on({ "p-other": ["c"] })], WITH)).toBe(true);
+  });
+
+  it("lets it go when a key changes, as under a renamed project key", () => {
+    const renamed = taskKeys([
+      { id: "a", key: "MART-1" },
+      { id: "b", key: "MART-2" },
+    ]);
+    expect(keepKeys(taskKeys([A, B]), renamed, [on(), on()], WITH)).toBe(false);
+    expect(keepKeys(taskKeys([A, B]), renamed, [on(), on()], PROPERTIES)).toBe(false);
   });
 });
