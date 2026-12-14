@@ -34,7 +34,10 @@ vi.mock("@/lib/auth", () => ({
   },
   HttpError: class extends Error {},
 }));
-vi.mock("@/lib/queries", () => ({ loadBoard: async () => ({}), listProjectsNow: async () => [] }));
+vi.mock("@/lib/queries", () => ({
+  loadBoard: async () => ({ properties: [], views: [], tasks: [], archived: [] }),
+  listProjectsNow: async () => [],
+}));
 vi.mock("@/lib/inbox-read", () => ({ inboxCount: async () => 0 }));
 vi.mock("@/lib/lists-load", () => ({ listsOf: async () => [] }));
 vi.mock("@/components/board/BoardApp", () => ({ BoardApp: () => null }));
