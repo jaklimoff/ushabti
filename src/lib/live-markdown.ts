@@ -387,11 +387,45 @@ function bareHref(written: string): string {
  * the caret's line, where a link is its source.
  */
 export function openAt(state: EditorState, pos: number): Target | null {
+  return linkAt(state, pos)?.target ?? null;
+}
+
+/** A link as it is drawn, and where Edit puts the caret to change it. */
+export type DrawnLink = { from: number; to: number; target: Target; end: number };
+
+/**
+ * The drawn link at `pos`. Its `end` is the end of the address of a
+ * `[words](url)` or a file, and the end of a key or a bare address, so the
+ * next key typed goes into what the link points at.
+ */
+export function linkAt(state: EditorState, pos: number): DrawnLink | null {
   const all = pieces(state);
   const hit = (p: { from: number; to: number }) => p.from <= pos && pos < p.to;
-  for (const p of all) if (p.kind === "open" && hit(p)) return p.target;
-  for (const p of all) if (p.kind === "download" && hit(p)) return { href: p.src };
+  for (const p of all)
+    if (p.kind === "open" && hit(p))
+      return { from: p.from, to: p.to, target: p.target, end: addressEnd(state, "Link", p) };
+  for (const p of all)
+    if (p.kind === "download" && hit(p))
+      return {
+        from: p.from,
+        to: p.to,
+        target: { href: p.src },
+        end: addressEnd(state, "Image", p),
+      };
   return null;
+}
+
+/* The words of "[words](url)" start one past the Link, and a file is the
+   whole Image. A key and a bare address are their own address. */
+type SyntaxNode = ReturnType<typeof syntaxTree>["topNode"];
+
+function addressEnd(state: EditorState, name: string, p: { from: number; to: number }): number {
+  const start = name === "Link" ? p.from - 1 : p.from;
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(p.from, 1); n; n = n.parent) {
+    if (n.name !== name || n.from !== start) continue;
+    return n.getChild("URL")?.to ?? n.to;
+  }
+  return p.to;
 }
 
 class ImageWidget extends WidgetType {
@@ -853,6 +887,19 @@ function openOutside(href: string) {
   window.open(url.href, "_blank", "noopener,noreferrer");
 }
 
+/** Opens what a drawn link names: a task in the panel, or an address outside. */
+export function openTarget(view: EditorView, target: Target) {
+  if ("key" in target) {
+    /* Another task takes this panel, so the box first lets go and saves
+       what it owes on its own task; the press kept the focus. The task
+       opens on the next turn, once the closed box is drawn: in the same
+       render the old box stayed on the new task's panel. */
+    const { openKey } = view.state.facet(previewContext);
+    if (view.hasFocus) view.contentDOM.blur();
+    setTimeout(() => openKey(target.key));
+  } else openOutside(target.href);
+}
+
 /* The open a press is waiting on, until a second press makes it a double click. */
 const pending = new WeakMap<EditorView, ReturnType<typeof setTimeout>>();
 
@@ -903,15 +950,7 @@ function press(e: MouseEvent, view: EditorView): boolean {
       view,
       setTimeout(() => {
         pending.delete(view);
-        if ("key" in target) {
-          /* Another task takes this panel, so the box first lets go and
-             saves what it owes on its own task; the press kept the focus.
-             The task opens on the next turn, once the closed box is drawn:
-             in the same render the old box stayed on the new task's panel. */
-          const { openKey } = view.state.facet(previewContext);
-          if (view.hasFocus) view.contentDOM.blur();
-          setTimeout(() => openKey(target.key));
-        } else openOutside(target.href);
+        openTarget(view, target);
       }, DOUBLE_CLICK_MS),
     );
   };

@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- A link in the description or a comment can be changed: resting the mouse on it, or tapping it on a phone, shows Open and Edit, and Edit puts the caret in its address. A plain click still opens it.
+
 ## 0.82.0 — 2026-12-15
 
 - A board with a long archive opens faster: its first page carries only the archived tasks it shows, and the rest arrive a moment later for search.
