@@ -494,3 +494,71 @@ body.ushabti-resizing * {
   opacity: 0.5;
   filter: grayscale(1);
 }
+
+/* A key of a task the board knows: the card's colour, the key and the
+   title, drawn by `key-chips.ts` for the Markdown and the live box. It is
+   square at the corners where a person's chip is round, so the two never
+   read alike. Its box is shorter than a line, so the line keeps its height. */
+[data-key-chip] {
+  --key-c: transparent;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4em;
+  max-width: 100%;
+  padding: 0.06em 0.45em;
+  margin: 0 0.06em;
+  border-radius: var(--r-sm);
+  background: var(--bg-chip);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text);
+  line-height: 1.25;
+  vertical-align: baseline;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* Beside the page's own `a` rule, which would underline it. */
+a[data-key-chip][href] {
+  color: var(--text);
+  text-decoration: none;
+}
+[data-key-chip]:hover {
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+}
+/* Centred, so the key, not the square, gives the chip its baseline. */
+[data-key-square] {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--key-c);
+}
+[data-key-code] {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--t-small);
+  color: var(--text-meta);
+}
+[data-key-title] {
+  min-width: 0;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-key-chip="over"] [data-key-title] {
+  color: var(--text-meta);
+  text-decoration: line-through;
+}
+/* Archived says it left, not that it was done, so it is not struck. */
+[data-key-chip="archived"] [data-key-title] {
+  color: var(--text-meta);
+}
+[data-key-chip="over"] [data-key-square],
+[data-key-chip="archived"] [data-key-square] {
+  opacity: 0.5;
+}
+[data-key-archived] {
+  flex: none;
+  font-size: var(--t-small);
+  color: var(--text-meta);
+}

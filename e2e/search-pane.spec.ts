@@ -174,7 +174,7 @@ test("the pane shows the description, the run and the parent, and the first load
   await expect(md.locator("strong mark")).toHaveText("passkey");
   await expect(md.locator("a mark")).toHaveText("passkey");
   await expect(md.locator("code mark")).toHaveCount(0);
-  await expect(md.locator("a[data-task-key]")).toHaveText(epic.key);
+  await expect(md.locator("a[data-task-key] [data-key-code]")).toHaveText(epic.key);
   await expect(page.getByTestId("search-pane-description")).toHaveAttribute("data-cut", "true");
   await expect(page.getByTestId("search-box")).toBeFocused();
 

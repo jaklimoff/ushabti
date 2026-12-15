@@ -49,13 +49,14 @@ test("a key in a description and in a comment opens its task", async () => {
   window.history.replaceState(null, "", address);
 
   /* The description is its live editor, which draws a key as the page
-     does: one link, titled with the task's own address. */
+     does: one chip, with the key as the board writes it and the title. */
   const inBox = (selector: string) =>
     byTestId("live-editor").element().querySelectorAll<HTMLElement>(selector);
   await expect.poll(() => inBox("[data-task-key]").length).toBe(1);
   const link = inBox("[data-task-key]")[0];
-  expect(link.textContent).toBe(written);
-  expect(link.getAttribute("title")).toBe(`/p/${data.project.id}?task=${blocker.key}`);
+  expect(link.textContent).toBe(`${blocker.key}The blocker`);
+  expect(link.getAttribute("data-written")).toBe(written);
+  expect(link.getAttribute("title")).toBe(`${blocker.key} The blocker`);
   expect(inBox(".cm-lp-code")[0].textContent).toBe(blocker.key);
 
   // A ⌘ or Ctrl click is the browser's: the panel stays as it was.
@@ -64,10 +65,10 @@ test("a key in a description and in a comment opens its task", async () => {
   await expect.element(byTestId("task-title")).toHaveTextContent("The waiting one");
 
   // A plain click opens the task in the panel with no page load. The click
-  // above put the caret in the box, so it leaves first to draw the link.
+  // above put the caret in the box, so it leaves first to draw the chip.
   (byTestId("live-editor").element() as HTMLElement).blur();
-  await expect.poll(() => inBox("[data-task-key]").length).toBe(1);
-  await userEvent.click(inBox("[data-task-key]")[0]);
+  await expect.poll(() => inBox("[data-key-chip]").length).toBe(1);
+  await userEvent.click(inBox("[data-key-chip]")[0]);
   await expect.element(byTestId("task-title")).toHaveTextContent("The blocker");
   expect(window.location.search).toMatch(new RegExp(`task=${blocker.key}$`));
 

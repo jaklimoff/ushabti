@@ -1,6 +1,7 @@
 import type { PreviewContext } from "./live-markdown";
 import { mentionChips, mentionElement, type MentionPeople } from "./mention-chips";
 import { keyLinksIn, type TaskLinks } from "./task-keys";
+import { keyChipElement } from "./key-chips";
 import { attachmentIdOf, lookOf, type FileFacts } from "./uploads";
 
 /**
@@ -31,5 +32,6 @@ export function previewContextFor(
     openKey,
     mentionsIn: (text) => mentionChips(text, people),
     drawMention: mentionElement,
+    drawKey: keyChipElement,
   };
 }

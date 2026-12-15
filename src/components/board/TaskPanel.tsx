@@ -77,6 +77,7 @@ import { PropertyControl } from "./controls/PropertyControl";
 import { RunRow, useRunNow } from "./RunRow";
 import { isTyping } from "./keys";
 import { Markdown, type TaskKeyLinks, useKeyLinks } from "./Markdown";
+import { readKeyFacts } from "@/lib/key-chips";
 import { FilesStrip } from "./FilesStrip";
 import { loadLiveEditor, MarkdownBox } from "./MarkdownBox";
 import { withoutUploadLines, type FileFacts } from "@/lib/uploads";
@@ -174,13 +175,7 @@ export function TaskPanel({
   const { faces, inField, editing } = usePresence(taskId);
   /* A key in the words below opens its task. An archived task still has a
      panel, so the archive answers a key as the board does. */
-  const links = useKeyLinks(
-    data.project.id,
-    data.project.key,
-    data.tasks,
-    data.archived,
-    onOpenTask,
-  );
+  const links = useKeyLinks(onOpenTask);
   /*
    * What the last read answered, and the task it was asked about. Only a
    * different task clears what is on screen, and holding the two together is
@@ -3641,22 +3636,33 @@ function Checklist({
 
 /* The page draws files and keys from these, so a live box does too. Both
    lists change with a board read, not with a key pressed in the box. */
-function usePreview(files: FileFacts[], links: TaskKeyLinks) {
-  const { projectId, projectKey, keys, open } = links;
+function usePreview(files: FileFacts[], links: TaskKeyLinks, drawn = true) {
+  const { projectId, projectKey, keys, facts, open } = links;
   const { people } = useCardLook();
+  /* The box draws every key of the text as it is typed, so it reads them
+     all. A comment's box is drawn only while it is edited, and until then a
+     rename must not draw every comment again. */
+  const written = useSyncExternalStore(
+    drawn ? facts.subscribe : noFacts,
+    drawn ? facts.written : noWords,
+    drawn ? facts.written : noWords,
+  );
   return useMemo(
     () =>
       previewContextFor(
         files,
-        { projectId, projectKey, keys: keys ? keys.split(" ") : [] },
+        { projectId, projectKey, keys: keys ? keys.split(" ") : [], facts: readKeyFacts(written) },
         (key) => {
           open(key);
         },
         people,
       ),
-    [files, projectId, projectKey, keys, open, people],
+    [files, projectId, projectKey, keys, written, open, people],
   );
 }
+
+const noFacts = () => () => {};
+const noWords = () => "";
 
 const Comments = memo(function Comments({
   taskId,
@@ -3855,7 +3861,7 @@ const CommentItem = memo(function CommentItem({
   const author = comment.byProject ? project.name : (comment.author?.name ?? "Removed user");
   const mod = useModKey();
   const [editing, setEditing] = useState(false);
-  const preview = usePreview(files, links);
+  const preview = usePreview(files, links, editing);
   const { people } = useCardLook();
   const [draft, setDraft] = useState(comment.body);
   /* The words the box opened with. The box holds its own words and does not

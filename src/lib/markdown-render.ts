@@ -12,9 +12,17 @@ import { attachmentIdOf, fileHtml, lookOf, type FileFacts } from "./uploads";
 import { imageTagsIn } from "./image-size";
 import { keyLinksIn, type TaskLinks } from "./task-keys";
 import { faceOf, LEFT_TIP, type MentionChip } from "./mention-chips";
+import { keyChipHtml, type KeyFacts } from "./key-chips";
 
 /** A key that names a task, as the markdown carries it until it is drawn. */
-type TaskKeyToken = { type: "taskKey"; raw: string; text: string; key: string; href: string };
+type TaskKeyToken = {
+  type: "taskKey";
+  raw: string;
+  text: string;
+  key: string;
+  href: string;
+  facts?: KeyFacts;
+};
 
 /** A member the text names, as the markdown carries it until it is drawn. */
 type MentionToken = { type: "mention"; raw: string; text: string; chip: MentionChip };
@@ -57,7 +65,9 @@ const markdown = new Marked(
       {
         name: "taskKey",
         renderer(token) {
-          const { text, key, href } = token as unknown as TaskKeyToken;
+          const { text, key, href, facts } = token as unknown as TaskKeyToken;
+          // A key the board can say more about reads as a chip with its title.
+          if (facts) return keyChipHtml({ key, written: text, href }, facts, mine());
           return `<a${mine()} href="${escapeHtml(href)}" data-task-key="${escapeHtml(key)}">${escapeHtml(text)}</a>`;
         },
       },
@@ -228,8 +238,8 @@ function split(
      in the order they stand. */
   const found: Array<TaskKeyToken | MentionToken> = [];
   const at = new Map<object, number>();
-  for (const { index, written, key, href } of links ? keyLinksIn(text, links, known) : []) {
-    const token: TaskKeyToken = { type: "taskKey", raw: written, text: written, key, href };
+  for (const { index, written, key, href, facts } of links ? keyLinksIn(text, links, known) : []) {
+    const token: TaskKeyToken = { type: "taskKey", raw: written, text: written, key, href, facts };
     at.set(token, index);
     found.push(token);
   }

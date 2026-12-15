@@ -25,6 +25,52 @@ const drawn = (html: string) => {
 };
 
 describe("markdownHtml", () => {
+  it("draws a known key as a chip with its title, and each state", () => {
+    const facts = new Map([
+      [
+        "USH-12",
+        { title: "New folder <is> not obvious", state: "open" as const, accent: "#e0574d" },
+      ],
+      ["USH-13", { title: "Sign-up asks last", state: "over" as const, accent: "#4f8a5b" }],
+      ["USH-14", { title: "Five questions", state: "archived" as const, accent: null }],
+    ]);
+    const known = { ...links, keys: ["USH-12", "USH-13", "USH-14"], facts };
+    const box = drawn(
+      markdownHtml("see ush-12, USH-13, USH-14, USH-99, `USH-12` and [x](/USH-12)", known, null),
+    );
+    const chips = [...box.querySelectorAll<HTMLElement>("a[data-key-chip]")];
+    expect(chips.map((c) => [c.dataset.taskKey, c.dataset.keyChip])).toEqual([
+      ["USH-12", "open"],
+      ["USH-13", "over"],
+      ["USH-14", "archived"],
+    ]);
+    const [open, , archived] = chips;
+    expect(open.getAttribute("href")).toBe("/p/p1?task=USH-12");
+    expect(open.title).toBe("USH-12 New folder <is> not obvious");
+    // The key as the board writes it; a copy carries the words as written.
+    expect(open.querySelector("[data-key-code]")!.textContent).toBe("USH-12");
+    expect(open.dataset.written).toBe("ush-12");
+    expect(open.querySelector("[data-key-title]")!.textContent).toBe("New folder <is> not obvious");
+    expect(open.querySelector("[data-key-square]")).not.toBeNull();
+    // No colour, no square; the colour itself is painted from the board.
+    expect(archived.querySelector("[data-key-square]")).toBeNull();
+    expect(archived.querySelector("[data-key-archived]")!.textContent).toBe("archived");
+    expect(box.querySelector("code")!.textContent).toBe("USH-12");
+    expect(box.textContent).toContain("USH-99");
+  });
+
+  it("keeps no chip a text wrote by hand", () => {
+    const box = drawn(
+      markdownHtml(
+        '<a href="/x" data-key-chip="open" data-task-key="USH-12">USH-12</a>',
+        links,
+        null,
+      ),
+    );
+    expect(box.querySelector("[data-key-chip]")).toBeNull();
+    expect(box.querySelector("[data-task-key]")).toBeNull();
+  });
+
   it("draws an outside image as a link to it, with its alt text or its address", () => {
     const box = drawn(
       markdownHtml(

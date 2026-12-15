@@ -19,6 +19,7 @@ import {
 } from "@codemirror/state";
 import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from "@codemirror/view";
 // Types only: the rules they name are handed in, so this chunk imports none of them.
+import type { KeyFacts } from "./key-chips";
 import type { MentionChip } from "./mention-chips";
 import type { KeyLink } from "./task-keys";
 import type { FileLook } from "./uploads";
@@ -59,6 +60,8 @@ export type Piece =
   /** A file the board took away: one quiet line, and nothing to open. */
   | { kind: "removed"; from: number; to: number; words: string }
   | { kind: "key"; from: number; to: number; key: string; href: string }
+  /** A key the board can say more about, away from the caret: its chip. */
+  | { kind: "chip"; from: number; to: number; key: string; written: string; facts: KeyFacts }
   | { kind: "mention"; from: number; to: number; chip: MentionChip }
   | { kind: "task"; from: number; to: number; done: boolean }
   | { kind: "open"; from: number; to: number; target: Target };
@@ -96,6 +99,8 @@ export type PreviewContext = {
   mentionsIn?: (text: string) => MentionChip[];
   /** A chip as the page draws it. */
   drawMention?: (chip: MentionChip) => HTMLElement;
+  /** A key's chip as the page draws it. */
+  drawKey?: (key: string, written: string, facts: KeyFacts) => HTMLElement;
   /** An image of this board wears a corner that sizes it: the description's box only. */
   sizes?: boolean;
 };
@@ -358,11 +363,15 @@ export function pieces(state: EditorState): Piece[] {
     out.push({ kind: "line", at: doc.line(n).from, style });
   }
   // A key in code or in a link stays words, as `renderMarkdown()` leaves it.
-  for (const { index: from, written, key, href } of context.keysIn(doc.toString())) {
+  /* A key is a chip with its title away from the caret. The caret's line
+     shows the key as the link it is, so it can be typed into. */
+  for (const { index: from, written, key, href, facts } of context.keysIn(doc.toString())) {
     const to = from + written.length;
     if (noKeys.some(([a, b]) => from < b && to > a)) continue;
-    out.push({ kind: "key", from, to, key, href });
-    if (quiet(from, to)) out.push({ kind: "open", from, to, target: { key } });
+    const away = quiet(from, to);
+    if (away && facts) out.push({ kind: "chip", from, to, key, written, facts });
+    else out.push({ kind: "key", from, to, key, href });
+    if (away) out.push({ kind: "open", from, to, target: { key } });
   }
   /* A name is a chip on every line, the caret's too, because a chip is how
      the box says the name is whole. In code it stays code, as on the page. */
@@ -714,6 +723,38 @@ class MentionWidget extends WidgetType {
   }
 }
 
+class KeyWidget extends WidgetType {
+  constructor(
+    readonly key: string,
+    readonly written: string,
+    readonly facts: KeyFacts,
+    readonly draw: PreviewContext["drawKey"],
+  ) {
+    super();
+  }
+  eq(other: KeyWidget) {
+    const a = this.facts;
+    const b = other.facts;
+    return (
+      other.key === this.key &&
+      other.written === this.written &&
+      a.title === b.title &&
+      a.state === b.state &&
+      a.accent === b.accent
+    );
+  }
+  toDOM() {
+    const el = this.draw?.(this.key, this.written, this.facts) ?? document.createElement("span");
+    if (!this.draw) el.textContent = this.written;
+    // A press opens the task and a rest brings the bubble, as on a link.
+    el.setAttribute("data-lp-open", "");
+    return el;
+  }
+  ignoreEvent() {
+    return false;
+  }
+}
+
 class TaskWidget extends WidgetType {
   constructor(
     readonly at: number,
@@ -786,17 +827,24 @@ function decoration(p: Piece): { from: number; to: number; deco: Decoration } {
       return { ...p, deco: Decoration.replace({ widget: new TaskWidget(p.from, p.done) }) };
     case "mention":
       return { ...p, deco: Decoration.replace({ widget: new MentionWidget(p.chip, drawing) }) };
+    case "chip":
+      return {
+        ...p,
+        deco: Decoration.replace({ widget: new KeyWidget(p.key, p.written, p.facts, drawingKey) }),
+      };
   }
 }
 
 /* The page's drawing of a chip, and whether an image sizes, read while one
    pass decorates. */
 let drawing: ((chip: MentionChip) => HTMLElement) | undefined;
+let drawingKey: PreviewContext["drawKey"];
 let sizing: boolean | undefined;
 
 function decorate(state: EditorState): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   drawing = state.facet(previewContext).drawMention;
+  drawingKey = state.facet(previewContext).drawKey;
   sizing = state.facet(previewContext).sizes;
   const all = pieces(state).map(decoration);
   /* The builder wants them in order, and a line before a mark at one place. */

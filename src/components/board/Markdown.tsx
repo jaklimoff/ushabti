@@ -5,10 +5,21 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type MouseEvent,
 } from "react";
 import { taskByAddress } from "@/lib/board";
+import { cardAccent } from "@/lib/card-view";
+import {
+  keyFactsOf,
+  keyFactsSource,
+  paintKeySquares,
+  readKeyFacts,
+  type KeyFactsSource,
+} from "@/lib/key-chips";
+import { isOver } from "@/lib/links";
+import { taskKeysIn } from "@/lib/task-keys";
 import {
   copyMentionsAsWritten,
   mentionChips,
@@ -20,6 +31,7 @@ import { personOf } from "@/lib/people";
 import type { FileFacts } from "@/lib/uploads";
 import { watchVideo } from "@/lib/video-fallback";
 import { useStable } from "@/components/ui/useStable";
+import { useBoard } from "./store";
 import styles from "./panel.module.css";
 
 /** A task a key can open: which one, and the key its link carries. */
@@ -31,35 +43,51 @@ export type TaskKeyLinks = {
   projectKey: string;
   /** Every key a link may name, the board's and the archive's, joined by a space. */
   keys: string;
+  /** What a key's chip draws of each task. It holds still, so a rename draws no owner again. */
+  facts: KeyFactsSource;
   /** Opens the task a key names, and says whether there was one. */
   open: (key: string | null) => boolean;
 };
 
 /**
- * The links of every Markdown under one owner. The keys are joined once per
- * board read, and the answer is the same object while they are the same
- * keys, so a read that only moved a value draws no comment again. `open`
- * looks the key up when it is pressed, in the tasks of the latest read.
+ * The links of every Markdown under one owner, from the board. The keys are
+ * joined once per board read, and the answer is the same object while they
+ * are the same keys, so a read that only moved a value draws no comment
+ * again. What a chip draws comes through `facts`, which a Markdown asks for
+ * the keys it names only, so a rename draws again the words that name the
+ * task and nothing else. `open` looks the key up when it is pressed, in the
+ * tasks of the latest read.
  */
-export function useKeyLinks(
-  projectId: string,
-  projectKey: string,
-  tasks: readonly Openable[],
-  archived: readonly Openable[],
-  open: (task: Openable) => void,
-): TaskKeyLinks {
+export function useKeyLinks(open: (task: Openable) => void): TaskKeyLinks {
+  const { data, cardItems } = useBoard();
+  const { tasks, archived, members, former } = data;
+  const projectId = data.project.id;
+  const projectKey = data.project.key;
+  const doneWhen = data.project.doneWhen;
   const keys = useMemo(
     () => [...tasks.map((t) => t.key), ...archived.map((t) => t.key)].join(" "),
     [tasks, archived],
   );
+  /* The card's colour by the card's own rule, as the search palette leads
+     with it, and over by the rule the count of parts reads. */
+  const now = useMemo(
+    () =>
+      keyFactsOf(tasks, archived, (t) => ({
+        over: isOver(t, doneWhen),
+        accent: cardAccent(cardItems, t, members, former),
+      })),
+    [tasks, archived, doneWhen, cardItems, members, former],
+  );
+  const [facts] = useState(() => keyFactsSource(now));
+  useLayoutEffect(() => facts.set(now), [facts, now]);
   const openKey = useStable((key: string | null) => {
     const task = taskByAddress([...tasks, ...archived], key);
     if (task) open(task);
     return task !== null;
   });
   return useMemo(
-    () => ({ projectId, projectKey, keys, open: openKey }),
-    [projectId, projectKey, keys, openKey],
+    () => ({ projectId, projectKey, keys, facts, open: openKey }),
+    [projectId, projectKey, keys, facts, openKey],
   );
 }
 
@@ -92,6 +120,7 @@ function subscribe(tell: () => void) {
   };
 }
 const renderNow = () => render;
+const noSubscribe = () => () => {};
 const renderOnServer = () => null;
 
 /**
@@ -127,6 +156,18 @@ export function Markdown({
   /* The owner joins the keys once for every Markdown it draws, and the
      text is parsed again only when they change. */
   const keys = links?.keys ?? null;
+  /* Only the keys this text names, as a string, so a change to another
+     task's title or colour draws nothing here. */
+  const source = links?.facts ?? null;
+  const named = useSyncExternalStore(
+    source?.subscribe ?? noSubscribe,
+    () =>
+      source && projectKey
+        ? source.writtenFor(new Set(taskKeysIn(text, projectKey).map((m) => m.key)))
+        : "",
+    () => "",
+  );
+  const chips = useMemo(() => readKeyFacts(named), [named]);
 
   /* The same for the files: a read brings a new list, and what a file looks
      like changes only when one comes, goes or is removed. */
@@ -150,7 +191,7 @@ export function Markdown({
     if (!draw) return null;
     const known =
       projectId && projectKey && keys !== null
-        ? { projectId, projectKey, keys: keys ? keys.split(" ") : [] }
+        ? { projectId, projectKey, keys: keys ? keys.split(" ") : [], facts: chips }
         : null;
     const list = shown
       ? (JSON.parse(shown) as [string, string, string, number, string | null][]).map(
@@ -158,7 +199,7 @@ export function Markdown({
         )
       : null;
     return draw(text, known, list, people ? (words) => mentionChips(words, people) : null);
-  }, [draw, text, projectId, projectKey, keys, shown, people]);
+  }, [draw, text, projectId, projectKey, keys, chips, shown, people]);
 
   /* The sanitiser lets no style through, so a chip's colours are put on the
      drawn element here, from the people and never from the markdown. */
@@ -175,6 +216,9 @@ export function Markdown({
     }
   }, [html, people]);
   useEffect(copyMentionsAsWritten, []);
+  useLayoutEffect(() => {
+    if (html && box.current) paintKeySquares(box.current, chips);
+  }, [html, chips]);
 
   /* A mark wraps text after the sanitiser, so it adds no tag of the
      markdown's own and needs no second pass through it. */

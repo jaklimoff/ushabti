@@ -167,6 +167,21 @@ describe("live preview", () => {
     expect(keys).toEqual([{ kind: "key", from: 4, to: 9, key: "USH-1", href: "/p/p1?task=USH-1" }]);
   });
 
+  it("draws a key the board can say more about as a chip, but on the caret's line as its link", () => {
+    const facts = new Map([["USH-1", { title: "One", state: "open" as const, accent: null }]]);
+    const links = { projectId: "p1", projectKey: "USH", keys: ["USH-1"], facts };
+    const doc = "see ush-1\nand USH-1";
+    const { all } = drawn(doc, doc.length, { links });
+    expect(all.filter((p) => p.kind === "chip" || p.kind === "key")).toEqual([
+      { kind: "chip", from: 4, to: 9, key: "USH-1", written: "ush-1", facts: facts.get("USH-1") },
+      { kind: "key", from: 14, to: 19, key: "USH-1", href: "/p/p1?task=USH-1" },
+    ]);
+    // Only the chip opens on a press: the caret's line is being typed into.
+    expect(all.filter((p) => p.kind === "open").map((p) => p.kind === "open" && p.from)).toEqual([
+      4,
+    ]);
+  });
+
   it("draws the marks inside a link's words, as the page does", () => {
     const { text, all } = away("[another *one*](/x)");
     expect(text.trim()).toBe("another one");
