@@ -84,16 +84,40 @@ test("another tab opening a different task draws no comment", async () => {
 });
 
 test("a value written on another task draws no comment", async () => {
-  const { other, server, ring } = await opened();
+  const { data, other, server, ring } = await opened();
+
+  // Status is the columns, so the card's colour and its chip stay as they were.
+  const status = data.properties.find((p) => p.name === "Status")!;
+  const doing = status.options.find((o) => o.name === "In Progress")!.id;
+  const there = server.server.tasks.find((t) => t.id === other.id)!;
+  there.values = { ...there.values, [status.id]: doing };
+  ring(other.id);
+  await expect
+    .poll(() => byTestId("column").filter({ hasText: "In Progress" }).element().textContent)
+    .toContain("Somewhere else");
+  await settle();
+  expect(draws.comments).toBe(0);
+});
+
+test("renaming another task draws again only the comments that name it", async () => {
+  const { other, later, server, ring } = await opened();
+  server.server.tasks.push(later);
+  ring();
+  const last = () => byTestId("comment-markdown").elements().at(-1)!;
+  await expect.poll(() => last().querySelector("[data-key-title]")?.textContent).toBe(later.title);
+  await settle();
+  draws.comments = 0;
 
   const there = server.server.tasks.find((t) => t.id === other.id)!;
   there.title = "Somewhere else, renamed";
   ring(other.id);
   await expect
-    .element(byTestId("card").filter({ hasText: "Somewhere else, renamed" }))
-    .toBeInTheDocument();
+    .poll(() => byTestId("comment-markdown").elements()[0].textContent)
+    .toContain("Somewhere else, renamed");
   await settle();
-  expect(draws.comments).toBe(0);
+  // Five name it; the sixth names another task and is not drawn again.
+  expect(draws.comments).toBe(5);
+  expect(last().textContent).toContain("Not here yet");
 });
 
 test("a key whose task arrives later becomes a link", async () => {
@@ -104,5 +128,7 @@ test("a key whose task arrives later becomes a link", async () => {
   server.server.tasks.push(later);
   ring();
   await expect.poll(() => last().querySelectorAll("a[data-task-key]").length).toBe(1);
-  expect(last().querySelector("a[data-task-key]")!.textContent).toBe(later.key);
+  const chip = last().querySelector("a[data-task-key]")!;
+  expect(chip.querySelector("[data-key-code]")!.textContent).toBe(later.key);
+  expect(chip.querySelector("[data-key-title]")!.textContent).toBe(later.title);
 });

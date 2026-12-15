@@ -12,6 +12,8 @@
  * is never looked at.
  */
 
+import type { KeyFacts } from "./key-chips";
+
 /** A key found in a piece of text, where it sits, and how it was written. */
 export type KeyMatch = { index: number; written: string; key: string };
 
@@ -40,10 +42,12 @@ export type TaskLinks = {
   projectKey: string;
   /** The keys of every task on the board and in the archive. */
   keys: Iterable<string>;
+  /** What a chip draws of each task, by the key in upper case. With none, a key is a plain link. */
+  facts?: ReadonlyMap<string, KeyFacts>;
 };
 
 /** A key that names a task, and the address its link opens. */
-export type KeyLink = KeyMatch & { href: string };
+export type KeyLink = KeyMatch & { href: string; facts?: KeyFacts };
 
 /**
  * The keys in the text that name a task the board knows, with their links.
@@ -59,6 +63,7 @@ export function keyLinksIn(
     const key = known.get(match.key);
     if (!key) return [];
     const href = `/p/${encodeURIComponent(links.projectId)}?task=${encodeURIComponent(key)}`;
-    return [{ ...match, key, href }];
+    const facts = links.facts?.get(match.key);
+    return [facts ? { ...match, key, href, facts } : { ...match, key, href }];
   });
 }

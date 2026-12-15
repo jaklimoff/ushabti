@@ -438,8 +438,9 @@ describe("The description, the run and the parent in the pane", () => {
     const box = md.element();
     expect(box.querySelector("strong")).not.toBeNull();
     expect(box.querySelector("li")).not.toBeNull();
-    // A key reads as the page reads it: a link to its task.
-    expect(box.querySelector("a[data-task-key]")?.textContent).toBe("TST-1");
+    // A key reads as the page reads it: a chip that links to its task.
+    expect(box.querySelector("a[data-task-key] [data-key-code]")?.textContent).toBe("TST-1");
+    expect(box.querySelector("a[data-task-key] [data-key-title]")?.textContent).toBe("The guide");
     // Marked where it stands, and never inside code.
     await expect
       .poll(() => [...box.querySelectorAll("mark")].map((m) => m.textContent?.toLowerCase()))

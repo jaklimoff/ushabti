@@ -94,13 +94,7 @@ export function RoadmapPanel({
     [groupProperty, optionId, ordered, data.archived, archivedIds],
   );
 
-  const links = useKeyLinks(
-    data.project.id,
-    data.project.key,
-    data.tasks,
-    data.archived,
-    onOpenTask,
-  );
+  const links = useKeyLinks(onOpenTask);
 
   /* Otherwise the panel would come back by itself when the filter goes, and
      take the focus from wherever the person had moved on to. */

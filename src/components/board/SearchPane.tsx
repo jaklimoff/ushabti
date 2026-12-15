@@ -180,15 +180,8 @@ function PaneRun({ run }: { run: AgentRunDTO }) {
 const openNothing = () => {};
 
 function Description({ text, words }: { text: string; words: readonly string[] }) {
-  const { data } = useBoard();
   const { people } = useCardLook();
-  const links = useKeyLinks(
-    data.project.id,
-    data.project.key,
-    data.tasks,
-    data.archived,
-    openNothing,
-  );
+  const links = useKeyLinks(openNothing);
 
   /* The fade says there is more, so it is drawn only when there is. The
      Markdown draws late and images load later, so the cut is measured again
