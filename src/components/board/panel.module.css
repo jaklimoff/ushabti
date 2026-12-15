@@ -630,6 +630,35 @@
 .descEditor :global([data-lp-open]) {
   cursor: pointer;
 }
+/* The Open and Edit bubble of a link, in the board's menu colours. CodeMirror
+   positions it and gives it a theme of its own, which this overrides. */
+.descEditor :global(.cm-tooltip.cm-lp-bubble) {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-menu);
+  box-shadow: var(--shadow-menu);
+}
+.descEditor :global(.cm-lp-bubble button) {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--t-small);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.descEditor :global(.cm-lp-bubble button:hover) {
+  background: var(--bg-menu-hover);
+}
+.descEditor :global(.cm-lp-bubble button:focus-visible) {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+}
 .descEditor :global(.cm-lp-image),
 .descEditor :global(.cm-lp-video) {
   display: block;
