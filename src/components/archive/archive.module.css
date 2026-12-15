@@ -107,9 +107,10 @@
   contain-intrinsic-size: auto 30px;
 }
 
-/* On a phone the name takes a line of its own. */
+/* On a phone the name takes a line of its own: 18 for it, 6 between, 30 for
+   the button under it. */
 @media (max-width: 560px) {
   .row {
-    contain-intrinsic-size: auto 52px;
+    contain-intrinsic-size: auto 54px;
   }
 }
