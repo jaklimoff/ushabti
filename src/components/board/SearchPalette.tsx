@@ -15,6 +15,20 @@ import styles from "./SearchPalette.module.css";
 const LIST = "board-search-hits";
 
 /**
+ * What the opener saw before the palette's chunk came. `Search` draws a
+ * stand-in box in that moment, so a key pressed then is not lost: the words
+ * go to the query, and this carries the rest across.
+ */
+export type Early = {
+  /** Where the focus was when the palette was asked for. */
+  from: Element | null;
+  /** The caret of the stand-in's box, once somebody typed in it. */
+  caret: [number, number] | null;
+  /** An Enter pressed in the stand-in, owed to the first hits. */
+  enter: boolean;
+};
+
+/**
  * Search, as a palette in the middle of the board, and the way to jump to a
  * view, a page, another project or New task.
  *
@@ -43,6 +57,7 @@ export function SearchPalette({
   shown,
   onPick,
   onClose,
+  early,
 }: {
   query: string;
   /** The words `sections` answer. They trail `query` by a render while the
@@ -56,7 +71,14 @@ export function SearchPalette({
   shown: ReadonlySet<string>;
   onPick: (jump: Jump) => void;
   onClose: () => void;
+  /** What happened before this chunk came: see `Early`. A ref, because the
+      stand-in writes it after the render that drew this, and it is read
+      once, as the palette mounts. */
+  early?: { readonly current: Early };
 }) {
+  /* Read in the render that mounts the palette, which is after every key
+     the stand-in took. */
+  const [said] = useState(() => early?.current);
   const [at, setAt] = useState(0);
   const layer = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -93,7 +115,9 @@ export function SearchPalette({
    * left as it was found.
    */
   useLayoutEffect(() => {
-    const before = document.activeElement;
+    /* The stand-in held the focus until now, so where it was before is
+       what the opener saw. */
+    const before = said ? said.from : document.activeElement;
     const own = layer.current;
     const made: Element[] = [];
     for (const child of Array.from(document.body.children)) {
@@ -103,8 +127,10 @@ export function SearchPalette({
     }
     input.current?.focus();
     /* Opened again, the last words are there, chosen, so typing replaces
-       them and Enter still opens the first hit. */
-    input.current?.select();
+       them and Enter still opens the first hit. Words typed into the
+       stand-in keep their caret, so the next key lands after them. */
+    if (said?.caret) input.current?.setSelectionRange(...said.caret);
+    else input.current?.select();
     const back = giveBack;
     return () => {
       for (const child of made) child.removeAttribute("inert");
@@ -112,6 +138,7 @@ export function SearchPalette({
         before.focus({ preventScroll: true });
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, as it opens
   }, []);
 
   function pick(jump: Jump | undefined) {
@@ -128,11 +155,14 @@ export function SearchPalette({
   /* An Enter pressed before the hits caught up with the box waits for them,
      so it opens a hit for the words the box holds and never for older ones.
      A key typed after it drops it, because those words were not asked. */
-  const heldEnter = useRef(false);
+  const heldEnter = useRef(said?.enter ?? false);
   useEffect(() => {
     if (!heldEnter.current || !fresh) return;
     heldEnter.current = false;
-    latest.current.pick(rows[highlighted]);
+    /* Out of the effect, so the palette's flushSync can close it: on the
+       palette's first render, React is still committing it here. */
+    const row = rows[highlighted];
+    queueMicrotask(() => latest.current.pick(row));
   }, [fresh, rows, highlighted]);
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addTask, card, createProject, register, unique } from "./helpers";
+import { addFilter, addTask, card, createProject, hydrated, register, unique } from "./helpers";
 
 /*
  * The list, timeline and roadmap canvases are chunks of their own, so a
@@ -89,6 +89,71 @@ test.describe("A board's first load", () => {
     await expect(page.getByTestId("task-title")).toHaveText("Open me from a link");
     await expect(page.locator("[data-icon-pending]")).toHaveCount(0);
     await expect(page.locator("svg[data-icon]").first()).toBeVisible();
+    /* The panel opens with a fade from 0, which toBeVisible counts as seen. */
+    await expect(page.getByTestId("task-panel")).toHaveCSS("opacity", "1");
     await page.screenshot({ path: testInfo.outputPath("seen-first-load.png") });
+  });
+});
+
+/*
+ * The search palette, the pick bar and the Filter and Sort panels come in
+ * chunks of their own too (USH-657). Each still opens on the first press,
+ * and the chips under the view strip are still drawn by the server.
+ */
+test.describe("What opens on a press", () => {
+  test("/ right after the paint opens the palette with the focus in its box", async ({
+    page,
+  }, testInfo) => {
+    await register(page);
+    const projectId = await createProject(page, unique("Palette"));
+    await addTask(page, "Todo", "Find me fast");
+    await page.goto("about:blank");
+    await page.goto(`/p/${projectId}`);
+    await expect(card(page, "Find me fast")).toBeVisible();
+    await hydrated(page.getByTestId("search-button"));
+    /* Every chunk asked for from now on is held, so the press lands before
+       the palette's chunk is here, as on a slow connection. */
+    await page.route("**/_next/static/chunks/*.js", async (route) => {
+      await new Promise((done) => setTimeout(done, 1_500));
+      await route.continue();
+    });
+    await page.keyboard.press("/");
+    await expect(page.getByTestId("search-box")).toBeFocused();
+    await page.keyboard.type("fast");
+    await expect(page.getByTestId("search-palette")).toBeVisible();
+    await expect(page.getByTestId("search-box")).toHaveValue("fast");
+    await expect(page.getByTestId("search-hit").first()).toContainText("Find me fast");
+    await page.screenshot({ path: testInfo.outputPath("seen-palette.png") });
+  });
+
+  test("the filter chips are in the HTML the server sends", async ({ page }, testInfo) => {
+    await register(page);
+    const projectId = await createProject(page, unique("Chips"));
+    await page.goto(`/p/${projectId}`);
+    await addFilter(page, "Status", "Backlog");
+    await expect(page.getByTestId("filter-chip")).toBeVisible();
+
+    const html = await (await page.request.get(`/p/${projectId}`)).text();
+    expect(html).toContain('data-testid="filter-row"');
+    expect(html).toContain('data-testid="filter-chip"');
+
+    await page.goto("about:blank");
+    await page.goto(`/p/${projectId}`);
+    await hydrated(page.getByTestId("filter-button"));
+    await page.getByTestId("filter-button").click();
+    await expect(page.getByTestId("filter-menu")).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("seen-filter-panel.png") });
+  });
+
+  test("picking a card shows the bar on the first press", async ({ page }, testInfo) => {
+    await register(page);
+    const projectId = await createProject(page, unique("Pick"));
+    await addTask(page, "Todo", "Pick me");
+    await page.goto("about:blank");
+    await page.goto(`/p/${projectId}`);
+    await hydrated(card(page, "Pick me"));
+    await card(page, "Pick me").getByTestId("card-pick").click();
+    await expect(page.getByTestId("pick-bar")).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("seen-pick-bar.png") });
   });
 });

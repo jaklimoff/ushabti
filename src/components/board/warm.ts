@@ -13,6 +13,9 @@ type CardPanelModule = typeof import("./CardPanel");
 type ColumnsPanelModule = typeof import("./ColumnsPanel");
 type RoadmapPanelModule = typeof import("./RoadmapPanel");
 type TaskPanelModule = typeof import("./TaskPanel");
+type SearchPaletteModule = typeof import("./SearchPalette");
+type PickBarModule = typeof import("./PickBar");
+type FilterPanelsModule = typeof import("./FilterPanels");
 
 export const loaded: {
   list?: ListModule["ListCanvas"];
@@ -22,6 +25,9 @@ export const loaded: {
   columnsPanel?: ColumnsPanelModule["ColumnsPanel"];
   roadmapPanel?: RoadmapPanelModule["RoadmapPanel"];
   taskPanel?: TaskPanelModule["TaskPanel"];
+  searchPalette?: SearchPaletteModule["SearchPalette"];
+  pickBar?: PickBarModule["PickBar"];
+  filterPanels?: FilterPanelsModule;
 } = {};
 
 export const loadList = () => import("./ListCanvas").then((m) => (loaded.list = m.ListCanvas));
@@ -38,6 +44,15 @@ export const loadRoadmapPanel = () =>
 
 export const loadTaskPanel = () =>
   import("./TaskPanel").then((m) => ({ default: (loaded.taskPanel = m.TaskPanel) }));
+
+export const loadSearchPalette = () =>
+  import("./SearchPalette").then((m) => ({ default: (loaded.searchPalette = m.SearchPalette) }));
+export const loadPickBar = () =>
+  import("./PickBar").then((m) => ({ default: (loaded.pickBar = m.PickBar) }));
+/* The filter's panel, a chip's editor and the sort's panel come as one
+   chunk: they share the two-step question, and each is a press away. */
+export const loadFilterPanels = () =>
+  import("./FilterPanels").then((m) => (loaded.filterPanels = m));
 
 /** Fetches the canvas a view of this kind draws, ahead of the press. */
 export function warmCanvas(kind: ViewKind) {
@@ -63,15 +78,52 @@ export function warmTaskPanel() {
   if (!loaded.taskPanel) void loadTaskPanel();
 }
 
-/* The panel is what a board opens most, so an idle board fetches it before
-   anybody reaches for a card. A browser with no idle callback waits a moment
-   instead, so the fetch never competes with the first paint. */
-export function warmTaskPanelWhenIdle(): () => void {
-  if (loaded.taskPanel) return () => {};
-  if (typeof window.requestIdleCallback === "function") {
-    const id = window.requestIdleCallback(warmTaskPanel, { timeout: 4000 });
-    return () => window.cancelIdleCallback(id);
+/** Fetches the palette, ahead of `/`, Mod+K or **Find a task**. */
+export function warmSearchPalette() {
+  if (!loaded.searchPalette) void loadSearchPalette();
+}
+
+/** Fetches the bar a pick draws. */
+export function warmPickBar() {
+  if (!loaded.pickBar) void loadPickBar();
+}
+
+/** Fetches the panels Filter, Sort and a chip open. */
+export function warmFilterPanels() {
+  if (!loaded.filterPanels) void loadFilterPanels();
+}
+
+/* What an idle board fetches, in the order a person reaches for it: the
+   task panel first, because opening a card is what a board is for, then the
+   palette, then the rest of what opens on a press. */
+const IDLE: Array<[here: () => boolean, warm: () => void]> = [
+  [() => !!loaded.taskPanel, warmTaskPanel],
+  [() => !!loaded.searchPalette, warmSearchPalette],
+  [() => !!loaded.pickBar, warmPickBar],
+  [() => !!loaded.filterPanels, warmFilterPanels],
+];
+
+/* Each fetch waits for an idle moment of its own, so none of them competes
+   with the first paint or with the one before it. A browser with no idle
+   callback waits a moment instead. A part already here asks for no idle
+   moment at all, so a board that has them all schedules nothing. */
+export function warmWhenIdle(): () => void {
+  let cancel = () => {};
+  function after(from: number) {
+    const at = IDLE.findIndex(([here], n) => n >= from && !here());
+    if (at < 0) return;
+    const run = () => {
+      IDLE[at][1]();
+      after(at + 1);
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(run, { timeout: 4000 });
+      cancel = () => window.cancelIdleCallback(id);
+    } else {
+      const id = window.setTimeout(run, 1500);
+      cancel = () => window.clearTimeout(id);
+    }
   }
-  const id = window.setTimeout(warmTaskPanel, 1500);
-  return () => window.clearTimeout(id);
+  after(0);
+  return () => cancel();
 }

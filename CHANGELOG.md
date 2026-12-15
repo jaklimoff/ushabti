@@ -11,6 +11,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 - A board with a long archive opens faster: its first page carries only the archived tasks it shows, and the rest arrive a moment later for search.
 - A timeline of a few hundred tasks keeps up with the pointer: a hover or a drag draws only the row under it, not every row.
 - The Archived page and a tall column scroll smoothly at thousands of tasks: a row or card off screen is skipped until it comes near, and Find in page still finds it. A change on the board no longer draws every archived row again.
+- A board is ready sooner on a slow connection: search, the bar for picked cards and the Filter and Sort panels load after the board, and each still opens on the first press.
 
 ## 0.81.0 — 2026-12-14
 

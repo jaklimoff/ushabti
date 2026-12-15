@@ -160,18 +160,31 @@ describe("The Layout drawer", () => {
     const from = middle(drawn("Due"));
     const placeBefore = drawn("Due").element().getAttribute("data-place");
     const over = middle(byTestId("card-sample"));
-    await commands.hold(from, over);
-    await expect.element(zone("body")).toHaveAttribute("data-open");
-    // What the pointer sees there is the lifted chip, not the sample.
-    const point = middle(byTestId("card-sample"));
-    const top = document.elementFromPoint(point.x, point.y);
-    const lifted = drawn("Due").element();
-    expect(lifted.contains(top) || top === lifted).toBe(true);
-    // No zone says it is under the chip.
-    await expect
-      .poll(() => document.querySelectorAll('[data-testid^="card-zone-"][data-over]').length)
-      .toBe(0);
-    await commands.letGo();
+    /* The button is let go of whatever the asserts say: a mouse left down
+       carries the drag into the next test, whose first press then lands on
+       nothing. */
+    try {
+      await commands.hold(from, over);
+      await expect.element(zone("body")).toHaveAttribute("data-open");
+      /* What the pointer sees there is the lifted chip, not the sample. It is
+         asked until it holds: a chip held near the top of the drawer scrolls
+         it, and the chip catches up with the scroll a frame later, so one
+         read can find it a few pixels short of the pointer. */
+      const onTop = () => {
+        const top = document.elementFromPoint(over.x, over.y);
+        const lifted = drawn("Due").element();
+        return lifted.contains(top) || top === lifted;
+      };
+      await expect
+        .poll(onTop, { message: "the lifted chip is under the pointer, above the sample" })
+        .toBe(true);
+      // No zone says it is under the chip.
+      await expect
+        .poll(() => document.querySelectorAll('[data-testid^="card-zone-"][data-over]').length)
+        .toBe(0);
+    } finally {
+      await commands.letGo();
+    }
 
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(cardWrites()).toEqual([]);

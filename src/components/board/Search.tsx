@@ -1,8 +1,16 @@
 "use client";
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/navigation";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { api } from "@/lib/client";
 import { jumpSections, loadRecent, recentHits, type Jump, type Opened } from "@/lib/jumps";
 import { modKeyFor } from "@/lib/mod-key";
@@ -17,9 +25,17 @@ import {
 import { useSidebar } from "@/components/ui/SidebarProvider";
 import { useModKey } from "@/components/ui/useModKey";
 import { NEW_TASK, useShortcut } from "./keys";
-import { SearchPalette } from "./SearchPalette";
+import { SearchPalette } from "./lazy-parts";
+import type { Early } from "./SearchPalette";
 import { useBoard } from "./store";
+import { warmSearchPalette } from "./warm";
 import styles from "./board.module.css";
+import shell from "./SearchPalette.module.css";
+/* The palette's pane drew Markdown, and so it carried the task panel's
+   sheet into the first load. The panel is server-drawn for a link to a
+   task, and without its sheet on the page it sometimes stayed hidden while
+   the sheet came. So the sheet stays, and the pane's code goes. */
+import "./panel.module.css";
 
 /**
  * The button in the top bar, the palette it opens, and what it finds.
@@ -122,7 +138,11 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
   const [recentIds, setRecentIds] = useState<Opened[]>([]);
   const projectId = useRef(data.project.id);
   projectId.current = data.project.id;
+  /* Read by the palette as it mounts, whether it came at once or after the
+     stand-in held the box for it. */
+  const early = useRef<Early>({ from: null, caret: null, enter: false });
   const show = useCallback(() => {
+    early.current = { from: document.activeElement, caret: null, enter: false };
     setRecentIds(loadRecent(projectId.current));
     setOpen(true);
   }, []);
@@ -167,6 +187,9 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
   }, [show]);
 
   const close = useCallback(() => setOpen(false), []);
+  const noteEarly = useCallback((change: Partial<Early>) => {
+    early.current = { ...early.current, ...change };
+  }, []);
 
   /*
    * Everything the palette offers besides a task, from what the board and
@@ -274,6 +297,8 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
         title={modKey ? `Find a task (/ or ${modKey}K)` : "Find a task (/)"}
         data-testid="search-button"
         onClick={show}
+        onPointerEnter={warmSearchPalette}
+        onFocus={warmSearchPalette}
       >
         <span className={styles.searchWord}>Find a task</span>
         {/* The key that opens the palette, on the button. */}
@@ -293,8 +318,94 @@ export function Search({ onOpenTask }: { onOpenTask: (task: Searchable) => void 
           shown={shown}
           onPick={pick}
           onClose={close}
+          early={early}
+          waiting={<Waiting query={query} onQuery={setQuery} onEarly={noteEarly} onClose={close} />}
         />
       )}
     </div>
   );
+}
+
+/**
+ * The palette's box, before the palette's chunk has come. A press of `/`
+ * opens it at once, so the focus is in a box on the first press and what is
+ * typed goes into the words. Escape closes it, as it closes the palette, and
+ * an Enter waits for the first hits. It draws no hits: those are the
+ * palette's, and it replaces this the moment it comes.
+ */
+function Waiting({
+  query,
+  onQuery,
+  onEarly,
+  onClose,
+}: {
+  query: string;
+  onQuery: (query: string) => void;
+  /** Carries what happened here across to the palette. */
+  onEarly: (change: Partial<Early>) => void;
+  onClose: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+
+  /* Keys are caught on the way down and stopped there, as the palette does,
+     so the board behind hears none of them. Mod+K is the opener's. */
+  const latest = useRef({ onEarly, onClose });
+  latest.current = { onEarly, onClose };
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) return;
+      event.stopPropagation();
+      if (event.isComposing) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        latest.current.onClose();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        latest.current.onEarly({ enter: true });
+      } else if (event.key === "Tab") event.preventDefault();
+    }
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  return createPortal(
+    <div className={shell.layer} data-drawer-panel data-testid="search-waiting">
+      <div
+        className={shell.scrim}
+        aria-hidden
+        onMouseDown={(event) => {
+          event.preventDefault();
+          onClose();
+        }}
+      />
+      <div className={shell.dialog} role="dialog" aria-modal="true" aria-label="Search or jump to">
+        <div className={shell.ask}>
+          <input
+            ref={input}
+            className={shell.input}
+            aria-label="Find a task by its key, its title or its words, or jump to a view or a page"
+            data-testid="search-box"
+            placeholder="Search or jump to…"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(e) => {
+              onQuery(e.target.value);
+              onEarly({ enter: false, caret: caretOf(e.target) });
+            }}
+            onSelect={(e) => onEarly({ caret: caretOf(e.currentTarget) })}
+          />
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function caretOf(box: HTMLInputElement): [number, number] {
+  return [box.selectionStart ?? 0, box.selectionEnd ?? 0];
 }
