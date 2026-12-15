@@ -1840,6 +1840,22 @@
   min-height: 24px;
 }
 
+.linkFold {
+  align-self: flex-start;
+  margin: 0 -4px;
+  padding: 2px 4px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-meta);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.linkFold:hover {
+  color: var(--text);
+}
+
 .linkOpen {
   flex: 1;
   min-width: 0;

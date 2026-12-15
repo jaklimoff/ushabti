@@ -271,6 +271,8 @@ describe("What a task is part of", () => {
     await close();
 
     await open(epic);
+    /* The done part folds behind its count, so the count opens it first. */
+    await children.getByRole("button", { name: "1 done" }).click();
     const over = children.getByRole("button", { name: `Open ${two.key} Part two` });
     const title = (button: Locator) => button.element().querySelectorAll("span")[1].className;
     await expect.poll(() => title(over)).toMatch(/linkOver/);
@@ -371,5 +373,36 @@ describe("What a task is part of", () => {
           .filter({ hasText: "3/4" }),
       )
       .toBeVisible();
+  });
+});
+
+describe("A parent with many parts", () => {
+  test("shows eight open parts, folds the done ones behind a count, and opens all", async () => {
+    const data = newProject();
+    const status = propertyOf(data, "Status");
+    const shipped = optionOf(data, "Status", "Done");
+    data.project.doneWhen = { propertyId: status.id, optionIds: [shipped] };
+    const epic = withTask(data, "The big epic", { Status: "Backlog" });
+    const parts = Array.from({ length: 12 }, (_, i) =>
+      withTask(data, `Part ${i + 1}`, { Status: i < 3 ? "Done" : "Backlog" }),
+    );
+    const fake = linking(data);
+    for (const part of parts) fake.partOf(part, epic);
+    await draw(data, fake);
+
+    await open(epic);
+    const children = byTestId("links-children");
+    const rows = () => children.getByTestId("link-row").elements().length;
+    /* Nine parts are open: eight show, and the done three wait behind a count. */
+    await expect.poll(rows).toBe(8);
+    await expect.element(children.getByRole("button", { name: "3 done" })).toBeVisible();
+    await expect.element(children.getByRole("button", { name: "Show all" })).toBeVisible();
+
+    await children.getByRole("button", { name: "3 done" }).click();
+    await expect.poll(rows).toBe(11);
+
+    await children.getByRole("button", { name: "Show all" }).click();
+    await expect.poll(rows).toBe(12);
+    await gone(children.getByRole("button", { name: "Show all" }));
   });
 });
