@@ -35,7 +35,7 @@ import { Search } from "./Search";
 import { Selection } from "./Selection";
 import { Waiting } from "./Waiting";
 import { BoardProvider, BoardToasts, useBoard } from "./store";
-import { warmTaskPanel, warmTaskPanelWhenIdle } from "./warm";
+import { warmTaskPanel, warmWhenIdle } from "./warm";
 import { ViewStrip } from "./ViewStrip";
 import styles from "./board.module.css";
 
@@ -302,7 +302,7 @@ export function BoardShell({
     return () => window.removeEventListener("popstate", onPopState);
   }, [projectId]);
 
-  useEffect(() => warmTaskPanelWhenIdle(), []);
+  useEffect(() => warmWhenIdle(), []);
 
   /* A drawer lies over the board, and the board makes room past its end. */
   const drawer = openTask !== null || openBar !== null || cardShown;

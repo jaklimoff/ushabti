@@ -1,14 +1,22 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { lazy, Suspense, type ComponentProps } from "react";
+import { lazy, Suspense, type ComponentProps, type ReactNode } from "react";
 import { ready } from "./ready";
-import { loaded, loadCardPanel, loadColumnsPanel, loadRoadmapPanel } from "./warm";
+import {
+  loaded,
+  loadCardPanel,
+  loadColumnsPanel,
+  loadPickBar,
+  loadRoadmapPanel,
+  loadSearchPalette,
+} from "./warm";
 
 /* The parts of a board that its first paint may not draw: the canvases of the
-   other view kinds and the three drawers. Each comes in its own chunk, so a
-   board's first load does not carry them. Only BoardApp imports this; what
-   warms a part ahead of a press is in `warm.ts`. */
+   other view kinds, the three drawers, the search palette and the bar a pick
+   draws. Each comes in its own chunk, so a board's first load does not carry
+   them. Only the board's own top bar imports this, through BoardApp, Search
+   and Selection; what warms a part ahead of a press is in `warm.ts`. */
 
 /* The server draws these, and the page preloads their chunks, so a list, a
    timeline or a roadmap still arrives drawn. `dynamic()` must sit at the top
@@ -33,6 +41,8 @@ type CardPanelProps = ComponentProps<typeof import("./CardPanel").CardPanel>;
 type ColumnsPanelProps = ComponentProps<typeof import("./ColumnsPanel").ColumnsPanel>;
 type RoadmapPanelProps = ComponentProps<typeof import("./RoadmapPanel").RoadmapPanel>;
 type TaskPanelProps = ComponentProps<typeof import("./TaskPanel").TaskPanel>;
+type SearchPaletteProps = ComponentProps<typeof import("./SearchPalette").SearchPalette>;
+type PickBarProps = ComponentProps<typeof import("./PickBar").PickBar>;
 
 /* A drawer is never on the first paint, so the server never draws one. A
    drawer whose chunk was warmed reads it in the same render, as a canvas
@@ -47,6 +57,16 @@ const LazyColumnsPanel = lazy(() =>
 );
 const LazyRoadmapPanel = lazy(() =>
   loaded.roadmapPanel ? ready({ default: loaded.roadmapPanel }) : loadRoadmapPanel(),
+);
+
+/* The palette and the pick bar are never on the first paint either. Search
+   draws its own stand-in while the palette's chunk is on its way, so the
+   box takes the first key; the bar draws nothing for that moment. */
+const LazySearchPalette = lazy(() =>
+  loaded.searchPalette ? ready({ default: loaded.searchPalette }) : loadSearchPalette(),
+);
+const LazyPickBar = lazy(() =>
+  loaded.pickBar ? ready({ default: loaded.pickBar }) : loadPickBar(),
 );
 
 /* The task panel is the largest part of a board, and a board opens without
@@ -89,6 +109,22 @@ export function TaskPanel(props: TaskPanelProps) {
   return (
     <Suspense fallback={null}>
       <LazyTaskPanel {...props} />
+    </Suspense>
+  );
+}
+
+export function SearchPalette({ waiting, ...props }: SearchPaletteProps & { waiting: ReactNode }) {
+  return (
+    <Suspense fallback={waiting}>
+      <LazySearchPalette {...props} />
+    </Suspense>
+  );
+}
+
+export function PickBar(props: PickBarProps) {
+  return (
+    <Suspense fallback={null}>
+      <LazyPickBar {...props} />
     </Suspense>
   );
 }

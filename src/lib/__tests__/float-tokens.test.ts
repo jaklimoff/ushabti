@@ -19,7 +19,11 @@ function token(name: string): string {
 
 function bodyOf(path: string, selector: string): string {
   const css = read(path);
-  const at = css.indexOf(`\n${selector} {`);
+  /* The rule of the selector alone: a line that ends a selector list, as
+     `.a,\n.b {`, is a rule of the whole list, which is not the one asked. */
+  let at = css.indexOf(`\n${selector} {`);
+  while (at > 0 && css.slice(0, at).trimEnd().endsWith(","))
+    at = css.indexOf(`\n${selector} {`, at + 1);
   expect(at, `${selector} in ${path}`).toBeGreaterThanOrEqual(0);
   return css.slice(at, css.indexOf("}", at));
 }

@@ -3,7 +3,13 @@ import { vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { BoardProvider } from "@/components/board/store";
 import { loadIcons } from "@/components/board/OptionIcon";
-import { loadTaskPanel } from "@/components/board/warm";
+import {
+  loadFilterPanels,
+  loadPickBar,
+  loadSearchPalette,
+  loadTaskPanel,
+  loaded,
+} from "@/components/board/warm";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import { defaultCardView } from "@/lib/card-view";
 import { DEFAULT_PROPERTIES, DEFAULT_VIEWS } from "@/lib/defaults";
@@ -347,8 +353,9 @@ export type Drawing = {
   around?: (board: ReactNode) => ReactNode;
   /** Holds a request until what it gives back settles, as a slow server would. */
   hold?: (sent: Sent) => Promise<void> | undefined;
-  /** Draw before the task panel and the icons are fetched, as a first load
-      does. Otherwise both are here already, as on a board that sat idle. */
+  /** Draw before the task panel, the palette, the pick bar, the filter
+      panels and the icons are fetched, as a first load does. Otherwise all
+      are here already, as on a board that sat idle. */
   cold?: boolean;
 };
 
@@ -358,6 +365,9 @@ export type Drawing = {
  * says otherwise. `sent()` lists what went out, presence aside, because
  * presence is the tab saying it is here and draws nothing.
  */
+/** The parts of `loaded` a cold board draws without. */
+export const COLD_PARTS = ["taskPanel", "searchPalette", "pickBar", "filterPanels"] as const;
+
 export async function renderWithBoard(
   ui: ReactNode,
   data: BoardData,
@@ -453,7 +463,19 @@ export async function renderWithBoard(
   address.searchParams.delete("view");
   window.history.replaceState(null, "", address.toString());
 
-  if (!cold) await Promise.all([loadTaskPanel(), loadIcons()]);
+  /* A part an earlier test of the file fetched, on a press, a hover or an
+     idle moment, is still in `loaded`, and a cold board would draw it at
+     once. Forgetting it makes the next press read the chunk again, as a
+     first load does; the browser's own cache of the module stays. */
+  if (cold) for (const part of COLD_PARTS) delete loaded[part];
+  else
+    await Promise.all([
+      loadTaskPanel(),
+      loadSearchPalette(),
+      loadPickBar(),
+      loadFilterPanels(),
+      loadIcons(),
+    ]);
 
   const screen = await render(
     around(
