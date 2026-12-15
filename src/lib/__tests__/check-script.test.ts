@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -36,7 +44,11 @@ function plan(): { e2e: string; unit: string; said: string } {
     env: { ...process.env, USHABTI_CHECK_STATE: state },
   });
   const line = (start: string) => said.split("\n").find((l) => l.startsWith(start)) ?? "";
-  return { e2e: line("plan: sh .setmaat/e2e.sh"), unit: line("plan: nice -n 10 npm test"), said };
+  return {
+    e2e: line("plan: sh .setmaat/e2e.sh"),
+    unit: line("plan: sh .setmaat/release/unit.sh"),
+    said,
+  };
 }
 
 /** What check.sh writes after a round whose Playwright run ended. */
@@ -62,15 +74,35 @@ beforeEach(() => {
     mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     cpSync(path.join(ROOT, file), path.join(repo, file));
   }
-  write(".gitignore", ".state\n");
+  write(".gitignore", ".state\nnode_modules\n");
+  /* Vitest stands in: it names the tests in .state/reached, as `vitest list`
+     names a file under its project, and keeps what it was asked. */
+  write(
+    "node_modules/.bin/vitest",
+    '#!/bin/sh\necho "$*" > .state/asked\nsed "s/^/[node] /" .state/reached 2>/dev/null || true\n',
+  );
+  chmodSync(path.join(repo, "node_modules/.bin/vitest"), 0o755);
+  mkdirSync(state, { recursive: true });
   write("e2e/helpers.ts", "export const helper = 1;\n");
   write("e2e/board.spec.ts", "// a spec\n");
   write("e2e/card-drawing.spec.ts", "// a spec\n");
   write("src/test/fixtures/one.txt", "one\n");
   write("src/test/setup.ts", "// setup\n");
   write("src/lib/thing.ts", "export const thing = 1;\n");
+  write("src/lib/thing.test.ts", "// imports thing\n");
+  write("src/components/board/board.module.css", ".card {}\n");
+  write(
+    "src/lib/__tests__/float-tokens.test.ts",
+    'const css = read("components/board/board.module.css");\n',
+  );
+  write("src/components/inbox/Inbox.tsx", "export const Inbox = 1;\n");
+  write(
+    "src/components/inbox/off-board.test.ts",
+    'readFileSync(join(__dirname, "Inbox.tsx"), "utf8");\n',
+  );
   write("vitest.config.ts", "export default {};\n");
   write("package.json", "{}\n");
+  write("package-lock.json", "{}\n");
   git("init", "-q", "-b", "main");
   git("-c", "user.email=t@example.com", "-c", "user.name=T", "add", ".");
   git("-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-qm", "main");
@@ -135,19 +167,57 @@ describe(".setmaat/check.sh, the end to end half", () => {
 });
 
 describe(".setmaat/check.sh, the unit tests", () => {
-  it("runs the tests the change reaches, against the merge base with main", () => {
+  const UNIT = "plan: sh .setmaat/release/unit.sh";
+
+  it("runs the tests the change reaches, against the merge base with main, in CI's image", () => {
     edit("src/lib/thing.ts", "1", "2");
+    writeFileSync(path.join(state, "reached"), "src/lib/thing.test.ts\n");
     const base = git("merge-base", "main", "HEAD").trim();
-    expect(plan().unit).toBe(`plan: nice -n 10 npm test -- --changed ${base} --passWithNoTests`);
+    const round = plan();
+    expect(round.unit).toBe(`${UNIT} src/lib/thing.test.ts`);
+    expect(round.said).toContain("check: 1 unit test files:\n  src/lib/thing.test.ts\n");
+    expect(readFileSync(path.join(state, "asked"), "utf8").trim()).toBe(
+      `list --changed ${base} --filesOnly`,
+    );
+  });
+
+  it("runs a test that names a changed stylesheet by its path, which no import reaches", () => {
+    edit("src/components/board/board.module.css", "{}", "{ color: red; }");
+    expect(plan().unit).toBe(`${UNIT} src/lib/__tests__/float-tokens.test.ts`);
+  });
+
+  it("runs a test that names a changed file of its own folder by its bare name", () => {
+    edit("src/components/inbox/Inbox.tsx", "1", "2");
+    expect(plan().unit).toBe(`${UNIT} src/components/inbox/off-board.test.ts`);
+  });
+
+  it("runs each test once, whether the change reaches it, it names the file, or both", () => {
+    edit("src/components/board/board.module.css", "{}", "{ color: red; }");
+    edit("src/lib/thing.ts", "1", "2");
+    writeFileSync(
+      path.join(state, "reached"),
+      "src/lib/thing.test.ts\nsrc/lib/__tests__/float-tokens.test.ts\n",
+    );
+    expect(plan().unit).toBe(
+      `${UNIT} src/lib/__tests__/float-tokens.test.ts src/lib/thing.test.ts`,
+    );
+  });
+
+  it("runs no unit test when nothing reaches or names the change", () => {
+    write("README.md", "words\n");
+    const round = plan();
+    expect(round.unit).toBe("");
+    expect(round.said).toContain("check: no unit test reaches the change or names a changed file");
   });
 
   it.each([
     ["vitest.config.ts", "{}", "{ test: {} }"],
     ["src/test/setup.ts", "setup", "setup, changed"],
     ["package.json", "{}", '{ "name": "x" }'],
-  ])("runs every unit test when %s changed", (file, from, to) => {
+    ["package-lock.json", "{}", '{ "name": "x" }'],
+  ])("runs every unit test, in CI's image, when %s changed", (file, from, to) => {
     edit(file, from, to);
-    expect(plan().unit).toBe("plan: nice -n 10 npm test");
+    expect(plan().unit).toBe(UNIT);
   });
 });
 
