@@ -23,6 +23,7 @@ import {
   type LookParts,
 } from "@/lib/look";
 import styles from "./settings.module.css";
+import { errorText } from "@/lib/error-text";
 
 /**
  * One other project of the person, as the look route counts it: `count` for
@@ -141,7 +142,7 @@ export function OtherProjects() {
       });
       setApplied({ names, at: new Date().toISOString() });
     } catch (err) {
-      notify(err instanceof Error ? err.message : "The look did not apply.");
+      notify(errorText(err, "The look did not apply."));
     } finally {
       copying.current = false;
       void load();
@@ -156,7 +157,7 @@ export function OtherProjects() {
       await send.post(`/api/projects/${projectId}/look`, { from: picked.id, ...parts });
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "The look did not copy.");
+      notify(errorText(err, "The look did not copy."));
     } finally {
       copying.current = false;
       void load();

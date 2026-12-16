@@ -16,6 +16,7 @@ import { Markdown, useKeyLinks } from "./Markdown";
 import { useBoard } from "./store";
 import boardStyles from "./board.module.css";
 import styles from "./panel.module.css";
+import { errorText } from "@/lib/error-text";
 
 type Openable = { id: string; key: string };
 
@@ -68,8 +69,7 @@ export function RoadmapPanel({
         if (current) setHeard({ optionId, ids: res.taskIds ?? [] });
       })
       .catch((err) => {
-        if (current)
-          notify(err instanceof Error ? err.message : "The archived tasks did not load.");
+        if (current) notify(errorText(err, "The archived tasks did not load."));
       });
     return () => {
       current = false;

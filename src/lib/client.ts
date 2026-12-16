@@ -20,7 +20,7 @@ export class ApiError extends Error {
  * closing tab owes asks for it; see `useSaveOnLeave`. The body must stay under
  * 64 KiB, which is the browser's rule for such a request.
  */
-type Options = { keepalive?: boolean };
+type Options = { keepalive?: boolean; timeoutMs?: number };
 
 /**
  * How long a request may go unanswered. A fetch has no limit of its own, and
@@ -29,22 +29,26 @@ type Options = { keepalive?: boolean };
  */
 export const REQUEST_TIMEOUT_MS = 30_000;
 
+/** A file takes longer to send and to read than a field, so an upload waits longer. */
+export const UPLOAD_TIMEOUT_MS = 120_000;
+
 async function request<T>(
   method: string,
   url: string,
   payload?: unknown,
   options?: Options,
 ): Promise<T> {
-  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const signal = AbortSignal.timeout(options?.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  /* A form sets no Content-Type, so the browser writes the boundary. */
+  const form = payload instanceof FormData;
   let res: Response;
   try {
     res = await fetch(url, {
       method,
-      headers: {
-        "Content-Type": "application/json",
-        "x-ushabti-client": CLIENT_ID,
-      },
-      body: payload === undefined ? undefined : JSON.stringify(payload),
+      headers: form
+        ? { "x-ushabti-client": CLIENT_ID }
+        : { "Content-Type": "application/json", "x-ushabti-client": CLIENT_ID },
+      body: payload === undefined ? undefined : form ? payload : JSON.stringify(payload),
       cache: "no-store",
       keepalive: options?.keepalive,
       signal,
@@ -82,4 +86,7 @@ export const api = {
   patch: <T>(url: string, payload?: unknown, options?: Options) =>
     request<T>("PATCH", url, payload ?? {}, options),
   del: <T>(url: string) => request<T>("DELETE", url),
+  /** A multipart POST, for a file. It waits `UPLOAD_TIMEOUT_MS` unless told otherwise. */
+  upload: <T>(url: string, form: FormData, timeoutMs = UPLOAD_TIMEOUT_MS) =>
+    request<T>("POST", url, form, { timeoutMs }),
 };

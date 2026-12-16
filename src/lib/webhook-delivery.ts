@@ -30,9 +30,6 @@ export const MAX_TRIES = RETRY_DELAYS_MS.length + 1;
 /** How many deliveries one webhook keeps. Enough to read, not an audit. */
 export const KEEP_DELIVERIES = 20;
 
-/** A receiver refuses a body signed longer ago than this. */
-export const SIGNATURE_WINDOW_SECONDS = 300;
-
 /**
  * When to try again, having made `tries` of them, or null when it is over.
  *

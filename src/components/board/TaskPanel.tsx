@@ -41,6 +41,7 @@ import { TitleField } from "./panel/TitleField";
 import { Description } from "./panel/Description";
 import { Checklist } from "./panel/Checklist";
 import { Comments } from "./panel/Comments";
+import { errorText } from "@/lib/error-text";
 
 /** One person's answer about their own screen, kept in their own browser. */
 const WIDTH_KEY = "ushabti:panel-width";
@@ -413,8 +414,7 @@ export function TaskPanel({
         );
       } catch (err) {
         answer = err instanceof ApiError && err.status === 409 ? "changed" : "failed";
-        if (answer === "failed")
-          notify(err instanceof Error ? err.message : "The change did not save.");
+        if (answer === "failed") notify(errorText(err, "The change did not save."));
       }
       /* Either way the field needs the saved text: the new one to show, or the
          one somebody else wrote to show beside these words. */
@@ -447,9 +447,7 @@ export function TaskPanel({
         notify(
           answer === "changed"
             ? "The description changed meanwhile, so nothing was put back."
-            : err instanceof Error
-              ? err.message
-              : "The description was not put back.",
+            : errorText(err, "The description was not put back."),
         );
       }
       await Promise.all([reload(), refresh()]);
@@ -555,7 +553,7 @@ export function TaskPanel({
             : was,
         );
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The follow did not save.");
+        notify(errorText(err, "The follow did not save."));
       }
     },
     [direct, notify, taskId],

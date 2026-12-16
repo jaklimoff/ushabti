@@ -257,3 +257,30 @@ test("a board read that crosses the import is not drawn", async ({ page }, testI
   await expect(page.getByTestId("project-crumb")).toHaveText(name);
   await page.screenshot({ path: testInfo.outputPath("seen-import-crossed.png") });
 });
+
+/*
+ * The file goes up through the one request path the other writes take, so a
+ * file the server refuses shows the server's own words, not a word of the
+ * page's.
+ */
+test("a file the import does not know says the server's own words", async ({ page }) => {
+  await register(page);
+  const projectId = await createProject(page, unique("Import refused"));
+  await openImport(page, projectId);
+  await settles(
+    page,
+    /\/import\/preview$/,
+    async () => {
+      await page.getByLabel("The export to bring in").setInputFiles({
+        name: "notes.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify({ hello: "world" })),
+      });
+      // The server refuses a file it cannot read, and that refusal is the test.
+    },
+    { refused: true },
+  );
+  await expect(page.getByText("That file is not an export the import knows.")).toBeVisible();
+  await expect(page.getByText("Could not read that file.")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("seen-import-refused.png") });
+});

@@ -25,6 +25,7 @@ import {
   LinkIcon,
   usePreview,
 } from "./shared";
+import { errorText } from "@/lib/error-text";
 
 export const Comments = memo(function Comments({
   taskId,
@@ -93,7 +94,7 @@ export const Comments = memo(function Comments({
       setDraft("");
       await reload();
     } catch (err) {
-      onError(err instanceof Error ? err.message : "The comment did not save.");
+      onError(errorText(err, "The comment did not save."));
     } finally {
       setBusy(false);
     }
@@ -252,7 +253,7 @@ const CommentItem = memo(function CommentItem({
       await counted(() => api.del(`/api/comments/${comment.id}`));
       await reload();
     } catch (err) {
-      onError(err instanceof Error ? err.message : "Could not delete.");
+      onError(errorText(err, "Could not delete."));
       setAsking(false);
     } finally {
       setDeleting(false);
@@ -287,7 +288,7 @@ const CommentItem = memo(function CommentItem({
       );
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) setRefused(words);
-      else onError(err instanceof Error ? err.message : "The comment did not save.");
+      else onError(errorText(err, "The comment did not save."));
     }
     await reload();
     setSending(null);

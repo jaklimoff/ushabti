@@ -1213,14 +1213,14 @@ export function toViewDTO(row: ViewRow, propertyList: PropertyDTO[], lens?: unkn
   };
 }
 
-/** The properties of a project with their options, as the board sees them. */
 /**
  * The property the board is grouped by when nobody has chosen a view. The
  * default card view leaves it off the card, because the columns already say it.
  *
- * Only a board is asked. A list has no columns to say it, so letting one answer
- * would put a property back on every card in a project that never arranged one
- * — on the day somebody made their main view a list.
+ * Only a board or a roadmap answers, as `mainBoardGroupById` decides. A list has
+ * no columns to say it, so letting one answer would put a property back on
+ * every card in a project that never arranged one — on the day somebody made
+ * their main view a list.
  */
 export async function defaultGroupById(projectId: string, tx?: Tx): Promise<string | null> {
   const rows = await (tx ?? db)

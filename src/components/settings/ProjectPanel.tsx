@@ -20,6 +20,7 @@ import styles from "./settings.module.css";
 import { FILES_OFF_NOTE } from "@/lib/attachments";
 import { DEFAULT_TIME_ZONE } from "@/lib/day";
 import { tellNobody } from "@/lib/mounted";
+import { errorText } from "@/lib/error-text";
 
 /*
  * The zone names the browser knows, offered as the owner types. They only
@@ -115,7 +116,7 @@ export function ProjectPanel({ files }: { files: boolean }) {
     } catch (err) {
       /* The server is the one place that knows which zone names this
          runtime has, so its sentence is the one the row says. */
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
       /* Only what this request carried goes back. A refused name must not
          take away a zone somebody is still typing in the next box. */
       if (patch.name !== undefined) setName(data.project.name);
@@ -149,7 +150,7 @@ export function ProjectPanel({ files }: { files: boolean }) {
       await send.del(`/api/projects/${data.project.id}`);
       router.replace("/projects");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not delete the project.");
+      notify(errorText(err, "Could not delete the project."));
     }
   }
 
@@ -166,7 +167,7 @@ export function ProjectPanel({ files }: { files: boolean }) {
       await refresh();
       router.refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not hand the project over.");
+      notify(errorText(err, "Could not hand the project over."));
     } finally {
       setHanding(false);
       setHeirId(null);

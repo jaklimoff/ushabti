@@ -16,6 +16,7 @@ import type { SessionUser } from "@/components/ui/UserMenu";
 import { AppBar, AppCrumb } from "@/components/ui/AppBar";
 import styles from "./account.module.css";
 import { PersonalTokens } from "./PersonalTokens";
+import { errorText } from "@/lib/error-text";
 
 export function Account({
   user,
@@ -100,7 +101,7 @@ export function Account({
     } catch (err) {
       /* The caller puts back the one field it sent: a failed face must not
          wipe a name being typed. */
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
       return false;
     }
   }
@@ -257,7 +258,7 @@ function EmailSection({ on: saved, notify }: { on: boolean; notify: Notify }) {
       await api.patch("/api/auth/me", { askMail: next });
     } catch (err) {
       setOn(!next);
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
     } finally {
       setBusy(false);
     }
@@ -343,7 +344,7 @@ function PasswordSection({ email, onChanged }: { email: string; onChanged: () =>
       // that sentence goes under the box that holds it.
       wrong(
         err instanceof ApiError && err.status === 403 ? "current" : "next",
-        err instanceof Error ? err.message : "Could not change the password.",
+        errorText(err, "Could not change the password."),
       );
     } finally {
       setBusy(false);
@@ -470,7 +471,7 @@ function SessionsSection({
       onSignedOut();
       await reload();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not sign the other sessions out.");
+      notify(errorText(err, "Could not sign the other sessions out."));
     }
   }
 

@@ -90,6 +90,7 @@ import { planMove, rowOrder, type MovePlan, type Ranked, type RowRanks } from "@
 import type { SessionUser } from "@/components/ui/UserMenu";
 import { Toasts, useToasts, type Notify, type Toast } from "@/components/ui/Toasts";
 import { useLendStream } from "@/components/ui/SidebarProvider";
+import { errorText } from "@/lib/error-text";
 
 /** One object for every view with no widths, so a memo keyed on it holds. */
 const NO_WIDTHS: ColumnWidths = {};
@@ -1219,7 +1220,7 @@ export function BoardProvider({
         await work();
         return true;
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The change did not save.");
+        notify(errorText(err, "The change did not save."));
         await refresh();
         return false;
       }
@@ -1308,7 +1309,7 @@ export function BoardProvider({
         setData((current) => ({ ...current, tasks: [...current.tasks, complete] }));
         return complete;
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The task did not save.");
+        notify(errorText(err, "The task did not save."));
         return null;
       }
     },
@@ -1376,7 +1377,7 @@ export function BoardProvider({
         /* A deleted task is on no board, so it blocks nothing any more. */
         if (holdsUp) await refresh();
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The change did not save.");
+        notify(errorText(err, "The change did not save."));
         await refresh();
       }
     },
@@ -1452,7 +1453,7 @@ export function BoardProvider({
         await refresh();
         return res.archived;
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The column did not archive.");
+        notify(errorText(err, "The column did not archive."));
         await refresh();
         return 0;
       }
@@ -1470,7 +1471,7 @@ export function BoardProvider({
         await refresh();
         return res;
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The column did not ship.");
+        notify(errorText(err, "The column did not ship."));
         await refresh();
         return null;
       }
@@ -1677,7 +1678,7 @@ export function BoardProvider({
         heard = true;
         await refresh();
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The agent did not hear that.");
+        notify(errorText(err, "The agent did not hear that."));
       }
       return heard;
     },
@@ -1714,7 +1715,7 @@ export function BoardProvider({
         setData((current) => ({ ...current, views: [...current.views, created] }));
         setViewId(created.id);
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The view did not save.");
+        notify(errorText(err, "The view did not save."));
       }
     },
     [notify, projectId, setViewId, tracked],
@@ -1992,7 +1993,7 @@ export function BoardProvider({
         }));
         return option.id;
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The option did not save.");
+        notify(errorText(err, "The option did not save."));
         return null;
       }
     },

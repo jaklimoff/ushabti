@@ -244,6 +244,7 @@ describe("A list", () => {
       await bot.api.del(`/api/lists/${list.id}`),
     ]) {
       expect(res.status).toBe(403);
+      expect((await res.json()).error).toBe("Only a person can do this.");
     }
   });
 

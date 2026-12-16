@@ -19,6 +19,7 @@ import { PageHead, PageShell } from "@/components/ui/Layout";
 import { ProjectMark } from "@/components/ui/Marks";
 import { ProjectTiles, type TileProject } from "./ProjectTiles";
 import styles from "./lists.module.css";
+import { errorText } from "@/lib/error-text";
 
 type Project = TileProject;
 
@@ -85,7 +86,7 @@ export function ListEditor({
     } catch (err) {
       if (renames.current !== n) return;
       setName(before);
-      setError(err instanceof Error ? err.message : "Could not save the name.");
+      setError(errorText(err, "Could not save the name."));
     }
   }
 
@@ -113,7 +114,7 @@ export function ListEditor({
       if (writes.current.get(sourceId) === n) {
         const back = savedRules.current.get(sourceId) ?? [];
         setSources((all) => all.map((s) => (s.id === sourceId ? { ...s, rules: back } : s)));
-        setError(err instanceof Error ? err.message : "Could not save the rules.");
+        setError(errorText(err, "Could not save the rules."));
       }
     }
   }
@@ -134,7 +135,7 @@ export function ListEditor({
           ? all
           : [...all.slice(0, index), back, ...all.slice(index)],
       );
-      setError(err instanceof Error ? err.message : "Could not remove the project.");
+      setError(errorText(err, "Could not remove the project."));
     }
   }
 
@@ -149,7 +150,7 @@ export function ListEditor({
       savedRules.current.set(source.id, source.rules);
       setSources((all) => [...all, source]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add the project.");
+      setError(errorText(err, "Could not add the project."));
     } finally {
       setAdding(false);
     }
@@ -162,7 +163,7 @@ export function ListEditor({
       await api.del(`/api/lists/${list.id}`);
       router.push("/projects");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete the list.");
+      setError(errorText(err, "Could not delete the list."));
       setDeleting(false);
     }
   }

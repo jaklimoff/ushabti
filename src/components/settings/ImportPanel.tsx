@@ -3,7 +3,8 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CLIENT_ID } from "@/lib/client";
+import { api } from "@/lib/client";
+import { errorText } from "@/lib/error-text";
 import { canManage } from "@/lib/roles";
 import { inBrowser, onServer, tellNobody } from "@/lib/mounted";
 import { useBoard } from "@/components/board/store";
@@ -78,7 +79,7 @@ export function ImportPanel() {
       setPreview(res.preview);
     } catch (err) {
       setPreview(null);
-      setError(said(err, "Could not read that file."));
+      setError(errorText(err, "Could not read that file."));
     } finally {
       setBusy(false);
     }
@@ -103,7 +104,7 @@ export function ImportPanel() {
       await refresh();
       router.refresh();
     } catch (err) {
-      setError(said(err, "Could not bring that board in."));
+      setError(errorText(err, "Could not bring that board in."));
     } finally {
       setBusy(false);
     }
@@ -254,31 +255,11 @@ type Ask = {
 };
 
 /** The file and the answer, posted together. A file is not JSON on the wire. */
-async function post<T>(url: string, file: File, ask: Ask): Promise<T> {
+function post<T>(url: string, file: File, ask: Ask): Promise<T> {
   const form = new FormData();
   form.set("file", file);
   form.set("mapping", JSON.stringify(ask));
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "x-ushabti-client": CLIENT_ID },
-    body: form,
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    let message = `Request failed (${res.status}).`;
-    try {
-      const body = (await res.json()) as { error?: string };
-      if (body.error) message = body.error;
-    } catch {
-      /* keep the default message */
-    }
-    throw new Error(message);
-  }
-  return (await res.json()) as T;
-}
-
-function said(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message ? err.message : fallback;
+  return api.upload<T>(url, form);
 }
 
 /* ------------------------------------------------------------------ */

@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { listSources, lists } from "@/db/schema";
-import { readId } from "./api";
+import { humanOnly, readId } from "./api";
 import { HttpError, requireActor } from "./auth";
 import { listGroups, sourceRules, summaryOf, type ListSummary, type StoredSource } from "./lists";
 import { isId } from "./ids";
@@ -39,7 +39,7 @@ export function boardsOnce(userId: string): BoardOf {
  */
 export async function ownList(listId: string) {
   const user = await requireActor();
-  if (user.kind !== "human") throw new HttpError(403, "Only a person can do this.");
+  humanOnly(user);
   readId(listId, "list");
   const [list] = await db
     .select()
