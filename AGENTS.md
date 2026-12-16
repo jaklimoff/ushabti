@@ -5,6 +5,22 @@ that must pass, the style, and how a release is made. [ROADMAP.md](ROADMAP.md)
 says what the project will not do. This page holds only what those two do not,
 and what is easy to get wrong.
 
+The rules by area:
+
+- [Schema, the build and who may call](#schema-the-build-and-who-may-call): what a task is made of, who is a row, how the image builds and which routes an agent may call.
+- [Cards and rows](#cards-and-rows): what a card draws, the card view, the one order of rows and the board's keys.
+- [Views, lists, roadmap and timeline](#views-lists-roadmap-and-timeline): the kinds of view, the main view, sprints and releases, and a list's rows.
+- [Sort](#sort): what a sort writes, whose it is and how it orders.
+- [Filters](#filters): how a rule is read, joined, guarded and seeded.
+- [Search](#search): the search, the palette and its pane.
+- [Writes, reads and the stream](#writes-reads-and-the-stream): stale reads, the Inbox and the doorbell.
+- [Agents and runs](#agents-and-runs): the lease, the watcher and the words on a run.
+- [Files](#files): the sweep of an archived task's files.
+- [Roles](#roles): what an admin, a member and an agent may do.
+- [Interface and style](#interface-and-style): saving, the panel's history, folds, labels and words.
+
+## Schema, the build and who may call
+
 - **No task field is hardcoded.** Not Status, not Priority, not a due date.
   Every field on a task is a property somebody defined. A change that adds a
   fixed field works against the whole idea, however small it looks. Add a
@@ -35,6 +51,9 @@ and what is easy to get wrong.
   opens. When you add a route, decide on purpose whether an agent may call it:
   `humanOnly()` for anything that hands out access, `agentOnly()` for the run
   routes. A route that forgets is agent-callable.
+
+## Cards and rows
+
 - **The card stays quiet.** One strip at the bottom: who, what, how long. The
   plan, the log and the buttons belong to the Agent tab of the panel, which
   exists only while a run does. A board with ten runs on it has to stay
@@ -106,6 +125,66 @@ and what is easy to get wrong.
   `order`; `readCardView()` does not read it and does not write it back. Do
   not give the card view an order again, and do not keep a second order for
   the built-ins: it would drift from Settings the same way.
+- **The card view is read afresh, never cleaned up**, exactly as a filter is. A
+  row can name a property that has been deleted, so `readCardView()` throws
+  those away every time — on the server in `loadBoard`, and again on the write.
+  It settles the invariants in the same pass: the title never moves, one row at
+  most holds the edge, and a mode a row's kind cannot read becomes one it can.
+  An `order` saved by an older release is dropped in the same pass. Do not add a
+  cleanup pass to the delete transaction; it would lose the same race the filter
+  one would.
+- **A look is copied, never linked, and it goes both ways.** Settings → Card
+  copies another project's default card and the icon and colour of its
+  options and checkboxes into this one with **Copy from…**, and puts this
+  project's on the projects somebody ticks with **Apply to…**, once, on a
+  press. Nothing remembers where it came from: a link would change a board for
+  people who pressed nothing, and a card view shared by two projects has no
+  owner. Ids belong to one project, so `src/lib/look.ts` is the one module
+  that decides the match — a property by its name as `sameOptionName` reads
+  it and by its card kind, an option by its name inside a matched pair — and
+  the counts and the words of both questions. **Apply to…** counts from this
+  project's side with `appliedMatch`, which turns the write's own match round
+  rather than matching again. `writeLook()` in `src/lib/look-write.ts` is the
+  one write of a project, and both routes call it. Apply writes every ticked
+  project in one transaction under `withProjectLocks`, which takes the locks
+  in id order, so a failure writes nothing anywhere and the numbers in the
+  question stay true; a project the caller is not in refuses the whole
+  request. A copy makes, renames, moves and deletes nothing, and never touches
+  a view's own card: a property with no match keeps the row it has.
+- **Nine rows of the card view are not properties.** `_key`, `_title`,
+  `_desc`, `_parent`, `_checklist`, `_parts`, `_comments`, `_created` and
+  `_updated` are the task row the board already has, given rows so that
+  somebody can take them off. `_parts` is the count of a parent's children
+  that are done, worked out by `loadBoard` from `isOver`. `_parent` is the
+  task this one is a part of, under the title by default and on a card
+  arranged before it existed too. It is not a property because a parent is
+  a link, read on the server: `loadBoard` sends `parentId`, and the card is
+  handed the parent's key and title as two strings, so renaming a parent
+  draws its parts again and nothing else. A parent that was deleted is on no
+  board, so it draws nothing. `_created` and `_updated` are the two
+  moments the server stamps, drawn as the day in the project's zone; they
+  start off, also on a card somebody arranged before they existed, because
+  every task has both. They are not fields on a task and must never become
+  any: nothing writes them, and the words are fixed. All but `_title` and
+  `_desc` move in the one order, by a rank on the project, never on a task.
+- **The board has one tab stop.** The cursor is a card, and that card is the
+  only card `Tab` can reach; `BoardCanvas` holds which one and `TaskCard` sets
+  `tabIndex` after dnd-kit's own attributes, which hand every card a stop. Give
+  the cards their stops back and `Tab` walks all forty before it leaves the
+  board. The cursor is also the focused element, so the arrow keys move focus
+  and the drag sensor keeps working — which is why `BoardCanvas` ignores the
+  arrows while a card is lifted. Those arrows belong to the drag.
+- **Nothing on this board may be picked by the distance between corners.** A
+  column is as tall as the board, so an empty one has two corners hundreds of
+  pixels away and loses every sum to a small card one column further over. That
+  is why `collision` reaches for the pointer first and rectangle overlap second,
+  and why the arrow keys of a lifted card work the columns out themselves in
+  `liftedCardCoordinates` instead of asking `sortableKeyboardCoordinates`. Both
+  halves have to hold: the drop target is one decision, where the key puts the
+  card is another, and a release that fixed only the first one read as fixed.
+
+## Views, lists, roadmap and timeline
+
 - **A view has a kind, and a list is the same tasks lying down.** `views.kind`
   is `board`, `list`, `roadmap` or `timeline`, and nothing else about a view changes with it: one
   filter set, one card view, one card order. The kind touches the card view in
@@ -117,6 +196,19 @@ and what is easy to get wrong.
   and why `defaultGroupById()` asks only those. Let a list answer either one
   and a remembered word starts pinning a property nobody is grouping by, or a
   property comes back onto every card in the project.
+- **A view may keep a copy of the card view, and nothing else of it.**
+  `views.card_view` is null until somebody changes that view's card, and a null
+  view draws the project's and follows it. `readCardView()` takes the view's
+  rows first and the project's second, so there is still one reader; the store
+  asks it once for the open view, and `cardAccent()` and `listColumns()` read
+  that answer. The project's card is arranged for the main board, so a view
+  that follows it reads it once more for what it is, in that reader and
+  nowhere else: a board leaves its own columns off, so a card under 0.2 does
+  not say 0.2 again, and a list puts the main board's columns on, so a list
+  has its Status. Nothing is written. The first change to such a view copies
+  what it drew, so the copy keeps both. A copy is a whole card view, never a set of changes on top of
+  the project's: a diff would need its own rules for a row the project later
+  moved. It holds no order and no edge rule of its own, for the reasons above.
 - **A roadmap is a row per dated option, and reads its property as a board
   does.** Its `groupById` is always a select, because only a select option
   carries dates. `roadmapRows()` in `src/lib/roadmap.ts` is the one place that
@@ -221,6 +313,58 @@ and what is easy to get wrong.
   a pill that changed colour as it passed its neighbour would read as another
   view. The keyboard route is the grip in settings; the strip keeps Space and
   Enter for picking a view, which is what a top bar is for.
+- **A list can show each parent's parts under it, and the filter picks the
+  top rows.** `views.config.nested` turns it on, read afresh by `readNested()`
+  and written `humanOnly`, as the starting fold is. `listTree()` in
+  `src/lib/list-tree.ts` is the one place that decides the rows: a task that
+  passes the filters is a top row unless its parent passes too, an open
+  parent shows all of its parts whether they pass or not, and a part whose
+  parent does not pass is a top row of its own. That is the owner's decision
+  of 2026-11-28, made for the Epics view: a view filtered to the epics asks
+  what is in each one, and a part hidden by the same filter would answer
+  nothing. It is the one place a filter and the screen give two answers, and
+  only in this mode; the task count still counts what passes. What is open is
+  the person's, in the browser, as a folded column is, and everything starts
+  folded. The cursor walks the rows on screen through `cursorTarget`, Right
+  and Left open, fold and step between a parent and its parts. A part under
+  its parent does not name it again. An unsorted tree drags: a top row among
+  the top rows, carrying its open parts, and a part among its own parent's
+  parts. Each row carries `peersOf()` in its sortable data, and the list's
+  `closestCenter` and arrow keys see only the rows of the lifted one's set,
+  so the targets are limited and the collision is not. The drop names its
+  neighbours among those rows, so the one rank says where it is among its
+  siblings. No drag changes a parent; **Part of…** does. A sorted tree
+  holds still, as a sorted list does. In a tree the Children and Parent
+  columns are not drawn, because a parent carries its parts bar by its title
+  and a part under its parent needs no name; a part drawn as a top row names
+  its parent by its title instead. `listColumns()` is still the one place that
+  says so, with `{ nested }`, and the card view is never written for it.
+- **A list is one column of rows, so it walks the board's own cursor.**
+  `cursorTarget` over a single synthetic column already answers up, down, Home
+  and End, and answers null sideways because its loop finds no second column.
+  It must not grow a second walker. For the same reason a list uses dnd-kit's
+  own `closestCenter` and `sortableKeyboardCoordinates`: the board overrides
+  both to beat a column as tall as the whole board, which loses every sum of
+  corner distances. A list has no such container, and unifying the two breaks
+  the board.
+- **`allowedColumns()` has no equivalent in a list, and must not gain one.** It
+  removes a drop target a card could not survive. A list has one drop target
+  and every visible task lives in it, so there is nothing to remove.
+- **A task added to a list is seeded for the whole filter.** `seedValues()`
+  skips the grouping property because the column decides it; a list has no
+  column, so it passes `null` and the filter answers for that property too.
+  Without it the row is written and hidden in the same breath.
+- **A fold is the person's; a view's starting fold is only where a browser
+  starts.** `views.config.startFolded` names the options whose columns a
+  browser draws folded while it has never folded or opened a column on that
+  view, and the server draws it, so the first paint is right. Once a browser
+  writes any fold, even none at all, `foldedOf()` answers with its own for
+  good. `readStartFolded()` reads it afresh as a filter is read, and the
+  write is `humanOnly` for the same reason. The column head's fold button
+  stays "fold it for me".
+
+## Sort
+
 - **A sort writes nothing, which is why a sorted view holds still.** The rank a
   task carries is the one order every view shares; `src/lib/sort.ts` decides
   only what a screen draws, and never writes. So a drag that wrote an order
@@ -290,188 +434,9 @@ and what is easy to get wrong.
   drawn on the server and again in the browser, and the default locale differs
   between them — the same hazard the written-out month names in `board.ts`
   exist for.
-- **A list can show each parent's parts under it, and the filter picks the
-  top rows.** `views.config.nested` turns it on, read afresh by `readNested()`
-  and written `humanOnly`, as the starting fold is. `listTree()` in
-  `src/lib/list-tree.ts` is the one place that decides the rows: a task that
-  passes the filters is a top row unless its parent passes too, an open
-  parent shows all of its parts whether they pass or not, and a part whose
-  parent does not pass is a top row of its own. That is the owner's decision
-  of 2026-11-28, made for the Epics view: a view filtered to the epics asks
-  what is in each one, and a part hidden by the same filter would answer
-  nothing. It is the one place a filter and the screen give two answers, and
-  only in this mode; the task count still counts what passes. What is open is
-  the person's, in the browser, as a folded column is, and everything starts
-  folded. The cursor walks the rows on screen through `cursorTarget`, Right
-  and Left open, fold and step between a parent and its parts. A part under
-  its parent does not name it again. An unsorted tree drags: a top row among
-  the top rows, carrying its open parts, and a part among its own parent's
-  parts. Each row carries `peersOf()` in its sortable data, and the list's
-  `closestCenter` and arrow keys see only the rows of the lifted one's set,
-  so the targets are limited and the collision is not. The drop names its
-  neighbours among those rows, so the one rank says where it is among its
-  siblings. No drag changes a parent; **Part of…** does. A sorted tree
-  holds still, as a sorted list does. In a tree the Children and Parent
-  columns are not drawn, because a parent carries its parts bar by its title
-  and a part under its parent needs no name; a part drawn as a top row names
-  its parent by its title instead. `listColumns()` is still the one place that
-  says so, with `{ nested }`, and the card view is never written for it.
-- **A list is one column of rows, so it walks the board's own cursor.**
-  `cursorTarget` over a single synthetic column already answers up, down, Home
-  and End, and answers null sideways because its loop finds no second column.
-  It must not grow a second walker. For the same reason a list uses dnd-kit's
-  own `closestCenter` and `sortableKeyboardCoordinates`: the board overrides
-  both to beat a column as tall as the whole board, which loses every sum of
-  corner distances. A list has no such container, and unifying the two breaks
-  the board.
-- **`allowedColumns()` has no equivalent in a list, and must not gain one.** It
-  removes a drop target a card could not survive. A list has one drop target
-  and every visible task lives in it, so there is nothing to remove.
-- **A task added to a list is seeded for the whole filter.** `seedValues()`
-  skips the grouping property because the column decides it; a list has no
-  column, so it passes `null` and the filter answers for that property too.
-  Without it the row is written and hidden in the same breath.
-- **The card view is read afresh, never cleaned up**, exactly as a filter is. A
-  row can name a property that has been deleted, so `readCardView()` throws
-  those away every time — on the server in `loadBoard`, and again on the write.
-  It settles the invariants in the same pass: the title never moves, one row at
-  most holds the edge, and a mode a row's kind cannot read becomes one it can.
-  An `order` saved by an older release is dropped in the same pass. Do not add a
-  cleanup pass to the delete transaction; it would lose the same race the filter
-  one would.
-- **A view may keep a copy of the card view, and nothing else of it.**
-  `views.card_view` is null until somebody changes that view's card, and a null
-  view draws the project's and follows it. `readCardView()` takes the view's
-  rows first and the project's second, so there is still one reader; the store
-  asks it once for the open view, and `cardAccent()` and `listColumns()` read
-  that answer. The project's card is arranged for the main board, so a view
-  that follows it reads it once more for what it is, in that reader and
-  nowhere else: a board leaves its own columns off, so a card under 0.2 does
-  not say 0.2 again, and a list puts the main board's columns on, so a list
-  has its Status. Nothing is written. The first change to such a view copies
-  what it drew, so the copy keeps both. A copy is a whole card view, never a set of changes on top of
-  the project's: a diff would need its own rules for a row the project later
-  moved. It holds no order and no edge rule of its own, for the reasons above.
-- **A look is copied, never linked, and it goes both ways.** Settings → Card
-  copies another project's default card and the icon and colour of its
-  options and checkboxes into this one with **Copy from…**, and puts this
-  project's on the projects somebody ticks with **Apply to…**, once, on a
-  press. Nothing remembers where it came from: a link would change a board for
-  people who pressed nothing, and a card view shared by two projects has no
-  owner. Ids belong to one project, so `src/lib/look.ts` is the one module
-  that decides the match — a property by its name as `sameOptionName` reads
-  it and by its card kind, an option by its name inside a matched pair — and
-  the counts and the words of both questions. **Apply to…** counts from this
-  project's side with `appliedMatch`, which turns the write's own match round
-  rather than matching again. `writeLook()` in `src/lib/look-write.ts` is the
-  one write of a project, and both routes call it. Apply writes every ticked
-  project in one transaction under `withProjectLocks`, which takes the locks
-  in id order, so a failure writes nothing anywhere and the numbers in the
-  question stay true; a project the caller is not in refuses the whole
-  request. A copy makes, renames, moves and deletes nothing, and never touches
-  a view's own card: a property with no match keeps the row it has.
-- **Nine rows of the card view are not properties.** `_key`, `_title`,
-  `_desc`, `_parent`, `_checklist`, `_parts`, `_comments`, `_created` and
-  `_updated` are the task row the board already has, given rows so that
-  somebody can take them off. `_parts` is the count of a parent's children
-  that are done, worked out by `loadBoard` from `isOver`. `_parent` is the
-  task this one is a part of, under the title by default and on a card
-  arranged before it existed too. It is not a property because a parent is
-  a link, read on the server: `loadBoard` sends `parentId`, and the card is
-  handed the parent's key and title as two strings, so renaming a parent
-  draws its parts again and nothing else. A parent that was deleted is on no
-  board, so it draws nothing. `_created` and `_updated` are the two
-  moments the server stamps, drawn as the day in the project's zone; they
-  start off, also on a card somebody arranged before they existed, because
-  every task has both. They are not fields on a task and must never become
-  any: nothing writes them, and the words are fixed. All but `_title` and
-  `_desc` move in the one order, by a rank on the project, never on a task.
-- **An open and a close of the panel are each a history step, and nothing
-  else on the board is.** `writeAddress()` in `BoardApp.tsx` pushes an entry
-  when the task in the address changes and writes nothing when it does not;
-  `popstate` in `BoardShell` answers a step as a plain open and writes none.
-  A task that is gone leaves the address with `replaceState`, so Back never
-  walks into it. A view switch stays `replaceState`.
-- **A read that crossed this tab's own write is thrown away, and asked
-  again.** The stream asks for the board the moment it connects, and that
-  answer is stale the instant somebody clicks. A write sent just before a read
-  can also reach the database after the read is answered, so a read is dropped
-  if any write was out at any moment while it was — not only one that started
-  during it. `trackWrites()` in `src/lib/writes.ts` is the one rule; the store
-  sends every write through `tracked`, which settings reaches as `send`, and
-  the panel through `counted`, or through `direct` when it goes past the store,
-  so both watch it. A write that skips them is a write a read can undo. Two
-  requests stay out on purpose: presence, which changes nothing a read draws,
-  and a save on leave, which goes out as the tab closes. A dropped read is
-  asked again once no write is out, so a drop never leaves the screen behind
-  for good. Of two reads only the newer lands; the older one is dropped and
-  owed nothing, because the newer one is still coming.
-- **The board has one tab stop.** The cursor is a card, and that card is the
-  only card `Tab` can reach; `BoardCanvas` holds which one and `TaskCard` sets
-  `tabIndex` after dnd-kit's own attributes, which hand every card a stop. Give
-  the cards their stops back and `Tab` walks all forty before it leaves the
-  board. The cursor is also the focused element, so the arrow keys move focus
-  and the drag sensor keeps working — which is why `BoardCanvas` ignores the
-  arrows while a card is lifted. Those arrows belong to the drag.
-- **Nothing on this board may be picked by the distance between corners.** A
-  column is as tall as the board, so an empty one has two corners hundreds of
-  pixels away and loses every sum to a small card one column further over. That
-  is why `collision` reaches for the pointer first and rectangle overlap second,
-  and why the arrow keys of a lifted card work the columns out themselves in
-  `liftedCardCoordinates` instead of asking `sortableKeyboardCoordinates`. Both
-  halves have to hold: the drop target is one decision, where the key puts the
-  card is another, and a release that fixed only the first one read as fixed.
-- **A search is not a filter, so it must not read one.** `searchTasks()` in
-  `src/lib/search.ts` looks at every task in the project and never at
-  `visibleTasks`: a filter decides what a view shows and everybody sees it,
-  while a search hides nothing, writes nothing and ends by opening one task.
-  Narrow it to the view and the one thing a person does with a key somebody
-  sent them — paste it in, open the task — stops working on any filtered
-  board. What is owed instead is a word on the row: a hit the view is not
-  drawing says so. **Find a task** sits in the top bar and not in the view
-  strip for the same reason; the strip holds what belongs to a view. It, `/`
-  and Mod+K open search as a palette in the middle of the board, a dialog
-  whose one input holds the focus the whole time, so there is no trap to
-  keep. Every key is caught on the way down there, so its Escape closes it
-  and nothing else: an open task and the picks stay. The words live in
-  `Search`, not in the palette, so it opens again on them. The board carries
-  an archived task without its description, so `searchArchived()` looks
-  through those on the server, and `joinArchived()` puts what it finds under
-  the browser's hits: a description-only archived hit is the last rank there
-  is, so it can arrive late without moving the row under the cursor.
-  The palette also jumps, and `src/lib/jumps.ts` decides its rows: the
-  views, the pages and the person's other projects are matched by name in
-  the browser, from what the board and the sidebar hold, so it sends no
-  request for them and `searchTasks()` stays about tasks. A page is offered
-  only where the top bar or the sidebar offers it. "Opened lately" is the
-  browser's, per project, read as the palette opens. New task rings
-  `NEW_TASK`, which `useNewTask` hears beside `n`, so the two cannot put a
-  task in two places.
-- **The palette's pane names no property.** Beside the hits it draws the
-  task under the cursor from what the board already holds, so moving through
-  the hits asks the server nothing. Its values are `buildPane()` in
-  `card-view.ts`: every property that holds a value, from `cardItems`, so in
-  the one order of Settings, and never asking which rows the card view has
-  off, because a value the card hides is still worth seeing before opening
-  the task. A value reads as a list cell does, by `buildRow`'s rule through
-  `chipsFor`. How much of a line a value takes is its type's, in
-  `PANE_ROOM`, a `Record` over every type, so a new type cannot be added
-  without saying half or whole. Six lines, then a count of the rest. Who made
-  the task comes on the board as `createdBy`, an id read through
-  `personOf()`, for the same reason. An archived hit draws no values: the
-  board carries none for it, and the pane does not ask.
-  The description is the page's `Markdown`, so marked and DOMPurify stay
-  out of the first load, and it is `inert`: a link in it takes no press,
-  which lands on the pane and opens the task. The words a search matched
-  are marked by `markFound()` in `src/lib/mark-found.ts` after the
-  sanitiser, as text wrapped in `<mark>` and never inside code, so marking
-  adds no tag of the markdown's own. The run's line is `RunRow`, the card's,
-  and the parent is `nameOf`, as a card names it.
-  A view's pane is `viewPane()` in `src/lib/view-pane.ts`: the view's own
-  filters and sort, the team's and never a lens, through the same
-  `applyFilters`, `sortTasks`, `buildColumns` and `allowedColumns` the view
-  draws with, so its counts are the view's. It names one property, the one
-  the columns follow, because the view names it too.
+
+## Filters
+
 - **A filter is read afresh, never cleaned up.** Nothing rewrites a view when
   the property or the option one of its rules names is deleted, so a saved rule
   can point at nothing. `readFilters()` throws those away every time the board
@@ -535,6 +500,77 @@ and what is easy to get wrong.
   say why. `seedValues()` answers only a rule it can answer without guessing —
   one value, positive, and not the grouping property, which the column decides.
   The composer says what it will write before it writes it.
+
+## Search
+
+- **A search is not a filter, so it must not read one.** `searchTasks()` in
+  `src/lib/search.ts` looks at every task in the project and never at
+  `visibleTasks`: a filter decides what a view shows and everybody sees it,
+  while a search hides nothing, writes nothing and ends by opening one task.
+  Narrow it to the view and the one thing a person does with a key somebody
+  sent them — paste it in, open the task — stops working on any filtered
+  board. What is owed instead is a word on the row: a hit the view is not
+  drawing says so. **Find a task** sits in the top bar and not in the view
+  strip for the same reason; the strip holds what belongs to a view. It, `/`
+  and Mod+K open search as a palette in the middle of the board, a dialog
+  whose one input holds the focus the whole time, so there is no trap to
+  keep. Every key is caught on the way down there, so its Escape closes it
+  and nothing else: an open task and the picks stay. The words live in
+  `Search`, not in the palette, so it opens again on them. The board carries
+  an archived task without its description, so `searchArchived()` looks
+  through those on the server, and `joinArchived()` puts what it finds under
+  the browser's hits: a description-only archived hit is the last rank there
+  is, so it can arrive late without moving the row under the cursor.
+  The palette also jumps, and `src/lib/jumps.ts` decides its rows: the
+  views, the pages and the person's other projects are matched by name in
+  the browser, from what the board and the sidebar hold, so it sends no
+  request for them and `searchTasks()` stays about tasks. A page is offered
+  only where the top bar or the sidebar offers it. "Opened lately" is the
+  browser's, per project, read as the palette opens. New task rings
+  `NEW_TASK`, which `useNewTask` hears beside `n`, so the two cannot put a
+  task in two places.
+- **The palette's pane names no property.** Beside the hits it draws the
+  task under the cursor from what the board already holds, so moving through
+  the hits asks the server nothing. Its values are `buildPane()` in
+  `card-view.ts`: every property that holds a value, from `cardItems`, so in
+  the one order of Settings, and never asking which rows the card view has
+  off, because a value the card hides is still worth seeing before opening
+  the task. A value reads as a list cell does, by `buildRow`'s rule through
+  `chipsFor`. How much of a line a value takes is its type's, in
+  `PANE_ROOM`, a `Record` over every type, so a new type cannot be added
+  without saying half or whole. Six lines, then a count of the rest. Who made
+  the task comes on the board as `createdBy`, an id read through
+  `personOf()`, for the same reason. An archived hit draws no values: the
+  board carries none for it, and the pane does not ask.
+  The description is the page's `Markdown`, so marked and DOMPurify stay
+  out of the first load, and it is `inert`: a link in it takes no press,
+  which lands on the pane and opens the task. The words a search matched
+  are marked by `markFound()` in `src/lib/mark-found.ts` after the
+  sanitiser, as text wrapped in `<mark>` and never inside code, so marking
+  adds no tag of the markdown's own. The run's line is `RunRow`, the card's,
+  and the parent is `nameOf`, as a card names it.
+  A view's pane is `viewPane()` in `src/lib/view-pane.ts`: the view's own
+  filters and sort, the team's and never a lens, through the same
+  `applyFilters`, `sortTasks`, `buildColumns` and `allowedColumns` the view
+  draws with, so its counts are the view's. It names one property, the one
+  the columns follow, because the view names it too.
+
+## Writes, reads and the stream
+
+- **A read that crossed this tab's own write is thrown away, and asked
+  again.** The stream asks for the board the moment it connects, and that
+  answer is stale the instant somebody clicks. A write sent just before a read
+  can also reach the database after the read is answered, so a read is dropped
+  if any write was out at any moment while it was — not only one that started
+  during it. `trackWrites()` in `src/lib/writes.ts` is the one rule; the store
+  sends every write through `tracked`, which settings reaches as `send`, and
+  the panel through `counted`, or through `direct` when it goes past the store,
+  so both watch it. A write that skips them is a write a read can undo. Two
+  requests stay out on purpose: presence, which changes nothing a read draws,
+  and a save on leave, which goes out as the tab closes. A dropped read is
+  asked again once no write is out, so a drop never leaves the screen behind
+  for good. Of two reads only the newer lands; the older one is dropped and
+  owed nothing, because the newer one is still coming.
 - **Who a line concerns is decided in the funnel, and a pointer is an index.**
   `logActivityIn` calls `writeConcerns()` in `src/lib/concerns-write.ts`
   inside the change's own transaction, which reads what the line is about
@@ -590,6 +626,9 @@ and what is easy to get wrong.
   work Home also looks on its own. The answer to a refresh is the next set of
   projects the page hands down, and `trackWrites` drops it when it crossed a
   drag, as the board drops a read.
+
+## Agents and runs
+
 - **Listening is a lease, and only the stream writes it.** `listening_at` on a
   token is touched while an agent holds the stream and cleared when it closes;
   `isListening()` reads it against a minute. It is not "last used": a token
@@ -628,6 +667,9 @@ and what is easy to get wrong.
   silent run counts reports and never beats. Let a beat write `updated_at` and
   a heartbeat left behind by a killed session holds a card open all day, which
   is the exact fault the lease exists to fix.
+
+## Files
+
 - **The sweep takes a file's bytes and keeps its row.** That is the owner's
   decision of 2026-12-08, USH-614. An archived task's file goes when its
   task has been archived longer than the days its kind keeps, counted from
@@ -651,6 +693,9 @@ and what is easy to get wrong.
   `apply: true`, which sweeps that one project before it answers, waiting
   for the lock rather than skipping. A closed tab cannot ask, so it sends
   only days longer than the saved ones.
+
+## Roles
+
 - **Structure is an admin's; content is shared.** A member — and an agent —
   writes values, comments and runs all day, and may add a property, an option
   and a view. Only a person, and only the owner
@@ -680,6 +725,15 @@ and what is easy to get wrong.
   and never widens: it is not a permission on a field, and nothing about it
   may give an agent more than a member has. A route that adds an act an admin
   would want to take away asks `mayOnly` with one of the acts there are.
+
+## Interface and style
+
+- **An open and a close of the panel are each a history step, and nothing
+  else on the board is.** `writeAddress()` in `BoardApp.tsx` pushes an entry
+  when the task in the address changes and writes nothing when it does not;
+  `popstate` in `BoardShell` answers a step as a plain open and writes none.
+  A task that is gone leaves the address with `replaceState`, so Back never
+  walks into it. A view switch stays `replaceState`.
 - **A field saves on blur. A destructive action confirms in place. Nothing
   else has a Save button.** Settings used to hold six different save models on
   one page, and the one field a new person edits first was the odd one out.
@@ -743,14 +797,6 @@ and what is easy to get wrong.
   reload keeps it and a new tab starts open, so a lock forgotten costs one
   click and never a day. A press on the locked words says so by the lock,
   with **Edit**. Nothing reaches the server.
-- **A fold is the person's; a view's starting fold is only where a browser
-  starts.** `views.config.startFolded` names the options whose columns a
-  browser draws folded while it has never folded or opened a column on that
-  view, and the server draws it, so the first paint is right. Once a browser
-  writes any fold, even none at all, `foldedOf()` answers with its own for
-  good. `readStartFolded()` reads it afresh as a filter is read, and the
-  write is `humanOnly` for the same reason. The column head's fold button
-  stays "fold it for me".
 - **The sidebar's fold is the one browser preference the server reads.** It
   moves the whole page, so `FOLD_COOKIE` in `src/lib/sidebar.ts` is read in
   the `(app)` layout and the first paint is already right; anything else a
