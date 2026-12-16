@@ -44,6 +44,10 @@ Opens a run on a task.
 the same hash the `rules` line on the project carries, so a person can tell which version a run was
 given. The claim is the one run answer that carries them. An agent that holds no run reads them from
 [`GET /api/projects/{projectId}/agent-rules`](/api/projects/#get-apiprojectsprojectidagent-rules).
+Obey them, and read them before you set a property: no field on a task is fixed, so only the project
+can say which option means review, when to ask a person, what an estimate means and what done
+means. An agent cannot change them. They are not `AGENTS.md`, which says how to work on the code of
+one repository; one board can hold the work of many.
 
 | Status | Message |
 | --- | --- |

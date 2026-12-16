@@ -38,7 +38,7 @@ async function hash(password: string) {
 }
 
 /**
- * A fixed token, so the example in docs/agents.md runs against a fresh
+ * A fixed token, so the worked example on the site's agent guide runs against a fresh
  * checkout with nothing to copy first. It only ever reaches the demo project.
  */
 const DEMO_TOKEN = "ush_demo_seed_token_not_for_real_use";

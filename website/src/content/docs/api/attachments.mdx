@@ -25,6 +25,26 @@ The files of a task that are ready, newest first.
 ```
 
 `width` and `height` are null for anything that is not an image whose size the server can read.
+`removedAt` is null while the file is there; see [a file the board removed](#a-file-the-board-removed).
+[`GET /api/tasks/{taskId}`](/api/tasks/#get-apitaskstaskid) carries the same list as `attachments`.
+The board draws each line by its mime: an image in place, a video as a player, anything else as a
+link with its size.
+
+By default a board takes images (png, jpeg, gif, webp) and video: mp4 (`video/mp4`), webm
+(`video/webm`) and mov (`video/quicktime`), which is what a Mac saves a screen recording as. A
+server may take other types through
+[`ATTACHMENT_MIMES`](/start/configuration/#files-on-a-task-s3_-and-attachment_). A `.mov` in H.264
+plays in every browser; one in HEVC plays in Safari only, and any other browser draws the file's
+download link where the player would be.
+
+`board.mjs` does the three steps of an upload in one, and prints the markdown to paste:
+
+```bash
+node board.mjs attach USH-14 login.png
+![login.png](/api/attachments/5f0c…)
+```
+
+It reads the type from the name; name it with `--mime video/mp4` when it cannot.
 
 ## `POST /api/tasks/{taskId}/attachments`
 
@@ -85,3 +105,16 @@ with `data.action: "removed"`.
 | --- | --- |
 | `403` | `You can only delete files you added.` |
 | `404` | `File not found.` |
+
+## A file the board removed
+
+A file can also be removed by the board itself, once its task has been archived longer than the
+project keeps that kind of file: the bytes go and the row stays, so the markdown that names it is
+not touched. The removal writes an `attachment` line with `action` `removed`, no actor,
+`swept: true` and `days`, the whole days since the archive, the same number the quiet line gives.
+Such a file carries `removedAt`, the moment it went, in every list; a file that is there carries
+`null`. `GET /api/attachments/{id}` answers **`410 Gone`** for it, with
+`{ "error": "bug-repro.mov was removed from this board." }`, so do not try to fetch it. The board
+draws it as one quiet line in place of the image or the player: its name and when it went, as in
+`▶ bug-repro.mov — removed 30 days after archive (12 Jan)`. How long each kind keeps is
+`fileRetention` on [the project](/api/projects/#patch-apiprojectsprojectid-).

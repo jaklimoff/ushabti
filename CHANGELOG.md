@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 - A task key in a description, a comment or the search pane reads as a chip with the task's title and its card's colour, so you see what it is without opening it. A task that is over is struck through, and an archived one says so. On the line you are typing in, the key stays plain.
 - A link in the description or a comment can be changed: resting the mouse on it, or tapping it on a phone, shows Open and Edit, and Edit puts the caret in its address. A plain click still opens it.
+- The agent guide lives in one place, the website. **How agents work** in Settings, the README and the skill open it there, and `docs/agents.md` in the repository is now a short page of links to each part, the headers file setting too.
 
 ## 0.82.0 — 2026-12-15
 

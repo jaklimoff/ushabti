@@ -178,6 +178,179 @@ worked on starts again only after it has left the view and come back; if its run
 still in the view, the watcher says so once in a comment. So under a view, assigning a task to
 yourself queues it for yourself.
 
+## `board.mjs watch` in full
+
+Every harness in use today — Claude Code, Codex, pi, OpenCode — answers a prompt and exits. None of
+them can sit and wait for a board to call. So the waiting is done by a small process beside the
+harness, and the harness is what it starts:
+
+```text
+the stream rings  ->  read the feed  ->  claim the task  ->  run the harness
+```
+
+```bash
+node board.mjs watch --on assigned,mention \
+  --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
+```
+
+`--run` is any command that takes a prompt and exits. It runs through the shell, with these filled
+in, each quoted as one argument:
+
+| Placeholder | What it is |
+| ----------- | ---------- |
+| `{prompt}`  | What happened, the job, the path of `SKILL.md` to read, and the board's rules from the claim |
+| `{key}`     | The task key, `USH-31` |
+| `{id}`      | The task id |
+| `{event}`   | `created`, `assigned`, `mention` or `reply` |
+| `{skill}`   | The folder the skill is in |
+
+The same values are in the environment of the command, as `USHABTI_TASK`, `USHABTI_RUN`,
+`USHABTI_EVENT` and `USHABTI_PROMPT`, beside `USHABTI_URL` and `USHABTI_TOKEN`.
+
+Write each placeholder bare. The watcher quotes it itself, so `"{prompt}"` or `'{prompt}'` would end
+that quoting and hand the prompt, with the board's rules in it, to the shell to read. `watch`
+refuses such a template at the start and shows the bare form. It also refuses to start on Windows,
+where the shell is `cmd.exe` and a single quote quotes nothing: run it in WSL.
+
+```bash
+--run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
+--run 'codex exec {prompt}'
+--run 'pi -p {prompt}'
+--run 'opencode run {prompt}'
+```
+
+What wakes it, beside the mentions [above](#what-wakes-a-watcher):
+
+- `assigned` — a person property of a task is set to this agent, when the task is made or later, by
+  a field or by a drag on a board grouped by that person.
+- `created` — a person creates a task. Use it on a board where every new task should be refined; on
+  a shared board, `assigned` says who asked for it. A new task whose title names this agent wakes it
+  as a `mention` instead, which is the more exact of the two.
+- When an admin renames the agent, a running watcher answers to the new name without a restart; an
+  old `@Name` already written stays as it is.
+- An answer to a question the agent asked always wakes it. There is no flag.
+
+What it does for each one:
+
+1. **Claims first.** The run opens before the harness starts, so the card shows life within a
+   second and the harness cold start hides behind "Starting". A second watcher on the same board
+   gets a 409 and leaves the task alone: the run is the lock, and there is no other.
+2. **Starts the command** and prints its output with the task key in front.
+3. **Keeps the run honest.** It beats every two minutes and looks at the run every ten seconds.
+   Take over, or Stop, ends the harness within seconds, not at its next report.
+4. **Closes what the harness left open.** A clean exit becomes `done`, anything else `failed`, with
+   the reason in the log. A run that waits stays open, because it asked a person something or handed
+   the task on.
+
+| Flag        | Default              | What it does |
+| ----------- | -------------------- | ------------ |
+| `--on`      | `assigned,mention`   | What wakes it |
+| `--goal`    | refine and retitle   | The job, in the prompt and on the run |
+| `--jobs`    | `1`                  | How many harness sessions run at once |
+| `--timeout` | `30`                 | Minutes before a session is stopped as failed |
+| `--state`   | none                 | A file that keeps the cursor across restarts |
+| `--once`    | off                  | Exit after the first piece of work |
+| `--view`    | none                 | Take only the tasks this view shows |
+
+Without `--state`, a watcher that restarts begins at the server's clock and misses what happened
+while it was down. Give it a file when it runs under launchd, systemd or a container that restarts
+it. What the agent will obey, and which tools to give it, is on
+[Connect an agent](/agents/connect/#what-the-agent-will-obey).
+
+### Take only what a view shows
+
+`--view "<name>"` names one view of the project, without regard to case, and
+the agent then takes only the work that view shows. Make the view for it, for
+example a list called **Agent queue** with the rules **Status is Todo · Not
+blocked**, and start the watcher on it:
+
+```bash
+node board.mjs watch --on assigned,mention --view "Agent queue" \
+  --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
+```
+
+With `--on assigned`, the take reads the view and never a feed line:
+
+- On every pass the watcher reads the view's queue
+  (`GET /api/views/{viewId}/tasks`) and takes each task it shows that names the
+  agent in a person property, whoever assigned it and whenever, and that is
+  free: no open run, or a run another agent handed over. A running, paused or
+  waiting run is not free, and neither is the agent's own hand-over, which a
+  claim would close.
+- A pass runs on `ready`, on every ring of the stream, when one of the
+  watcher's jobs ends, and after five minutes with no pass, for a rule that
+  lets a task in as the clock moves. It claims at most as many tasks as
+  `--jobs` has free slots, in the view's order. A task with no slot waits in
+  the view, and the queue is read again before the next claim, so a task that
+  left the view meanwhile is never started.
+- A task the pass took is **set aside**: it starts again only after a pass saw
+  it outside the view, or no longer naming the agent, while the agent held no
+  open run on it. In one sentence: a task the agent worked on starts again
+  only after it has left the view and come back. A harness that moves its task
+  out and back in during its own run leaves it set aside. When its run ended
+  as done, failed, stopped or lost and the view still shows it, the watcher
+  leaves one comment: _My run ended and this task is still in the view
+  "Agent queue". I start it again once it has left the view and come back._
+  Not after a Take over. A claim answered 409 sets nothing aside; one refused
+  for another reason is tried again five minutes later. A run a mention or an
+  answer started sets nothing aside.
+- A task assigned to the agent by somebody else, that the view does not show,
+  gets one comment saying it waits until the task is in the view and naming
+  it. A task the agent assigned to itself gets none: under a view, assigning
+  a task to yourself queues it for yourself.
+- A `created` task is still started from its line: one the view shows starts,
+  one it does not is **held**, with the same one comment, and starts when the
+  view shows it. A held task is let go when it is archived or deleted, or,
+  held for `assigned`, once it no longer names the agent.
+- `mention` and an answer to a question ignore the view: answering a person is
+  not taking the work.
+- What a program that wraps `watch` may rely on: with `--view` and
+  `--on assigned`, a start with an empty or a missing `--state` file takes
+  every task the view shows that names the agent and is free. The program
+  reads no view and writes no state file itself. The file's contents are the
+  watcher's own and may change.
+- With `--state`, the file keeps what is set aside: for each task its id, its
+  key, whether the comment above was posted, and the task's `updatedAt` as
+  the watcher last saw it while no session of its own was working on it. It
+  is written the moment a task is set aside, so a watcher killed right after a
+  claim still remembers it. A start loads it when the project and the view
+  match, as it loads what is held; a file without it loads as nothing set
+  aside. The comment is not posted again for a task the file says it was
+  posted for.
+- **The first pass after a start** frees a set-aside task that the view
+  shows, that has no open run of the agent, and whose `updatedAt` is later
+  than the saved one: somebody changed it while the watcher was down, and the
+  watcher cannot know whether it left the view meanwhile. No later pass does
+  this. A task with no saved `updatedAt`, because the watcher was killed
+  during its run, stays set aside and takes the one the first pass reads.
+  `updatedAt` moves only when somebody touches the task, not on a rank, a beat
+  or a run report.
+- **A clean stop** (`Ctrl-C` or `SIGTERM`) frees each task whose run it closes
+  as `lost`, before it writes the file: the watcher cut that work short, so
+  the next start takes it again while the view shows it. A task whose run the
+  harness finished, handed on or left waiting stays set aside.
+- Without `--state` nothing is kept: a start takes every task the view shows
+  that names the agent and is free, also one whose last run failed. One more
+  reason to give a watcher under a supervisor a `--state` file.
+- A row of the queue carries `assigneeIds` and `run`, so a pass makes one read
+  and none of the board. Against a board whose rows do not, the watcher reads
+  the board once a pass for both.
+- The watcher never reads the rules itself; the queue is the only answer. A
+  name that matches no view fails at start with the views there are, and a
+  view deleted while the watcher runs stops it with a non-zero exit. It never
+  falls back to taking everything.
+
+It needs a POSIX shell for `--run`. A session that is stopped, by Stop, a run
+that ended, `--timeout` or the watcher leaving, gets `SIGTERM`, and ten seconds
+later its whole process group gets `SIGKILL`, so a harness that ignores the
+first never holds a slot or outlives the watcher. It reconnects by itself, backing off up to
+30 seconds, and catches up from the feed when it does. A stream that sends no
+byte for 70 seconds, two pings and a margin, is dropped and made again, so a
+connection that died without a word does not leave it deaf for minutes. `Ctrl-C` stops the
+harnesses it started and closes their runs as `lost` — every run that was
+still running. One the harness finished, handed on or left waiting for an
+answer is left as its agent left it.
+
 ## What `SKILL.md` tells the model
 
 The loop, and a short list of rules that stop the common failures:

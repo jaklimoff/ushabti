@@ -149,7 +149,7 @@ function Chrome({ version, children }: { version: string; children: React.ReactN
           <div className={styles.railFoot}>
             <a
               className={styles.railLink}
-              href="https://github.com/jaklimoff/ushabti/blob/main/docs/agents.md"
+              href="https://ushabti.dev/agents/"
               target="_blank"
               rel="noreferrer"
             >

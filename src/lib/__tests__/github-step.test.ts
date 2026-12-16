@@ -249,10 +249,9 @@ describe("The GitHub Actions step", { timeout: 30_000 }, () => {
     expect(gates.every((gate) => gate === undefined)).toBe(true);
   });
 
-  it("is shown whole in both places a team copies it from", () => {
+  it("is shown whole on the page a team copies it from", () => {
     const workflow = readFileSync(WORKFLOW, "utf8").trimEnd();
-    for (const page of ["docs/agents.md", "website/src/content/docs/agents/github.mdx"]) {
-      expect(readFileSync(path.resolve(process.cwd(), page), "utf8")).toContain(workflow);
-    }
+    const page = "website/src/content/docs/agents/github.mdx";
+    expect(readFileSync(path.resolve(process.cwd(), page), "utf8")).toContain(workflow);
   });
 });

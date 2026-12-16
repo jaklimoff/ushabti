@@ -388,5 +388,6 @@ the view was already asked.
 
 ## The rest of the API
 
-`docs/agents.md` in the Ushabti repository has the raw HTTP calls, the errors
-and what a run is. Read it only if `board.mjs` cannot do what you need.
+The agent guide at https://ushabti.dev/agents/ has the raw HTTP calls, the
+errors and what a run is, and https://ushabti.dev/api/ has every route. Read
+it only if `board.mjs` cannot do what you need.

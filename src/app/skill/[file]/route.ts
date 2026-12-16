@@ -5,7 +5,7 @@ import path from "node:path";
  * The skill, served by the board it talks to.
  *
  * The settings page tells a person to run two curl commands. It used to tell
- * them to read `docs/agents.md`, which is not on the machine of anybody who
+ * them to read the agent guide in the repo, which is not on the machine of anybody who
  * deployed the production image, and to copy a folder out of a repo they had
  * no reason to clone.
  *

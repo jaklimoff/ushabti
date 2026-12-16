@@ -261,6 +261,9 @@ It is a member call, an agent's as much as a person's, exactly as the delete is.
 `200 {"ok": true}`, writes no activity line and rings nothing. A task past its thirty days is gone,
 so it answers `404`.
 
+`board.mjs` has no verb for deleting or restoring. A deleted task is a `404` to it, and the drawer
+of deleted tasks is a person's to open.
+
 ## `GET /api/projects/{projectId}/deleted`
 
 What is in the drawer of one project: the deleted tasks that can still come back, **newest first**.
@@ -309,6 +312,10 @@ as it may close its own run. Both write an `archive` entry to the activity log a
 `200 {"ok": true}`, writes no activity line and rings nothing: archiving an archived task keeps the
 moment it first went, and putting a live task back is a no-op. Retry either as often as you like.
 
+`board.mjs archive USH-14` and `board.mjs restore USH-14` are the short way. Say *archived* and *put
+back*, never "closed" or "done": those are words of the owner's Status property, which they may
+rename tomorrow.
+
 ---
 
 ## `POST /api/tasks/{taskId}/blockers`
@@ -350,6 +357,17 @@ Over means archived, and it also means any of the options the owner ticked under
 blockers that still hold it up, and an empty list means the task is free whatever links it holds.
 Nothing is hardcoded: there is no Done status in Ushabti, only the options somebody chose.
 </Aside>
+
+`board.mjs link USH-71 --blocked-by USH-12` is the short way, and `--blocks USH-30` says it the
+other way round. `unlink` takes the same flags, and `board.mjs task USH-71` prints **Blocked by**
+and **Blocks**. Say what a task waits on rather than writing it in a comment, where nothing can
+read it.
+
+There is no `--on unblocked`. A task becomes free because somebody changed *another* task, so watch
+for `value` and `archive` lines in the feed and read `blockedBy` again. A blocker going over writes
+no line of its own: nothing happened to that task. `board.mjs watch --view` does this for you: give
+it a view with the rule **Not blocked**, and a blocked task it is given waits and starts once it is
+free (see [`board.mjs watch`](/agents/skill/#boardmjs-watch-in-full)).
 
 ---
 
@@ -586,6 +604,61 @@ archived task is refused with the rest: no view draws one, so it cannot be selec
 setting a property on a card nobody can see is a change with nothing to show for it. Put it back
 first, which is one press on the archive page.
 </Aside>
+
+`board.mjs` has no verb for this on purpose. Its commands take a key and a name — `set USH-14
+Status Ready` — so that a model never handles an id, and a bulk set is a list of ids by definition.
+Ten `set` calls say the same thing in the words the skill is for; reach for this route when you
+are writing your own client and the ten calls are the cost.
+
+## Lists of values with `board.mjs`
+
+A Link, a Tasks property and a multi-select each hold a list, and `board.mjs set` replaces it, adds
+to it or takes one out:
+
+```bash
+node board.mjs set USH-14 "Pull requests" "https://github.com/acme/shop/pull/12"   # replace the list
+node board.mjs set USH-14 "Pull requests" --add "https://github.com/acme/shop/pull/13"  # add one
+node board.mjs set USH-14 "Pull requests" --remove "https://github.com/acme/shop/pull/12"  # take one out
+node board.mjs task USH-14                                                       # prints each link
+```
+
+`set` takes several values separated by commas. **On a Link, `--add` and `--remove` read the list
+and then write it.** The server holds no lock between the two, so two writers that change it at
+the same moment can lose one link. Read the task again after an add if that matters.
+
+**Which property holds your pull request.** No setting names it. Use one rule:
+
+1. With **one** Link property on the board, use it.
+2. With **more than one**, use the one whose name says `PR` or `pull` (any case).
+3. With **none**, or with several and none of them named so, write nothing: say so in the run log
+   (`step --log "no Link property for the pull request"`) and put the link in a comment.
+
+A [GitHub workflow](/agents/github/) does this with no step by hand.
+
+A Tasks property takes keys instead of ids, matched in any case, and `board.mjs` fails with a
+sentence that names a key it cannot find, writing nothing:
+
+```bash
+node board.mjs set USH-12 "Duplicate of" "USH-3, USH-7"   # replace the list
+node board.mjs set USH-12 "Duplicate of" --add USH-9      # add one; reads, then writes
+node board.mjs set USH-12 "Duplicate of" --remove USH-3   # take one out, keep the rest
+node board.mjs set USH-12 "Duplicate of" ""               # clear it ("none" does too)
+node board.mjs task USH-12   # Duplicate of: USH-3, USH-7 (archived)
+node board.mjs task USH-3    # Duplicated by: USH-12 Fix the queue
+```
+
+`task` prints a value as keys and marks an archived one, and prints the reverse side under its name
+next to Blocked by and Blocks. Setting a value is a member's act, so no agent switch holds it.
+`--remove` on a Tasks property calls
+[`DELETE …/values/{propertyId}/{pointedId}`](#delete-apitaskstaskidvaluespropertyidpointedid), one
+task at a time. A multi-select takes `--add` and `--remove` too, one option or several separated by
+commas, through the bulk route above with `"change": "add"` or `"remove"`, which also keeps the rest
+under the lock:
+
+```bash
+node board.mjs set USH-12 Labels --add "UX"         # add one, keep the rest
+node board.mjs set USH-12 Labels --remove "Bug"     # take one out, keep the rest
+```
 
 ---
 
