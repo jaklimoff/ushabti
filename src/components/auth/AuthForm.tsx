@@ -12,6 +12,7 @@ import { Field, Input } from "@/components/ui/Form";
 import { OutsideBrand, OutsideFrame, outsideCard } from "@/components/ui/OutsideFrame";
 import { PasswordRow, RevealButton } from "@/components/ui/RevealButton";
 import styles from "./AuthForm.module.css";
+import { errorText } from "@/lib/error-text";
 
 type Mode = "login" | "register";
 
@@ -130,7 +131,7 @@ export function AuthForm({
       router.replace(answer?.joined ? `/p/${answer.joined}` : (back ?? "/projects"));
       router.refresh();
     } catch (err) {
-      const said = err instanceof Error ? err.message : "Something went wrong.";
+      const said = errorText(err, "Something went wrong.");
       const status = err instanceof ApiError ? err.status : 0;
       if (register && status === 409) {
         // The email is taken: that belongs on the email box.

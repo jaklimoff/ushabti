@@ -9,6 +9,7 @@ import { Field, Input } from "@/components/ui/Form";
 import { PasswordRow, RevealButton } from "@/components/ui/RevealButton";
 import { AuthCard, PASSWORD_MIN, TOO_SHORT } from "./AuthForm";
 import styles from "./AuthForm.module.css";
+import { errorText } from "@/lib/error-text";
 
 /**
  * One field, because the person holding this link has one thing to say. The
@@ -47,7 +48,7 @@ export function ResetForm({ token }: { token: string }) {
       router.replace("/projects");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(errorText(err, "Something went wrong."));
       setBusy(false);
     }
   }

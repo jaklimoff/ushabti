@@ -12,6 +12,7 @@ import { useBoard } from "./store";
 import styles from "./panel.module.css";
 import { Label } from "@/components/ui/Form";
 import { VIEW_IMAGE } from "./useImageViewer";
+import { errorText } from "@/lib/error-text";
 
 type Send = <T>(write: () => Promise<T>) => Promise<T>;
 
@@ -61,7 +62,7 @@ export function FilesStrip({
       setAsking(null);
       await reload();
     } catch (err) {
-      onError(err instanceof Error ? err.message : "The file was not removed.");
+      onError(errorText(err, "The file was not removed."));
     } finally {
       setRemoving(null);
     }

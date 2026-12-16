@@ -22,6 +22,7 @@ import { insertLines, replaceFirst, uploadingLine } from "@/lib/uploads";
 import type { PreviewContext } from "@/lib/live-markdown";
 import { MentionList, useMentions, type TextBox } from "./Mentions";
 import styles from "./panel.module.css";
+import { errorText } from "@/lib/error-text";
 
 type Send = <T>(write: () => Promise<T>) => Promise<T>;
 
@@ -178,7 +179,7 @@ export function MarkdownBox({
       const next =
         replaceFirst(text.current, `${line}\n`, "") ?? replaceFirst(text.current, line, "");
       if (next !== null) write(next);
-      setRefused({ taskId, said: err instanceof Error ? err.message : "The file did not upload." });
+      setRefused({ taskId, said: errorText(err, "The file did not upload.") });
     } finally {
       if (!signal.aborted) count(-1);
     }

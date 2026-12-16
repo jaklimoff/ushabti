@@ -56,6 +56,7 @@ import { headerFileLines } from "@/lib/gateway";
 import type { AgentDTO, InviteDTO, MemberDTO } from "@/lib/types";
 import { PageHead } from "./SettingsShell";
 import styles from "./settings.module.css";
+import { errorText } from "@/lib/error-text";
 
 /**
  * `mail` is whether the server mails a link, which takes mail and
@@ -164,7 +165,7 @@ function Members({ mail }: { mail: boolean }) {
       await refresh();
     } catch (err) {
       // Inline rather than a toast: the next step is the link underneath.
-      setError(err instanceof Error ? err.message : "Could not add that person.");
+      setError(errorText(err, "Could not add that person."));
     } finally {
       setBusy(false);
     }
@@ -176,7 +177,7 @@ function Members({ mail }: { mail: boolean }) {
       if (member.id === user.id) router.replace("/projects");
       else await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not remove that person.");
+      notify(errorText(err, "Could not remove that person."));
     }
   }
 
@@ -185,7 +186,7 @@ function Members({ mail }: { mail: boolean }) {
       await send.patch(`/api/projects/${data.project.id}/members/${member.id}`, { role });
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not change that role.");
+      notify(errorText(err, "Could not change that role."));
     }
   }
 
@@ -196,7 +197,7 @@ function Members({ mail }: { mail: boolean }) {
       );
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not withdraw that invite.");
+      notify(errorText(err, "Could not withdraw that invite."));
     }
   }
 
@@ -365,7 +366,7 @@ function MemberRow({
       );
       setMade({ link: res.link, emailed: res.emailed === true });
     } catch (err) {
-      const said = err instanceof Error ? err.message : "Could not make a reset link.";
+      const said = errorText(err, "Could not make a reset link.");
       if (err instanceof ApiError && err.status === 403) setMade({ refused: said });
       else notify(said);
     }
@@ -586,7 +587,7 @@ function Agents({
       await reload();
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not add the agent.");
+      notify(errorText(err, "Could not add the agent."));
     } finally {
       setBusy(false);
     }
@@ -603,7 +604,7 @@ function Agents({
       await reload();
       return true;
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not issue a token.");
+      notify(errorText(err, "Could not issue a token."));
       return false;
     }
   }
@@ -618,7 +619,7 @@ function Agents({
       });
       await reload();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not revoke the token.");
+      notify(errorText(err, "Could not revoke the token."));
     }
   }
 
@@ -632,7 +633,7 @@ function Agents({
       await reload();
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not change the agent.");
+      notify(errorText(err, "Could not change the agent."));
     }
   }
 
@@ -641,7 +642,7 @@ function Agents({
     try {
       await send.patch(`/api/projects/${projectId}/agents/${agent.id}`, { acts: { [act]: on } });
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not change what the agent may do.");
+      notify(errorText(err, "Could not change what the agent may do."));
     }
     await reload();
   }
@@ -654,7 +655,7 @@ function Agents({
       await refresh();
       return true;
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not rename the agent.");
+      notify(errorText(err, "Could not rename the agent."));
       return false;
     }
   }
@@ -665,7 +666,7 @@ function Agents({
       await reload();
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not remove the agent.");
+      notify(errorText(err, "Could not remove the agent."));
     }
   }
 
@@ -1343,7 +1344,7 @@ function AgentRules() {
       await send.patch(url, { agentRules });
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
       setRules(savedRules);
     }
   }

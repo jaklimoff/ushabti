@@ -282,11 +282,6 @@ export function taskByAddress<T extends { id: string; key: string }>(
   );
 }
 
-export function optionById(property: PropertyDTO | undefined, id: unknown) {
-  if (!property || typeof id !== "string") return undefined;
-  return property.options.find((o) => o.id === id);
-}
-
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**

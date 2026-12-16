@@ -20,6 +20,7 @@ import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { Field, Label, Select } from "@/components/ui/Form";
 import { HomeSection, WidePanel } from "./Empty";
 import styles from "./ProjectList.module.css";
+import { errorText } from "@/lib/error-text";
 
 /* A calendar day has no zone, so it is written in UTC: the server and the
    browser then draw the same words. */
@@ -104,7 +105,7 @@ function Chart({ chart }: { chart: ChartDTO }) {
       await api.del(`/api/charts/${chart.id}`);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete the chart.");
+      setError(errorText(err, "Could not delete the chart."));
     }
   }
 
@@ -356,7 +357,7 @@ function ChartPicker({
       router.refresh();
       onDone();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add the chart.");
+      setError(errorText(err, "Could not add the chart."));
       setBusy(false);
     }
   }

@@ -26,6 +26,7 @@ import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import { WEBHOOK_KIND_LABEL, WEBHOOK_KINDS, type WebhookDTO, type WebhookKind } from "@/lib/types";
 import { PageHead } from "./SettingsShell";
 import styles from "./settings.module.css";
+import { errorText } from "@/lib/error-text";
 
 /**
  * The webhooks of a project.
@@ -144,7 +145,7 @@ function Hooks({
       setUrl("");
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add the webhook.");
+      setError(errorText(err, "Could not add the webhook."));
     } finally {
       setBusy(false);
     }
@@ -257,7 +258,7 @@ function HookBox({
     } catch (err) {
       /* A refused address stays beside the box that holds it. The box keeps
          what was typed, so the sentence and the text it is about agree. */
-      setError(err instanceof Error ? err.message : "Could not save.");
+      setError(errorText(err, "Could not save."));
     }
   }
 
@@ -281,7 +282,7 @@ function HookBox({
       show(res.secret);
       await reload();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not roll the secret.");
+      notify(errorText(err, "Could not roll the secret."));
     }
   }
 
@@ -290,7 +291,7 @@ function HookBox({
       await send.post(base);
       await reload();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not send a test.");
+      notify(errorText(err, "Could not send a test."));
     }
   }
 
@@ -300,7 +301,7 @@ function HookBox({
       await send.del(base);
       await reload();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not delete the webhook.");
+      notify(errorText(err, "Could not delete the webhook."));
     }
   }
 

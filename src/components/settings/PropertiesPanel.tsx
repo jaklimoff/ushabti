@@ -75,6 +75,7 @@ import { RolePanel, RoleRow } from "./RolePanel";
 import { TypesGrid } from "./TypesGrid";
 import { FlagLook, OptionLook } from "./OptionLook";
 import styles from "./settings.module.css";
+import { errorText } from "@/lib/error-text";
 
 /* Whether this browser sizes a box to its text in CSS. Asked each time
    rather than once at load, because the module also loads on the server. */
@@ -633,7 +634,7 @@ function DonePanel({ property, canEdit }: { property: PropertyDTO; canEdit: bool
       await refresh();
       router.refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
     }
   }
 
@@ -730,7 +731,7 @@ function ReleasesPanel({ property, canEdit }: { property: PropertyDTO; canEdit: 
       await send.del(`/api/projects/${data.project.id}/releases`);
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not turn releases off.");
+      notify(errorText(err, "Could not turn releases off."));
     } finally {
       setSending(false);
     }
@@ -773,7 +774,7 @@ function SprintsPanel({ property, canEdit }: { property: PropertyDTO; canEdit: b
       await send.del(`/api/projects/${data.project.id}/sprints`);
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not turn sprints off.");
+      notify(errorText(err, "Could not turn sprints off."));
     } finally {
       setSending(false);
     }
@@ -1267,7 +1268,7 @@ function RolePick({ role }: { role: "types" | "done" }) {
       router.refresh();
       goToProperty(property.id);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
     } finally {
       setSending(false);
     }
@@ -1339,7 +1340,7 @@ function UseReleases() {
       await send.post(`/api/projects/${data.project.id}/releases`, {});
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not turn releases on.");
+      notify(errorText(err, "Could not turn releases on."));
     } finally {
       setSending(false);
     }
@@ -1384,7 +1385,7 @@ function UseSprints() {
       setOpen(false);
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not turn sprints on.");
+      notify(errorText(err, "Could not turn sprints on."));
     } finally {
       setSending(false);
     }

@@ -1,5 +1,6 @@
 import { isId } from "./ids";
 import type { PropertyType, TaskValue } from "./types";
+import { errorText } from "./error-text";
 
 /**
  * The rules one bulk write obeys, apart from the database.
@@ -216,7 +217,7 @@ export async function inBatches(
     try {
       count += await send(ids.slice(at, at + size));
     } catch (err) {
-      const said = err instanceof Error && err.message ? err.message : "The change did not save.";
+      const said = errorText(err, "The change did not save.");
       return { count, left: ids.slice(at), said };
     }
   }

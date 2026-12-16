@@ -522,13 +522,6 @@ export const VIEW_KIND_LABEL: Record<ViewKind, string> = {
   timeline: "Timeline",
 };
 
-export const VIEW_KIND_HINT: Record<ViewKind, string> = {
-  board: "Cards in columns, one column for each value.",
-  list: "One task on each line, with the columns you choose.",
-  roadmap: "One bar for each dated option, on a line of weeks.",
-  timeline: "One bar for each task, between two dates.",
-};
-
 /** The archived tasks under one dated option. */
 export type ArchivedUnder = {
   /** When the oldest of them was made, as an ISO moment. */

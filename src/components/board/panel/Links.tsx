@@ -12,6 +12,7 @@ import { useBoard } from "../store";
 import styles from "../panel.module.css";
 import { Label } from "@/components/ui/Form";
 import { type Counted, LinkIcon } from "./shared";
+import { errorText } from "@/lib/error-text";
 
 /* ------------------------------------------------------------------ */
 /* What a task waits on                                                 */
@@ -179,7 +180,7 @@ export function Links({
     } catch (err) {
       /* A circle is answered in the row somebody is looking at, never in a
          toast: the sentence says what to do instead. */
-      setRefused(err instanceof Error ? err.message : "That link did not save.");
+      setRefused(errorText(err, "That link did not save."));
     }
   }
 
@@ -188,7 +189,7 @@ export function Links({
       await counted(() => write(way, other, false));
       await reload();
     } catch (err) {
-      onError(err instanceof Error ? err.message : "That link did not go.");
+      onError(errorText(err, "That link did not go."));
     }
   }
 
@@ -199,7 +200,7 @@ export function Links({
       await unpoint(other, propertyId);
       await Promise.all([reload(), refresh()]);
     } catch (err) {
-      onError(err instanceof Error ? err.message : "That link did not go.");
+      onError(errorText(err, "That link did not go."));
     }
   }
 

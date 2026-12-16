@@ -11,6 +11,7 @@ import styles from "../panel.module.css";
 import { Label } from "@/components/ui/Form";
 import { Meter } from "@/components/ui/Layout";
 import { type Counted, ChangedWhileTyping, useSayField, EditingSign, Tick } from "./shared";
+import { errorText } from "@/lib/error-text";
 
 export function Checklist({
   taskId,
@@ -100,7 +101,7 @@ export function Checklist({
       await counted(() => api.patch(`/api/checklist/${id}`, { text, baseText: from }));
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) setChanged({ id, mine: text });
-      else onError(err instanceof Error ? err.message : "The checklist did not save.");
+      else onError(errorText(err, "The checklist did not save."));
     }
     await reload();
   }
@@ -110,7 +111,7 @@ export function Checklist({
       await counted(work);
       await reload();
     } catch (err) {
-      onError(err instanceof Error ? err.message : "The checklist did not save.");
+      onError(errorText(err, "The checklist did not save."));
       await reload();
     }
   }

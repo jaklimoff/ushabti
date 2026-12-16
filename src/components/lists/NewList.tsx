@@ -16,6 +16,7 @@ import { PageHead, PageShell } from "@/components/ui/Layout";
 import { ProjectMark } from "@/components/ui/Marks";
 import { ProjectTiles } from "./ProjectTiles";
 import styles from "./lists.module.css";
+import { errorText } from "@/lib/error-text";
 
 type Project = { id: string; key: string; name: string; color: string };
 
@@ -74,7 +75,7 @@ export function NewList({ user, projects }: { user: SessionUser; projects: Proje
       );
     } catch (err) {
       if (!fresh()) return;
-      const said = err instanceof Error ? err.message : "Could not count the tasks.";
+      const said = errorText(err, "Could not count the tasks.");
       setPicks((all) => all.map((p) => (p.projectId === projectId ? { ...p, failed: said } : p)));
     }
   }
@@ -115,7 +116,7 @@ export function NewList({ user, projects }: { user: SessionUser; projects: Proje
       /* The button stays held until the list's page replaces this one. */
       router.push(`/lists/${made.list.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not make the list.");
+      setError(errorText(err, "Could not make the list."));
       held.current = false;
       setCreating(false);
     }

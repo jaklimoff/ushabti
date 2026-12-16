@@ -12,6 +12,7 @@ import { RolePanel } from "./RolePanel";
 import { StartsAs } from "./StartsAs";
 import { useWhenWrites } from "./useWhenWrite";
 import styles from "./settings.module.css";
+import { errorText } from "@/lib/error-text";
 
 /**
  * The types, set on the select that holds them: every property down the
@@ -44,7 +45,7 @@ export function TypesGrid({ type, canEdit }: { type: PropertyDTO; canEdit: boole
       await refresh();
       router.refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
     } finally {
       setSending(false);
     }

@@ -49,6 +49,7 @@ import { useNow } from "@/components/ui/useElapsed";
 import { initials, keyTint } from "@/lib/colors";
 import { PROJECTS_MOVED, useSidebar, useTabRings } from "@/components/ui/SidebarProvider";
 import styles from "./ProjectList.module.css";
+import { errorText } from "@/lib/error-text";
 
 export type ProjectRow = {
   id: string;
@@ -225,7 +226,7 @@ function useOrder(projects: ProjectRow[], live: Live) {
         await api.patch(`/api/projects/${id}/position`, { afterId: landed.afterId });
         window.dispatchEvent(new Event(PROJECTS_MOVED));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not move the project.");
+        setError(errorText(err, "Could not move the project."));
         router.refresh();
       } finally {
         done();
