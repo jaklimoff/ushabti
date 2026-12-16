@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 /**
  * The Ushabti board, as commands. Every call an agent needs, with the property
  * and option lookups done for it, so nothing has to hardcode an id.
@@ -9,6 +10,33 @@
  * its person on every project they are in, and cannot hold a run.
  *
  * `node board.mjs help` prints the list.
+ */
+
+/**
+ * The shapes this client reads, from the server's own types. They are
+ * comments: nothing of the repository is imported when the file runs, and a
+ * field the server renames fails `npm run typecheck` (tsconfig.agent.json).
+ *
+ * @typedef {import("../../../src/lib/types").AgentMeDTO} AgentMe
+ * @typedef {import("../../../src/lib/types").BoardAnswer} BoardAnswer
+ * @typedef {import("../../../src/lib/types").TaskDetailDTO & { following: boolean }} TaskDetail
+ * @typedef {import("../../../src/lib/types").AgentRunDetailDTO} RunDetail
+ * @typedef {import("../../../src/lib/types").ActivityFeedEntryDTO} FeedEntry
+ * @typedef {import("../../../src/lib/queue").QueueDTO} Queue
+ * @typedef {import("../../../src/lib/queue").QueueTaskDTO["run"]} QueueRun
+ * @typedef {{ entries: FeedEntry[]; now: string }} Feed
+ * @typedef {{ run: RunDetail }} RunAnswer
+ * @typedef {{ run: RunDetail; rules: { text: string; hash: string } }} Claimed
+ * @typedef {{ task: TaskDetail }} TaskAnswer
+ *
+ * Who the token is. A personal token answers it from its account and its
+ * projects, with no switches of an agent's.
+ * @typedef {{
+ *   agent: Pick<AgentMe["agent"], "id" | "name">;
+ *   person?: true;
+ *   project: Omit<AgentMe["project"], "off"> & { off?: AgentMe["project"]["off"] };
+ * }} Me
+ * @typedef {BoardAnswer & { me: Me }} Board
  */
 
 import { spawn } from "node:child_process";
@@ -144,8 +172,10 @@ function isJson(text) {
   }
 }
 
+/** @typedef {Error & { gateway?: boolean; headers?: boolean; status?: number; data?: any; retryAfter?: string | null }} WireError */
+
 function gateway(message) {
-  const error = new Error(message);
+  const error = /** @type {WireError} */ (new Error(message));
   error.gateway = true;
   return error;
 }
@@ -187,7 +217,7 @@ const TOKEN_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const HEADER_VALUE = /^[\t\x20-\x7e]+$/;
 
 function headerError(message) {
-  const error = new Error(message);
+  const error = /** @type {WireError} */ (new Error(message));
   error.headers = true;
   return error;
 }
@@ -288,7 +318,7 @@ async function requestOnce(method, path, payload) {
   if (stranger) throw stranger;
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
-    const error = new Error(`${res.status}: ${data?.error ?? text}`);
+    const error = /** @type {WireError} */ (new Error(`${res.status}: ${data?.error ?? text}`));
     error.status = res.status;
     error.data = data;
     error.retryAfter = res.headers.get("retry-after");
@@ -346,6 +376,11 @@ async function tryRead(path) {
 }
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** One task as its panel reads it. @returns {Promise<TaskDetail>} */
+async function readTask(id) {
+  return /** @type {TaskAnswer} */ (await call("GET", `/api/tasks/${id}`)).task;
+}
 
 function fail(message, code = 1) {
   console.error(message);
@@ -489,11 +524,15 @@ function mimeOf(name) {
 /* Reading the board                                                   */
 /* ------------------------------------------------------------------ */
 
+/** @type {Board | null} */
 let cache = null;
 
+/** @returns {Promise<Board>} */
 async function board() {
   if (cache) return cache;
+  /** @type {Me} */
   const me = PERSONAL ? await personalMe() : await call("GET", "/api/agent/me");
+  /** @type {BoardAnswer} */
   const data = await call("GET", `/api/projects/${me.project.id}/board`);
   cache = { me, ...data };
   return cache;
@@ -503,6 +542,7 @@ async function board() {
  * The acts an admin switched off for this agent on this board. The server
  * refuses them whatever the agent was told; saying so up front saves the try.
  */
+/** @param {Me} me */
 function mayNot(me) {
   const off = me.project.off ?? [];
   return off.length ? `; may not ${off.map((o) => o.words).join(", ")}` : "";
@@ -543,6 +583,7 @@ function needsAgentToken() {
  * project this command is about. A task key names its project by its prefix;
  * anything else asks --project, then USHABTI_PROJECT, then the only project.
  */
+/** @returns {Promise<Me>} */
 async function personalMe() {
   const { user } = await call("GET", "/api/auth/me");
   const { projects } = await call("GET", "/api/projects");
@@ -1249,7 +1290,7 @@ finish and watch need an agent token.`);
   async task() {
     const data = await board();
     const task = findTask(data, positional[0], { archived: true });
-    const detail = (await call("GET", `/api/tasks/${task.id}`)).task;
+    const detail = await readTask(task.id);
 
     console.log(`${task.key}  ${detail.title}`);
     /* A task that is off every board says so before anything else on it is
@@ -1260,7 +1301,7 @@ finish and watch need an agent token.`);
     for (const p of data.properties) {
       /* One link to a line, whole, so an agent can read a pull request back. */
       if (p.type === "link") {
-        const links = detail.values[p.id] ?? [];
+        const links = /** @type {string[]} */ (detail.values[p.id] ?? []);
         if (links.length) console.log(`  ${p.name}:`);
         for (const link of links) console.log(`    ${link}`);
         continue;
@@ -1296,7 +1337,9 @@ finish and watch need an agent token.`);
     /* The runs that are over, newest first. One line each: the plan and the
        log of one of them are at GET /api/runs/{id}. */
     for (const past of detail.pastRuns ?? []) {
-      const ran = Math.round((new Date(past.endedAt) - new Date(past.startedAt)) / 60000);
+      const ran = Math.round(
+        (new Date(past.endedAt).getTime() - new Date(past.startedAt).getTime()) / 60000,
+      );
       console.log(
         `  ran ${past.id} — ${past.agent.name}, ${past.status} after ${ran}m: ${past.goal}`,
       );
@@ -1401,9 +1444,12 @@ finish and watch need an agent token.`);
         fail(
           `--add is for a Link property. A Tasks property and a multi-select take it too; ${property.name} is none of them.`,
         );
-      const detail = (await call("GET", `/api/tasks/${task.id}`)).task;
+      const detail = await readTask(task.id);
       value = [
-        ...new Set([...(detail.values[property.id] ?? []), ...coerce(data, property, flags.add)]),
+        ...new Set([
+          .../** @type {string[]} */ (detail.values[property.id] ?? []),
+          ...coerce(data, property, flags.add),
+        ]),
       ];
     }
     const saved = await call("PUT", `/api/tasks/${task.id}/values/${property.id}`, { value });
@@ -1547,6 +1593,7 @@ finish and watch need an agent token.`);
           .split("|")
           .map((s) => s.trim())
       : [];
+    /** @type {Claimed} */
     const { run, rules } = await call("POST", `/api/tasks/${task.id}/run`, {
       goal: flags.goal ?? `Work on ${task.key}`,
       step: flags.step ?? steps[0] ?? "",
@@ -1597,7 +1644,7 @@ finish and watch need an agent token.`);
     const leave = async (why) => {
       if (leaving) return;
       leaving = true;
-      const now = await tryRead(`/api/runs/${run.id}`);
+      const now = /** @type {RunAnswer | null} */ (await tryRead(`/api/runs/${run.id}`));
       if (now?.run?.status === "running") {
         await trySend("PATCH", `/api/runs/${run.id}`, { status: "lost", log: why });
       }
@@ -1667,7 +1714,7 @@ finish and watch need an agent token.`);
       return;
     }
 
-    const { checklist } = (await call("GET", `/api/tasks/${task.id}`)).task;
+    const { checklist } = await readTask(task.id);
     const item = findItem(task, checklist, text);
     if (flags.remove !== undefined) return removeItem(task, item);
     if (flags.rename !== undefined) return rewordItem(task, item, flags.rename);
@@ -1681,14 +1728,14 @@ finish and watch need an agent token.`);
   async "check-rm"() {
     const data = await board();
     const task = findTask(data, positional[0]);
-    const { checklist } = (await call("GET", `/api/tasks/${task.id}`)).task;
+    const { checklist } = await readTask(task.id);
     await removeItem(task, itemAt(task, checklist, positional[1]));
   },
 
   async "check-edit"() {
     const data = await board();
     const task = findTask(data, positional[0]);
-    const { checklist } = (await call("GET", `/api/tasks/${task.id}`)).task;
+    const { checklist } = await readTask(task.id);
     const item = itemAt(task, checklist, positional[1]);
     await rewordItem(task, item, positional[2]);
   },
@@ -1709,7 +1756,7 @@ finish and watch need an agent token.`);
       fail("Say --done true or --done false: check-set USH-14 2 --done true");
     const data = await board();
     const task = findTask(data, positional[0]);
-    const { checklist } = (await call("GET", `/api/tasks/${task.id}`)).task;
+    const { checklist } = await readTask(task.id);
     const item = itemAt(task, checklist, positional[1]);
     const done = word === "true";
     await call("PATCH", `/api/checklist/${item.id}`, { done });
@@ -1739,7 +1786,7 @@ finish and watch need an agent token.`);
     const text = textArgument(positional[1]);
     if (!text) fail('Give the text: describe USH-14 "…", or --file draft.md');
 
-    const detail = (await call("GET", `/api/tasks/${task.id}`)).task;
+    const detail = await readTask(task.id);
     const old = detail.description;
     if (flags.replace === undefined) {
       const author = old.trim() ? await describedBy(task, detail, data.me.agent) : "me";
@@ -1799,7 +1846,7 @@ finish and watch need an agent token.`);
     const name = data.me.agent.name;
     const holds = (text) => new RegExp(mentionPattern(name), "i").test(String(text ?? ""));
 
-    const detail = (await call("GET", `/api/tasks/${task.id}`)).task;
+    const detail = await readTask(task.id);
     const patch = {};
     // A task must keep a title, so a title that is only the name stays as it is.
     if (holds(detail.title) && without(detail.title, name).trim())
@@ -1939,7 +1986,7 @@ finish and watch need an agent token.`);
       await sleep(every);
       let current;
       try {
-        current = (await request("GET", `/api/runs/${run.id}`)).run;
+        current = /** @type {RunAnswer} */ (await request("GET", `/api/runs/${run.id}`)).run;
       } catch (err) {
         if (err.status === 404) fail(`${task.key}: the run is gone. Stop work.`, 9);
         continue; // the board is away for a moment; the lease is long
@@ -2056,7 +2103,7 @@ async function takeOff(data, task, property, raw) {
     );
   }
   const gone = new Set(coerce(data, property, raw));
-  const held = (await call("GET", `/api/tasks/${task.id}`)).task.values[property.id] ?? [];
+  const held = /** @type {string[]} */ ((await readTask(task.id)).values[property.id] ?? []);
   const missing = [...gone].filter((link) => !held.includes(link));
   if (missing.length)
     console.log(`${task.key}: ${property.name} did not hold ${missing.join(" ")}`);
@@ -2085,7 +2132,7 @@ async function changeOptions(data, task, property, change, raw) {
 
 /* The value as the board holds it after the change, read back. */
 async function saidNow(data, task, property) {
-  const value = (await call("GET", `/api/tasks/${task.id}`)).task.values[property.id];
+  const value = (await readTask(task.id)).values[property.id];
   console.log(`${task.key}: ${property.name} = ${valueText(data, property, value) || "empty"}`);
 }
 
@@ -2240,6 +2287,7 @@ commands.watch = async function watch() {
   const timeout = Math.max(1, numberFlag("timeout", 30)) * 60_000;
   const once = flags.once === "true";
 
+  /** @type {AgentMe} */
   let me = await call("GET", "/api/agent/me");
   const projectId = me.project.id;
   const agentId = me.agent.id;
@@ -2256,6 +2304,7 @@ commands.watch = async function watch() {
   if (flags.view !== undefined) {
     const wanted = String(flags.view).trim();
     if (!wanted || wanted === "true") fail(`Give the view: watch --view "Agent queue"`);
+    /** @type {BoardAnswer} */
     const read = await call("GET", `/api/projects/${projectId}/board`);
     const { views } = read;
     archivedStamp = read.archivedStamp ?? null;
@@ -2273,7 +2322,7 @@ commands.watch = async function watch() {
      name is read again on both, and a mention of the new name wakes this
      watcher without a restart. */
   const rereadMe = async () => {
-    const now = await tryRead("/api/agent/me");
+    const now = /** @type {AgentMe | null} */ (await tryRead("/api/agent/me"));
     if (!now) return say(`could not read my name again, so I keep ${me.agent.name}`);
     if (now.agent.name !== me.agent.name) say(`renamed: I answer to @${now.agent.name} now`);
     me = now;
@@ -2322,7 +2371,7 @@ commands.watch = async function watch() {
   let cursor =
     saved?.projectId === projectId && saved.cursor
       ? saved.cursor
-      : (await call("GET", `/api/projects/${projectId}/activity`)).now;
+      : /** @type {Feed} */ (await call("GET", `/api/projects/${projectId}/activity`)).now;
 
   /* Lines are read again across a small overlap, because two writes can
      commit out of the order of their clocks. The ids make that harmless. */
@@ -2498,6 +2547,7 @@ commands.watch = async function watch() {
     /* While the harness works: a beat every two minutes, and a look at the
        run every ten seconds, so a Take over or a Stop ends the work within
        seconds and not at the harness's next report. */
+    /** @type {{ status: string; log?: string; closed?: boolean } | null} */
     let why = null;
     let beatDue = Date.now() + 120_000;
     const deadline = Date.now() + timeout;
@@ -2508,6 +2558,7 @@ commands.watch = async function watch() {
         return stop(child);
       }
       try {
+        /** @type {RunAnswer} */
         const { run } = await request("GET", `/api/runs/${runId}`);
         if (run.endedAt) {
           why = { closed: true, status: run.status };
@@ -2541,6 +2592,7 @@ commands.watch = async function watch() {
         job.end = { runOpen: false, ended: why.status };
         return;
       }
+      /** @type {RunAnswer} */
       const { run } = await request("GET", `/api/runs/${runId}`);
       if (run.endedAt || WAITING.has(run.status)) {
         say(`${job.key}: ${run.endedAt ? run.status : waitingWord(run)}`);
@@ -2589,7 +2641,9 @@ commands.watch = async function watch() {
 
   /* --- reading what the stream rang about --------------------------- */
 
+  /** @type {BoardAnswer | null} */
   let board = null;
+  /** @returns {Promise<BoardAnswer>} */
   const freshBoard = async () => {
     if (board) return board;
     const held = archivedStamp ? `?archivedStamp=${encodeURIComponent(archivedStamp)}` : "";
@@ -2598,6 +2652,7 @@ commands.watch = async function watch() {
     return board;
   };
 
+  /** @param {BoardAnswer} b @param {string} taskId */
   const assignedToMe = (b, taskId) => {
     const task = b.tasks.find((t) => t.id === taskId);
     if (!task) return false;
@@ -2607,10 +2662,18 @@ commands.watch = async function watch() {
   /* The view's queue, read once per pass like the board: { ids, order }, or
      null when it could not be read this time. A view that is gone stops the
      watcher, because taking everything is the one answer it must not give. */
+  /**
+   * @typedef {Queue["tasks"][number]} QueueRow
+   * @typedef {{ rows: QueueRow[]; byId: Map<string, QueueRow>; order: Map<string, number> }} Shown
+   * @typedef {{ assigneeIds: string[]; run: QueueRun; updatedAt: string | null }} Facts
+   */
+  /** @type {Shown | null} */
   let viewQueue = null;
+  /** @returns {Promise<Shown | null>} */
   const freshQueue = async () => {
     if (viewQueue) return viewQueue;
     try {
+      /** @type {Queue} */
       const { tasks } = await request("GET", `/api/views/${view.id}/tasks`);
       viewQueue = {
         rows: tasks,
@@ -2706,7 +2769,9 @@ commands.watch = async function watch() {
 
   /* Whom each task names and its open run, by task id. A board with the
      queue's own facts answers from the rows; an older one is read once. */
+  /** @param {Shown} queue @returns {Promise<Map<string, Facts>>} */
   async function factsOf(queue) {
+    /** @type {Map<string, Facts>} */
     const facts = new Map();
     if (queue.rows.every((t) => Array.isArray(t.assigneeIds) && "run" in t)) {
       for (const t of queue.rows)
@@ -2718,7 +2783,7 @@ commands.watch = async function watch() {
     const runs = new Map(
       (b.runs ?? []).map((r) => [
         r.taskId,
-        { id: r.id, agentId: r.agent?.id ?? r.agentId, status: r.status },
+        { id: r.id, agentId: r.agent?.id ?? /** @type {any} */ (r).agentId, status: r.status },
       ]),
     );
     for (const t of b.tasks) {
@@ -2729,6 +2794,7 @@ commands.watch = async function watch() {
   }
 
   /** Free: no open run, or another agent's hand-over, which a claim closes. */
+  /** @param {QueueRun} run */
   const isFree = (run) => !run || (run.status === "handed_over" && run.agentId !== agentId);
 
   /* The view's pass: lets go of what was seen outside, says once why a task
@@ -2763,7 +2829,7 @@ commands.watch = async function watch() {
       if (inside(id) && stampOf(id)) aside.updatedAt = stampOf(id);
       if (aside.runOpen && facts.get(id)?.run?.agentId !== agentId) {
         // The run that was open is not on the task any more, or not known here.
-        const now = await tryRead(`/api/runs/${aside.runId}`);
+        const now = /** @type {RunAnswer | null} */ (await tryRead(`/api/runs/${aside.runId}`));
         if (now?.run?.endedAt) Object.assign(aside, { runOpen: false, ended: now.run.status });
       }
       if (aside.runOpen) continue;
@@ -2807,6 +2873,7 @@ commands.watch = async function watch() {
         if (Date.now() - before.at < PASS_MS && !(before.conflict && before.sawRun)) continue;
         refused.delete(id);
       }
+      /** @type {Claimed} */
       let claimed;
       try {
         claimed = await claim(id);
@@ -2839,6 +2906,7 @@ commands.watch = async function watch() {
     }
   }
 
+  /** @param {FeedEntry} entry */
   async function consider(entry) {
     const actor = entry.actor;
     if (!entry.taskId || !actor || actor.id === agentId) return;
@@ -2871,6 +2939,7 @@ commands.watch = async function watch() {
        what lets an agent take its own name out again. */
     if ((entry.kind === "title" || entry.kind === "description") && triggers.has("mention")) {
       if (actor.kind !== "human") return;
+      /** @type {TaskAnswer} */
       const { task } = await request("GET", `/api/tasks/${entry.taskId}`);
       if (mention.test(task.title ?? "")) return wake(entry.taskId, key, "mention", "title");
       if (mention.test(task.description ?? ""))
@@ -2910,6 +2979,7 @@ commands.watch = async function watch() {
       return;
 
     if (entry.kind === "comment" && actor.kind === "human") {
+      /** @type {TaskAnswer} */
       const { task } = await request("GET", `/api/tasks/${entry.taskId}`);
       const comment = task.comments.find((c) => c.id === entry.data.commentId);
       if (!comment) return;
@@ -2955,6 +3025,7 @@ commands.watch = async function watch() {
           let afterId = null;
           for (;;) {
             const page = afterId ? `&afterId=${afterId}` : "";
+            /** @type {Feed} */
             const { entries } = await request(
               "GET",
               `/api/projects/${projectId}/activity?after=${encodeURIComponent(after)}${page}&limit=200`,

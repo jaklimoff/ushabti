@@ -103,7 +103,7 @@ Run these. All of them must pass, because CI runs the same list.
 ```bash
 npm run format     # Prettier writes the files
 npm run lint       # ESLint
-npm run typecheck  # the app and the specs
+npm run typecheck  # the app, the specs and the agent client
 npm test           # unit, route and component tests
 npm run test:e2e   # Playwright
 ```
