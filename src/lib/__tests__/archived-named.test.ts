@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { firstPageBoard, namedArchived } from "./archived-named";
-import { PARENT_KEY } from "./filters";
-import type { ArchivedTaskDTO, BoardData, PropertyDTO, TaskDTO, ViewDTO } from "./types";
+import { firstPageBoard, namedArchived } from "@/lib/archived-named";
+import { PARENT_KEY } from "@/lib/filters";
+import type { ArchivedTaskDTO, BoardData, PropertyDTO, TaskDTO, ViewDTO } from "@/lib/types";
 
 const property = (id: string, type: PropertyDTO["type"]): PropertyDTO =>
   ({ id, name: id, type, position: "a", config: {}, options: [] }) as PropertyDTO;

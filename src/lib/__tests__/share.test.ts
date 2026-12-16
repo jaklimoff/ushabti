@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { shareEqual } from "./share";
+import { shareEqual } from "@/lib/share";
 
 describe("shareEqual", () => {
   const before = {

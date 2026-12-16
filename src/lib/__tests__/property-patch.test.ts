@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { patchedProperty } from "./property-patch";
-import type { PropertyDTO } from "./types";
+import { patchedProperty } from "@/lib/property-patch";
+import type { PropertyDTO } from "@/lib/types";
 
 const checkbox = {
   id: "p1",

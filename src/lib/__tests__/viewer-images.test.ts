@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { viewerImages } from "./viewer-images";
+import { viewerImages } from "@/lib/viewer-images";
 
 const A = "aaaaaaaa-0000-4000-8000-000000000001";
 const B = "bbbbbbbb-0000-4000-8000-000000000002";

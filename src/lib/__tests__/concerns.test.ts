@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { concernOf, type ConcernMember } from "./concerns";
+import { concernOf, type ConcernMember } from "@/lib/concerns";
 
 const ada: ConcernMember = { id: "ada", name: "Ada", kind: "human" };
 const bob: ConcernMember = { id: "bob", name: "Bob", kind: "human" };
