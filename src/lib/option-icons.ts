@@ -157,7 +157,8 @@ export function readOptionIcon(stored: string | null | undefined): OptionIcon | 
 export function readIconInput(
   input: unknown,
 ): { icon: OptionIcon | null | undefined } | { error: string } {
-  if (input === undefined || input === null) return { icon: input };
+  if (input === undefined) return { icon: undefined };
+  if (input === null) return { icon: null };
   if (isOptionIcon(input)) return { icon: input };
   return { error: "That icon is not one Ushabti knows." };
 }

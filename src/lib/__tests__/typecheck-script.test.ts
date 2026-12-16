@@ -61,6 +61,8 @@ beforeAll(() => {
   );
   put("tsconfig.json", readFileSync(join(root, "tsconfig.json"), "utf8"));
   put("tsconfig.e2e.json", readFileSync(join(root, "tsconfig.e2e.json"), "utf8"));
+  put("tsconfig.agent.json", readFileSync(join(root, "tsconfig.agent.json"), "utf8"));
+  put("examples/skill/ushabti/board.mjs", "// @ts-check\nexport {};\n");
   put("next.config.mjs", "export default {};\n");
   put("e2e/empty.ts", "export {};\n");
   put(

@@ -139,7 +139,7 @@ export function readOptionDates(
     if (input.note !== null && typeof input.note !== "string") {
       return { error: "The note must be text." };
     }
-    const note = (input.note ?? "").trim();
+    const note = typeof input.note === "string" ? input.note.trim() : "";
     if (note.length > NOTE_MAX) {
       return { error: `The note is too long (max ${NOTE_MAX} characters).` };
     }

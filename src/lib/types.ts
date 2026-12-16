@@ -1,4 +1,4 @@
-import type { AgentActs } from "./roles";
+import type { AgentAct, AgentActs } from "./roles";
 import type { RowRanks } from "./row-order";
 import type { FileRetention } from "./file-retention";
 export const PROPERTY_TYPES = [
@@ -825,6 +825,23 @@ export type AgentDTO = {
   tokens: AgentTokenDTO[];
   /** What an admin switched on or off for it on this board; see `agentMay`. */
   acts: AgentActs;
+};
+
+/**
+ * What `/api/agent/me` answers: who the token is, and the one board it opens,
+ * with the acts an admin switched off for it there.
+ */
+export type AgentMeDTO = {
+  agent: { id: string; name: string; color: string; emoji: string | null };
+  project: {
+    id: string;
+    name: string;
+    key: string;
+    role: string;
+    /** The open runs on this board that wait on a person. */
+    waiting: number;
+    off: { act: AgentAct; words: string }[];
+  };
 };
 
 /**
