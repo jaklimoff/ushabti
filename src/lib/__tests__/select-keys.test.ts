@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeMenu, step, typeAhead, typedWord } from "./select-keys";
+import { placeMenu, step, typeAhead, typedWord } from "@/lib/select-keys";
 
 const options = [
   { value: "", label: "No select" },

@@ -9,8 +9,8 @@ import {
   shortAgo,
   waitedFor,
   whyOf,
-} from "./inbox";
-import type { InboxRow } from "./inbox";
+} from "@/lib/inbox";
+import type { InboxRow } from "@/lib/inbox";
 
 const row = (taskId: string, at: string) => ({ taskId, at }) as InboxRow;
 

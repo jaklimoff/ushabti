@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { withoutLease } from "./presence";
-import type { MemberDTO } from "./types";
+import { withoutLease } from "@/lib/presence";
+import type { MemberDTO } from "@/lib/types";
 
 const agent = (listeningAt: string | null, name = "Reis"): MemberDTO => ({
   id: "a",

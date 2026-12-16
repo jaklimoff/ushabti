@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { sortByPosition } from "./board";
-import { listTree } from "./list-tree";
-import type { TaskDTO } from "./types";
+import { sortByPosition } from "@/lib/board";
+import { listTree } from "@/lib/list-tree";
+import type { TaskDTO } from "@/lib/types";
 
 function withTask(data: { tasks: TaskDTO[] }, title: string): TaskDTO {
   const n = data.tasks.length + 1;

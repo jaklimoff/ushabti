@@ -6,7 +6,7 @@ import {
   readInboxChoice,
   sameChoice,
   toggleKind,
-} from "./inbox-choice";
+} from "@/lib/inbox-choice";
 
 const IN = new Set(["p1", "p2"]);
 

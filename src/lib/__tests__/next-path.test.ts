@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { NEXT_MAX, loginFor, readNextPath } from "./next-path";
+import { NEXT_MAX, loginFor, readNextPath } from "@/lib/next-path";
 
 describe("readNextPath", () => {
   test("keeps a path on this site", () => {

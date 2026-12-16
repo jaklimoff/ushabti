@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { viewQueue } from "./queue";
+import { viewQueue } from "@/lib/queue";
 import {
   ME,
   newProject,
@@ -10,7 +10,7 @@ import {
   withRun,
   withTask,
 } from "@/test/board";
-import type { BoardData, PropertyDTO } from "./types";
+import type { BoardData, PropertyDTO } from "@/lib/types";
 
 function withReviewer(data: BoardData): PropertyDTO {
   const reviewer: PropertyDTO = {

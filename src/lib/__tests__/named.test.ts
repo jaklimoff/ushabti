@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mentionPattern, namedIn, newlyNamed } from "./named";
+import { mentionPattern, namedIn, newlyNamed } from "@/lib/named";
 
 const ada = { id: "ada", name: "Ada" };
 const lovelace = { id: "lovelace", name: "Ada Lovelace" };

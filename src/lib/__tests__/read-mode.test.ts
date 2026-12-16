@@ -16,7 +16,7 @@ class MemoryStorage {
 /* Each test takes a fresh module, as a new page load would. */
 async function load() {
   vi.resetModules();
-  return import("./read-mode");
+  return import("@/lib/read-mode");
 }
 
 describe("read mode", () => {
