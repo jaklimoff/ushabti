@@ -59,7 +59,7 @@ a file with the gateway's headers. See
 
 A token opens one project and nothing else. The server makes no LLM calls; the
 harness, the model and its keys run on your machine. See
-[docs/agents.md](docs/agents.md).
+[the agent guide](https://ushabti.dev/agents/).
 
 ## The name
 
@@ -98,7 +98,7 @@ So Ushabti is:
   stop where the value stops.
 - **Ready for agents.** Humans and agents use the same board and the same API.
   An agent takes a task, reports on it and closes it, and the card says what it
-  is doing while it works. See [docs/agents.md](docs/agents.md).
+  is doing while it works. See [the agent guide](https://ushabti.dev/agents/).
 
 Small teams deserve neat tools. Write the work down. Let your ushabti answer.
 
