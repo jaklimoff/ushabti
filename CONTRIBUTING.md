@@ -57,7 +57,7 @@ must reach the bucket by the same one. `app` gets the `S3_*` values for it.
 container keeps its network. If you restart `app` by hand, recreate `rustfs`
 too: `docker compose up -d --force-recreate rustfs`.
 Unset `S3_BUCKET` in a `docker-compose.override.yml` to work with attachments
-off. The variables are in [README.md](README.md#files-on-a-task).
+off. The variables are in [docs/self-host.md](docs/self-host.md#files-on-a-task).
 
 To stop a secret before it leaves your machine, install
 [gitleaks](https://github.com/gitleaks/gitleaks) and turn on the hook once per
