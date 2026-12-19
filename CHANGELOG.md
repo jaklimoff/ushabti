@@ -8,6 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- `board.mjs watch` left running for days no longer hangs on a request the board never answers: each request gives up after a minute, and a read is asked once more. Its state file is written whole or not at all, and a saved cursor that is not a moment is dropped with a warning instead of failing every pass.
 - Save for everyone, pressed right after a filter change, now saves the filters on screen once. A change still on its way used to put the saved filters back into your own.
 
 ## 0.84.0 — 2026-12-19
