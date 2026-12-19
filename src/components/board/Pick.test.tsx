@@ -170,6 +170,28 @@ describe("Picking several cards", () => {
     ]);
   });
 
+  test("Escape closes the dropdown in the bar first, and the bar's menu next", async () => {
+    const data = newProject();
+    fourCards(data);
+    await draw(data);
+    await pick("Aardvark", "Beetle");
+
+    await setProperty("Assignee");
+    const menu = byTestId("pick-menu");
+    await menu.getByRole("button", { name: "Unassigned" }).click();
+    const find = menu.getByRole("combobox", { name: "Find a person" });
+    await expect.element(find).toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+    await gone(find);
+    await expect.element(menu).toBeVisible();
+    await expect.element(menu.getByRole("button", { name: "Unassigned" })).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await gone(menu);
+    await expect.element(page.getByRole("button", { name: /Clear selection/ })).toBeVisible();
+  });
+
   test("Escape ends it, and so does the ✕", async () => {
     const data = newProject();
     fourCards(data);

@@ -231,6 +231,25 @@ describe("Make main and Delete", () => {
     expect(sent("DELETE", VIEW).map((s) => s.path)).toEqual([`/api/views/${phases.id}`]);
   });
 
+  test("Escape on the delete question closes the question, and the menu stays", async () => {
+    const data = withPhases(newProject());
+    const { sent } = await draw(data);
+    await openMenu("Phases");
+
+    await item("Delete").click();
+    const cancel = page.getByRole("button", { name: "Cancel" });
+    await expect.element(cancel).toBeVisible();
+    cancel.element().focus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
+    await expect.element(menu("Phases")).toBeVisible();
+    await expect.element(item("Delete")).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(menu("Phases")).not.toBeInTheDocument();
+    expect(sent("DELETE", VIEW)).toEqual([]);
+  });
+
   test("Make main moves the word with the same write as the Views page", async () => {
     const data = withPhases(newProject());
     const phases = data.views[1];
