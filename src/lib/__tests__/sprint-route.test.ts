@@ -264,6 +264,18 @@ describe("A sprint past its end", () => {
     expect(first.id).toBe(made[0].id);
   });
 
+  it("a ship whose next name cannot be made finishes and makes no sprint", async () => {
+    const { me, read, sprint, first, second } = await ended();
+    await ok(me.del(`/api/options/${second.id}`));
+    /* One more than forty nines is forty-one digits, longer than a name may be. */
+    await ok(me.patch(`/api/options/${first.id}`, { name: "9".repeat(40) }));
+
+    await ok(me.post(`/api/options/${first.id}/ship`, { rest: "leave" }));
+
+    const options = (await read()).properties.find((x) => x.id === sprint.id)!.options;
+    expect(options.map((o) => [o.name, o.shippedAt])).toEqual([["9".repeat(40), day(0)]]);
+  });
+
   /* The route half of "Unship reopens an ended sprint, and nothing closes it
      again". The header it draws then is `board/Sprints.test.tsx`. */
   it("Unship reopens an ended sprint, and nothing closes it again", async () => {
