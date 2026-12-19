@@ -157,7 +157,9 @@ test.describe("A forgotten password", () => {
 
     // The session they left behind is over.
     await them.goto("/projects");
-    await them.waitForURL("**/login");
+    /* Sign in sends them back to the page they asked for. */
+    await them.waitForURL((url) => url.pathname === "/login");
+    expect(new URL(them.url()).searchParams.get("next")).toBe("/projects");
 
     /* The link is spent. One sentence, no form and no field, and nothing that
        says whether an account exists. Back to sign in is the one way on: it
