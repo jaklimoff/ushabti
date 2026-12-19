@@ -12,9 +12,12 @@ class FakeClient {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one map holds both kinds of handler.
   handlers = new Map<string, ((msg?: any) => void)[]>();
   ended = false;
+  private cut: ((err: Error) => void) | null = null;
   constructor(
     private refuse: boolean,
     private hang = false,
+    /** A hung connect that rejects once the client is ended, as pg's does. */
+    private cutOnEnd = false,
   ) {}
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as the map above.
   on(event: string, fn: (msg?: any) => void) {
@@ -25,12 +28,14 @@ class FakeClient {
     for (const fn of this.handlers.get(event) ?? []) fn(msg);
   }
   async connect() {
+    if (this.cutOnEnd) return new Promise<void>((_, fail) => (this.cut = fail));
     if (this.hang) return new Promise(() => {});
     if (this.refuse) throw new Error("connection refused");
   }
   async query() {}
   async end() {
     this.ended = true;
+    this.cut?.(new Error("Connection terminated"));
   }
   say(event: object) {
     this.emit("notification", { payload: JSON.stringify(event) });
@@ -39,9 +44,9 @@ class FakeClient {
 
 function setUp() {
   const clients: FakeClient[] = [];
-  const state = { refuse: false, hang: false };
+  const state = { refuse: false, hang: false, cutOnEnd: false };
   const hub = makeHub(() => {
-    const client = new FakeClient(state.refuse, state.hang);
+    const client = new FakeClient(state.refuse, state.hang, state.cutOnEnd);
     clients.push(client);
     return client;
   });
@@ -168,5 +173,29 @@ describe("the LISTEN hub", () => {
     expect(subscribed).toBe(true);
     expect(hub.listening()).toBe(false);
     expect(clients[0].ended).toBe(true);
+  });
+
+  it("leaves no rejection unheard when the end cuts a hung connect, and tries again", async () => {
+    const { hub, clients, state } = setUp();
+    state.cutOnEnd = true;
+    const unheard: unknown[] = [];
+    const hear = (reason: unknown) => unheard.push(reason);
+    process.on("unhandledRejection", hear);
+    try {
+      void hub.subscribe("p1", heard());
+      await vi.advanceTimersByTimeAsync(TIMEOUTS.connectMs);
+      expect(clients[0].ended).toBe(true);
+      state.cutOnEnd = false;
+      await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS);
+      expect(clients).toHaveLength(2);
+      expect(hub.listening()).toBe(true);
+      // The race listens to the connect it left behind. An unheard
+      // rejection would be reported on a later turn of the loop.
+      vi.useRealTimers();
+      await new Promise((done) => setTimeout(done, 20));
+      expect(unheard).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", hear);
+    }
   });
 });
