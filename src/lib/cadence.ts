@@ -47,12 +47,17 @@ export function readCadenceInput(input: {
   return { patch };
 }
 
-/** "Sprint 14" becomes "Sprint 15"; a name with no trailing number gets " 2". */
-export function nextSprintName(name: string): string {
+/**
+ * "Sprint 14" becomes "Sprint 15"; a name with no trailing number gets " 2".
+ * Null when the number alone no longer fits a name.
+ */
+export function nextSprintName(name: string): string | null {
   const m = /^(.*?)(\d+)$/.exec(name.trim());
-  const [stem, number] = m ? [m[1], String(Number(m[2]) + 1)] : [`${name.trim()} `, "2"];
+  // A BigInt, because a Number stops counting past 2^53 and a name can hold 40 digits.
+  const [stem, number] = m ? [m[1], String(BigInt(m[2]) + 1n)] : [`${name.trim()} `, "2"];
+  if (number.length > NAME_MAX) return null;
   // An option name is at most 40 characters, so the stem gives way to the number.
-  return `${stem.slice(0, Math.max(0, NAME_MAX - number.length))}${number}`;
+  return `${stem.slice(0, NAME_MAX - number.length)}${number}`;
 }
 
 /**
@@ -92,14 +97,15 @@ export function followOn(
 /** What Use sprints makes: the first sprint, and the one after it to plan into. */
 export function firstSprints(startAt: string, length: number): MadeSprint[] {
   const first = { name: `${SPRINT} 1`, startAt, targetAt: addDays(startAt, length - 1) };
-  return [first, { name: nextSprintName(first.name), ...followOn(first, length, startAt) }];
+  return [first, { name: `${SPRINT} 2`, ...followOn(first, length, startAt) }];
 }
 
 /**
  * The sprint a ship of `shippingId` must make, or null when an open one
  * already follows it. It follows the last option there is, in the order
  * everybody shares, and takes the next name nobody holds yet. Only a ship
- * asks: nothing makes a sprint on a clock.
+ * asks: nothing makes a sprint on a clock. Null too when no free name can be
+ * made, so the ship goes on and makes nothing.
  */
 export function sprintAfter(
   options: (Dates & { id: string; name: string; shippedAt: string | null })[],
@@ -110,9 +116,13 @@ export function sprintAfter(
   const at = options.findIndex((o) => o.id === shippingId);
   if (at < 0 || options.slice(at + 1).some((o) => !o.shippedAt)) return null;
   const prev = options[options.length - 1];
+  /* Each name tried is new, and each taken one is an option, so one more
+     try than there are options always finds a free name or proves none. */
   let name = nextSprintName(prev.name);
-  while (takenBy(options, name)) name = nextSprintName(name);
-  return { name, ...followOn(prev, cadence.length, today) };
+  for (let tries = 0; name && takenBy(options, name); tries++) {
+    name = tries < options.length ? nextSprintName(name) : null;
+  }
+  return name ? { name, ...followOn(prev, cadence.length, today) } : null;
 }
 
 /**
