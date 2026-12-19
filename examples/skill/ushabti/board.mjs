@@ -113,7 +113,7 @@ const DROPPED = ["UND_ERR_SOCKET", "UND_ERR_CLOSED", "ECONNRESET", "EPIPE"];
 
 function connectionDropped(err) {
   if (err?.status) return false;
-  if (err?.message === "terminated") return true;
+  if (err?.timedOut || err?.message === "terminated") return true;
   return DROPPED.includes(err?.cause?.code) || DROPPED.includes(err?.code);
 }
 
@@ -172,7 +172,7 @@ function isJson(text) {
   }
 }
 
-/** @typedef {Error & { gateway?: boolean; headers?: boolean; status?: number; data?: any; retryAfter?: string | null }} WireError */
+/** @typedef {Error & { gateway?: boolean; headers?: boolean; timedOut?: boolean; status?: number; data?: any; retryAfter?: string | null }} WireError */
 
 function gateway(message) {
   const error = /** @type {WireError} */ (new Error(message));
@@ -301,9 +301,38 @@ function gatewayHint() {
   return `It was sent ${names.join(", ")}: check their values or their expiry.`;
 }
 
+/**
+ * How long one board request may take, the answer's body included. A socket
+ * that died without a word, or a proxy that holds a request open, gives no
+ * error, and a watcher left running for days would wait on it for good. A
+ * request that times out is treated as a dropped connection: a read is sent
+ * once more, a write never. The stream is not one of these: it is open on
+ * purpose, and it has its own silence rule.
+ */
+const REQUEST_MS = Number(process.env.USHABTI_REQUEST_TIMEOUT_MS) || 60_000;
+
+/** @returns {WireError} */
+function timedOut() {
+  const error = /** @type {WireError} */ (new Error(`no answer in ${REQUEST_MS / 1000}s`));
+  error.timedOut = true;
+  return error;
+}
+
+/** One fetch and its whole body, under the request timeout. */
+async function fetchText(url, init) {
+  const signal = AbortSignal.timeout(REQUEST_MS);
+  try {
+    const res = await fetch(url, { ...init, signal });
+    return { res, text: await res.text() };
+  } catch (err) {
+    if (signal.aborted) throw timedOut();
+    throw err;
+  }
+}
+
 async function requestOnce(method, path, payload) {
   if (!TOKEN) fail("Set USHABTI_TOKEN. The owner issues one in Settings -> People, with Connect.");
-  const res = await fetch(BASE + path, {
+  const { res, text } = await fetchText(BASE + path, {
     method,
     redirect: "manual",
     headers: {
@@ -313,7 +342,6 @@ async function requestOnce(method, path, payload) {
     },
     body: payload === undefined ? undefined : JSON.stringify(payload),
   });
-  const text = await res.text();
   const stranger = notTheBoard(res, "api", text);
   if (stranger) throw stranger;
   const data = text ? JSON.parse(text) : null;
@@ -344,7 +372,7 @@ async function call(method, path, payload) {
  */
 async function trySend(method, path, payload) {
   try {
-    const res = await fetch(BASE + path, {
+    const { res, text } = await fetchText(BASE + path, {
       method,
       redirect: "manual",
       headers: {
@@ -355,7 +383,7 @@ async function trySend(method, path, payload) {
       body: payload === undefined ? undefined : JSON.stringify(payload),
     });
     // A gateway's 404 is not the run being over: read it as no answer at all.
-    if (notTheBoard(res, "api", await res.text())) return 0;
+    if (notTheBoard(res, "api", text)) return 0;
     return res.status;
   } catch {
     return 0;
@@ -1895,14 +1923,14 @@ finish and watch need an agent token.`);
     const fresh = {};
     for (const file of files) {
       try {
-        const res = await fetch(`${BASE}/skill/${file}`, {
+        const { res, text } = await fetchText(`${BASE}/skill/${file}`, {
           headers: headersFor(`${BASE}/skill/${file}`),
           redirect: "manual",
         });
         const stranger = notTheBoard(res, "file");
         if (stranger) fail(`${stranger.message} Nothing changed.`);
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-        fresh[file] = await res.text();
+        fresh[file] = text;
       } catch (err) {
         fail(`Could not fetch ${BASE}/skill/${file}: ${err.message}. Nothing changed.`);
       }
@@ -2351,8 +2379,10 @@ commands.watch = async function watch() {
     try {
       // The ids near the cursor go too: the overlap reads them again after a
       // restart, and a task that was already handled must not wake twice.
+      // Written beside and renamed over, so a crash mid-write keeps the old file.
+      const temporary = `${flags.state}.${process.pid}.new`;
       writeFileSync(
-        flags.state,
+        temporary,
         JSON.stringify({
           projectId,
           cursor,
@@ -2362,16 +2392,27 @@ commands.watch = async function watch() {
             : {}),
         }),
       );
+      renameSync(temporary, flags.state);
     } catch (err) {
       say(`could not write ${flags.state}: ${err.message}`);
     }
   };
 
   const saved = readState();
+  /* A cursor that is not a moment would throw on every pass, so it is
+     dropped, and the watcher starts from now. */
+  let savedCursor = saved?.projectId === projectId ? saved.cursor : undefined;
+  const savedAt = typeof savedCursor === "string" ? Date.parse(savedCursor) : NaN;
+  if (savedCursor != null && !Number.isFinite(savedAt)) {
+    say(`${flags.state} holds a cursor that is not a moment, so I start from now`);
+    savedCursor = undefined;
+  } else if (savedCursor != null) {
+    // The feed compares moments as text, so one written another way is put in its form.
+    savedCursor = new Date(savedAt).toISOString();
+  }
   let cursor =
-    saved?.projectId === projectId && saved.cursor
-      ? saved.cursor
-      : /** @type {Feed} */ (await call("GET", `/api/projects/${projectId}/activity`)).now;
+    savedCursor ??
+    /** @type {Feed} */ (await call("GET", `/api/projects/${projectId}/activity`)).now;
 
   /* Lines are read again across a small overlap, because two writes can
      commit out of the order of their clocks. The ids make that harmless. */
@@ -2551,12 +2592,16 @@ commands.watch = async function watch() {
     let why = null;
     let beatDue = Date.now() + 120_000;
     const deadline = Date.now() + timeout;
+    // A slow look must not overlap the next one: they would race on `why`.
+    let looking = false;
     const watcher = setInterval(async () => {
       if (why) return;
       if (Date.now() > deadline) {
         why = { status: "failed", log: `ran past --timeout, so the watcher stopped it` };
         return stop(child);
       }
+      if (looking) return;
+      looking = true;
       try {
         /** @type {RunAnswer} */
         const { run } = await request("GET", `/api/runs/${runId}`);
@@ -2575,6 +2620,8 @@ commands.watch = async function watch() {
         }
       } catch {
         // The board is away for a moment. The lease is there for longer.
+      } finally {
+        looking = false;
       }
     }, LOOK_MS);
 
