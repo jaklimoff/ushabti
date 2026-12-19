@@ -56,3 +56,40 @@ test("a board opened with no session carries the task and view to sign in", asyn
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(new RegExp(`/p/${projectId}\\?task=X-1$`));
 });
+
+test("the Inbox opened with no session comes back to the Inbox after sign in", async ({
+  page,
+}, testInfo) => {
+  const account = await register(page);
+  await page.context().clearCookies();
+
+  await page.goto("/inbox");
+  await page.waitForURL(/\/login\?next=/);
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/inbox");
+
+  await page.getByPlaceholder("you@example.com").fill(account.email);
+  await page.getByLabel("Your password").fill(account.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => url.pathname === "/inbox");
+  await page.screenshot({ path: testInfo.outputPath("seen-inbox-after-sign-in.png") });
+});
+
+test("an off-board page opened with no session carries its own path to sign in", async ({
+  page,
+}) => {
+  await register(page);
+  const projectId = await createProject(page, unique("Off board"));
+  await page.context().clearCookies();
+
+  for (const path of [
+    "/account",
+    "/projects",
+    "/lists/new",
+    `/p/${projectId}/archived`,
+    `/p/${projectId}/changelog?shown=40`,
+  ]) {
+    await page.goto(path);
+    await page.waitForURL(/\/login\?next=/);
+    expect(new URL(page.url()).searchParams.get("next")).toBe(path);
+  }
+});

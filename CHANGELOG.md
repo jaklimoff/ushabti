@@ -8,6 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- Signing in after your session ran out on the Inbox, Account, Projects, a list, the archive, the changelog or a project's settings brings you back to that page instead of Home.
 - Escape closes only the innermost thing that is open. A dropdown inside the selection bar's menu closes on its own and leaves the menu open, and a second Escape closes the menu.
 - `board.mjs watch` left running for days no longer hangs on a request the board never answers: each request gives up after a minute, and a read is asked once more. Its state file is written whole or not at all, and a saved cursor that is not a moment is dropped with a warning instead of failing every pass.
 - Save for everyone, pressed right after a filter change, now saves the filters on screen once. A change still on its way used to put the saved filters back into your own.

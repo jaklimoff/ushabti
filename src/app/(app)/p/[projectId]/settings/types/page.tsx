@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
+import { loginFor } from "@/lib/next-path";
 import { db } from "@/db";
 import { projects } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
@@ -21,9 +22,9 @@ export default async function TypesRedirect({
   params: Promise<{ projectId: string }>;
 }) {
   const user = await renderUser();
-  if (!user) redirect("/login");
-
   const { projectId } = await params;
+  if (!user) redirect(loginFor(`/p/${encodeURIComponent(projectId)}/settings/types`));
+
   try {
     await renderMembership(user.id, projectId);
   } catch (err) {
