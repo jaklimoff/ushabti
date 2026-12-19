@@ -6,7 +6,7 @@ vi.mock("next/headers", () => import("@/test/headers"));
 
 const { eq } = await import("drizzle-orm");
 const { db } = await import("@/db");
-const { agentTokens } = await import("@/db/schema");
+const { agentRunLog, agentRuns, agentTokens } = await import("@/db/schema");
 const { agent, api, backdateRun, board, join, ok, person, project, task } =
   await import("@/test/route");
 
@@ -267,6 +267,34 @@ describe("Agents on the board", () => {
       expect((await bot.api.get(`/api/projects/${p.id}/board`)).status).toBe(401);
     });
   }
+
+  it("an agent with an open run on another project is removed from this one", async () => {
+    const { bot, run, owner, project: b } = await running("Held on project B");
+    const a = await project(owner);
+    await join(a.id, bot, "member");
+
+    await ok(api(owner).del(`/api/projects/${a.id}/agents/${bot.id}`));
+
+    // The run on B is B's business: it stays open, and the agent still works there.
+    const [still] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
+    expect(still.endedAt).toBeNull();
+    expect((await bot.api.get(`/api/projects/${b.id}/board`)).status).toBe(200);
+  });
+
+  it("an agent with an open run on a deleted task is removed, and the run ends", async () => {
+    const { bot, run, owner, project: p, task: t } = await running("Deleted while held");
+    await ok(api(owner).del(`/api/tasks/${t.id}`));
+
+    await ok(api(owner).del(`/api/projects/${p.id}/agents/${bot.id}`));
+
+    const [ended] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
+    expect(ended).toMatchObject({ status: "lost", control: null });
+    expect(ended.endedAt).not.toBeNull();
+    const log = await db.select().from(agentRunLog).where(eq(agentRunLog.runId, run.id));
+    expect(log.map((l) => l.text)).toContain(
+      "the agent left the project, so the board closed the run",
+    );
+  });
 
   it("an agent may write the board but not take it apart", async () => {
     const { bot, owner, project: p, task: t } = await running("The agent works on this");

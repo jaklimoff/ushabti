@@ -15,13 +15,14 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { db } from "@/db";
-import { activity, agentRunLog, agentRunSteps, agentRuns, tasks, users } from "@/db/schema";
+import { activity, agentRunLog, agentRunSteps, agentRuns, users } from "@/db/schema";
 import { logActivityIn } from "./activity";
 import { sweepUnready } from "./attachment-rows";
 import { readId } from "./api";
 import { HttpError } from "./auth";
 import { publish } from "./events";
 import type { Tx } from "./queries";
+import { ON_A_TASK_YOU_CAN_SEE } from "./run-visible";
 import { lostBy, REPORT_LEASE_MS, stoppedAnswering, WAITING_STATUSES } from "./run-state";
 import type {
   AgentRunDTO,
@@ -283,21 +284,8 @@ async function shapeMany(rows: RunRow[]): Promise<AgentRunDTO[]> {
   return rows.map((row) => shape(row, stepsByRun.get(row.id) ?? [], newestLog.get(row.id) ?? null));
 }
 
-/**
- * A run on a task somebody can still see.
- *
- * A deleted task keeps its open run — the row is only marked, and a put back
- * has to give the work back with everything else. But nothing draws that run:
- * there is no card, and the lease leaves it open for up to half an hour. Read
- * without this, the board would carry a run nobody can reach and `me` would
- * count it, both saying an agent is busy with a task that is not there.
- *
- * It is an `EXISTS` rather than a join, because the answer wants no column of
- * `tasks` and a join would have to be kept out of `runColumns` by hand.
- *
- * It is exported so a test can read the rule without a database.
- */
-export const ON_A_TASK_YOU_CAN_SEE = sql`exists (select 1 from ${tasks} where ${tasks.id} = ${agentRuns.taskId} and ${tasks.deletedAt} is null)`;
+/* The rule lives in `run-visible.ts`; the run reads and their tests ask it here. */
+export { ON_A_TASK_YOU_CAN_SEE };
 
 /** The lease of every open run in these projects, in one statement. */
 export async function sweepLostIn(projectIds: string[]): Promise<void> {
