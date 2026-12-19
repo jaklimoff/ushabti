@@ -87,6 +87,23 @@ describe("markdownHtml", () => {
     expect(bare.textContent).toBe("https://evil.example/x.png");
   });
 
+  it("draws an image of any other scheme as its words and no link", () => {
+    const box = drawn(
+      markdownHtml(
+        '<img src="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==" alt="a page">\n\n<img src="data:image/png;base64,iVBORw0KGgo=">\n\n<img src="HTTP://ok.example/a.png" alt="up">',
+        null,
+        null,
+      ),
+    );
+    expect(box.querySelector("img")).toBeNull();
+    const a = box.querySelectorAll("a");
+    expect(a).toHaveLength(1);
+    expect(a[0].getAttribute("href")).toBe("HTTP://ok.example/a.png");
+    expect(box.textContent).toContain("a page");
+    expect(box.textContent).toContain("data:image/png;base64,iVBORw0KGgo=");
+    expect(box.innerHTML).not.toContain('href="data:');
+  });
+
   it("draws an image of this board, plain or sized", () => {
     const box = drawn(
       markdownHtml(

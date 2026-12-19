@@ -44,15 +44,17 @@ function newMark(): string {
 }
 
 /*
- * An image of another site, as a link to it. DOMPurify has read the address.
- * One already inside a link becomes its words, since a link in a link
- * would split the outer one when the page parses it.
+ * An image of another site, as a link to it. One already inside a link
+ * becomes its words, since a link in a link would split the outer one when
+ * the page parses it. So does one whose address is not a web address:
+ * DOMPurify lets `data:` through on an image, `data:text/html` too, and a
+ * link must not carry it.
  */
 function asLink(img: Element) {
   const src = img.getAttribute("src");
   const alt = img.getAttribute("alt")?.trim();
   const doc = img.ownerDocument;
-  if (!src || img.parentElement?.closest("a")) {
+  if (!src || !isWebAddress(src) || img.parentElement?.closest("a")) {
     img.replaceWith(doc.createTextNode(alt || src || ""));
     return;
   }
@@ -60,6 +62,16 @@ function asLink(img: Element) {
   a.setAttribute("href", src);
   a.textContent = alt || src;
   img.replaceWith(a);
+}
+
+/* A relative address stays one of this site, so it resolves against a web base. */
+function isWebAddress(src: string): boolean {
+  try {
+    const { protocol } = new URL(src, "https://base.invalid/");
+    return protocol === "https:" || protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 function sanitise(html: string, own: string): string {

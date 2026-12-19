@@ -8,6 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- An image of another site in a description or a comment becomes a link only when its address is http or https. Any other address, such as `data:`, is drawn as the image's alt text, or as its address in plain words.
 - Shipping a sprint whose name ends in a very long number now makes the next one with that number plus one. When no next name fits, the ship still finishes and makes no new sprint, instead of hanging.
 - An option, person or task id sent in upper case now lands on that option, person or task, instead of leaving the task under No value. Ids already stored in upper case are lower-cased by a migration.
 - Opening another task while a checklist item is being added or edited no longer carries the draft or the open item to the new task, so nothing is posted to the wrong one. Its past runs and the comment box start fresh too.
