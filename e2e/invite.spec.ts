@@ -81,6 +81,11 @@ test.describe("Invites", () => {
     await expect(page.getByText("It works once, for 7 days.")).toBeVisible();
     const row = page.getByTestId("invite-row").filter({ hasText: email });
     await expect(row.getByText("invited")).toBeVisible();
+    // The invite wears the palette's grey, filled, with ink worked out from it.
+    const face = row.locator("[data-face]");
+    await expect(face).toHaveCSS("background-color", "rgb(139, 143, 152)");
+    await expect(face).toHaveCSS("color", "rgb(246, 248, 250)");
+    await face.screenshot({ path: testInfo.outputPath("seen-invite-face.png") });
 
     const token = link.split("/invite/")[1];
     const stored = await inDatabase(async (client) => {
