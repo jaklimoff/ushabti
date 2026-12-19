@@ -1,7 +1,15 @@
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { previewContextFor } from "../live-context";
-import { focusIs, livePreview, openAt, pieces, previewContext, type Piece } from "../live-markdown";
+import {
+  focusIs,
+  linkAt,
+  livePreview,
+  openAt,
+  pieces,
+  previewContext,
+  type Piece,
+} from "../live-markdown";
 import type { TaskLinks } from "../task-keys";
 import type { FileFacts } from "../uploads";
 
@@ -104,6 +112,13 @@ describe("live preview", () => {
     // Another address stays words, as `![]()` does.
     const outside = `<img src="https://evil.example/x.png" width="240">`;
     expect(away(outside).text.trim()).toBe(outside);
+  });
+
+  it("draws an image whose name reads as a mail address", () => {
+    // "14@2x.png" is mail to the autolinker, and it is not the address.
+    expect(away(`![Shot at 18.28.14@2x.png](/api/attachments/${FILE})`).text.trim()).toBe(
+      `<img /api/attachments/${FILE}>`,
+    );
   });
 
   it("fetches no file at all when the page told it nothing", () => {
@@ -286,6 +301,17 @@ describe("live preview", () => {
       expect(at("see [the docs](https://x.y/z) now", "docs").target).toEqual({
         href: "https://x.y/z",
       });
+    });
+
+    it("opens a link's address when its words hold an address too", () => {
+      const doc = "see [mail a@b.co](https://x.y/z) now";
+      expect(at(doc, "mail").target).toEqual({ href: "https://x.y/z" });
+      const state = EditorState.create({
+        doc: `${doc}\n\n`,
+        selection: EditorSelection.cursor(doc.length + 2),
+        extensions: [livePreview(), previewContext.of(previewContextFor([], null))],
+      });
+      expect(linkAt(state, doc.indexOf("mail"))?.end).toBe(doc.indexOf(") now"));
     });
 
     it("draws a bare address as a link that opens", () => {

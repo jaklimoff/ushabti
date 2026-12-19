@@ -279,7 +279,7 @@ export function pieces(state: EditorState): Piece[] {
         if (marks.length >= 2) {
           out.push({ kind: "hide", from: marks[0].from, to: marks[0].to });
           out.push({ kind: "hide", from: marks[1].from, to });
-          const url = node.node.getChild("URL");
+          const url = addressOf(node.node);
           const href = url ? doc.sliceString(url.from, url.to).replace(/^<(.*)>$/, "$1") : "";
           if (href && marks[1].from > marks[0].to)
             out.push({ kind: "open", from: marks[0].to, to: marks[1].from, target: { href } });
@@ -288,7 +288,7 @@ export function pieces(state: EditorState): Piece[] {
         return;
       }
       if (name === "Image") {
-        const url = node.node.getChild("URL");
+        const url = addressOf(node.node);
         const src = url ? doc.sliceString(url.from, url.to) : "";
         const look = quiet(from, to) ? context.fileAt(src) : null;
         if (look?.kind === "image") {
@@ -428,11 +428,22 @@ export function linkAt(state: EditorState, pos: number): DrawnLink | null {
    whole Image. A key and a bare address are their own address. */
 type SyntaxNode = ReturnType<typeof syntaxTree>["topNode"];
 
+/**
+ * The address of a link or an image: the URL behind its "](". The words may
+ * hold a URL of their own, as "18.28.14@2x.png" in a screenshot's name reads
+ * as mail, and that one is no address.
+ */
+function addressOf(node: SyntaxNode): SyntaxNode | null {
+  const close = node.getChildren("LinkMark")[1];
+  if (!close) return null;
+  return node.getChildren("URL").find((url) => url.from >= close.to) ?? null;
+}
+
 function addressEnd(state: EditorState, name: string, p: { from: number; to: number }): number {
   const start = name === "Link" ? p.from - 1 : p.from;
   for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(p.from, 1); n; n = n.parent) {
     if (n.name !== name || n.from !== start) continue;
-    return n.getChild("URL")?.to ?? n.to;
+    return addressOf(n)?.to ?? n.to;
   }
   return p.to;
 }
