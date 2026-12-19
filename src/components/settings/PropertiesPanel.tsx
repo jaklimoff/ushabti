@@ -715,13 +715,59 @@ function DonePanel({ property, canEdit }: { property: PropertyDTO; canEdit: bool
 }
 
 /*
+ * The off question of the releases or the sprints, with how many tasks keep
+ * a value, counted by the server over the whole project: Settings reads only
+ * a preview of the tasks, so a count of those names a wrong number. It is
+ * asked when the switch is pressed, as the delete row's count is. Until it
+ * arrives, or if it fails, the question names no task number. An answer that
+ * lands after Cancel, or after a second press, is dropped.
+ */
+function useOffQuestion(property: PropertyDTO) {
+  const off = useConfirm();
+  const [holders, setHolders] = useState<number | null>(null);
+  const asked = useRef(0);
+
+  async function ask() {
+    const mine = ++asked.current;
+    setHolders(null);
+    off.ask();
+    try {
+      const answer = await api.get<{ values: number }>(`/api/properties/${property.id}/count`);
+      if (asked.current === mine && typeof answer.values === "number") setHolders(answer.values);
+    } catch {
+      /* The question stays, with no number: off deletes nothing, so it can
+         be answered without one. */
+    }
+  }
+
+  function answered() {
+    asked.current++;
+    setHolders(null);
+  }
+
+  return {
+    asking: off.asking,
+    holders,
+    ask: () => void ask(),
+    confirm: (then: () => void) => {
+      answered();
+      off.confirm(then);
+    },
+    cancel: () => {
+      answered();
+      off.cancel();
+    },
+  };
+}
+
+/*
  * The releases, said on the property that is them. Off asks first in real
  * numbers, because a person who reads only "turn off?" fears for the data,
  * and then clears the pointer and nothing else.
  */
 function ReleasesPanel({ property, canEdit }: { property: PropertyDTO; canEdit: boolean }) {
   const { data, send, refresh, notify } = useBoard();
-  const off = useConfirm();
+  const off = useOffQuestion(property);
   const [sending, setSending] = useState(false);
 
   async function turnOff() {
@@ -740,7 +786,7 @@ function ReleasesPanel({ property, canEdit }: { property: PropertyDTO; canEdit: 
   if (canEdit && off.asking)
     return (
       <ConfirmRow
-        question={offQuestion("release", property, data.tasks, data.views)}
+        question={offQuestion("release", property, off.holders, data.views)}
         confirmLabel="Yes, turn off"
         onConfirm={() => off.confirm(() => void turnOff())}
         onCancel={off.cancel}
@@ -764,7 +810,7 @@ function ReleasesPanel({ property, canEdit }: { property: PropertyDTO; canEdit: 
  */
 function SprintsPanel({ property, canEdit }: { property: PropertyDTO; canEdit: boolean }) {
   const { data, send, refresh, notify } = useBoard();
-  const off = useConfirm();
+  const off = useOffQuestion(property);
   const [sending, setSending] = useState(false);
 
   async function turnOff() {
@@ -783,7 +829,7 @@ function SprintsPanel({ property, canEdit }: { property: PropertyDTO; canEdit: b
   if (canEdit && off.asking)
     return (
       <ConfirmRow
-        question={offQuestion("sprint", property, data.tasks, data.views)}
+        question={offQuestion("sprint", property, off.holders, data.views)}
         confirmLabel="Yes, turn off"
         onConfirm={() => off.confirm(() => void turnOff())}
         onCancel={off.cancel}

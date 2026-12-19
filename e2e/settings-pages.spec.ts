@@ -144,12 +144,30 @@ test.describe("Settings pages", () => {
     await tiles.nth(2).getByRole("button", { name: "Use releases" }).click();
     await expect(tiles.nth(2)).not.toContainText("Not set");
 
+    /* Ten tasks hold a release: more than the few Settings reads, so the
+       number in the question is the server's. */
+    const before = await (await page.request.get(`/api/projects/${projectId}/board`)).json();
+    const releaseBy: string = before.project.releaseBy;
+    const { option } = await (
+      await page.request.post(`/api/properties/${releaseBy}/options`, { data: { name: "1.0" } })
+    ).json();
+    for (let i = 1; i <= 10; i++) {
+      const made = await page.request.post(`/api/projects/${projectId}/tasks`, {
+        data: { title: `Shipped ${i}`, values: { [releaseBy]: option.id } },
+      });
+      expect(made.status()).toBe(201);
+    }
+    await page.reload();
+
     /* Off is on the property that is the releases, and it asks first. */
     const releases = page.getByRole("group", { name: "The releases" });
     await expect(page.getByText("Ship and the changelog read it.")).toBeVisible();
     await releases.getByRole("button", { name: "Turn off the releases" }).click();
     const question = page.getByRole("alertdialog");
-    await expect(question).toHaveAttribute("aria-label", /^Turn releases off\? Nothing is deleted/);
+    await expect(question).toHaveAttribute(
+      "aria-label",
+      /^Turn releases off\? Nothing is deleted: .*, 10 tasks keep their release, /,
+    );
     await page.screenshot({ path: testInfo.outputPath("seen-releases-off.png"), fullPage: true });
     await question.getByRole("button", { name: "Yes, turn off" }).click();
     await expect(tiles.nth(2)).toContainText("Not set");

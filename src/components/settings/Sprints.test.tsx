@@ -70,8 +70,11 @@ function withSprints(data: BoardData, options = ["Sprint 1", "Sprint 2"]): Prope
 
 describe("Use sprints and the releases", () => {
   /* The server makes the property; the next read of the board finds it. */
-  function turning(data: BoardData): Answer {
+  function turning(data: BoardData, holders = 0): Answer {
     return ({ method, path }) => {
+      /* The server counts over the whole project; the preview holds a few. */
+      if (method === "GET" && /^\/api\/properties\/[^/]+\/count$/.test(path))
+        return { body: { values: holders } };
       if (method === "POST" && path.endsWith("/sprints")) {
         data.project.sprintBy = withSprints(data).id;
         return { status: 201, body: {} };
@@ -119,7 +122,7 @@ describe("Use sprints and the releases", () => {
         filters: { rules: [{ propertyId: sprint.id, op: "is", values: ["__none__"] }] },
       },
     );
-    const { sent } = await renderWithBoard(<PropertiesPanel />, data, turning(data));
+    const { sent } = await renderWithBoard(<PropertiesPanel />, data, turning(data, 12));
     const role = page.getByRole("group", { name: "The sprints" });
     const toggle = role.getByRole("button", { name: "Turn off the sprints" });
     await expect.element(role.getByText("Sprint is the sprints.")).toBeVisible();
@@ -137,7 +140,7 @@ describe("Use sprints and the releases", () => {
       .element(question)
       .toHaveAttribute(
         "aria-label",
-        "Turn sprints off? Nothing is deleted: Sprint keeps its 2 sprints, 1 task keeps its sprint, and 2 views stay.",
+        "Turn sprints off? Nothing is deleted: Sprint keeps its 2 sprints, 12 tasks keep their sprint, and 2 views stay.",
       );
     await question.getByRole("button", { name: "Cancel" }).click();
     await expect.element(toggle).toBeVisible();
@@ -195,6 +198,62 @@ describe("Use sprints and the releases", () => {
     await gone(page.getByRole("group", { name: "The releases" }));
     await expect.element(tile.getByRole("button", { name: "Use releases" })).toBeVisible();
     expect(data.project.releaseBy).toBeNull();
+  });
+
+  /* Settings reads a preview of the tasks, so the number is the server's,
+     over the whole project, and the question names none until it lands. */
+  test("off counts every task that holds a release, and names no number until it knows", async () => {
+    const data = newProject();
+    const release = withSprints(data, ["1.0"]);
+    release.name = "Release";
+    release.type = "select";
+    release.config = { dated: true };
+    data.project.releaseBy = release.id;
+    withTask(data, "The one in the preview", { Release: "1.0" });
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    await renderWithBoard(<PropertiesPanel />, data, turning(data, 10), {
+      hold: ({ method, path }) =>
+        method === "GET" && path === `/api/properties/${release.id}/count` ? held : undefined,
+    });
+    await page
+      .getByRole("group", { name: "The releases" })
+      .getByRole("button", { name: "Turn off the releases" })
+      .click();
+    const question = page.getByRole("alertdialog");
+    await expect
+      .element(question)
+      .toHaveAttribute(
+        "aria-label",
+        "Turn releases off? Nothing is deleted: Release keeps its 1 release, and 0 views stay.",
+      );
+    letGo();
+    await expect
+      .element(question)
+      .toHaveAttribute(
+        "aria-label",
+        "Turn releases off? Nothing is deleted: Release keeps its 1 release, 10 tasks keep their release, and 0 views stay.",
+      );
+  });
+
+  test("off names no number when the count fails", async () => {
+    const data = newProject();
+    const release = withSprints(data, ["1.0"]);
+    release.name = "Release";
+    release.type = "select";
+    release.config = { dated: true };
+    data.project.releaseBy = release.id;
+    await renderWithBoard(<PropertiesPanel />, data, ({ method, path }) =>
+      method === "GET" && path.endsWith("/count") ? { status: 500, body: {} } : undefined,
+    );
+    await page.getByRole("button", { name: "Turn off the releases" }).click();
+    await expect
+      .element(page.getByRole("alertdialog"))
+      .toHaveAttribute(
+        "aria-label",
+        "Turn releases off? Nothing is deleted: Release keeps its 1 release, and 0 views stay.",
+      );
+    await expect.element(page.getByRole("button", { name: "Yes, turn off" })).toBeEnabled();
   });
 
   test("a member reads the releases row with no Turn off, and Project has no plan switch", async () => {
