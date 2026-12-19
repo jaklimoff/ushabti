@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/client";
+import { NOBODY } from "@/lib/colors";
 import { emailedLine } from "@/lib/emailed";
 import { INVITE_DAYS } from "@/lib/invite-link";
 import { editedText } from "@/lib/leave";
@@ -508,7 +509,7 @@ function InviteRow({
   return (
     <Row data-testid="invite-row" className={styles.memberRow}>
       <span className={styles.memberFace}>
-        <Avatar name={invite.email} color="var(--text-muted)" size={32} />
+        <Avatar name={invite.email} color={NOBODY} size={32} />
       </span>
       <span className={styles.memberWho}>
         <span className={styles.memberMail}>{invite.email}</span>
