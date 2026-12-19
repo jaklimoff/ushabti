@@ -386,6 +386,30 @@ type Store = {
   deleteProperty: (propertyId: string) => Promise<void>;
 };
 
+/** A Save for everyone that was pressed, and what it moves to the view. */
+type Promote = { id: string; rules: FilterRule[]; sort: ViewSort | null; moved: boolean };
+
+/* A rule is the same rule when it reads the same: the lens is put whole, so a
+   rule made before the press arrives as a copy as often as the object. */
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A lens with the rules and the order that promotes which went through moved. */
+function withoutMoved(
+  promotes: Promote[],
+  rules: FilterRule[],
+  sort: ViewSort | null,
+): { rules: FilterRule[]; sort: ViewSort | null } {
+  let left = { rules, sort };
+  for (const p of promotes) {
+    if (!p.moved) continue;
+    left = {
+      rules: left.rules.filter((rule) => !p.rules.some((m) => sameJson(m, rule))),
+      sort: p.sort && sameJson(p.sort, left.sort) ? null : left.sort,
+    };
+  }
+  return left;
+}
+
 /** The parts of a task patch that an archived task still carries. */
 function archivedPart(patch: Partial<TaskDTO>): Partial<ArchivedTaskDTO> {
   const next: Partial<ArchivedTaskDTO> = {};
@@ -1764,6 +1788,10 @@ export function BoardProvider({
    * away.
    */
   const lensLine = useRef<Promise<unknown>>(Promise.resolve());
+  /* The promotes pressed and not yet answered. A lens write made while one is
+     out was made from a screen that still showed the rules it moves, so it
+     leaves those out once the promote has gone through. */
+  const promotes = useRef<Promote[]>([]);
   const putLens = useCallback(
     async (
       id: string,
@@ -1772,6 +1800,7 @@ export function BoardProvider({
       lensWidths: ColumnWidths,
       lensBoardWidth: number,
     ) => {
+      const behind = promotes.current.filter((p) => p.id === id);
       setData((current) => ({
         ...current,
         views: current.views.map((v) =>
@@ -1781,20 +1810,29 @@ export function BoardProvider({
       /* One at a time, in the order they were made. A slider walked with the
          arrows puts a lens a key, and two puts in flight can land the wrong
          way round and keep a width the screen has already left. */
+      /* The write is out from the moment it is drawn, not from when its turn
+         comes: a read that lands while it waits in the line, as the one a
+         promote asks for does, would draw the lens without it. */
+      const done = writes.begin();
       const turn = lensLine.current.then(() =>
         guarded(async () => {
+          const left = withoutMoved(behind, rules, lensSort);
           await tracked.put(`/api/views/${id}/lens`, {
-            filters: { rules },
-            sort: lensSort,
+            filters: { rules: left.rules },
+            sort: left.sort,
             widths: lensWidths,
             board: { width: lensBoardWidth },
           });
         }),
       );
       lensLine.current = turn.catch(() => undefined);
-      await turn;
+      try {
+        await turn;
+      } finally {
+        done();
+      }
     },
-    [guarded, tracked],
+    [guarded, tracked, writes],
   );
 
   const setLens = useCallback<Store["setLens"]>(
@@ -1825,14 +1863,44 @@ export function BoardProvider({
     const clash = clashOf(view.filters, view.lens, data.properties);
     if (clash) return notify(clashSaid(clash));
 
-    await guarded(async () => {
-      await tracked.post(`/api/views/${id}/lens/promote`);
-      /* The board comes back from the server rather than being worked out
-         here. The joining is the same, but a set made before the write would
-         be written over a board that arrived while the write was in flight.
-         Nothing flashes, because this write already waited for its answer. */
-      await refresh();
-    });
+    /* It takes its place on the lens line, so it goes out after every lens
+       write made before it, and the route moves the rules this screen shows
+       rather than the ones that had reached the server. */
+    const promote: Promote = { id, rules: view.lens.rules, sort: view.lensSort, moved: false };
+    promotes.current = [...promotes.current, promote];
+    const turn = lensLine.current.then(() =>
+      guarded(async () => {
+        await tracked.post(`/api/views/${id}/lens/promote`);
+        promote.moved = true;
+        /* What the route just did, said here as well, from the board as it is
+           now: a lens write made after this press reads the view it draws,
+           and a view that still held the moved rules in its lens would put
+           them back. The board then comes back from the server, which says
+           it again. Nothing flashes, because this write waited for its
+           answer. */
+        setData((current) => ({
+          ...current,
+          views: current.views.map((v) => {
+            if (v.id !== id) return v;
+            const left = withoutMoved([promote], v.lens.rules, v.lensSort);
+            return {
+              ...v,
+              filters: mergeFilters(v.filters, { rules: promote.rules }),
+              sort: promote.sort ?? v.sort,
+              lens: { rules: left.rules },
+              lensSort: left.sort,
+            };
+          }),
+        }));
+        await refresh();
+      }),
+    );
+    lensLine.current = turn.catch(() => undefined);
+    try {
+      await turn;
+    } finally {
+      promotes.current = promotes.current.filter((p) => p !== promote);
+    }
   }, [data.properties, guarded, notify, refresh, tracked, view]);
 
   /* Clear takes away what narrows and orders the screen. The widths, of a

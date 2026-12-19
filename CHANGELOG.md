@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- Save for everyone, pressed right after a filter change, now saves the filters on screen once. A change still on its way used to put the saved filters back into your own.
+
 ## 0.84.0 — 2026-12-19
 
 - A pending invite in Settings → People now wears a solid grey avatar, with initials as easy to read as a member's. Its circle used to be see-through, with white letters floating on the page.
