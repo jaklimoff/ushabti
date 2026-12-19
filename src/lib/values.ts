@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { projectMembers, projects, properties, propertyOptions, tasks } from "@/db/schema";
 import { readId } from "./api";
-import { isId } from "./ids";
+import { isId, lowerId } from "./ids";
 import { HttpError } from "./auth";
 import { DAY_RANGE_SAID, inDayRange } from "./day-range";
 import type { PropertyType, TaskValue } from "./types";
@@ -18,7 +18,7 @@ export type PropertyRow = {
 };
 
 export async function loadProperty(propertyId: string): Promise<PropertyRow> {
-  readId(propertyId, "property");
+  const id = readId(propertyId, "property");
   const [row] = await db
     .select({
       id: properties.id,
@@ -27,7 +27,7 @@ export async function loadProperty(propertyId: string): Promise<PropertyRow> {
       type: properties.type,
     })
     .from(properties)
-    .where(eq(properties.id, propertyId))
+    .where(eq(properties.id, id))
     .limit(1);
   if (!row) throw new HttpError(404, "Property not found.");
   return { ...row, type: row.type as PropertyType };
@@ -53,13 +53,14 @@ export async function coerceValue(
     case "iteration":
     case "select": {
       if (typeof raw !== "string") throw new HttpError(400, `${prop.name} needs one option.`);
-      await assertOptions(prop.id, [raw]);
-      return raw;
+      const id = lowerId(raw);
+      await assertOptions(prop.id, [id]);
+      return id;
     }
     case "multi_select": {
       if (!Array.isArray(raw)) throw new HttpError(400, `${prop.name} needs a list of options.`);
       tooMany(prop, raw);
-      const ids = raw.filter((v): v is string => typeof v === "string");
+      const ids = raw.filter((v): v is string => typeof v === "string").map(lowerId);
       if (ids.length) await assertOptions(prop.id, ids);
       return Array.from(new Set(ids));
     }
@@ -67,13 +68,14 @@ export async function coerceValue(
       if (typeof raw !== "string") throw new HttpError(400, `${prop.name} needs one member.`);
       /* Asked of the database, a word that is no id is an error and not an answer. */
       if (!isId(raw)) throw new HttpError(400, "That person is not a member of this project.");
+      const userId = lowerId(raw);
       const rows = await db
         .select({ userId: projectMembers.userId })
         .from(projectMembers)
-        .where(and(eq(projectMembers.projectId, prop.projectId), eq(projectMembers.userId, raw)))
+        .where(and(eq(projectMembers.projectId, prop.projectId), eq(projectMembers.userId, userId)))
         .limit(1);
       if (!rows.length) throw new HttpError(400, "That person is not a member of this project.");
-      return raw;
+      return userId;
     }
     case "number": {
       const n = typeof raw === "number" ? raw : Number(raw);
@@ -124,11 +126,11 @@ async function assertTasks(
 ): Promise<string[]> {
   if (!Array.isArray(raw)) throw new HttpError(400, `${prop.name} needs a list of tasks.`);
   tooMany(prop, raw);
-  const ids = Array.from(new Set(raw));
-  if (ids.some((id) => self.includes(id as string))) {
+  if (!raw.every(isId)) throw new HttpError(400, "That task is not in this project.");
+  const ids = Array.from(new Set(raw.map(lowerId)));
+  if (ids.some((id) => self.some((own) => lowerId(own) === id))) {
     throw new HttpError(400, "A task cannot point at itself.");
   }
-  if (!ids.every(isId)) throw new HttpError(400, "That task is not in this project.");
   if (!ids.length) return [];
   const rows = await db
     .select({ id: tasks.id, projectId: tasks.projectId, deletedAt: tasks.deletedAt })

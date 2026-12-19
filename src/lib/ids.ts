@@ -30,3 +30,12 @@ export function isId(value: unknown): value is string {
 export function notAnId(what: string): string {
   return `That is not a ${what} id.`;
 }
+
+/**
+ * The one form an id is kept in. A uuid column reads either case, but a value
+ * is jsonb and every reader of it compares text, so an option id stored in
+ * upper case names no option at all.
+ */
+export function lowerId(value: string): string {
+  return value.toLowerCase();
+}

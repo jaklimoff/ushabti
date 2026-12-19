@@ -8,6 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- An option, person or task id sent in upper case now lands on that option, person or task, instead of leaving the task under No value. Ids already stored in upper case are lower-cased by a migration.
 - Opening another task while a checklist item is being added or edited no longer carries the draft or the open item to the new task, so nothing is posted to the wrong one. Its past runs and the comment box start fresh too.
 - Escape on a question in the task panel puts the question away and keeps the panel open, so an edit in progress is not lost.
 - An agent can be removed from a project while it works on a task in another project, or on a task here that was deleted. A run on a deleted task ends with the remove. A run on a task here that still stands still refuses it.

@@ -1,4 +1,4 @@
-import { isId } from "./ids";
+import { isId, lowerId } from "./ids";
 import type { PropertyType, TaskValue } from "./types";
 import { errorText } from "./error-text";
 
@@ -41,7 +41,9 @@ export function readTaskIds(raw: unknown): IdsRead {
   if (raw.some((id) => !isId(id))) {
     return { ok: false, said: "Name the tasks as a list of ids." };
   }
-  const ids = Array.from(new Set(raw as string[]));
+  /* Lower case, so an id sent in upper case is the one task and matches the
+     rows the database answers with. */
+  const ids = Array.from(new Set((raw as string[]).map(lowerId)));
   if (ids.length === 0) return { ok: false, said: "Name at least one task." };
   if (ids.length > BULK_LIMIT) {
     /* Neither "set" nor "archive": two routes print this one sentence, and a
