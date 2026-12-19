@@ -10,6 +10,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 - Opening another task while a checklist item is being added or edited no longer carries the draft or the open item to the new task, so nothing is posted to the wrong one. Its past runs and the comment box start fresh too.
 - Escape on a question in the task panel puts the question away and keeps the panel open, so an edit in progress is not lost.
+- Turn releases off and Turn sprints off now count every task in the project that holds one, archived ones too, instead of the few Settings previews. The number appears once the count arrives.
 
 ## 0.83.0 — 2026-12-16
 
