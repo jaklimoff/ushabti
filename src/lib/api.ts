@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { HttpError, PERSONAL_REFUSAL, requireActor, requireMembership, requireUser } from "./auth";
 import { forgetChangelog } from "./changelog-shelf";
 import { publish, type BoardEvent } from "./events";
-import { isId, notAnId } from "./ids";
+import { isId, lowerId, notAnId } from "./ids";
 import {
   AGENT_ACT_WORDS,
   agentMay,
@@ -237,7 +237,8 @@ export function optionalStr(
  */
 export function readId(value: unknown, what: string): string {
   if (!isId(value)) throw new HttpError(400, notAnId(what));
-  return value;
+  /* One form, so a route that compares or stores the id needs no second. */
+  return lowerId(value);
 }
 
 /**
