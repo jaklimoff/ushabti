@@ -1133,7 +1133,10 @@ export function TaskPanel({
                 onError={notify}
               />
 
+              {/* Keyed by the task, so a draft or an open item stays on the
+                  task it was typed on. */}
               <Checklist
+                key={`checklist-${taskId}`}
                 taskId={taskId}
                 items={detail?.checklist ?? []}
                 loading={!detail && !unread}
@@ -1177,6 +1180,7 @@ export function TaskPanel({
 
               {detail && shownTab === "comments" && (
                 <Comments
+                  key={`comments-${taskId}`}
                   taskId={taskId}
                   detail={detail}
                   files={files}
@@ -1221,7 +1225,7 @@ export function TaskPanel({
                     />
                   )}
                   {pastRuns.length > 0 && (
-                    <PastRuns taskId={taskId} runs={pastRuns} total={pastRunsTotal} />
+                    <PastRuns key={taskId} taskId={taskId} runs={pastRuns} total={pastRunsTotal} />
                   )}
                 </>
               )}

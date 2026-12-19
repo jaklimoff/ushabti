@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- Opening another task while a checklist item is being added or edited no longer carries the draft or the open item to the new task, so nothing is posted to the wrong one. Its past runs and the comment box start fresh too.
+
 ## 0.83.0 — 2026-12-16
 
 - A task key in a description, a comment or the search pane reads as a chip with the task's title and its card's colour, so you see what it is without opening it. A task that is over is struck through, and an archived one says so. On the line you are typing in, the key stays plain.

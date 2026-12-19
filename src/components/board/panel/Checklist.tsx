@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useRef, useState } from "react";
+import { Fragment, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/client";
 import { editedText } from "@/lib/leave";
 import { checklistField } from "@/lib/presence";
@@ -37,6 +37,16 @@ export function Checklist({
   const [editingId, setEditingId] = useState<string | null>(null);
   useSayField(editingId ? checklistField(editingId) : null, inField);
   const editBox = useRef<HTMLInputElement>(null);
+  /* The panel draws a new list when another task opens. A browser can blur
+     the box as it is taken away, and a draft posted then would land on a
+     task nobody is looking at. The cleanup runs before the box goes. */
+  const gone = useRef(false);
+  useLayoutEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
   /* Only what this tab typed may be written back, as everywhere else. */
   const [typed, setTyped] = useState(false);
   /* The words the open box started from. The box holds its own words and
@@ -231,6 +241,7 @@ export function Checklist({
             placeholder="What has to be true?"
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => {
+              if (gone.current) return;
               const text = draft.trim();
               setDraft("");
               setAdding(false);
