@@ -7,7 +7,7 @@ import { body, broadcast, clientIdOf, guard, humanOnly, json, route } from "@/li
 import { columnIdForValue } from "@/lib/board";
 import { onBoardSaid, readArchiveAsk } from "@/lib/bulk";
 import type { TaskValue } from "@/lib/types";
-import { coerceValue, loadProperty } from "@/lib/values";
+import { coerceValue, loadProperty, type PropertyRow } from "@/lib/values";
 import type { Tx } from "@/lib/queries";
 import { HttpError } from "@/lib/auth";
 
@@ -42,12 +42,19 @@ export const POST = route<Ctx>(async (req, ctx) => {
 
   /* The column is read once to know which rows to hold, and again once they
      are held: a card dragged out of the column, or a task deleted, in the
-     moment between the two stays where it is and gets no line. */
-  const asked =
-    read.ask.kind === "tasks"
-      ? await namedTasks(projectId, read.ask.ids)
-      : await columnTasks(db, projectId, read.ask.propertyId, read.ask.value);
+     moment between the two stays where it is and gets no line. The property
+     and its value are read only here, before the transaction: inside it
+     every query goes through the one connection it holds, or a busy pool
+     keeps it waiting for a second one. */
   const ask = read.ask;
+  let column: Column | null = null;
+  let asked: string[];
+  if (ask.kind === "tasks") {
+    asked = await namedTasks(projectId, ask.ids);
+  } else {
+    column = await readColumn(projectId, ask.propertyId, ask.value);
+    asked = await columnTasks(db, projectId, column);
+  }
 
   /* One statement, and it names the state it changes from, exactly as
      archiving one task does. Only a row that really moved comes back, so a
@@ -63,12 +70,10 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const { archived, ring } = asked.length
     ? await db.transaction(async (tx) => {
         await lockTasks(tx, asked);
-        const ids =
-          ask.kind === "tasks"
-            ? asked
-            : (await columnTasks(tx, projectId, ask.propertyId, ask.value)).filter((id) =>
-                asked.includes(id),
-              );
+        const held = new Set(asked);
+        const ids = column
+          ? (await columnTasks(tx, projectId, column)).filter((id) => held.has(id))
+          : asked;
         const moved = ids.length
           ? await tx
               .update(tasks)
@@ -117,19 +122,23 @@ async function namedTasks(projectId: string, ids: string[]): Promise<string[]> {
   return ids;
 }
 
-/** Every live task whose value puts it in the column the body names. */
-async function columnTasks(
-  q: Tx | typeof db,
-  projectId: string,
-  propertyId: string,
-  value: unknown,
-): Promise<string[]> {
+type Column = { property: PropertyRow; wanted: string };
+
+/** The column the body names: its property, and the column id of its value. */
+async function readColumn(projectId: string, propertyId: string, value: unknown): Promise<Column> {
   const property = await loadProperty(propertyId);
   if (property.projectId !== projectId) {
     throw new HttpError(400, "That property is not in this project.");
   }
-  const wanted = columnIdForValue(await coerceValue(property, value), property);
+  return { property, wanted: columnIdForValue(await coerceValue(property, value), property) };
+}
 
+/** Every live task whose value puts it in the column. */
+async function columnTasks(
+  q: Tx | typeof db,
+  projectId: string,
+  { property, wanted }: Column,
+): Promise<string[]> {
   /* A task with no row for this property is in the "no value" column, so the
      join is a left one and the filtering happens here rather than in SQL. */
   const rows = await q
