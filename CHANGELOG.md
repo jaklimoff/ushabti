@@ -8,6 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- The README fits Docker Hub's page again, so the image's page shows it to the end. Using a database you already have and the files on a task moved to `docs/self-host.md`.
 - Signing in after your session ran out on the Inbox, Account, Projects, a list, the archive, the changelog or a project's settings brings you back to that page instead of Home.
 - Escape closes only the innermost thing that is open. A dropdown inside the selection bar's menu closes on its own and leaves the menu open, and a second Escape closes the menu.
 - `board.mjs watch` left running for days no longer hangs on a request the board never answers: each request gives up after a minute, and a read is asked once more. Its state file is written whole or not at all, and a saved cursor that is not a moment is dropped with a warning instead of failing every pass.
