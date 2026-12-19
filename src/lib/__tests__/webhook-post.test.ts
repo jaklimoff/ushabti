@@ -160,3 +160,35 @@ describe("a receiver that never answers", () => {
     server.closeAllConnections();
   });
 });
+
+describe("a receiver that answers and then stalls its body", () => {
+  it("answers with the status, and the timeout that cuts the body is no uncaught error", async () => {
+    const server = createServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { "content-length": "1000" });
+      res.write("a little");
+    });
+    servers.push(server);
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const port = (server.address() as AddressInfo).port;
+    const uncaught: unknown[] = [];
+    const hear = (err: unknown) => uncaught.push(err);
+    process.on("uncaughtException", hear);
+    try {
+      const status = await postWebhook(`http://slow.example.test:${port}/`, {
+        ...send,
+        timeoutMs: 100,
+        allowPrivate: true,
+        resolve: answers("127.0.0.1"),
+      });
+      expect(status).toBe(200);
+      // Past the timeout, while the body is still owed. The signal then
+      // destroys the response, and Node drops an error nobody listens to.
+      await new Promise((done) => setTimeout(done, 300));
+      expect(uncaught).toEqual([]);
+    } finally {
+      process.off("uncaughtException", hear);
+      server.closeAllConnections();
+    }
+  });
+});

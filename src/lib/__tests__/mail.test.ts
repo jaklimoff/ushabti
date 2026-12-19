@@ -108,6 +108,25 @@ describe("sendMail", () => {
     expect(took).toBeGreaterThanOrEqual(250);
     expect(took).toBeLessThan(3_000);
   });
+
+  it("logs a send that never answers, and leaves no rejection unheard", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const unheard: unknown[] = [];
+    const hear = (reason: unknown) => unheard.push(reason);
+    process.on("unhandledRejection", hear);
+    try {
+      receiver = await smtpReceiver(0, { silent: true });
+      const env = { SMTP_URL: `smtp://127.0.0.1:${receiver.port}`, MAIL_FROM: "board@example.com" };
+      expect(await sendMail(letter, env, 300)).toBe(false);
+      // The send the race left behind rejects a moment later; the race
+      // itself listens to it, so nothing goes unheard.
+      await new Promise((done) => setTimeout(done, 200));
+      expect(errors.mock.calls.join(" ")).toContain("took too long");
+      expect(unheard).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", hear);
+    }
+  });
 });
 
 describe("the letters", () => {
