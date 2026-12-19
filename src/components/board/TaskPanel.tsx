@@ -526,7 +526,8 @@ export function TaskPanel({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape" || isTyping(event.target)) return;
+      /* A question in the panel answers its own Escape, and the panel stays. */
+      if (event.key !== "Escape" || event.defaultPrevented || isTyping(event.target)) return;
       /* The key is answered: the picks behind the panel stay for the next one. */
       event.preventDefault();
       onClose();

@@ -112,6 +112,35 @@ describe("A value its task does not show is dropped", () => {
     await gone(ask);
   });
 
+  test("Escape puts the question away and keeps the panel; a second Escape closes it", async () => {
+    const { data } = bugs(["First bug"]);
+    const { writes } = await draw(data, data.tasks[0].key);
+    const panel = byTestId("task-panel");
+    await expect.poll(() => field("Priority")).not.toBeNull();
+
+    await page.elementLocator(field("Type")!).getByRole("button", { name: "Story" }).click();
+    const ask = panel.getByTestId("value-confirm");
+    await says(ask, "Change Type to Story?");
+    await userEvent.keyboard("{Escape}");
+    await gone(ask);
+    await expect.element(panel).toBeInTheDocument();
+    expect(writes()).toEqual([]);
+
+    /* A control that answers Escape with only preventDefault keeps it too. */
+    const answers = (event: KeyboardEvent) => event.preventDefault();
+    const inside = panel.element() as HTMLElement;
+    inside.addEventListener("keydown", answers);
+    await userEvent.keyboard("{Escape}");
+    await new Promise((settle) => setTimeout(settle, 100));
+    expect(document.querySelector('[data-testid="task-panel"]')).not.toBeNull();
+    inside.removeEventListener("keydown", answers);
+
+    /* Nothing else answers this one, so the panel closes as it always did. */
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("{Escape}");
+    await gone(panel);
+  });
+
   test("the panel's own write shows its lines in Activity at once", async () => {
     const { data, type } = bugs(["First bug"]);
     const mine: ActivityDTO[] = [];
