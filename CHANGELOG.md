@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.85.0 — 2026-12-19
+
 - The README fits Docker Hub's page again, so the image's page shows it to the end. Using a database you already have and the files on a task moved to `docs/self-host.md`.
 - Signing in after your session ran out on the Inbox, Account, Projects, a list, the archive, the changelog or a project's settings brings you back to that page instead of Home.
 - Escape closes only the innermost thing that is open. A dropdown inside the selection bar's menu closes on its own and leaves the menu open, and a second Escape closes the menu.
