@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { loginFor } from "@/lib/next-path";
 import { HttpError } from "@/lib/auth";
 import { renderMembership, renderUser } from "@/lib/auth-render";
 import { loadBoard, loadDeletedTasks } from "@/lib/queries";
@@ -20,9 +21,8 @@ export const metadata = { title: "Archived · Ushabti" };
  */
 export default async function ArchivedPage({ params }: { params: Promise<{ projectId: string }> }) {
   const user = await renderUser();
-  if (!user) redirect("/login");
-
   const { projectId } = await params;
+  if (!user) redirect(loginFor(`/p/${encodeURIComponent(projectId)}/archived`));
 
   let role: string;
   try {

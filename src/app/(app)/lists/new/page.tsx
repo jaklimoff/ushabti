@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { loginFor } from "@/lib/next-path";
 import { renderUser } from "@/lib/auth-render";
 import { listProjects } from "@/lib/queries";
 import { NewList } from "@/components/lists/NewList";
@@ -14,7 +15,7 @@ export const metadata: Metadata = { title: "New list · Ushabti" };
  */
 export default async function NewListRoute() {
   const user = await renderUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(loginFor("/lists/new"));
   const projects = await listProjects(user.id);
   return (
     <NewList

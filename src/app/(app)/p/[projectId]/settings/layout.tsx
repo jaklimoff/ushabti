@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { loginFor } from "@/lib/next-path";
 import { HttpError } from "@/lib/auth";
 import { renderMembership, renderUser } from "@/lib/auth-render";
 import { loadSettings } from "@/lib/queries";
@@ -17,9 +18,9 @@ export default async function SettingsLayout({
   children: React.ReactNode;
 }) {
   const user = await renderUser();
-  if (!user) redirect("/login");
-
   const { projectId } = await params;
+  // A layout is not told which page is under it, so the way back is the settings, which open on their first page.
+  if (!user) redirect(loginFor(`/p/${encodeURIComponent(projectId)}/settings`));
 
   let role: string;
   try {

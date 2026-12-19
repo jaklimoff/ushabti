@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { loginFor } from "@/lib/next-path";
 import { renderUser } from "@/lib/auth-render";
 import { listGroups } from "@/lib/lists";
 import { boardsFor, boardsOnce, findList, sourcesOf } from "@/lib/lists-load";
@@ -21,8 +22,9 @@ export async function generateMetadata({
 /** A list, read afresh on every load. Nothing on it changes a task. */
 export default async function ListRoute({ params }: { params: Promise<{ listId: string }> }) {
   const user = await renderUser();
-  if (!user) redirect("/login");
-  const list = await findList((await params).listId, user.id);
+  const { listId } = await params;
+  if (!user) redirect(loginFor(`/lists/${encodeURIComponent(listId)}`));
+  const list = await findList(listId, user.id);
   if (!list) notFound();
 
   const [sources, projects] = await Promise.all([sourcesOf([list.id]), listProjects(user.id)]);

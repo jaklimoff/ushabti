@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { loginFor } from "@/lib/next-path";
 import { HttpError } from "@/lib/auth";
 import { renderMembership, renderUser } from "@/lib/auth-render";
 import { changelogSlug, readShown } from "@/lib/changelog";
@@ -28,9 +29,15 @@ export default async function ChangelogPage({
   searchParams: Promise<{ shown?: string | string[] }>;
 }) {
   const user = await renderUser();
-  if (!user) redirect("/login");
-
   const { projectId } = await params;
+  const { shown } = await searchParams;
+  if (!user) {
+    const back = new URLSearchParams();
+    for (const one of [shown].flat()) if (typeof one === "string") back.append("shown", one);
+    const query = back.size ? `?${back}` : "";
+    redirect(loginFor(`/p/${encodeURIComponent(projectId)}/changelog${query}`));
+  }
+
   let role: string;
   try {
     ({ role } = await renderMembership(user.id, projectId));

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { loginFor } from "@/lib/next-path";
 import { renderUser } from "@/lib/auth-render";
 import { listProjects } from "@/lib/queries";
 import { setupLine } from "@/lib/setup-copy";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "New project · Ushabti" };
 /** A project nobody has made yet. Nothing is written until Create project. */
 export default async function NewProjectRoute() {
   const user = await renderUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(loginFor("/projects/new"));
   /* In the person's Home order, each with the line that says what it brings. */
   const mine = await listProjects(user.id);
   const summaries = await setupSummaries(mine.map((p) => p.id));

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { loginFor } from "@/lib/next-path";
 import { renderUser } from "@/lib/auth-render";
 import { listProjects } from "@/lib/queries";
 import { loadHome } from "@/lib/home-load";
@@ -16,7 +17,7 @@ export default async function ProjectsPage({
 }) {
   if ((await searchParams).new !== undefined) redirect("/projects/new");
   const user = await renderUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(loginFor("/projects"));
 
   const projects = await listProjects(user.id);
   /* The pulse, the charts and the lists read only a part of each board, all
