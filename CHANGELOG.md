@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- A stopping server closes its database connections once its streams have said goodbye, and leaves at once instead of waiting out its five seconds. A board or Home stream that fails as it starts, or whose browser went away, ends and leaves nothing running behind it. A connection to the database that died in silence is noticed and made again within about two minutes, and `/api/health` says it does not listen until then.
+
 ## 0.85.0 — 2026-12-19
 
 - The README fits Docker Hub's page again, so the image's page shows it to the end. Using a database you already have and the files on a task moved to `docs/self-host.md`.

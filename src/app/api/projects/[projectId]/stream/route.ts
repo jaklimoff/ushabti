@@ -7,7 +7,8 @@ import { isPresence, publish, subscribe } from "@/lib/events";
 import { followMemberships, type Following } from "@/lib/following";
 import { streamPingMs } from "@/lib/intervals";
 import { readClientId } from "@/lib/presence";
-import { holdStream, isStopping } from "@/lib/shutdown";
+import { log } from "@/lib/log";
+import { holdStream, isStopping, owe } from "@/lib/shutdown";
 import { holderOf, stillAllowed, stillListening, type Holder } from "@/lib/stream-access";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +70,9 @@ export async function GET(req: Request, ctx: Ctx) {
     if (err instanceof HttpError) return fail(err.status, err.message, err.headers);
     throw err;
   }
+  /* Asked again: the stop may have begun while the guard was out, and its
+     ends have already run. */
+  if (isStopping()) return fail(503, "The server is restarting.");
 
   const encoder = new TextEncoder();
   let unsubscribe: (() => void) | null = null;
@@ -76,13 +80,25 @@ export async function GET(req: Request, ctx: Ctx) {
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let closed = false;
   let release: (() => void) | null = null;
+  let unhear: (() => void) | null = null;
 
   /* The board draws who is listening, so it has to hear when that changes.
-     The lease covers a crash; this covers everything else at once. */
-  const listening = async (on: boolean) => {
+     The lease covers a crash; this covers everything else at once. The calls
+     of one stream go out one after the other, so a quick close cannot land
+     its "no" before the "yes" it answers. */
+  let said: Promise<void> = Promise.resolve();
+  const listening = (on: boolean) => {
     if (!tokenId) return;
-    await markListening(tokenId, on);
-    await publish({ projectId, scope: "project" });
+    const id = tokenId;
+    said = said
+      .then(async () => {
+        await markListening(id, on);
+        await publish({ projectId, scope: "project" });
+      })
+      .catch(() => {
+        /* the lease covers a write that failed */
+      });
+    owe(said);
   };
 
   /* A tab that closes the board says goodbye through its stream, so its face
@@ -96,20 +112,23 @@ export async function GET(req: Request, ctx: Ctx) {
     if (closed) return;
     closed = true;
     release?.();
+    unhear?.();
     if (heartbeat) clearInterval(heartbeat);
     unsubscribe?.();
     elsewhere?.close();
-    void listening(false);
-    void leave();
+    listening(false);
+    owe(leave());
   };
 
   const stream = new ReadableStream({
     async start(controller) {
       const send = (payload: string) => {
+        if (closed) return;
         try {
           controller.enqueue(encoder.encode(payload));
         } catch {
-          /* the client went away */
+          /* the client went away, so nothing is left to ring */
+          end();
         }
       };
       const end = () => {
@@ -125,35 +144,44 @@ export async function GET(req: Request, ctx: Ctx) {
          that await goes on to make. */
       if (req.signal.aborted) return end();
       req.signal.addEventListener("abort", end);
+      unhear = () => req.signal.removeEventListener("abort", end);
       /* A stop ends it, so the server is not held open by a stream. */
       release = holdStream(end);
+      if (closed) return;
 
       send(`retry: 3000\n\n`);
 
-      const off = await subscribe(projectId, (event) => {
-        const name = isPresence(event) ? "presence" : "change";
-        send(`event: ${name}\ndata: ${JSON.stringify(event)}\n\n`);
-      });
-      if (closed) return off();
-      unsubscribe = off;
       const ringElsewhere = (id: string) =>
         send(`event: elsewhere\ndata: ${JSON.stringify({ projectId: id })}\n\n`);
-      if (human) {
-        elsewhere = followMemberships(
-          userId,
-          (event) => {
-            if (!isPresence(event)) ringElsewhere(event.projectId);
-          },
-          projectId,
-        );
-        await elsewhere.follow();
+      try {
+        const off = await subscribe(projectId, (event) => {
+          const name = isPresence(event) ? "presence" : "change";
+          send(`event: ${name}\ndata: ${JSON.stringify(event)}\n\n`);
+        });
+        if (closed) return off();
+        unsubscribe = off;
+        if (human) {
+          elsewhere = followMemberships(
+            userId,
+            (event) => {
+              if (!isPresence(event)) ringElsewhere(event.projectId);
+            },
+            projectId,
+          );
+          await elsewhere.follow();
+        }
+      } catch (err) {
+        /* A stream that cannot hear ends, and the browser asks again. */
+        log("error", "stream", { error: err instanceof Error ? err.message : String(err) });
+        return end();
       }
       if (closed) return;
 
       // Ready goes out after the subscription, so that a client which reads
       // what it missed on `ready` cannot miss what happens in between.
       send(`event: ready\ndata: {}\n\n`);
-      void listening(true);
+      if (closed) return;
+      listening(true);
 
       heartbeat = setInterval(() => {
         send(`: ping\n\n`);
@@ -163,7 +191,7 @@ export async function GET(req: Request, ctx: Ctx) {
         void (tokenId ? stillListening(holder, projectId) : stillAllowed(holder, projectId))
           .then((ok) => {
             if (!ok) end();
-            else if (tokenId && closed) void markListening(tokenId, false);
+            else if (closed) listening(false);
           })
           .catch(() => {
             /* a database that does not answer is not a no; the next ping asks */

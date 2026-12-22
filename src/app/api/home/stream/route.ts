@@ -3,6 +3,7 @@ import { HttpError, requireActor } from "@/lib/auth";
 import { isPresence } from "@/lib/events";
 import { followMemberships, type Following } from "@/lib/following";
 import { streamPingMs } from "@/lib/intervals";
+import { log } from "@/lib/log";
 import { holdStream, isStopping } from "@/lib/shutdown";
 import { holderOf, stillAllowed, type Holder } from "@/lib/stream-access";
 
@@ -38,17 +39,22 @@ export async function GET(req: Request) {
     if (err instanceof HttpError) return fail(err.status, err.message, err.headers);
     throw err;
   }
+  /* Asked again: the stop may have begun while the guard was out, and its
+     ends have already run. */
+  if (isStopping()) return fail(503, "The server is restarting.");
 
   const encoder = new TextEncoder();
   let following: Following | null = null;
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let closed = false;
   let release: (() => void) | null = null;
+  let unhear: (() => void) | null = null;
 
   const close = () => {
     if (closed) return;
     closed = true;
     release?.();
+    unhear?.();
     if (heartbeat) clearInterval(heartbeat);
     following?.close();
   };
@@ -56,10 +62,12 @@ export async function GET(req: Request) {
   const stream = new ReadableStream({
     async start(controller) {
       const send = (payload: string) => {
+        if (closed) return;
         try {
           controller.enqueue(encoder.encode(payload));
         } catch {
-          /* the client went away */
+          /* the client went away, so nothing is left to ring */
+          end();
         }
       };
       const end = () => {
@@ -76,8 +84,10 @@ export async function GET(req: Request) {
       /* First, so an abort during the await below still closes what it made. */
       if (req.signal.aborted) return end();
       req.signal.addEventListener("abort", end);
+      unhear = () => req.signal.removeEventListener("abort", end);
       /* A stop ends it, so the server is not held open by a stream. */
       release = holdStream(end);
+      if (closed) return;
 
       const follows = followMemberships(userId, (event) => {
         if (!isPresence(event)) ring(event.projectId);
@@ -85,7 +95,13 @@ export async function GET(req: Request) {
       following = follows;
 
       send(`retry: 3000\n\n`);
-      await follows.follow();
+      try {
+        await follows.follow();
+      } catch (err) {
+        /* A stream that cannot hear ends, and the browser asks again. */
+        log("error", "stream", { error: err instanceof Error ? err.message : String(err) });
+        return end();
+      }
       if (closed) return;
 
       // Ready goes out after the subscriptions, so that a client which reads

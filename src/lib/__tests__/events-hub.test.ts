@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => ({ pool: { query: async () => undefined } }));
 
-const { makeHub, RETRY_FIRST_MS, RETRY_MAX_MS } = await import("@/lib/events");
+const { makeHub, PROBE_EVERY_MS, PROBE_WAIT_MS, RETRY_FIRST_MS, RETRY_MAX_MS } =
+  await import("@/lib/events");
 const { TIMEOUTS } = await import("@/db/timeouts");
 type Listener = Parameters<ReturnType<typeof makeHub>["subscribe"]>[1];
 
@@ -32,7 +33,11 @@ class FakeClient {
     if (this.hang) return new Promise(() => {});
     if (this.refuse) throw new Error("connection refused");
   }
-  async query() {}
+  /** A connection that died without a reset: it answers nothing. */
+  silent = false;
+  async query(sql?: string) {
+    if (this.silent && sql === "SELECT 1") return new Promise(() => {});
+  }
   async end() {
     this.ended = true;
     this.cut?.(new Error("Connection terminated"));
@@ -197,5 +202,41 @@ describe("the LISTEN hub", () => {
     } finally {
       process.off("unhandledRejection", hear);
     }
+  });
+
+  it("replaces a connection that no longer answers within two minutes, and says it does not listen meanwhile", async () => {
+    const { hub, clients } = setUp();
+    const a = heard();
+    await hub.subscribe("p1", a);
+
+    /* A connection that answers keeps its place, probe after probe. */
+    await vi.advanceTimersByTimeAsync(PROBE_EVERY_MS * 3);
+    expect(clients).toHaveLength(1);
+
+    clients[0].silent = true;
+    const since = Date.now();
+    await vi.advanceTimersByTimeAsync(PROBE_EVERY_MS + PROBE_WAIT_MS - 1);
+    expect(hub.listening()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(hub.listening()).toBe(false);
+    expect(clients[0].ended).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS);
+    expect(clients).toHaveLength(2);
+    expect(hub.listening()).toBe(true);
+    expect(a).toHaveBeenCalledWith({ projectId: "p1", scope: "board" });
+    expect(Date.now() - since).toBeLessThan(120_000);
+  });
+
+  it("ends its connection on close and makes no other", async () => {
+    const { hub, clients } = setUp();
+    await hub.subscribe("p1", heard());
+    await hub.close();
+    expect(clients[0].ended).toBe(true);
+    expect(hub.listening()).toBe(false);
+    clients[0].emit("end");
+    await vi.advanceTimersByTimeAsync(RETRY_MAX_MS * 2);
+    expect(clients).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
