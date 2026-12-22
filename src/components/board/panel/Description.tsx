@@ -16,6 +16,9 @@ import { Label } from "@/components/ui/Form";
 import {
   type Counted,
   type Saved,
+  type Unsaved,
+  againFrom,
+  unsavedOf,
   ChangedWhileTyping,
   useSayField,
   EditingSign,
@@ -60,8 +63,9 @@ export const Description = memo(function Description({
   const base = useRef(value);
   /* The words on their way, drawn until the answer lands. */
   const [sending, setSending] = useState<string | null>(null);
-  /* Words the server refused because the description changed under them. */
-  const [mine, setMine] = useState<string | null>(null);
+  /* Words a save did not write: refused because the description changed
+     under them, or failed on the way. */
+  const [mine, setMine] = useState<Unsaved | null>(null);
   const ref = useRef<TextBox>(null);
   /* Read mode is the person's, for every task, until the tab closes. */
   const locked = useSyncExternalStore(onReadMode, readModeOn, readModeOnServer);
@@ -130,7 +134,7 @@ export const Description = memo(function Description({
     // An answer about the task before this one has nothing to draw here.
     if (task.current !== asked) return;
     setSending(null);
-    if (answer === "changed") setMine(words);
+    setMine(unsavedOf(answer, words, from));
   }
 
   /* The same missing blur as the title, with the same base, and the same
@@ -144,7 +148,14 @@ export const Description = memo(function Description({
           url: `/api/tasks/${taskId}`,
           body: { description: leaving, baseDescription: base.current },
         }
-      : null,
+      : /* Words that failed to save are still owed, on their own base. */
+        mine?.failed && mine.words !== value
+        ? {
+            method: "PATCH",
+            url: `/api/tasks/${taskId}`,
+            body: { description: mine.words, baseDescription: mine.from },
+          }
+        : null,
   );
 
   /* Escape throws the draft away, and the blur it ends with saves nothing. */
@@ -217,11 +228,12 @@ export const Description = memo(function Description({
       {mine !== null ? (
         <ChangedWhileTyping
           theirs={value}
-          mine={mine}
+          mine={mine.words}
           by={changedBy}
+          failed={mine.failed}
           onKeep={() => {
             setMine(null);
-            void save(mine, value);
+            void save(mine.words, againFrom(mine, value));
           }}
           onTake={() => setMine(null)}
         />
