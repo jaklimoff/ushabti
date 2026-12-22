@@ -19,7 +19,7 @@ import {
 } from "@/db/schema";
 import { DEFAULT_PROPERTIES, DEFAULT_VIEWS, defaultViewConfig } from "../defaults";
 import { HANDED, WAITS, type TaskName } from "../filters";
-import { readTimeZone, todayIn } from "../day";
+import { DAY_BIN_SECONDS, daysOfBins, readTimeZone, todayIn } from "../day";
 import { BLOCKS, isOver, PARENT, readDoneWhen, type DoneWhen } from "../links";
 import { readProgressBy } from "../progress";
 import { readDefaults } from "../when";
@@ -707,9 +707,16 @@ export async function listProjectsNow(userId: string): Promise<ProjectNow[]> {
 async function activityDays(projectIds: string[]): Promise<Map<string, ChartDay[]>> {
   const byProject = new Map<string, ChartDay[]>();
   if (projectIds.length === 0) return byProject;
-  const day = sql<string>`to_char(${activity.createdAt} at time zone ${projects.timeZone}, 'YYYY-MM-DD')`;
+  /* Minutes, not days: the day is worked out here, in the project's
+     zone, so no zone name reaches the database. */
+  const bin = sql<number>`floor(extract(epoch from ${activity.createdAt}) / ${sql.raw(String(DAY_BIN_SECONDS))})::int`;
   const rows = await db
-    .select({ projectId: activity.projectId, day, count: sql<number>`count(*)::int` })
+    .select({
+      projectId: activity.projectId,
+      timeZone: projects.timeZone,
+      bin,
+      count: sql<number>`count(*)::int`,
+    })
     .from(activity)
     .innerJoin(projects, eq(projects.id, activity.projectId))
     .where(
@@ -718,11 +725,15 @@ async function activityDays(projectIds: string[]): Promise<Map<string, ChartDay[
         gte(activity.createdAt, sql`now() - make_interval(days => ${PULSE_DAYS + 1})`),
       ),
     )
-    .groupBy(activity.projectId, day);
-  for (const { projectId, day, count } of rows) {
-    const list = byProject.get(projectId) ?? [];
-    list.push({ day, count });
-    byProject.set(projectId, list);
+    .groupBy(activity.projectId, projects.timeZone, bin);
+  const binsOf = new Map<string, { zone: string; bins: { bin: number; count: number }[] }>();
+  for (const { projectId, timeZone, bin, count } of rows) {
+    const entry = binsOf.get(projectId) ?? { zone: readTimeZone(timeZone), bins: [] };
+    entry.bins.push({ bin, count });
+    binsOf.set(projectId, entry);
+  }
+  for (const [projectId, { zone, bins }] of binsOf) {
+    byProject.set(projectId, daysOfBins(bins, zone));
   }
   return byProject;
 }

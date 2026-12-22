@@ -24,6 +24,7 @@ import {
   type StoredSource,
 } from "./charts";
 import type { BoardOf, ProjectRow } from "./lists-load";
+import { beforeDayAnywhere, DAY_BIN_SECONDS, daysOfBins } from "./day";
 import { byPos } from "./order";
 import { isSelect, type BoardData } from "./types";
 
@@ -178,14 +179,16 @@ export async function countEntered(a: {
   timeZone: string;
   from: string;
 }): Promise<ChartDay[]> {
-  const day = sql<string>`to_char(${activity.createdAt} at time zone ${a.timeZone}, 'YYYY-MM-DD')`;
+  /* Minutes, not days: the day is worked out here, in the project's
+     zone, so no zone name reaches the database. */
+  const bin = sql<number>`floor(extract(epoch from ${activity.createdAt}) / ${sql.raw(String(DAY_BIN_SECONDS))})::int`;
   const rows = await db
-    .select({ day, count: sql<number>`count(*)::int` })
+    .select({ bin, count: sql<number>`count(*)::int` })
     .from(activity)
     .where(
       and(
         eq(activity.projectId, a.projectId),
-        sql`${activity.createdAt} >= (${a.from}::date::timestamp at time zone ${a.timeZone})`,
+        sql`${activity.createdAt} >= ${beforeDayAnywhere(a.from)}::timestamptz`,
         or(
           and(
             eq(activity.kind, "value"),
@@ -199,9 +202,9 @@ export async function countEntered(a: {
         ),
       ),
     )
-    // By its place: the zone is a parameter, so the expression is not repeated.
+    // By its place, so the expression is not repeated.
     .groupBy(sql`1`);
-  return rows;
+  return daysOfBins(rows, a.timeZone).filter((d) => d.day >= a.from);
 }
 
 /**

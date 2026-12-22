@@ -279,3 +279,48 @@ export function formatterFor(
   }
   return made;
 }
+
+/* ------------------------------------------------------------------ */
+/* Counting moments by the project's day                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The width of the bins the database counts moments in, in seconds. A
+ * minute, because an offset the PATCH accepts is any whole number of
+ * minutes, such as +01:07, and a wider bin would hold moments on both sides
+ * of that zone's midnight. Today's named zones are whole minutes too, so the
+ * moments of one bin all fall on one day in every zone.
+ */
+export const DAY_BIN_SECONDS = 60;
+
+/**
+ * Counts of one-minute bins, as the database groups them, turned into
+ * counts a day in `timeZone`, oldest first.
+ *
+ * No zone name is handed to the database. Postgres knows its own list of
+ * names, and it is not the list this runtime accepts: `postgres:18` refuses
+ * `Europe/Kiev` and `Asia/Calcutta`, and it reads the sign of an offset such
+ * as `+05:30` the other way round. The day is worked out here, by `todayIn`,
+ * the same function the board turns a moment into a day with.
+ */
+export function daysOfBins(
+  bins: { bin: number | string; count: number | string }[],
+  timeZone: string,
+): { day: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const { bin, count } of bins) {
+    const day = todayIn(timeZone, new Date(Number(bin) * DAY_BIN_SECONDS * 1000));
+    counts.set(day, (counts.get(day) ?? 0) + Number(count));
+  }
+  return [...counts]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([day, count]) => ({ day, count }));
+}
+
+/**
+ * A moment no later than the start of `day` in any zone, as an ISO string:
+ * no zone is more than fourteen hours ahead of UTC.
+ */
+export function beforeDayAnywhere(day: string): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) - 14 * 3_600_000).toISOString();
+}
