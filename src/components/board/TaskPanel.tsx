@@ -318,6 +318,15 @@ export function TaskPanel({
   }, []);
   /* Another task, or no panel: nothing is owed to the one before. */
   useEffect(() => stopOwing, [stopOwing, taskId]);
+  /* A closed panel keeps no say over the screen: a read it sent may answer
+     after the next panel opened, and its 404 must not shut that one. */
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const load = useCallback(() => {
     /* A task that was left asks no read: the board's own read still brings
@@ -330,6 +339,7 @@ export function TaskPanel({
     return api
       .get<{ task: TaskDetailDTO | null }>(`/api/tasks/${taskId}`)
       .then((res) => {
+        if (!mounted.current || showing.current !== taskId) return;
         if (asked.current !== taskId || !writes.keep(reading)) return;
         retryRead.current.attempt = 0;
         setFailed(null);
@@ -348,7 +358,7 @@ export function TaskPanel({
       .catch((err) => {
         /* A read that was overtaken must not close the panel either: the task
            it failed on is not the one on screen. */
-        if (asked.current !== taskId || showing.current !== taskId) return;
+        if (!mounted.current || asked.current !== taskId || showing.current !== taskId) return;
         /* The session ran out. The board's read sends the person to sign in
            and back to this task, so closing the panel would lose the task
            from the way back. */

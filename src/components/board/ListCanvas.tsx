@@ -29,6 +29,7 @@ import { TaskRow, capOf, pinProps } from "./TaskRow";
 import { STILL, useListHead } from "./useListHead";
 import { peersOf, useListDrag } from "./useListDrag";
 import styles from "./board.module.css";
+import { useOpenWhenStill } from "./useOpenWhenStill";
 
 /** The keys that move the cursor. Every other key is left alone. */
 const STEPS: Record<string, CursorStep | undefined> = {
@@ -161,6 +162,7 @@ export function ListCanvas({
     notify,
     user,
   } = useBoard();
+  const openWhenStill = useOpenWhenStill(selectedTaskId, onOpenTask);
   const [cursor, setCursor] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -333,6 +335,7 @@ export function ListCanvas({
   async function commit(title: string) {
     setComposing(false);
     if (!title) return;
+    const opens = openWhenStill();
     /* After the last row a person can see. The global bottom is somewhere else
        entirely once a filter is on. */
     const task = await createTask({
@@ -341,7 +344,7 @@ export function ListCanvas({
       afterId: base.at(-1)?.id ?? null,
       atTop: false,
     });
-    if (task) onOpenTask(task);
+    opens(task);
   }
 
   /*

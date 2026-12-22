@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { api } from "@/lib/client";
 import { sendOnLeave, type LeaveSend } from "@/lib/leave";
+import { useBlurOnStep } from "./stepAway";
 
 /**
  * The blur the browser never sends.
@@ -41,8 +42,13 @@ import { sendOnLeave, type LeaveSend } from "@/lib/leave";
  * that, and the browser then refuses the send, exactly as it refuses today's
  * lost blur — nothing is made worse, and the `catch` keeps the refusal quiet
  * on a page nobody is looking at any more.
+ *
+ * Back and Forward inside the app raise no `pagehide` either, and the page
+ * they leave takes the box away with no blur. So the hook also has the step
+ * blur the focused box first; see `useBlurOnStep`.
  */
 export function useSaveOnLeave(unsaved: () => LeaveSend | null): void {
+  useBlurOnStep();
   const latest = useRef(unsaved);
   latest.current = unsaved;
 

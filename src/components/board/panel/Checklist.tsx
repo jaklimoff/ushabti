@@ -6,6 +6,7 @@ import { editedText } from "@/lib/leave";
 import { checklistField } from "@/lib/presence";
 import type { ChecklistItemDTO } from "@/lib/types";
 import { IconButton } from "@/components/ui/Button";
+import { isSteppingAway } from "@/components/ui/stepAway";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import styles from "../panel.module.css";
 import { Label } from "@/components/ui/Form";
@@ -208,8 +209,11 @@ export function Checklist({
                   const text = e.target.value.trim();
                   const from = base.current;
                   editItem(null);
-                  if (!text) void run(() => api.del(`/api/checklist/${item.id}`));
-                  else if (text !== item.text && text !== from) void saveText(item.id, text, from);
+                  /* A step away is not a delete, as a closed tab is not. */
+                  if (!text) {
+                    if (!isSteppingAway()) void run(() => api.del(`/api/checklist/${item.id}`));
+                  } else if (text !== item.text && text !== from)
+                    void saveText(item.id, text, from);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") (e.target as HTMLInputElement).blur();
@@ -264,7 +268,10 @@ export function Checklist({
               const text = draft.trim();
               setDraft("");
               setAdding(false);
-              if (text) void run(() => api.post(`/api/tasks/${taskId}/checklist`, { text }));
+              /* An item that was never added is not an edit, so a step away
+                 throws it away rather than add it. */
+              if (text && !isSteppingAway())
+                void run(() => api.post(`/api/tasks/${taskId}/checklist`, { text }));
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
