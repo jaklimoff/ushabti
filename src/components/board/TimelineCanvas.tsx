@@ -30,6 +30,7 @@ import { TimelineDatesChips } from "./TimelineDates";
 import { DatedRow, EmptyRow } from "./TimelineRows";
 import { useBoard } from "./store";
 import styles from "./board.module.css";
+import { useOpenWhenStill } from "./useOpenWhenStill";
 
 function sameDays(a: HeldDays, b: HeldDays): boolean {
   return a.start === b.start && a.end === b.end;
@@ -68,6 +69,7 @@ export function TimelineCanvas({
     setValue,
     user,
   } = useBoard();
+  const openWhenStill = useOpenWhenStill(selectedTaskId, onOpenTask);
   const [folded, setFolded] = useState(false);
   const [composing, setComposing] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -173,13 +175,14 @@ export function TimelineCanvas({
   async function commit(title: string) {
     setComposing(false);
     if (!title) return;
+    const opens = openWhenStill();
     const task = await createTask({
       title,
       values: seed,
       afterId: ordered.at(-1)?.id ?? null,
       atTop: false,
     });
-    if (task) onOpenTask(task);
+    opens(task);
   }
 
   /* Moving dates is content, as the task panel's date boxes are: anybody

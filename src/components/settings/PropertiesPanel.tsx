@@ -37,6 +37,7 @@ import { carriesDates, NOTE_MAX, optionEdit, splitShipped } from "@/lib/option-d
 import { CADENCE_DEFAULT, cadenceEdit, LENGTH_MAX, readCadence, type Cadence } from "@/lib/cadence";
 import { Button, IconButton, Pill } from "@/components/ui/Button";
 import { Checkbox, Input, Label, NameInput, Select, TextArea } from "@/components/ui/Form";
+import { isSteppingAway } from "@/components/ui/stepAway";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import { Card, Foot, Note, Tag } from "@/components/ui/Layout";
 import { Chevron } from "@/components/ui/Marks";
@@ -579,7 +580,8 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
                 const value = draft.trim();
                 setDraft("");
                 setAdding(false);
-                if (value) void addOption(property.id, value);
+                // A step away is no press of Enter: an option nobody added is not made.
+                if (value && !isSteppingAway()) void addOption(property.id, value);
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") (e.target as HTMLInputElement).blur();

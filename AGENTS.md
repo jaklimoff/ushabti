@@ -753,6 +753,12 @@ The rules by area:
   phone. It is not an autosave, so a field answers only for what somebody
   typed in this tab: a box that mirrors a saved value holds the old words
   after another tab changes it, and sending those would put the change back.
+  A step inside the app sends no blur either: Back, Forward and a press that
+  opens another task take the box away with the focus in it. `stepAway.ts`
+  blurs the focused box first, from listeners added as it loads, before
+  Next's own, because Next draws the next page inside its popstate. It never
+  sends from an unmount, which would save what Escape threw away; a box that
+  makes a new thing on blur asks `isSteppingAway()` and makes nothing.
   A new blur-saved field that forgets either half loses an edit in silence, or
   undoes somebody else's, and only a closed tab shows it. Every box that holds
   words says it: the title, the description and a checklist item of a task, the

@@ -64,6 +64,7 @@ import { useCursorBack, useNewTask, useShortcut } from "./keys";
 import { TaskCard } from "./TaskCard";
 import styles from "./board.module.css";
 import { isSelect } from "@/lib/types";
+import { useOpenWhenStill } from "./useOpenWhenStill";
 
 /* One answer for a view with no starting fold, because React compares by identity. */
 const NO_START: string[] = [];
@@ -319,6 +320,7 @@ export function BoardCanvas({
     user,
     boardWidth,
   } = useBoard();
+  const openWhenStill = useOpenWhenStill(selectedTaskId, onOpenTask);
   /* One variable on the canvas, so the width reaches every column without a
      prop: a card holds still while the slider moves. */
   const widthStyle = useMemo(
@@ -727,8 +729,9 @@ export function BoardCanvas({
     // filtered board is not hidden by the filter it was added under.
     const values = sentTo(column);
     const neighbour = atTop ? null : (column.tasks.at(-1)?.id ?? null);
+    const opens = openWhenStill();
     const task = await createTask({ title, values, afterId: neighbour, atTop });
-    if (task) onOpenTask(task);
+    opens(task);
   }
 
   /*
