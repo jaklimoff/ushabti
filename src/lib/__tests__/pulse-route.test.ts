@@ -61,7 +61,7 @@ describe("A project's fourteen days", () => {
       ]);
     const query = vi.spyOn(PGlite.prototype, "query");
     const rows = await listProjectsWithPulse(me.id);
-    const asked = query.mock.calls.filter(([sql]) => String(sql).includes("to_char("));
+    const asked = query.mock.calls.filter(([sql]) => String(sql).includes("extract(epoch from"));
     query.mockRestore();
 
     expect(asked).toHaveLength(1);

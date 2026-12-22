@@ -8,6 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- Home opens for every time zone Settings offers. A project set to an old name such as Europe/Kiev or Asia/Calcutta no longer takes Home down for its members, and a project set to an offset such as +05:30 draws its bars and charts on the right day.
 - A stopping server closes its database connections once its streams have said goodbye, and leaves at once instead of waiting out its five seconds. A board or Home stream that fails as it starts, or whose browser went away, ends and leaves nothing running behind it. A connection to the database that died in silence is noticed and made again within about two minutes, and `/api/health` says it does not listen until then.
 
 ## 0.85.0 — 2026-12-19
