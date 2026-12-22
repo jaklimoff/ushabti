@@ -48,10 +48,18 @@ export type ListenClient = {
 export const RETRY_FIRST_MS = 500;
 export const RETRY_MAX_MS = 30_000;
 
+/* A connection that died without a reset answers nothing and says nothing,
+   and TCP keepalive on Linux notices it after hours. So the hub asks it
+   itself, once a minute, and a probe that has no answer in time drops it. */
+export const PROBE_EVERY_MS = 60_000;
+export const PROBE_WAIT_MS = 15_000;
+
 export type Hub = {
   subscribe(projectId: string, fn: Listener): Promise<() => void>;
   /** Whether LISTEN is up right now. `/api/health` says it. */
   listening(): boolean;
+  /** Ends the connection for good, as the server stops. */
+  close(): Promise<void>;
 };
 
 /**
@@ -64,14 +72,21 @@ export type Hub = {
  * change: a browser reads the board and an agent its feed, which is what
  * they do on `ready` too.
  */
-export function makeHub(open: () => ListenClient, connectMs: number = TIMEOUTS.connectMs): Hub {
+export function makeHub(
+  open: () => ListenClient,
+  connectMs: number = TIMEOUTS.connectMs,
+  probeMs: number = PROBE_EVERY_MS,
+  probeWaitMs: number = PROBE_WAIT_MS,
+): Hub {
   const listeners = new Map<string, Set<Listener>>();
   let client: ListenClient | null = null;
   let connecting: Promise<void> | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
+  let probe: ReturnType<typeof setInterval> | null = null;
   let failures = 0;
   /* Something may have been said that nobody heard. */
   let lost = false;
+  let shut = false;
 
   const ringAll = () => {
     for (const [projectId, set] of listeners) {
@@ -80,7 +95,7 @@ export function makeHub(open: () => ListenClient, connectMs: number = TIMEOUTS.c
   };
 
   const later = () => {
-    if (retry || listeners.size === 0) return;
+    if (shut || retry || listeners.size === 0) return;
     const wait = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** failures);
     failures += 1;
     retry = setTimeout(() => {
@@ -91,8 +106,13 @@ export function makeHub(open: () => ListenClient, connectMs: number = TIMEOUTS.c
     retry.unref?.();
   };
 
+  const stopProbe = () => {
+    if (probe) clearInterval(probe);
+    probe = null;
+  };
+
   const connect = (): Promise<void> => {
-    if (client) return Promise.resolve();
+    if (shut || client) return Promise.resolve();
     if (connecting) return connecting;
     const next = open();
     let gone = false;
@@ -103,6 +123,7 @@ export function makeHub(open: () => ListenClient, connectMs: number = TIMEOUTS.c
       gone = true;
       if (client !== next) return;
       client = null;
+      stopProbe();
       lost = true;
       void next.end().catch(() => {});
       later();
@@ -148,6 +169,10 @@ export function makeHub(open: () => ListenClient, connectMs: number = TIMEOUTS.c
       } finally {
         connecting = null;
       }
+      if (shut) {
+        void next.end().catch(() => {});
+        return;
+      }
       if (gone) {
         /* It dropped between the LISTEN and here. */
         lost = true;
@@ -156,6 +181,28 @@ export function makeHub(open: () => ListenClient, connectMs: number = TIMEOUTS.c
       }
       client = next;
       failures = 0;
+      let asking = false;
+      probe = setInterval(() => {
+        if (asking || client !== next) return;
+        asking = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const limit = new Promise<never>((_, fail) => {
+          timer = setTimeout(() => fail(new Error("LISTEN did not answer.")), probeWaitMs);
+        });
+        Promise.race([next.query("SELECT 1"), limit])
+          .then(
+            () => undefined,
+            (err: unknown) => {
+              log("error", "listen", { error: err instanceof Error ? err.message : String(err) });
+              drop();
+            },
+          )
+          .finally(() => {
+            clearTimeout(timer);
+            asking = false;
+          });
+      }, probeMs);
+      probe.unref?.();
       if (lost) {
         lost = false;
         ringAll();
@@ -183,6 +230,16 @@ export function makeHub(open: () => ListenClient, connectMs: number = TIMEOUTS.c
       };
     },
     listening: () => client !== null,
+    async close() {
+      shut = true;
+      if (retry) clearTimeout(retry);
+      retry = null;
+      stopProbe();
+      const live = client;
+      client = null;
+      await connecting;
+      await live?.end().catch(() => {});
+    },
   };
 }
 
@@ -195,6 +252,7 @@ const hub: Hub =
       new Client({
         connectionString: directDatabaseUrl(),
         keepAlive: true,
+        keepAliveInitialDelayMillis: 30_000,
         connectionTimeoutMillis: TIMEOUTS.connectMs,
         query_timeout: TIMEOUTS.statementMs,
       }),
@@ -202,6 +260,11 @@ const hub: Hub =
 
 export function subscribe(projectId: string, fn: Listener): Promise<() => void> {
   return hub.subscribe(projectId, fn);
+}
+
+/** Ends the LISTEN connection, as the server stops. */
+export function closeListening(): Promise<void> {
+  return hub.close();
 }
 
 /** Whether this process hears changes right now. */

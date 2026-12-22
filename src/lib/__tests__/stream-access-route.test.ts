@@ -9,12 +9,14 @@ vi.mock("next/headers", () => import("@/test/headers"));
 const hub = vi.hoisted(() => ({
   live: new Set<object>(),
   gate: null as Promise<void> | null,
+  refuse: false,
 }));
 vi.mock("@/lib/events", () => ({
   isPresence: (event: { kind?: string }) => event.kind === "presence",
   publish: async () => undefined,
   subscribe: async () => {
     if (hub.gate) await hub.gate;
+    if (hub.refuse) throw new Error("the hub refused");
     const mine = {};
     hub.live.add(mine);
     return () => hub.live.delete(mine);
@@ -38,6 +40,8 @@ const { agentTokens, projectMembers, sessions, webhookDeliveries, webhooks } =
 const { requests } = await import("@/test/headers");
 const { agent, join, person, project } = await import("@/test/route");
 const { LISTEN_TOUCH_MS } = await import("@/lib/presence");
+const { endStreams, heldStreams } = await import("@/lib/shutdown");
+const { followMemberships } = await import("@/lib/following");
 const projectStream = await import("@/app/api/projects/[projectId]/stream/route");
 const homeStream = await import("@/app/api/home/stream/route");
 
@@ -86,6 +90,7 @@ async function open(who: Caller, projectId?: string) {
 beforeEach(() => {
   hub.live.clear();
   hub.gate = null;
+  hub.refuse = false;
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 });
 afterEach(() => vi.useRealTimers());
@@ -264,5 +269,64 @@ describe("a stream that is refused", () => {
       expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
     }
     limiter.clear(tokenByAddress(from));
+  });
+});
+
+describe("a stream whose setup throws", () => {
+  it("leaves no heartbeat and no shutdown hold, on the board's stream and on Home's", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const owner = await person("Owner");
+    const p = await project(owner);
+    await project(owner);
+    hub.refuse = true;
+    for (const id of [p.id, undefined]) {
+      const stream = await open(owner, id);
+      expect(await stream.ended()).toBe(true);
+      expect(heldStreams()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(hub.live.size).toBe(0);
+    }
+    vi.restoreAllMocks();
+  });
+});
+
+describe("two follows that overlap", () => {
+  it("leave one listener for each project", async () => {
+    const owner = await person("Owner");
+    await project(owner);
+    await project(owner);
+    let go = () => {};
+    hub.gate = new Promise<void>((resolve) => (go = resolve));
+    const follows = followMemberships(owner.id, () => undefined);
+    const first = follows.follow();
+    const second = follows.follow();
+    /* Both have read the memberships and wait on their subscribe, if they can. */
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    go();
+    await Promise.all([first, second]);
+    expect(hub.live.size).toBe(2);
+    follows.close();
+    expect(hub.live.size).toBe(0);
+  });
+});
+
+/* Last in the file: a stop holds for the rest of the process. */
+describe("a stream that passes its guard after the stop began", () => {
+  it("is refused, on the board's stream and on Home's", async () => {
+    const owner = await person("Owner");
+    const p = await project(owner);
+    for (const path of [`/api/projects/${p.id}/stream`, "/api/home/stream"]) {
+      const req = new Request(new URL(path, "http://localhost"), { headers: owner.headers });
+      const answer = requests.run(req, () =>
+        path.startsWith("/api/projects")
+          ? projectStream.GET(req, { params: Promise.resolve({ projectId: p.id }) })
+          : homeStream.GET(req),
+      );
+      /* The guard is out: the stop comes now. */
+      endStreams();
+      const res = await answer;
+      expect(res.status).toBe(503);
+    }
+    expect(heldStreams()).toBe(0);
   });
 });

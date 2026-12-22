@@ -20,10 +20,17 @@ export async function register() {
   /* Next closes the server on a stop and waits for every request; the
      streams are ended here so that wait is short. */
   const { onStop } = await import("./lib/shutdown");
-  onStop(
-    (signal, listener) => process.once(signal, listener),
-    (code) => process.exit(code),
-  );
+  const exit = process.exit.bind(process);
+  onStop((signal, listener) => process.once(signal, listener), exit, {
+    /* Both sit on the process, so these are the ones the routes used. */
+    closeListen: async () => (await import("./lib/events")).closeListening(),
+    closePool: async () => (await import("./db")).pool.end(),
+    /* Next calls process.exit once server.close() has waited for every
+       running request, so the pool closes there and fails none of them. */
+    beforeExit: (last) => {
+      process.exit = ((code?: number | string | null) => last(Number(code ?? 0))) as never;
+    },
+  });
   const { mailConfig } = await import("./lib/mail");
   const config = mailConfig();
   if (!config.on && config.why) log("warn", "mail", { message: config.why });
