@@ -22,6 +22,23 @@ export type PanelProject = { id: string; name: string; role: string };
 export type Saved = "saved" | "changed" | "failed";
 
 /**
+ * Words a save did not write, held where the box was. They keep the base they
+ * were typed from: a try again after a failure sends that base, so a change
+ * somebody made meanwhile is still met as a refusal.
+ */
+export type Unsaved = { words: string; from: string; failed: boolean };
+
+/** What a save that did not write leaves on screen, or nothing. */
+export function unsavedOf(answer: Saved, words: string, from: string): Unsaved | null {
+  return answer === "saved" ? null : { words, from, failed: answer === "failed" };
+}
+
+/** The base a second try sends: its own after a failure, the saved text after a refusal. */
+export function againFrom(unsaved: Unsaved, saved: string): string {
+  return unsaved.failed ? unsaved.from : saved;
+}
+
+/**
  * A text save that was refused, asked in place. The field turns into the
  * question the way a row does in `ConfirmRow`: the board has no dialogs, and
  * the answer belongs where the words are. It shows the saved text above the
@@ -29,17 +46,22 @@ export type Saved = "saved" | "changed" | "failed";
  *
  * The saved text is read live. If a third change lands while this is open,
  * the text above moves with it, and **Keep mine** sends against that one.
+ *
+ * A save that failed, as during a deploy, asks in the same block: the words
+ * stay, and **Try again** sends them as they were typed.
  */
 export function ChangedWhileTyping({
   theirs,
   mine,
   by,
+  failed = false,
   onKeep,
   onTake,
 }: {
   theirs: string;
   mine: string;
   by: string | null;
+  failed?: boolean;
   onKeep: () => void;
   onTake: () => void;
 }) {
@@ -56,27 +78,33 @@ export function ChangedWhileTyping({
     <div
       className={styles.changed}
       role="group"
-      aria-label="This changed while you typed"
-      data-testid="changed-while-typing"
+      aria-label={failed ? "This did not save" : "This changed while you typed"}
+      data-testid={failed ? "save-failed" : "changed-while-typing"}
       onKeyDown={holdEscape}
     >
       <span className={styles.changedSay}>
-        This changed while you typed{by ? `. ${by} saved it first` : ""}.
+        {failed
+          ? "This did not save. Your words are here."
+          : `This changed while you typed${by ? `. ${by} saved it first` : ""}.`}
       </span>
-      <span className={styles.changedLabel}>Saved</span>
-      <div className={styles.changedText} data-testid="changed-theirs">
-        {theirs || "Nothing"}
-      </div>
+      {!failed && (
+        <>
+          <span className={styles.changedLabel}>Saved</span>
+          <div className={styles.changedText} data-testid="changed-theirs">
+            {theirs || "Nothing"}
+          </div>
+        </>
+      )}
       <span className={styles.changedLabel}>Yours</span>
       <div className={styles.changedText} data-testid="changed-mine">
         {mine || "Nothing"}
       </div>
       <div className={styles.changedActions}>
         <Button autoFocus onClick={onKeep}>
-          Keep mine
+          {failed ? "Try again" : "Keep mine"}
         </Button>
         <Button variant="ghost" onClick={onTake}>
-          Take theirs
+          {failed ? "Throw away" : "Take theirs"}
         </Button>
       </div>
     </div>

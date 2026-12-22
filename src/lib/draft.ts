@@ -81,6 +81,17 @@ export function draftOf(key: string): string {
   }
 }
 
+/**
+ * The draft left once `sent` was posted, read against the draft as it is now.
+ * Words typed while the post was on its way stay; a draft edited above the
+ * sent words is kept whole, because nothing says which of them went.
+ */
+export function afterSent(now: string, sent: string): string {
+  if (!now.startsWith(sent)) return now;
+  const rest = now.slice(sent.length);
+  return rest.trimStart();
+}
+
 /** What the server draws: a composer nobody has typed in. */
 export function noDraft(): string {
   return "";

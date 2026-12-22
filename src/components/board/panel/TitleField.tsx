@@ -9,7 +9,15 @@ import type { TextBox } from "../Mentions";
 import { MentionText } from "../MentionText";
 import { useCardLook } from "../store";
 import styles from "../panel.module.css";
-import { type Saved, ChangedWhileTyping, useSayField, EditingSign } from "./shared";
+import {
+  type Saved,
+  type Unsaved,
+  againFrom,
+  unsavedOf,
+  ChangedWhileTyping,
+  useSayField,
+  EditingSign,
+} from "./shared";
 
 export function TitleField({
   taskId,
@@ -70,8 +78,9 @@ export function TitleField({
   /* The words on their way, shown until the answer lands, so the old title
      does not come back for the length of one round trip. */
   const [sending, setSending] = useState<string | null>(null);
-  /* Words the server refused because the title changed under them. */
-  const [mine, setMine] = useState<string | null>(null);
+  /* Words a save did not write: refused because the title changed under
+     them, or failed on the way. */
+  const [mine, setMine] = useState<Unsaved | null>(null);
   const ref = useRef<TextBox>(null);
   /* The title draws its chips as the page does, from the same people. */
   const { people } = useCardLook();
@@ -106,7 +115,7 @@ export function TitleField({
     setSending(edit);
     const answer = await onCommit(edit, from);
     setSending(null);
-    if (answer === "changed") setMine(edit);
+    setMine(unsavedOf(answer, edit, from));
   }
 
   /* The blur that saves this field never comes when the tab is closed on it,
@@ -115,6 +124,13 @@ export function TitleField({
      too. A refusal then cannot be shown, because the tab is gone, and that is
      accepted: whoever saved first keeps their words. */
   useSaveOnLeave(() => {
+    // Words that failed to save are still owed, on their own base.
+    if (mine?.failed && mine.words !== value)
+      return {
+        method: "PATCH",
+        url: `/api/tasks/${taskId}`,
+        body: { title: mine.words, baseTitle: mine.from },
+      };
     if (!typed || thrown.current) return null;
     const edit = unsaved();
     return edit
@@ -131,11 +147,12 @@ export function TitleField({
       <>
         <ChangedWhileTyping
           theirs={value}
-          mine={mine}
+          mine={mine.words}
           by={changedBy}
+          failed={mine.failed}
           onKeep={() => {
             setMine(null);
-            void save(mine, value);
+            void save(mine.words, againFrom(mine, value));
           }}
           onTake={() => setMine(null)}
         />

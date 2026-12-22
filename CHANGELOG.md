@@ -8,6 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- A title, a description or a checklist item whose save fails, as during a deploy, keeps its words on screen with **Try again**, which sends them as they were typed. A comment edit that fails opens again with its words, and words typed while a comment is on its way stay in the box.
 - Home opens for every time zone Settings offers. A project set to an old name such as Europe/Kiev or Asia/Calcutta no longer takes Home down for its members, and a project set to an offset such as +05:30 draws its bars and charts on the right day.
 - A stopping server closes its database connections once its streams have said goodbye, and leaves at once instead of waiting out its five seconds. A board or Home stream that fails as it starts, or whose browser went away, ends and leaves nothing running behind it. A connection to the database that died in silence is noticed and made again within about two minutes, and `/api/health` says it does not listen until then.
 

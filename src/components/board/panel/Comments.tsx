@@ -3,7 +3,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/client";
 import { relativeTime } from "@/lib/board";
-import { commentDraftKey } from "@/lib/draft";
+import { afterSent, commentDraftKey, draftOf } from "@/lib/draft";
 import type { TaskDetailDTO } from "@/lib/types";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -61,7 +61,8 @@ export const Comments = memo(function Comments({
   const mod = useModKey();
   /* A note can be long, and a create is not a save, so the words wait in the
      browser until you send them rather than being sent when the tab goes. */
-  const [draft, setDraft] = useDraft(commentDraftKey(project.id, taskId));
+  const key = commentDraftKey(project.id, taskId);
+  const [draft, setDraft] = useDraft(key);
   const [busy, setBusy] = useState(false);
   const box = useRef<TextBox>(null);
   const preview = usePreview(files, links);
@@ -89,9 +90,12 @@ export const Comments = memo(function Comments({
     const text = note.trim();
     if (!text || busy || uploading > 0) return;
     setBusy(true);
+    const sent = draft;
     try {
       await counted(() => api.post(`/api/tasks/${taskId}/comments`, { body: text }));
-      setDraft("");
+      /* Only the words that went: what was typed while they were on their
+         way stays in the box and in the stored draft. */
+      setDraft(afterSent(draftOf(key), sent));
       await reload();
     } catch (err) {
       onError(errorText(err, "The comment did not save."));
@@ -288,7 +292,14 @@ const CommentItem = memo(function CommentItem({
       );
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) setRefused(words);
-      else onError(errorText(err, "The comment did not save."));
+      else {
+        /* The box opens again on the words, from the base they were typed
+           on, and only Update sends them. */
+        base.current = from;
+        setDraft(words);
+        setEditing(true);
+        onError(errorText(err, "The comment did not save."));
+      }
     }
     await reload();
     setSending(null);

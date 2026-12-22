@@ -10,7 +10,15 @@ import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import styles from "../panel.module.css";
 import { Label } from "@/components/ui/Form";
 import { Meter } from "@/components/ui/Layout";
-import { type Counted, ChangedWhileTyping, useSayField, EditingSign, Tick } from "./shared";
+import {
+  type Counted,
+  type Unsaved,
+  againFrom,
+  ChangedWhileTyping,
+  useSayField,
+  EditingSign,
+  Tick,
+} from "./shared";
 import { errorText } from "@/lib/error-text";
 
 export function Checklist({
@@ -53,9 +61,10 @@ export function Checklist({
      does not follow a change that lands while it is open, so the base is what
      it opened with rather than what the item says when the typing starts. */
   const base = useRef("");
-  /* Words the server refused because the item changed under them. There is
-     no feed line for an item's words, so the question names nobody. */
-  const [changed, setChanged] = useState<{ id: string; mine: string } | null>(null);
+  /* Words a save did not write: refused because the item changed under them,
+     or failed on the way. There is no feed line for an item's words, so the
+     question names nobody. */
+  const [changed, setChanged] = useState<(Unsaved & { id: string }) | null>(null);
 
   /* One item is edited at a time, so opening or closing a box starts the
      question again. */
@@ -92,6 +101,14 @@ export function Checklist({
      leave reads that box. An emptied box deletes the item on blur; leaving
      the page must not, because a delete is not a save. */
   useSaveOnLeave(() => {
+    // Words that failed to save are still owed, on their own base.
+    const owed = changed?.failed ? local.find((i) => i.id === changed.id) : undefined;
+    if (changed && owed && owed.text !== changed.words && editingId !== owed.id)
+      return {
+        method: "PATCH",
+        url: `/api/checklist/${owed.id}`,
+        body: { text: changed.words, baseText: changed.from },
+      };
     const item = local.find((i) => i.id === editingId);
     if (!item || !typed) return null;
     const edit = editedText(editBox.current?.value ?? "", item.text);
@@ -110,8 +127,9 @@ export function Checklist({
     try {
       await counted(() => api.patch(`/api/checklist/${id}`, { text, baseText: from }));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) setChanged({ id, mine: text });
-      else onError(errorText(err, "The checklist did not save."));
+      const failed = !(err instanceof ApiError && err.status === 409);
+      setChanged({ id, words: text, from, failed });
+      if (failed) onError(errorText(err, "The checklist did not save."));
     }
     await reload();
   }
@@ -169,11 +187,12 @@ export function Checklist({
             {changed?.id === item.id ? (
               <ChangedWhileTyping
                 theirs={item.text}
-                mine={changed.mine}
+                mine={changed.words}
                 by={null}
+                failed={changed.failed}
                 onKeep={() => {
                   setChanged(null);
-                  void saveText(item.id, changed.mine, item.text);
+                  void saveText(item.id, changed.words, againFrom(changed, item.text));
                 }}
                 onTake={() => setChanged(null)}
               />
