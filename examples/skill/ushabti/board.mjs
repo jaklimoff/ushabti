@@ -746,6 +746,9 @@ function optionLine(o) {
  * Turns what a person would write into what the API stores. This is the reason
  * the file exists: the ids belong to the board, not to the agent.
  */
+const TICKED = ["true", "yes", "on", "1"];
+const UNTICKED = ["false", "no", "off", "0"];
+
 function coerce(data, property, raw) {
   const text = String(raw ?? "").trim();
   if (text === "" || text.toLowerCase() === "none") {
@@ -785,8 +788,16 @@ function coerce(data, property, raw) {
         fail(`No member called "${text}". Members: ${data.members.map(nameOf).join(", ")}`);
       return member.id;
     }
-    case "checkbox":
-      return ["true", "yes", "on", "1"].includes(text.toLowerCase());
+    /* A word that is neither is a typo, and reading it as "not ticked" would
+       untick a box somebody ticked. */
+    case "checkbox": {
+      const word = text.toLowerCase();
+      if (TICKED.includes(word)) return true;
+      if (UNTICKED.includes(word)) return false;
+      fail(
+        `${property.name} is a checkbox: say ${TICKED.join(", ")} or ${UNTICKED.join(", ")}, and "${text}" is neither. Nothing was written.`,
+      );
+    }
     /* NaN goes out as null, which the board reads as a clear. */
     case "number": {
       const n = Number(text);
@@ -1017,6 +1028,22 @@ function listGroups(data, group, tasks) {
   const fallback = byId.get(null) ?? groups[groups.length - 1];
   for (const task of tasks) (byId.get(key(task.values[group.id])) ?? fallback).tasks.push(task);
   return groups;
+}
+
+/**
+ * The open run on a task, when it is this agent's. After a Take over by
+ * another agent the open run is that agent's, and writing to it would only
+ * earn a 403: the card is not yours any more, which is exit 9.
+ * @param {Board} data @param {{ id: string; key: string }} task @param {string} missing
+ */
+function ownRun(data, task, missing) {
+  const run = data.runs.find((r) => r.taskId === task.id);
+  if (!run) fail(missing, 9);
+  const mine = /** @type {{ agent?: { id?: string } }} */ (data.me).agent?.id;
+  // An older board, or a fake one, may name nobody: then the run is taken as ours.
+  if (mine && run.agent?.id && run.agent.id !== mine)
+    fail(`${task.key}: the open run is ${run.agent.name}'s now. Stop work, do not re-claim it.`, 9);
+  return run;
 }
 
 function taskLine(data, task) {
@@ -1656,8 +1683,7 @@ finish and watch need an agent token.`);
     const until = Date.now() + Math.max(1, numberFlag("for", 60)) * 60_000;
     const data = await board();
     const task = findTask(data, positional[0]);
-    const run = data.runs.find((r) => r.taskId === task.id);
-    if (!run) fail(`No open run on ${task.key}. Claim it first.`, 9);
+    const run = ownRun(data, task, `No open run on ${task.key}. Claim it first.`);
 
     let leaving = false;
     /*
@@ -1700,9 +1726,12 @@ finish and watch need an agent token.`);
     const reportFor = numberFlag("for", undefined);
     const data = await board();
     const task = findTask(data, positional[0]);
-    const run = data.runs.find((r) => r.taskId === task.id);
     // Exit 9 is the answer the server gives too: the card is not yours.
-    if (!run) fail(`No open run on ${task.key}. It was taken over, or never claimed.`, 9);
+    const run = ownRun(
+      data,
+      task,
+      `No open run on ${task.key}. It was taken over, or never claimed.`,
+    );
 
     const patch = {};
     if (flags.say) patch.step = flags.say;
@@ -1965,8 +1994,11 @@ finish and watch need an agent token.`);
     const task = findTask(data, positional[0]);
     const question = textArgument(positional[1]);
     if (!question) fail('Give the question: ask USH-14 "Which service owns the queue?"');
-    const run = data.runs.find((r) => r.taskId === task.id);
-    if (!run) fail(`No open run on ${task.key}. It was taken over, or never claimed.`, 9);
+    const run = ownRun(
+      data,
+      task,
+      `No open run on ${task.key}. It was taken over, or never claimed.`,
+    );
 
     await call("POST", `/api/tasks/${task.id}/comments`, { body: question });
     const line = question.replace(/\s+/g, " ").trim();
@@ -1994,8 +2026,11 @@ finish and watch need an agent token.`);
     const minutes = Math.max(1, numberFlag("for", 5));
     const data = await board();
     const task = findTask(data, positional[0]);
-    const run = data.runs.find((r) => r.taskId === task.id);
-    if (!run) fail(`No open run on ${task.key}. It was taken over, or never claimed.`, 9);
+    const run = ownRun(
+      data,
+      task,
+      `No open run on ${task.key}. It was taken over, or never claimed.`,
+    );
 
     const first = run.status !== "paused";
     const answer = await call(
@@ -2049,8 +2084,7 @@ finish and watch need an agent token.`);
   async finish() {
     const data = await board();
     const task = findTask(data, positional[0]);
-    const run = data.runs.find((r) => r.taskId === task.id);
-    if (!run) fail(`No open run on ${task.key}. Somebody took it over.`, 9);
+    const run = ownRun(data, task, `No open run on ${task.key}. Somebody took it over.`);
 
     /*
      * A hand-over with nobody in it is the very thing this exists to stop: an
@@ -2387,6 +2421,7 @@ commands.watch = async function watch() {
           projectId,
           cursor,
           seen: seenOrder.slice(-500),
+          owed: [...owed.values()],
           ...(view
             ? { viewId: view.id, held: [...held.values()], aside: [...setAside.values()] }
             : {}),
@@ -2424,6 +2459,21 @@ commands.watch = async function watch() {
     seenOrder.push(id);
     if (seenOrder.length > 5_000) seen.delete(seenOrder.shift());
   };
+
+  /** Lines whose handling failed, by id: { entry, tries, rounds, due }. */
+  const OWED_TRIES = 5;
+  const owed = new Map();
+  if (saved?.projectId === projectId && Array.isArray(saved.owed)) {
+    for (const o of saved.owed) {
+      if (typeof o?.entry?.id === "string" && !seen.has(o.entry.id))
+        owed.set(o.entry.id, {
+          entry: o.entry,
+          tries: Number(o.tries) || 0,
+          rounds: Number(o.rounds) || 0,
+          due: 0,
+        });
+    }
+  }
 
   /* What waits for the view, by task id: { taskId, key, event }. A hold kept
      for another view is not this one's to start. */
@@ -2503,32 +2553,146 @@ commands.watch = async function watch() {
       if (aside && job.end && job.runId === aside.runId) Object.assign(aside, job.end);
       if (stopping) return;
       if (once && finishedOne) return void leave(0);
+      if (job.asked) void answered(job);
       pump();
       // A free slot is a reason to look at the view again.
       if (levels) rang();
     });
   }
 
-  const claim = (taskId) =>
-    request("POST", `/api/tasks/${taskId}/run`, {
-      goal: goal.length > 200 ? `${goal.slice(0, 197)}…` : goal,
-      step: "Starting",
+  /* --- a write that must land ------------------------------------- */
+
+  /* A claim or a reply that failed for any reason but a refusal is tried
+     again after a pause: one 503 used to forget a mention for good. A 4xx is
+     the board's answer, and a gateway's page is not the board, so neither is
+     asked again. */
+  const RETRY_MS = Number(process.env.USHABTI_WATCH_RETRY_MS) || 2_000;
+  const TRIES = 6;
+  /** @type {() => void} */
+  let wakeStopped = () => {};
+  const stopped = new Promise((done) => (wakeStopped = () => done(undefined)));
+  /** A pause that a stop cuts short. */
+  const pause = (ms) => Promise.race([sleep(ms), stopped]);
+  /** @param {WireError} err */
+  const refusal = (err) =>
+    Boolean(err.gateway) || ((err.status ?? 0) >= 400 && (err.status ?? 0) < 500);
+  /** @param {WireError} err @param {number} tries */
+  const retryIn = (err, tries) => {
+    const seconds = err.retryAfter == null || err.retryAfter === "" ? NaN : Number(err.retryAfter);
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000, 60_000);
+    return Math.min(RETRY_MS * 2 ** tries, 30_000);
+  };
+
+  /**
+   * Sends until it lands. After a try whose answer never came, a refusal may
+   * be that try having landed: `landed()` then says whether it did.
+   * @template T
+   * @param {string} key @param {string} what
+   * @param {() => Promise<T>} send @param {() => Promise<T | null>} [landed]
+   * @returns {Promise<T>}
+   */
+  async function persist(key, what, send, landed) {
+    let unsure = false;
+    for (let tries = 0; ; tries++) {
+      try {
+        return await send();
+      } catch (err) {
+        if (refusal(err)) {
+          const mine = unsure && landed ? await landed().catch(() => null) : null;
+          if (mine) return mine;
+          throw err;
+        }
+        if (stopping || tries + 1 >= TRIES) throw err;
+        unsure = true;
+        const ms = retryIn(err, tries);
+        say(`${key}: could not ${what} (${err.message}); trying again in ${ms / 1000}s`);
+        await pause(ms);
+        if (stopping) {
+          // A try whose answer never came may have landed: the caller closes it.
+          const mine = landed ? await landed().catch(() => null) : null;
+          if (mine) return mine;
+          throw err;
+        }
+      }
+    }
+  }
+
+  /* What is being claimed or reopened right now. A watcher that is stopping
+     waits for it, so a run that lands as it leaves is closed and not left
+     open with nobody at work on it. */
+  const opening = new Set();
+  /** @template T @param {Promise<T>} promise @returns {Promise<T>} */
+  const opened = (promise) => {
+    const settled = promise.catch(() => {});
+    opening.add(settled);
+    void settled.finally(() => opening.delete(settled));
+    return promise;
+  };
+
+  /** A run a watcher that is stopping got anyway: closed as lost at once. */
+  const letGo = async (runId) => {
+    const now = await tryRead(`/api/runs/${runId}`);
+    if (now?.run?.status !== "running") return;
+    await trySend("PATCH", `/api/runs/${runId}`, {
+      status: "lost",
+      log: "the watcher was stopped as it claimed the task",
     });
+  };
+
+  /** @returns {Promise<Claimed>} */
+  const claim = (taskId, key) =>
+    opened(
+      (async () => {
+        const claimed = await persist(
+          key,
+          "claim it",
+          () =>
+            request("POST", `/api/tasks/${taskId}/run`, {
+              goal: goal.length > 200 ? `${goal.slice(0, 197)}…` : goal,
+              step: "Starting",
+            }),
+          // A claim whose answer was lost and that landed: the open run is this agent's.
+          async () => {
+            /** @type {TaskAnswer} */
+            const { task } = await request("GET", `/api/tasks/${taskId}`);
+            const run = task.run;
+            if (run?.agent?.id !== agentId || run.status !== "running") return null;
+            return /** @type {Claimed} */ ({ run, rules: undefined });
+          },
+        );
+        if (stopping) {
+          await letGo(claimed.run.id);
+          throw new Error("the watcher is stopping");
+        }
+        return claimed;
+      })(),
+    );
+
+  /** Wakes a waiting run for its answer. */
+  const reopen = (runId, key) =>
+    opened(
+      (async () => {
+        await persist(key, "say it reads the answer", () =>
+          request("PATCH", `/api/runs/${runId}`, { status: "running", step: "Reading the answer" }),
+        );
+        if (stopping) {
+          await letGo(runId);
+          throw new Error("the watcher is stopping");
+        }
+      })(),
+    );
 
   async function work(job) {
     let runId;
     try {
       if (job.event === "reply") {
         runId = job.runId;
-        await request("PATCH", `/api/runs/${runId}`, {
-          status: "running",
-          step: "Reading the answer",
-        });
+        await reopen(runId, job.key);
       } else if (job.runId) {
         // The view's pass claimed it already, at the moment it read the view.
         runId = job.runId;
       } else {
-        const { run, rules } = await claim(job.taskId);
+        const { run, rules } = await claim(job.taskId, job.key);
         runId = run.id;
         job.rules = rules;
       }
@@ -2537,6 +2701,8 @@ commands.watch = async function watch() {
       say(`${job.key}: left alone (${err.message})`);
       return;
     }
+    // A watcher that is stopping starts nothing: its claims are closed as lost.
+    if (stopping) return void (await opened(letGo(runId)));
     job.runId = runId;
     finishedOne = true;
 
@@ -2644,6 +2810,8 @@ commands.watch = async function watch() {
       if (run.endedAt || WAITING.has(run.status)) {
         say(`${job.key}: ${run.endedAt ? run.status : waitingWord(run)}`);
         job.end = run.endedAt ? { runOpen: false, ended: run.status } : { runOpen: true };
+        // An answer can come while the session is still ending, and its line was skipped then.
+        if (!run.endedAt && run.status === "waiting") job.asked = true;
         return;
       }
       const close =
@@ -2923,7 +3091,7 @@ commands.watch = async function watch() {
       /** @type {Claimed} */
       let claimed;
       try {
-        claimed = await claim(id);
+        claimed = await claim(id, row.key);
       } catch (err) {
         say(`${row.key}: left alone (${err.message})`);
         refused.set(id, { at: Date.now(), conflict: err.status === 409, sawRun: false });
@@ -2950,6 +3118,52 @@ commands.watch = async function watch() {
         rules: claimed.rules,
       });
       free--;
+    }
+  }
+
+  /* --- an answer ----------------------------------------------------- */
+
+  /**
+   * When this agent's run on the task began to wait for an answer, or null
+   * when it does not wait for one. An answer comes after the question. The
+   * question is the agent's newest comment, which `ask` writes just before
+   * the run waits, so an answer quicker than that wait still counts.
+   * @param {TaskDetail} task
+   */
+  const askedAt = (task) => {
+    const run = task.run;
+    if (run?.agent?.id !== agentId || run.status !== "waiting") return null;
+    const waited = Date.parse(run.updatedAt);
+    const own = task.comments
+      .filter((c) => c.author?.id === agentId)
+      .map((c) => Date.parse(c.createdAt));
+    return own.length ? Math.min(waited, Math.max(...own)) : waited;
+  };
+
+  /** Two answers while every slot is busy are one session, as a wake is. */
+  const replyTo = (taskId, key, runId) => {
+    if (stopping || active.has(taskId) || queue.some((job) => job.taskId === taskId)) return;
+    queue.push({ taskId, key, event: "reply", runId });
+    say(`${key}: reply`);
+    pump();
+  };
+
+  /* A session ended on a question. An answer that came while it was still
+     ending found the task busy and was passed over, so it is looked for now. */
+  async function answered(job) {
+    try {
+      /** @type {TaskAnswer} */
+      const { task } = await persist(job.key, "read the task", () =>
+        request("GET", `/api/tasks/${job.taskId}`),
+      );
+      const asked = askedAt(task);
+      if (asked === null) return;
+      const answer = task.comments.some(
+        (c) => c.author?.kind === "human" && Date.parse(c.createdAt) >= asked,
+      );
+      if (answer) replyTo(job.taskId, job.key, task.run.id);
+    } catch (err) {
+      say(`${job.key}: could not look for an answer: ${err.message}`);
     }
   }
 
@@ -3030,20 +3244,10 @@ commands.watch = async function watch() {
       const { task } = await request("GET", `/api/tasks/${entry.taskId}`);
       const comment = task.comments.find((c) => c.id === entry.data.commentId);
       if (!comment) return;
-      const run = task.run;
-      // An answer comes after the question. A comment older than the moment
-      // the run began to wait was written before anybody asked anything.
-      const answers =
-        run?.agent.id === agentId &&
-        run.status === "waiting" &&
-        Date.parse(comment.createdAt) >= Date.parse(run.updatedAt);
-      if (answers) {
-        // Two answers while every slot is busy are one session, as a wake is.
-        if (active.has(entry.taskId) || queue.some((job) => job.taskId === entry.taskId)) return;
-        queue.push({ taskId: entry.taskId, key, event: "reply", runId: run.id });
-        say(`${key}: reply`);
-        return pump();
-      }
+      const asked = askedAt(task);
+      // A session that is still ending reads the answer itself once it has ended.
+      if (asked !== null && Date.parse(comment.createdAt) >= asked)
+        return replyTo(entry.taskId, key, task.run.id);
       if (triggers.has("mention") && mention.test(comment.body)) {
         return wake(entry.taskId, key, "mention", "comment");
       }
@@ -3053,6 +3257,45 @@ commands.watch = async function watch() {
   let syncing = null;
   let again = false;
   let idlePass = null;
+  let owedPass = null;
+
+  /* A line counts as read once it was handled. One whose task could not be
+     read is owed: kept, in the state file too, and tried again on the next
+     passes, while the lines after it go on. After OWED_TRIES it is let go,
+     so one line that always fails cannot hold the watcher for ever. */
+  /* A try counts only when the board answered it: a board that cannot be
+     reached, as during a deploy, spends nothing, however long it is away.
+     A 4xx will never change, so it lets the line go at once. And the tries
+     back off as a claim's do, so five of them span about a minute. */
+  async function handle(entry, before = { tries: 0, rounds: 0 }) {
+    const what = entry.taskKey ?? "a task";
+    try {
+      await consider(entry);
+    } catch (err) {
+      const answered = typeof err.status === "number";
+      const tries = before.tries + (answered ? 1 : 0);
+      if (answered && refusal(err)) {
+        say(`could not read ${what}, and never will (${err.message}), so I let it go`);
+      } else if (tries < OWED_TRIES) {
+        const rounds = before.rounds + 1;
+        const due = Date.now() + Math.min(RETRY_MS * 2 ** (rounds - 1), 30_000);
+        owed.set(entry.id, { entry, tries, rounds, due });
+        say(`could not read ${what}: ${err.message}; I try again`);
+        return;
+      } else {
+        say(`could not read ${what} ${OWED_TRIES} times, so I let it go: ${err.message}`);
+      }
+    }
+    remember(entry.id);
+  }
+
+  /** The owed pass comes when the first owed line is due. */
+  const owedSoon = () => {
+    clearTimeout(owedPass);
+    if (!owed.size || stopping) return;
+    const due = Math.min(...[...owed.values()].map((o) => o.due));
+    owedPass = setTimeout(() => void sync(), Math.max(0, due - Date.now()));
+  };
 
   async function sync() {
     if (syncing) {
@@ -3065,6 +3308,13 @@ commands.watch = async function watch() {
         board = null;
         viewQueue = null;
         try {
+          // What failed before and is due is tried first, in the order it came.
+          for (const o of [...owed.values()]) {
+            if (stopping) break;
+            if (o.due > Date.now()) continue;
+            owed.delete(o.entry.id);
+            await handle(o.entry, o);
+          }
           /* A page goes on from the last line read, by its moment and its id.
              One write stamps all its lines alike, so a moment alone would read
              the first page of a long burst again and never get past it. */
@@ -3078,14 +3328,9 @@ commands.watch = async function watch() {
               `/api/projects/${projectId}/activity?after=${encodeURIComponent(after)}${page}&limit=200`,
             );
             for (const entry of entries) {
-              if (seen.has(entry.id)) continue;
-              remember(entry.id);
+              if (seen.has(entry.id) || owed.has(entry.id)) continue;
+              await handle(entry);
               if (entry.createdAt > cursor) cursor = entry.createdAt;
-              try {
-                await consider(entry);
-              } catch (err) {
-                say(`could not read ${entry.taskKey ?? "a task"}: ${err.message}`);
-              }
             }
             if (entries.length < 200) break;
             const last = entries[entries.length - 1];
@@ -3099,9 +3344,12 @@ commands.watch = async function watch() {
           saveState();
         } catch (err) {
           say(`could not read the feed: ${err.message}`);
+          saveState();
         }
       } while (again);
       syncing = null;
+      // A line that failed is tried again without waiting for the next ring.
+      owedSoon();
       // A rule that flips with the clock lets a task in with no ring.
       if (levels) {
         clearTimeout(idlePass);
@@ -3215,7 +3463,14 @@ commands.watch = async function watch() {
   async function leave(code) {
     if (stopping) return;
     stopping = true;
+    wakeStopped();
     aborter.abort();
+    clearTimeout(owedPass);
+    // A claim on its way can still land: it closes its own run, and is waited for.
+    // What one of them starts as it ends, as a run it lets go, is waited for too.
+    const until = Date.now() + REQUEST_MS + 5_000;
+    while (opening.size && Date.now() < until)
+      await Promise.race([Promise.all([...opening]), sleep(until - Date.now())]);
     // The children are asked to end at once, and waited for at the end.
     // A child that ends leaves `active` meanwhile, and its run is still ours.
     const working = [...active.values()];
