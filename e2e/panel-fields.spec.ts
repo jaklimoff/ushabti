@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { card, createProject, descriptionBox, register, unique } from "./helpers";
+import { animationsEnd, card, createProject, descriptionBox, register, unique } from "./helpers";
 
 /*
  * The fields of an open task read as words, not as a form. No rule under a
@@ -145,6 +145,8 @@ test("the panel's fields read as words, and a value shows its controls when reac
   await expect(person).toHaveCSS("box-shadow", "none");
   await expect(person).toHaveCSS("background-color", none);
 
+  // The panel slides in; a place read before it stops is a pixel off.
+  await animationsEnd(page.getByTestId("task-panel"));
   const before = await places(page);
 
   // On hover it gets the ground and its caret.
