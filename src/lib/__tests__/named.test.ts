@@ -1,5 +1,19 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { mentionPattern, namedIn, newlyNamed } from "@/lib/named";
+import { mentionPattern, type Nameable, namedIn, newlyNamed } from "@/lib/named";
+
+/* `board.mjs` cannot import from `src`, so its own pattern is read out of
+   the file and run here, beside the server's, on the same words. */
+const BOARD_MJS = readFileSync(
+  path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs"),
+  "utf8",
+);
+const watcherPattern: (name: string) => string = (() => {
+  const escape = BOARD_MJS.match(/function escapeRegExp\(text\) \{[\s\S]*?\n\}/)![0];
+  const pattern = BOARD_MJS.match(/const mentionPattern = [\s\S]*?;\n/)![0];
+  return new Function(`${escape}\n${pattern}\nreturn mentionPattern;`)();
+})();
 
 const ada = { id: "ada", name: "Ada" };
 const lovelace = { id: "lovelace", name: "Ada Lovelace" };
@@ -10,8 +24,37 @@ const ids = (s: Set<string>) => [...s].sort();
 
 describe("the name pattern", () => {
   it("is the watcher's: an @ not inside a word, the name, not more of a word", () => {
-    expect(mentionPattern("Ada").source).toBe("(?<![\\w-])@Ada(?![\\w-])");
+    expect(mentionPattern("Ada").source).toBe(watcherPattern("Ada"));
     expect(mentionPattern("Ada").flags).toContain("i");
+    expect(mentionPattern("Ada").flags).toContain("u");
+  });
+
+  it("is the watcher's flags too, in every place the watcher builds it", () => {
+    const flags = [...BOARD_MJS.matchAll(/new RegExp\(mentionPattern\([^)]*\), "(\w+)"\)/g)];
+    expect(flags.length).toBeGreaterThan(0);
+    for (const [, f] of flags) expect(f).toContain("u");
+  });
+
+  it("reads a word of any alphabet whole, on the page and in the watcher", () => {
+    const yan = { id: "yan", name: "Ян" };
+    const ann = { id: "ann", name: "Ann" };
+    const cases: [string, Nameable, boolean][] = [
+      ["@Яна привет", yan, false],
+      ["@Ивану", { id: "ivan", name: "Иван" }, false],
+      ["@Anné look", ann, false],
+      ["@Ann\u0301 look", ann, false],
+      ["@Ян, глянь", yan, true],
+      ["(@Ян) и всё", yan, true],
+      ["@ян.", yan, true],
+      ["анна@Ян.рф", yan, false],
+      ["анна@Яна.рф", { id: "yana", name: "Яна" }, false],
+      ["@Ян2", yan, false],
+      ["@Ян_x", yan, false],
+    ];
+    for (const [text, who, named] of cases) {
+      expect(ids(namedIn(text, [who])), text).toEqual(named ? [who.id] : []);
+      expect(new RegExp(watcherPattern(who.name), "iu").test(text), `watcher: ${text}`).toBe(named);
+    }
   });
 
   it("matches in any case, and at the start, the end and beside punctuation", () => {

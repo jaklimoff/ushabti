@@ -17,9 +17,12 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** One character of a word, in any alphabet: `@Яна` does not name Ян. */
+const WORD = "[\\p{L}\\p{M}\\p{N}_-]";
+
 /** The watcher's pattern for one name. */
 export function mentionPattern(name: string): RegExp {
-  return new RegExp(`(?<![\\w-])@${escapeRegExp(name)}(?![\\w-])`, "gi");
+  return new RegExp(`(?<!${WORD})@${escapeRegExp(name)}(?!${WORD})`, "giu");
 }
 
 /** One `@Name` the text holds: where it is, how it is written, and whom it names. */

@@ -356,4 +356,43 @@ test.describe("The Inbox", () => {
     await expect(count).toHaveCount(0);
     await guest.screenshot({ path: testInfo.outputPath("seen-inbox-everything.png") });
   });
+
+  test("a comment around a block of code shows its sentences, and a longer name is nobody's", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await register(page, "Owen Owner");
+    const projectId = await createProject(page, unique("Code"));
+    const guest = await (await browser.newContext()).newPage();
+    const reader = unique("Ян");
+    const account = await register(guest, reader);
+    await addMember(page, projectId, guest, account.email);
+
+    const made = async (title: string) => {
+      const res = await page.request.post(`/api/projects/${projectId}/tasks`, { data: { title } });
+      expect(res.ok()).toBeTruthy();
+      return (await res.json()).task as { id: string; key: string };
+    };
+    const comment = async (taskId: string, body: string) => {
+      const res = await page.request.post(`/api/tasks/${taskId}/comments`, { data: { body } });
+      expect(res.ok()).toBeTruthy();
+    };
+
+    /* A name with one more letter of the same alphabet names somebody else. */
+    const longer = await made("Not for the reader");
+    await comment(longer.id, `@${reader}а please look`);
+    const code = await made("Code in a comment");
+    await comment(
+      code.id,
+      `It breaks here:\n\n\`\`\`ts\nconst first = 1;\nconst second = 2;\n\`\`\`\n\n@${reader}, can you look?`,
+    );
+
+    await guest.goto("/inbox");
+    const rows = guest.getByTestId("inbox-row");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(code.key);
+    await expect(rows.first()).toContainText(`@${reader}, can you look?`);
+    await expect(rows.first()).not.toContainText("const");
+    await guest.screenshot({ path: testInfo.outputPath("seen-inbox-code.png") });
+  });
 });

@@ -57,6 +57,19 @@ describe("an excerpt", () => {
     expect(long.endsWith("…")).toBe(true);
     expect(excerptOf("   ")).toBeNull();
   });
+
+  it("leaves a fenced block of any length out, and keeps the words around it", () => {
+    const two = "Look at this:\n```ts\nconst a = 1;\nconst b = 2;\n```\nIt fails here.";
+    expect(excerptOf(two)).toBe("Look at this: It fails here.");
+    expect(excerptOf("Before\n~~~\none\ntwo\nthree\n~~~\nafter")).toBe("Before after");
+    expect(excerptOf("Before\n```\nnever\nclosed")).toBe("Before");
+    expect(excerptOf("```\n```\nwords")).toBe("words");
+  });
+
+  it("finds a mention that comes after a block of code", () => {
+    const text = "Logs:\n```\nline one\nline two\n```\nthen @Ada can you look?";
+    expect(excerptOf(text, "Ada")).toBe("then @Ada can you look?");
+  });
 });
 
 describe("the cursor", () => {
