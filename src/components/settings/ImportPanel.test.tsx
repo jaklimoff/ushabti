@@ -160,3 +160,26 @@ test("a board read that crosses the import is not drawn", async () => {
   await expect.element(page.getByText("4 tasks and 1 option are on the board.")).toBeVisible();
   await expect.element(page.getByTestId("project-name")).toHaveTextContent("After the import");
 });
+
+/* A box that kept the file would hear nothing when the same file is picked
+   again, so the page empties it once it holds the file. */
+test("the same file picked again is read again", async () => {
+  const data = newProject();
+  const preview = previewFor(data);
+  const { sent } = await renderWithBoard(<ImportPanel />, data, ({ method, path }) => {
+    if (method === "POST" && path.endsWith("/import/preview")) return { body: { preview } };
+  });
+  const box = page.getByLabelText("The export to bring in");
+  const again = new File([JSON.stringify(trello)], "trello.json", { type: "application/json" });
+  await expect.element(box).toBeEnabled();
+  await userEvent.upload(box, again);
+  await expect.element(page.getByText("4 coming")).toBeVisible();
+  expect((box.element() as HTMLInputElement).value).toBe("");
+
+  await page.getByRole("button", { name: "Choose another file" }).click();
+  await expect.element(page.getByText("4 coming")).not.toBeInTheDocument();
+  await userEvent.upload(box, again);
+  await expect.element(page.getByText("4 coming")).toBeVisible();
+  expect(sent("POST", /\/import\/preview$/)).toHaveLength(2);
+  expect((box.element() as HTMLInputElement).value).toBe("");
+});

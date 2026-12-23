@@ -186,6 +186,30 @@ describe("A property says when it shows", () => {
     await expect.element(box.getByRole("button", { name: "Show only when…" })).toBeVisible();
   });
 
+  /* The first press is still being counted when the second lands. The second
+     builds on the first, so the rule written holds both. */
+  test("two quick presses on the boxes both count", async () => {
+    const { data, type } = typed();
+    const [bug, story] = type.options.map((o) => o.id);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { sent } = await renderWithBoard(<PropertiesPanel />, data, serving(data), {
+      hold: ({ method, path }) => (method === "GET" && /\/count$/.test(path) ? held : undefined),
+    });
+    const box = propertyBox("Priority");
+    await openRule(box);
+    await box.getByLabelText("Bug", { exact: true }).click();
+    await expect.poll(() => sent("GET", /\/count$/).length).toBe(1);
+    await box.getByLabelText("Story", { exact: true }).click();
+    await expect.poll(() => sent("GET", /\/count$/).length).toBe(2);
+    release();
+    await expect.poll(() => sent("PATCH", PROPERTY).length).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sent("PATCH", PROPERTY).map((s) => s.body)).toEqual([
+      { when: { propertyId: type.id, optionIds: [bug, story] } },
+    ]);
+  });
+
   /* A failed test must not leave the next one at phone width. */
   afterEach(() => page.viewport(1440, 900));
 

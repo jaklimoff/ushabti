@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { alreadyOf, droppedSaid, planImport, previewOf, type ProjectShape } from "../plan";
 import { fixture } from "./fixture";
-import { MAX_CHECKLIST_ITEM, MAX_COMMENT, MAX_OPTION_NAME, MAX_TITLE } from "../../limits";
+import {
+  MAX_CHECKLIST_ITEM,
+  MAX_COMMENT,
+  MAX_DESCRIPTION,
+  MAX_OPTION_NAME,
+  MAX_TITLE,
+} from "../../limits";
 
 /**
  * What the file becomes on this board.
@@ -407,6 +413,34 @@ describe("the limits the routes hold", () => {
     const cut = planImport(withEmoji, board()).tasks[0].comments[0].body;
     expect(cut).toBe(`${prefix}${filler}`);
     expect(cut).toHaveLength(MAX_COMMENT - 1);
+  });
+
+  it("says how many texts it cuts, and counts none in a file that fits", () => {
+    const plan = planImport(long, board());
+    expect(plan.cut).toBe(2);
+    expect(previewOf(plan).dropped).toContain(
+      "2 texts are longer than a task holds, and are cut to fit.",
+    );
+    expect(planImport(fixture(), board()).cut).toBe(0);
+    expect(droppedSaid(planImport(fixture(), board())).join(" ")).not.toContain("cut to fit");
+  });
+
+  it("keeps the assigned line whole when the description is cut", () => {
+    const grace = fixture().cards.find((c) => c.name === "Fix the sign-in loop")!;
+    const plan = planImport(
+      {
+        ...fixture(),
+        cards: [
+          { ...grace, desc: "D".repeat(MAX_DESCRIPTION + 10), name: "T".repeat(MAX_TITLE + 1) },
+        ],
+      },
+      board(),
+    );
+    const [task] = plan.tasks;
+    expect(task.description).toHaveLength(MAX_DESCRIPTION);
+    expect(task.description.endsWith("\n\nAssigned on Trello to Grace Hopper.")).toBe(true);
+    expect(task.title).toBe("T".repeat(MAX_TITLE));
+    expect(plan.cut).toBe(2);
   });
 
   it("matches a long name to the option it was cut to", () => {

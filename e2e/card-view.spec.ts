@@ -112,10 +112,14 @@ test.describe("Card view", () => {
     // An off chip goes back in from its own popover.
     await page.keyboard.press("Escape");
     await drawing.getByRole("button", { name: "Description, not on the card" }).click();
-    await page
+    const body = page
       .getByRole("dialog", { name: "Description on the card" })
-      .getByRole("button", { name: "Put Description in the body" })
-      .click();
+      .getByRole("button", { name: "Put Description in the body" });
+    /* The place picker's words are read: the sans, in sentence case. */
+    await expect(body).toHaveText("Body");
+    expect(await body.evaluate((el) => getComputedStyle(el).fontFamily)).not.toMatch(/mono/i);
+    await page.screenshot({ path: testInfo.outputPath("seen-place-picker.png") });
+    await body.click();
     await expect(
       page.getByTestId("card-zone-body").getByRole("button", { name: "Description, body" }),
     ).toBeVisible();

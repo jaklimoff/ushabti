@@ -632,7 +632,7 @@ function PlaceGrid({
           {cell("headerR", "R", styles.placeBox)}
         </span>
         <span className={styles.placeTitle} title="The title never moves" />
-        {cell("body", "BODY", styles.placeWide)}
+        {cell("body", "Body", styles.placeWide)}
         <span className={styles.placeRow}>
           {cell("footerL", "L", styles.placeBox)}
           {cell("footerR", "R", styles.placeBox)}

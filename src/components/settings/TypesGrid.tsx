@@ -52,14 +52,17 @@ export function TypesGrid({ type, canEdit }: { type: PropertyDTO; canEdit: boole
   }
 
   function press(property: PropertyDTO, optionId: string, on: boolean) {
-    const when = property.config.when;
+    /* A press while another is counted builds on that one, so both count. */
+    const out = writes.intended(property.id);
+    const when = out === undefined ? property.config.when : out;
     /* No rule is every type, and "nothing yet" too: taking one type away
        leaves an untyped task as it was. */
     const shown = when ? when.optionIds : [...all, NO_VALUE_KEY];
-    const next = on ? [...shown, optionId] : shown.filter((id) => id !== optionId);
+    const rest = shown.filter((id) => id !== optionId);
+    const next = on ? [...rest, optionId] : rest;
     if (on && all.every((id) => next.includes(id))) return void writes.write(property, null);
     const rule: When = { propertyId: type.id, optionIds: next };
-    if (on) return writes.save(property, rule);
+    if (on && out === undefined) return writes.save(property, rule);
     if (open?.propertyId === property.id && open.optionId === optionId) setOpen(null);
     void writes.write(property, rule);
   }

@@ -40,6 +40,9 @@ describe("the next name", () => {
     expect(nextSprintName("Sprint 14")).toBe("Sprint 15");
     expect(nextSprintName("Sprint 9")).toBe("Sprint 10");
     expect(nextSprintName("2026.4")).toBe("2026.5");
+    expect(nextSprintName("Sprint 01")).toBe("Sprint 02");
+    expect(nextSprintName("Sprint 09")).toBe("Sprint 10");
+    expect(nextSprintName("Sprint 099")).toBe("Sprint 100");
   });
 
   it("stays within the 40 characters an option name may have", () => {

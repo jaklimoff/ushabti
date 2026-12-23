@@ -68,9 +68,7 @@ export function ColumnStrip({
               onClick={() => onShow(column.id)}
             >
               <span className={styles.pillDot} style={{ background: column.color }} />
-              <span className={styles.columnPillName} data-testid="column-pill-name">
-                {column.name}
-              </span>
+              <span data-testid="column-pill-name">{column.name}</span>
               <span className={styles.colCount} data-testid="column-pill-count">
                 {column.tasks.length}
               </span>

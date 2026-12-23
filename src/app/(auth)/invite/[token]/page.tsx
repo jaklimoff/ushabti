@@ -3,7 +3,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { AuthCard, AuthForm } from "@/components/auth/AuthForm";
 import { JoinInvite } from "@/components/auth/JoinInvite";
-import { signupIsOpen } from "@/lib/auth";
+import { sessionCookieSecure, signupIsOpen } from "@/lib/auth";
 import { renderUser } from "@/lib/auth-render";
 import { forgotIsOn } from "@/lib/forgot";
 import { INVITE_IS_DEAD } from "@/lib/invite-link";
@@ -71,6 +71,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
       mode="login"
       signupOpen={signupIsOpen()}
       forgotOn={forgotIsOn()}
+      secureCookie={sessionCookieSecure()}
       invite={{ token, email: invite.email, project: invite.project }}
     />
   );
