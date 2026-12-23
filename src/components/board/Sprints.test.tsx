@@ -1,3 +1,5 @@
+import { byTestId, gone } from "@/test/locate";
+import { optionOf } from "@/test/dto";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { ViewsPanel } from "@/components/settings/ViewsPanel";
@@ -14,14 +16,12 @@ import { BoardShell } from "./BoardApp";
  * is `sprint-route.test.ts`.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 const column = (name: string) =>
   byTestId("column").filter({
     has: byTestId("column-name").filter({ hasText: new RegExp(`^${name}$`, "i") }),
   });
 const card = (title: string) =>
   byTestId("board-canvas").getByTestId("card").filter({ hasText: title });
-const gone = (locator: Locator) => expect.element(locator).not.toBeInTheDocument();
 const text = (locator: Locator) => locator.query()?.textContent ?? "";
 /** One property's field on the task panel, asked for afresh each time. */
 const fieldOf = (name: string) =>
@@ -46,18 +46,7 @@ function option(
   position: string,
   more: Partial<PropertyDTO["options"][number]> = {},
 ) {
-  return {
-    id: crypto.randomUUID(),
-    name,
-    color: "#6d5bd0",
-    icon: null,
-    position,
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-    ...more,
-  };
+  return optionOf({ id: crypto.randomUUID(), name, color: "#6d5bd0", position, ...more });
 }
 
 /** An iteration named Sprint with these options, and the main view grouped by it when asked. */

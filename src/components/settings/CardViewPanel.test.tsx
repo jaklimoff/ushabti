@@ -1,3 +1,4 @@
+import { byTestId, gone } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { BoardShell } from "@/components/board/BoardApp";
@@ -62,7 +63,6 @@ async function asList() {
     .click();
 }
 
-const byTestId = (id: string) => page.getByTestId(id);
 /* The page draws a card of its own as a preview, so a card is the board's. */
 const card = (title: string) =>
   byTestId("board-canvas").getByTestId("card").filter({ hasText: title });
@@ -74,10 +74,6 @@ const row = (name: string) =>
   });
 const opener = (name: string) =>
   page.getByRole("button", { name: new RegExp(`^${name} on the card`) });
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 /** Waits until `count` writes of a kind have gone out. */
 async function wrote(sent: () => Sent[], count: number) {

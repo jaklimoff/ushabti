@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import type { WebhookDTO } from "@/lib/types";
@@ -76,7 +77,6 @@ async function draw() {
   );
 }
 
-const byTestId = (id: string) => page.getByTestId(id);
 const urlBox = () => page.getByLabelText("URL of the new webhook");
 const add = () => page.getByRole("button", { name: "Add webhook" });
 

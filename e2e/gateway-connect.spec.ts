@@ -21,10 +21,14 @@ test.describe("Connect behind a gateway", () => {
     await register(page, "Gate Owner");
     const projectId = await createProject(page, unique("Gated"));
 
+    const made = await page.request.post(`/api/projects/${projectId}/agents`, {
+      data: { name: "Gatekeeper" },
+    });
+    expect(made.ok()).toBeTruthy();
     await gotoSettings(page, projectId, "people");
-    await page.getByLabel("Name of the new agent").fill("Gatekeeper");
-    await page.getByRole("button", { name: "Add agent" }).click();
     const agentBox = page.getByTestId("agent-box").filter({ hasText: "Gatekeeper" });
+    // An agent made before the page opened is folded.
+    await agentBox.locator("button[aria-expanded]").first().click();
     await agentBox.getByRole("button", { name: "Connect" }).click();
     await agentBox.getByRole("button", { name: "Make token" }).click();
     const secret = page.getByTestId("agent-secret").first();

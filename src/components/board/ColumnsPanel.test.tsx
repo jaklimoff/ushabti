@@ -1,5 +1,6 @@
+import { byTestId, gone, says } from "@/test/locate";
 import { describe, expect, test } from "vitest";
-import { page, userEvent, type Locator } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type { BoardData, CardView } from "@/lib/types";
 import {
   detailOf,
@@ -53,7 +54,6 @@ function draw(data: BoardData) {
   });
 }
 
-const byTestId = (id: string) => page.getByTestId(id);
 const drawer = () => byTestId("columns-panel");
 const row = (id: string) => drawer().element().querySelector(`[data-column="${id}"]`);
 const rowOf = (id: string) => page.elementLocator(row(id)!);
@@ -65,14 +65,7 @@ const heading = (name: string) =>
     has: byTestId("list-head-name").filter({ hasText: new RegExp(`^${name}$`, "i") }),
   });
 
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
-
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
 
 async function wrote(sent: () => Sent[], count: number) {
   await expect.poll(() => sent().length).toBe(count);

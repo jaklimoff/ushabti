@@ -1,27 +1,17 @@
+import { taskOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import { AGENT_WAITING_KEY, applyFilters, waitingTasks } from "../filters";
 import type { AgentRunDTO, FilterRule, RunStatus, TaskDTO } from "../types";
 import { titleWithCount, waitingCount, waitingRows } from "../waiting";
 
 function task(over: Partial<TaskDTO> & { number: number }): TaskDTO {
-  return {
+  return taskOf({
     id: `t-${over.number}`,
     key: `DP-${over.number}`,
     title: `Task ${over.number}`,
-    description: "",
     position: String(over.number).padStart(3, "0"),
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    archivedAt: null,
-    values: {},
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
     ...over,
-  };
+  });
 }
 
 function run(taskId: string, status: RunStatus, updatedAt: string, step = ""): AgentRunDTO {

@@ -1,3 +1,4 @@
+import { optionOf, taskOf } from "@/test/dto";
 import type { RowRanks } from "../row-order";
 import { describe, expect, it } from "vitest";
 import {
@@ -35,28 +36,8 @@ const STATUS: PropertyDTO = {
   position: "V",
   config: {},
   options: [
-    {
-      id: "o-todo",
-      name: "Todo",
-      color: "#9aa0aa",
-      icon: null,
-      position: "V",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-    {
-      id: "o-done",
-      name: "Done",
-      color: "#4f8a5b",
-      icon: null,
-      position: "k",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
+    optionOf({ id: "o-todo", name: "Todo", color: "#9aa0aa", position: "V" }),
+    optionOf({ id: "o-done", name: "Done", color: "#4f8a5b", position: "k" }),
   ],
 };
 
@@ -66,19 +47,7 @@ const PRIORITY: PropertyDTO = {
   type: "select",
   position: "k",
   config: {},
-  options: [
-    {
-      id: "o-urgent",
-      name: "Urgent",
-      color: "#e0574d",
-      icon: null,
-      position: "V",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-  ],
+  options: [optionOf({ id: "o-urgent", name: "Urgent", color: "#e0574d", position: "V" })],
 };
 
 const ASSIGNEE: PropertyDTO = {
@@ -113,25 +82,16 @@ const ADA: MemberDTO = {
 };
 
 function task(values: TaskDTO["values"] = {}, over: Partial<TaskDTO> = {}): TaskDTO {
-  return {
+  return taskOf({
     id: "t1",
-    number: 1,
     key: "USH-1",
     title: "Something to do",
     description: "The long version of it.",
-    position: "V",
     createdAt: "2026-08-01T00:00:00.000Z",
     updatedAt: "2026-08-01T00:00:00.000Z",
-    archivedAt: null,
     values,
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
     ...over,
-  };
+  });
 }
 
 /** The whole card, resolved and joined to its properties. */
@@ -577,28 +537,8 @@ describe("drawing a card", () => {
       position: "z",
       config: {},
       options: [
-        {
-          id: "l-bug",
-          name: "bug",
-          color: "#e0574d",
-          icon: null,
-          position: "V",
-          startAt: null,
-          targetAt: null,
-          shippedAt: null,
-          note: null,
-        },
-        {
-          id: "l-ux",
-          name: "ux",
-          color: "#c2557a",
-          icon: null,
-          position: "k",
-          startAt: null,
-          targetAt: null,
-          shippedAt: null,
-          note: null,
-        },
+        optionOf({ id: "l-bug", name: "bug", color: "#e0574d", position: "V" }),
+        optionOf({ id: "l-ux", name: "ux", color: "#c2557a", position: "k" }),
       ],
     };
     const list = cardItems(

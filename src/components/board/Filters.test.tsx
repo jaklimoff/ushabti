@@ -1,6 +1,8 @@
+import { byTestId, gone } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
-import { NO_VALUE_KEY, type BoardData, type FilterRule } from "@/lib/types";
+import { NO_VALUE_KEY, type BoardData, type FilterRule, type TaskDTO } from "@/lib/types";
+import { optionOf as anOption, taskOf } from "@/test/dto";
 import {
   newProject,
   optionOf,
@@ -31,32 +33,25 @@ const MADE_OPTION = "00000000-0000-4000-8000-888888888888";
 /* What a filtered board writes that needs a row back: a new task, which then
    opens its panel, and a new column. Everything else answers `{}`. */
 function writes(): Answer {
-  let made: Record<string, unknown> | null = null;
+  let made: TaskDTO | null = null;
   return ({ method, path, body }) => {
     if (method === "POST" && /\/tasks$/.test(path)) {
       const sent = body as { title: string; values: Record<string, string> };
-      made = {
+      made = taskOf({
         id: MADE_TASK,
         number: 99,
         key: "TST-99",
         title: sent.title,
-        description: "",
         position: "a0000000",
         createdAt: "2026-10-08T10:00:00.000Z",
         updatedAt: "2026-10-08T10:00:00.000Z",
         values: sent.values,
-      };
+      });
       return { body: { task: made } };
     }
     if (method === "GET" && path === `/api/tasks/${MADE_TASK}` && made) {
       const detail = {
         ...made,
-        archivedAt: null,
-        checklistTotal: 0,
-        checklistDone: 0,
-        commentCount: 0,
-        blockedBy: [],
-        parts: null,
         creator: null,
         links: { blockedBy: [], blocks: [] },
         parent: null,
@@ -78,16 +73,7 @@ function writes(): Answer {
       const { name } = body as { name: string };
       return {
         body: {
-          option: {
-            id: MADE_OPTION,
-            name,
-            color: "#6b7280",
-            position: "z0000000",
-            startAt: null,
-            targetAt: null,
-            shippedAt: null,
-            note: null,
-          },
+          option: anOption({ id: MADE_OPTION, name, color: "#6b7280", position: "z0000000" }),
         },
       };
     }
@@ -99,17 +85,12 @@ async function draw(data: BoardData, answer: Answer = writes()) {
   return { ...drawn, lensWrites: () => drawn.sent("PUT", LENS) };
 }
 
-const byTestId = (id: string) => page.getByTestId(id);
 const chip = (text: string) => byTestId("filter-chip").filter({ hasText: text });
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const column = (name: string) =>
   byTestId("column").filter({
     has: byTestId("column-name").filter({ hasText: new RegExp(`^${name}$`, "i") }),
   });
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 /** What the last write of one kind sent as its rules. */
 function rulesOf(sent: Sent[]): FilterRule[] {

@@ -1,3 +1,4 @@
+import { taskOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import { hitNote, joinArchived, markWords, searchCounted, searchTasks } from "../search";
 import type { TaskDTO } from "../types";
@@ -5,24 +6,13 @@ import type { TaskDTO } from "../types";
 const WHEN = "2026-02-01T00:00:00.000Z";
 
 function task(over: Partial<TaskDTO> & { number: number }): TaskDTO {
-  return {
+  return taskOf({
     id: `t-${over.number}`,
     key: `DP-${over.number}`,
     title: "",
-    description: "",
     position: String(over.number).padStart(3, "0"),
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    archivedAt: null,
-    values: {},
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
     ...over,
-  };
+  });
 }
 
 const TASKS: TaskDTO[] = [

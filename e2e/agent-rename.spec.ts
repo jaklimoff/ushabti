@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { addTask, createProject, gotoSettings, register, unique } from "./helpers";
+import { addTask, createProject, register, unique, makeAgent } from "./helpers";
 
 // Playwright runs from the repository root, locally and on CI.
 const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
@@ -10,23 +10,6 @@ function boardUrl(): string {
   const base = test.info().project.use.baseURL;
   if (!base) throw new Error("The tests need a baseURL.");
   return base.replace(/\/$/, "");
-}
-
-/** Makes an agent in Settings -> People and reads its id and token. */
-async function connectAgent(page: Page, projectId: string, name: string) {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: name });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  const agents = await (await page.request.get(`/api/projects/${projectId}/agents`)).json();
-  const id = (agents.agents as { id: string; name: string }[]).find((a) => a.name === name)!.id;
-  return { id, token, headers: { Authorization: `Bearer ${token}` } };
 }
 
 async function taskId(page: Page, projectId: string, title: string): Promise<string> {
@@ -45,7 +28,7 @@ test.describe("Renaming an agent", () => {
     const projectId = await createProject(page, unique("Rename watch"));
     await addTask(page, "Todo", "Call the ranger");
     await page.getByRole("button", { name: "Close task" }).click();
-    const scout = await connectAgent(page, projectId, "Scout");
+    const scout = await makeAgent(page, projectId, "Scout");
     const id = await taskId(page, projectId, "Call the ranger");
 
     const harness = `node ${JSON.stringify(BOARD_MJS)} comment {key} "Heard as Ranger"`;

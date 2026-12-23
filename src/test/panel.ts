@@ -1,3 +1,4 @@
+import { optionOf, taskOf as aTask } from "./dto";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { SessionUser } from "@/components/ui/UserMenu";
@@ -208,24 +209,16 @@ export function serving(data: BoardData, user: SessionUser = ME, archived: TaskD
 
     if (method === "POST" && NEW_TASK.test(path)) {
       const number = Math.max(0, ...[...server.tasks, ...server.archived].map((t) => t.number)) + 1;
-      const task: TaskDTO = {
+      const task = aTask({
         id: id(),
         number,
         key: `${server.project.key}-${number}`,
         title: String(sent.title),
-        description: "",
         position: `b${String(number).padStart(7, "0")}`,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        archivedAt: null,
         values: (sent.values ?? {}) as TaskDTO["values"],
-        checklistTotal: 0,
-        checklistDone: 0,
-        commentCount: 0,
-        blockedBy: [],
-        parts: null,
-        parentId: null,
-      };
+      });
       server.tasks.push(task);
       return { status: 201, body: { task } };
     }
@@ -266,17 +259,12 @@ export function serving(data: BoardData, user: SessionUser = ME, archived: TaskD
     m = OPTIONS.exec(path);
     if (m && method === "POST") {
       const property = server.properties.find((p) => p.id === m![1])!;
-      const option = {
+      const option = optionOf({
         id: id(),
         name: String(sent.name),
         color: "#888888",
-        icon: null,
         position: `z${property.options.length}`,
-        startAt: null,
-        targetAt: null,
-        shippedAt: null,
-        note: null,
-      };
+      });
       property.options.push(option);
       return { status: 201, body: { option } };
     }

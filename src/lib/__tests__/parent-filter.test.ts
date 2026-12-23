@@ -1,3 +1,4 @@
+import { taskOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import {
   applyFilters,
@@ -28,24 +29,14 @@ const PRIORITY: PropertyDTO = {
 };
 
 function task(id: string, parentId: string | null = null): TaskDTO {
-  return {
+  return taskOf({
     id,
-    number: 1,
-    key: `USH-${id}`,
     title: `Task ${id}`,
-    description: "",
     position: id,
     createdAt: "2026-12-01T10:00:00.000Z",
     updatedAt: "2026-12-01T10:00:00.000Z",
-    archivedAt: null,
-    values: {},
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
     parentId,
-  };
+  });
 }
 
 const NONE: ReadonlySet<string> = new Set();

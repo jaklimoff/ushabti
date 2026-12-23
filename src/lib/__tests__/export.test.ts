@@ -1,3 +1,4 @@
+import { optionOf } from "@/test/dto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
@@ -151,29 +152,10 @@ function fill(count: number) {
   ]);
   fake.rows.set(propertyOptions, [
     {
-      id: DOING,
       propertyId: STATUS,
-      name: "Doing",
-      color: "#f00",
-      icon: "Book",
-      position: "a0",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
+      ...optionOf({ id: DOING, name: "Doing", color: "#f00", icon: "Book", position: "a0" }),
     },
-    {
-      id: DONE,
-      propertyId: STATUS,
-      name: "Done",
-      color: "#0f0",
-      icon: null,
-      position: "a1",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
+    { propertyId: STATUS, ...optionOf({ id: DONE, name: "Done", color: "#0f0", position: "a1" }) },
   ]);
   fake.rows.set(views, [
     {

@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { BoardData, PropertyDTO } from "@/lib/types";
@@ -17,7 +18,6 @@ const ISSUE = "https://github.com/acme/shop/issues/7";
 const LIST_ID = "00000000-0000-4000-8000-999999999999";
 const VALUE = /^\/api\/tasks\/[0-9a-f-]+\/values\/[0-9a-f-]+$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const panelLinks = (name: string) => page.getByRole("group", { name }).getByRole("link");
 const linkTexts = (name: string) =>

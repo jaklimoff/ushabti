@@ -1,19 +1,10 @@
+import { optionOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import { readTypeBy } from "../when";
 import type { PropertyDTO, PropertyOptionDTO } from "../types";
 
 function option(id: string, name: string): PropertyOptionDTO {
-  return {
-    id,
-    name,
-    color: "#9aa0aa",
-    icon: null,
-    position: "V",
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-  };
+  return optionOf({ id, name, color: "#9aa0aa", position: "V" });
 }
 
 function property(id: string, name: string, extra: Partial<PropertyDTO> = {}): PropertyDTO {

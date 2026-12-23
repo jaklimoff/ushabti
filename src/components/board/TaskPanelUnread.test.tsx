@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import type { BoardData, TaskDTO } from "@/lib/types";
@@ -10,8 +11,6 @@ import { BoardShell } from "./BoardApp";
  * keeps the panel: a blip must not shut what somebody is reading, or throw
  * away what they are typing (USH-565).
  */
-
-const byTestId = (id: string) => page.getByTestId(id);
 
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
 const says = (id: string, text: string) =>

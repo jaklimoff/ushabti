@@ -1,3 +1,4 @@
+import { optionOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import { cardItems, readCardView } from "../card-view";
 import {
@@ -23,19 +24,7 @@ const STATUS: PropertyDTO = {
   type: "select",
   position: "V",
   config: {},
-  options: [
-    {
-      id: "o-todo",
-      name: "Todo",
-      color: "#9aa0aa",
-      icon: null,
-      position: "V",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-  ],
+  options: [optionOf({ id: "o-todo", name: "Todo", color: "#9aa0aa", position: "V" })],
 };
 
 const PRIORITY: PropertyDTO = {
@@ -44,19 +33,7 @@ const PRIORITY: PropertyDTO = {
   type: "select",
   position: "k",
   config: {},
-  options: [
-    {
-      id: "o-urgent",
-      name: "Urgent",
-      color: "#e0574d",
-      icon: null,
-      position: "V",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-  ],
+  options: [optionOf({ id: "o-urgent", name: "Urgent", color: "#e0574d", position: "V" })],
 };
 
 const ASSIGNEE: PropertyDTO = {

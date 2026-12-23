@@ -1,5 +1,6 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import type { AgentRunRowDTO, TaskDTO } from "@/lib/types";
 import {
   detailOf,
@@ -20,7 +21,6 @@ import { BoardShell } from "./BoardApp";
  * a past run.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const panel = () => byTestId("task-panel");
 const title = () => byTestId("task-title");

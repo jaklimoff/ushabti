@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import {
@@ -16,8 +17,6 @@ import { loaded, loadFilterPanels, loadPickBar, loadSearchPalette, loadTaskPanel
  * board's first load. These draw the board cold, with the idle fetches held,
  * so every press here is the first, before its chunk is in the browser.
  */
-
-const byTestId = (id: string) => page.getByTestId(id);
 
 /* The palette's chunk comes only when a test lets it, so a key pressed
    before then is certainly pressed in the stand-in. A module is fetched

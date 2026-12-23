@@ -1,3 +1,4 @@
+import { optionOf, taskOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import { buildColumns, sortByPosition } from "../board";
 import { cardItems, defaultCardView } from "../card-view";
@@ -15,17 +16,7 @@ import {
 import { MINI_COLUMNS, viewPane } from "../view-pane";
 
 function option(id: string, name: string, position: string): PropertyDTO["options"][number] {
-  return {
-    id,
-    name,
-    color: "#9aa0aa",
-    icon: null,
-    position,
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-  };
+  return optionOf({ id, name, color: "#9aa0aa", position });
 }
 
 const status: PropertyDTO = {
@@ -56,24 +47,7 @@ const size: PropertyDTO = {
 const properties = [status, size];
 
 function task(id: string, position: string, values: TaskDTO["values"]): TaskDTO {
-  return {
-    id,
-    number: 1,
-    key: `USH-${id}`,
-    title: id,
-    description: "",
-    position,
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    archivedAt: null,
-    values,
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
-  };
+  return taskOf({ id, position, values });
 }
 
 const tasks: TaskDTO[] = [

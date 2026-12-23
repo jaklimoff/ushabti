@@ -1,8 +1,5 @@
-import { spawn } from "node:child_process";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { boardOf, fakeBoard as serve, runBoard, startBoard, type Asked } from "@/test/fake-board";
 
 /**
  * `board.mjs beat` killed with its session. Was e2e/agents.spec.ts "a beat
@@ -12,66 +9,36 @@ import { afterEach, describe, expect, it } from "vitest";
  * route's own door is "the board refuses a lost report on a run that waits"
  * in agents-route.test.ts.
  */
-const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
-
-type Seen = { method: string; url: string; body: unknown }[];
-
-let server: Server | null = null;
-
-afterEach(() => {
-  server?.close();
-  server = null;
-});
+type Seen = Asked[];
 
 /** A board with one task, T-1, whose open run stands at `status`. */
 async function fakeBoard(status: string): Promise<{ url: string; seen: Seen }> {
-  const seen: Seen = [];
   const answers: Record<string, unknown> = {
     "/api/agent/me": { agent: { name: "Beater" }, project: { id: "p1" } },
-    "/api/projects/p1/board": {
-      project: { id: "p1", name: "Demo", key: "T" },
+    "/api/projects/p1/board": boardOf({
       tasks: [{ id: "t1", key: "T-1" }],
       runs: [{ id: "r1", taskId: "t1", status }],
-      archived: [],
-    },
+    }),
     "/api/runs/r1": { run: { id: "r1", status } },
   };
-  server = createServer((req, res) => {
-    let raw = "";
-    req.on("data", (chunk) => (raw += chunk));
-    req.on("end", () => {
-      seen.push({ method: req.method ?? "", url: req.url ?? "", body: raw && JSON.parse(raw) });
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify((req.method === "GET" && answers[req.url ?? ""]) || {}));
-    });
-  });
-  await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
-  const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}`, seen };
+  const { url, calls } = await serve(({ method, url }) => (method === "GET" && answers[url]) || {});
+  return { url, seen: calls };
 }
 
 /** Starts the heartbeat, waits until it beats, then kills it as a shell would. */
-function beatThenKill(url: string) {
-  return new Promise<{ code: number | null; out: string }>((done) => {
-    const child = spawn(
-      process.execPath,
-      [BOARD_MJS, "beat", "T-1", "--every", "15", "--for", "1"],
-      {
-        env: { ...process.env, USHABTI_URL: url, USHABTI_TOKEN: "ush_test" },
-      },
-    );
-    let out = "";
-    child.stdout.on("data", (chunk) => {
-      out += chunk;
-      if (out.includes("beating for T-1")) child.kill("SIGTERM");
-    });
-    child.stderr.on("data", (chunk) => (out += chunk));
-    child.on("close", (code) => done({ code, out }));
+async function beatThenKill(url: string) {
+  const run = startBoard(url, ["beat", "T-1", "--every", "15", "--for", "1"]);
+  run.child.stdout!.on("data", () => {
+    if (run.out().includes("beating for T-1")) run.child.kill("SIGTERM");
   });
+  const code = await run.closed;
+  return { code, out: run.output() };
 }
 
 const lost = (seen: Seen) =>
-  seen.filter((s) => s.method === "PATCH" && (s.body as { status?: string }).status === "lost");
+  seen
+    .filter((s) => s.method === "PATCH" && (s.body as { status?: string }).status === "lost")
+    .map(({ method, url, body }) => ({ method, url, body }));
 
 describe("board.mjs beat, killed with its session", () => {
   for (const [what, status] of [
@@ -106,19 +73,9 @@ describe("board.mjs beat, killed with its session", () => {
  * A word where a number goes. `sleep(NaN)` waits a millisecond, so a beat
  * with `--every abc` used to PATCH in a tight loop for an hour.
  */
-function runOnce(url: string, args: string[]) {
-  return new Promise<{ code: number | null; err: string }>((done) => {
-    const child = spawn(process.execPath, [BOARD_MJS, ...args], {
-      env: { ...process.env, USHABTI_URL: url, USHABTI_TOKEN: "ush_test" },
-    });
-    let err = "";
-    child.stderr.on("data", (chunk) => (err += chunk));
-    const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      done({ code, err });
-    });
-  });
+async function runOnce(url: string, args: string[]) {
+  const { code, err } = await runBoard(url, args, { killAfter: 5000 });
+  return { code, err };
 }
 
 describe("board.mjs number flags", () => {
@@ -147,8 +104,10 @@ describe("board.mjs number flags", () => {
     const { url, seen } = await fakeBoard("running");
     const { code } = await runOnce(url, ["step", "T-1", "--index", "2", "--for", "45"]);
     expect(code).toBe(0);
-    expect(seen.filter((s) => s.method === "PATCH")).toEqual([
-      { method: "PATCH", url: "/api/runs/r1", body: { stepIndex: 2, reportFor: 45 } },
-    ]);
+    expect(
+      seen
+        .filter((s) => s.method === "PATCH")
+        .map(({ method, url, body }) => ({ method, url, body })),
+    ).toEqual([{ method: "PATCH", url: "/api/runs/r1", body: { stepIndex: 2, reportFor: 45 } }]);
   });
 });

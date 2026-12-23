@@ -1,3 +1,4 @@
+import { optionOf } from "@/test/dto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   foldKey,
@@ -63,16 +64,9 @@ const status = {
   type: "select",
   position: "a",
   config: {},
-  options: ["o-later", "o-todo", "o-done"].map((id, i) => ({
-    id,
-    name: id,
-    color: "#000",
-    position: String(i),
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-  })),
+  options: ["o-later", "o-todo", "o-done"].map((id, i) =>
+    optionOf({ id, color: "#000", position: String(i) }),
+  ),
 } as PropertyDTO;
 const assignee = { ...status, id: "p-who", type: "person", options: [] } as PropertyDTO;
 

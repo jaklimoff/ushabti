@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { createProject, gotoSettings, holdsStill, inDatabase, register, unique } from "./helpers";
+import { createProject, holdsStill, inDatabase, register, unique, connectAgent } from "./helpers";
 
 /*
  * A person's project stream also rings `elsewhere` when another of their
@@ -70,20 +70,6 @@ function rings(heard: Heard, projectId: string) {
   return heard.filter(
     (h) => h.event === "elsewhere" && (h.data as { projectId: string }).projectId === projectId,
   ).length;
-}
-
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: name });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  return token;
 }
 
 test.describe("A person's project stream rings elsewhere", () => {

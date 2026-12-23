@@ -1,3 +1,5 @@
+import { byTestId, gone } from "@/test/locate";
+import { optionOf } from "@/test/dto";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, type Locator } from "vitest/browser";
 import type { BoardData, PropertyDTO } from "@/lib/types";
@@ -11,10 +13,6 @@ import { PropertiesPanel } from "./PropertiesPanel";
  * the end to end spec its block names, and carries its name or says which
  * half it is. What the routes make and keep is `sprint-route.test.ts`.
  */
-
-const byTestId = (id: string) => page.getByTestId(id);
-const gone = (locator: ReturnType<typeof page.getByText>) =>
-  expect.element(locator).not.toBeInTheDocument();
 
 afterEach(() => page.viewport(1440, 900));
 
@@ -33,18 +31,7 @@ function option(
   position: string,
   more: Partial<PropertyDTO["options"][number]> = {},
 ) {
-  return {
-    id: crypto.randomUUID(),
-    name,
-    color: "#6d5bd0",
-    icon: null,
-    position,
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-    ...more,
-  };
+  return optionOf({ id: crypto.randomUUID(), name, color: "#6d5bd0", position, ...more });
 }
 
 /** Sprints as Use sprints makes them from 2036-10-05, with a length of 14. */

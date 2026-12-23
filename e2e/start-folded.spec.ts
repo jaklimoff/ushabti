@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { column, createProject, gotoSettings, register, unique } from "./helpers";
+import { column, createProject, gotoSettings, register, unique, connectAgent } from "./helpers";
 
 type Option = { id: string; name: string };
 type Property = { id: string; name: string; options: Option[] };
@@ -17,20 +17,6 @@ async function boardOf(page: Page, projectId: string) {
 
 function folded(page: Page, name: string) {
   return column(page, name).getByTestId("column-strip");
-}
-
-async function connectAgent(page: Page, projectId: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill("Folder");
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: "Folder" });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  return token;
 }
 
 test.describe("A board view can start with columns folded", () => {
@@ -120,7 +106,7 @@ test.describe("A board view can start with columns folded", () => {
     const projectId = await createProject(page, unique("Folds"));
     const { opt, priority, view } = await boardOf(page, projectId);
     const board = view("Board");
-    const token = await connectAgent(page, projectId);
+    const token = await connectAgent(page, projectId, "Folder");
 
     const asAgent = await request.patch(`/api/views/${board.id}`, {
       headers: { Authorization: `Bearer ${token}` },

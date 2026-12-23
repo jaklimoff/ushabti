@@ -1,3 +1,4 @@
+import { optionOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import { readCardView } from "../card-view";
 import {
@@ -19,17 +20,7 @@ import {
 import type { CardView, PropertyDTO, PropertyOptionDTO, PropertyType } from "../types";
 
 function option(id: string, name: string, color = "#888888", icon: string | null = null) {
-  return {
-    id,
-    name,
-    color,
-    icon,
-    position: id,
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-  } satisfies PropertyOptionDTO;
+  return optionOf({ id, name, color, icon, position: id }) satisfies PropertyOptionDTO;
 }
 
 function prop(

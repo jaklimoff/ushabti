@@ -1,3 +1,4 @@
+import { taskOf } from "@/test/dto";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DATE_WINDOWS,
@@ -202,24 +203,7 @@ const due: PropertyDTO = {
 };
 
 function task(value: string): TaskDTO {
-  return {
-    id: "t",
-    number: 1,
-    key: "USH-1",
-    title: "t",
-    description: "",
-    position: "V",
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    archivedAt: null,
-    values: { "p-due": value },
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
-  };
+  return taskOf({ id: "t", key: "USH-1", values: { "p-due": value } });
 }
 
 describe("a window is read the same wherever the process runs", () => {

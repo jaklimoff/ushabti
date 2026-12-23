@@ -1,3 +1,4 @@
+import { optionOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import {
   circleSaid,
@@ -22,28 +23,8 @@ const status: PropertyDTO = {
   position: "V",
   config: {},
   options: [
-    {
-      id: "o-todo",
-      name: "Todo",
-      color: "#9aa0aa",
-      icon: null,
-      position: "V",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-    {
-      id: "o-done",
-      name: "Done",
-      color: "#4f8a5b",
-      icon: null,
-      position: "k",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
+    optionOf({ id: "o-todo", name: "Todo", color: "#9aa0aa", position: "V" }),
+    optionOf({ id: "o-done", name: "Done", color: "#4f8a5b", position: "k" }),
   ],
 };
 

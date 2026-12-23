@@ -1,3 +1,5 @@
+import { byTestId } from "@/test/locate";
+import { optionOf } from "@/test/dto";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { defaultCardView } from "@/lib/card-view";
@@ -12,7 +14,6 @@ import { BoardShell } from "./BoardApp";
  * `card-view.test.ts`; these draw it.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 const pane = () => byTestId("search-pane");
 const labels = () =>
   byTestId("search-pane-label")
@@ -69,17 +70,16 @@ function everyType(order: string[]): BoardData {
     config: {},
     options:
       type === "select" || type === "multi_select" || type === "iteration"
-        ? ["One", "Two", "Three", "Four"].map((o, j) => ({
-            id: `20000000-0000-4000-8000-${String(i * 10 + j).padStart(12, "0")}`,
-            name: `${name} ${o}`,
-            color: "#4b8fbe",
-            icon: null,
-            position: `a${j}`,
-            startAt: type === "iteration" ? "2026-10-01" : null,
-            targetAt: type === "iteration" ? "2026-10-14" : null,
-            shippedAt: null,
-            note: null,
-          }))
+        ? ["One", "Two", "Three", "Four"].map((o, j) =>
+            optionOf({
+              id: `20000000-0000-4000-8000-${String(i * 10 + j).padStart(12, "0")}`,
+              name: `${name} ${o}`,
+              color: "#4b8fbe",
+              position: `a${j}`,
+              startAt: type === "iteration" ? "2026-10-01" : null,
+              targetAt: type === "iteration" ? "2026-10-14" : null,
+            }),
+          )
         : [],
   }));
   data.properties = order.map((name, i) => ({
@@ -385,17 +385,14 @@ describe("The pane beside the hits", () => {
       type: "multi_select",
       position: "z0",
       config: {},
-      options: names.map((name, j) => ({
-        id: `40000000-0000-4000-8000-0000000001${String(j).padStart(2, "0")}`,
-        name,
-        color: "#4b8fbe",
-        icon: null,
-        position: `a${j}`,
-        startAt: null,
-        targetAt: null,
-        shippedAt: null,
-        note: null,
-      })),
+      options: names.map((name, j) =>
+        optionOf({
+          id: `40000000-0000-4000-8000-0000000001${String(j).padStart(2, "0")}`,
+          name,
+          color: "#4b8fbe",
+          position: `a${j}`,
+        }),
+      ),
     });
     withTask(data, "Many topics on it", { Topics: names });
     await draw(data);

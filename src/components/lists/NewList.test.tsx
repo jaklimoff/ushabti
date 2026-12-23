@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { ME, newProject, renderWithBoard, type Answer, type Sent } from "@/test/board";
@@ -10,7 +11,6 @@ import { NewList } from "./NewList";
  * sends, and when.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 const tile = (name: string) => byTestId("list-tile").filter({ hasText: name });
 const card = (key: string) => byTestId("list-source-edit").filter({ hasText: key });
 const create = () => page.getByRole("button", { name: "Create list" });

@@ -3,7 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { gunzipSync, brotliDecompressSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
-import { createProject, gotoSettings, register, unique } from "./helpers";
+import { createProject, register, unique, connectAgent } from "./helpers";
 
 const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
 
@@ -129,15 +129,7 @@ test.describe("Compressed answers", () => {
     await register(page, "Agent Owner");
     const projectId = await createProject(page, unique("Reader"));
     await fill(page, projectId);
-    await gotoSettings(page, projectId, "people");
-    await page.getByLabel("Name of the new agent").fill("Reader");
-    await page.getByRole("button", { name: "Add agent" }).click();
-    const box = page.getByTestId("agent-box").filter({ hasText: "Reader" });
-    await box.getByRole("button", { name: "Connect" }).click();
-    await box.getByRole("button", { name: "Make token" }).click();
-    const token = (
-      (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-    ).trim();
+    const token = await connectAgent(page, projectId, "Reader");
 
     const out = await new Promise<string>((done, failed) => {
       const child = spawn(process.execPath, [BOARD_MJS, "list"], {

@@ -1,5 +1,6 @@
+import { byTestId, says } from "@/test/locate";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page, userEvent, type Locator } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { Archive } from "@/components/archive/Archive";
 import type { BoardData, DeletedTaskDTO } from "@/lib/types";
 import { ME, newProject, renderWithBoard, withTask, type Answer } from "@/test/board";
@@ -14,7 +15,6 @@ import { BoardShell } from "./BoardApp";
 const TASK = /^\/api\/tasks\/[0-9a-f-]+$/;
 const RESTORE = /^\/api\/tasks\/([0-9a-f-]+)\/restore$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 
 afterEach(async () => {
@@ -61,9 +61,6 @@ async function deleteOpenTask(sent: (m: string, p: RegExp) => unknown[]) {
 }
 
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-const says = (locator: Locator, text: string) =>
-  expect.poll(() => locator.element().textContent ?? "").toContain(text);
-
 const titles = () =>
   byTestId("card")
     .elements()

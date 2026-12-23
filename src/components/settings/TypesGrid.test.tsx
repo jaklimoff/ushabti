@@ -1,5 +1,8 @@
+import { taskOf } from "@/test/dto";
+import { says } from "@/test/locate";
+import { optionOf } from "@/test/dto";
 import { describe, expect, test, vi } from "vitest";
-import { page, userEvent, type Locator } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { BoardShell } from "@/components/board/BoardApp";
 import { readDefaults, readTypeBy, startsWith, withWhen } from "@/lib/when";
 import {
@@ -35,17 +38,9 @@ function add(data: BoardData, name: string, type: PropertyType, options: string[
     type,
     position: `b${String(data.properties.length).padStart(7, "0")}`,
     config: {},
-    options: options.map((o, i) => ({
-      id: id(),
-      name: o,
-      color: "#9aa0aa",
-      icon: null,
-      position: `a000000${i}`,
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    })),
+    options: options.map((o, i) =>
+      optionOf({ id: id(), name: o, color: "#9aa0aa", position: `a000000${i}` }),
+    ),
   };
   data.properties.push(property);
   return property;
@@ -110,24 +105,16 @@ function serving(data: BoardData) {
       const read = readDefaults(server.properties, server.project.typeBy);
       const starts = startsWith(readTypeBy(server.project.typeBy, read), values, read);
       number += 1;
-      const task: TaskDTO = {
+      const task = taskOf({
         id: id(),
         number,
         key: `${server.project.key}-${number}`,
         title: sent.title,
-        description: "",
         position: "a0000000",
         createdAt: "2026-10-08T10:00:00.000Z",
         updatedAt: "2026-10-08T10:00:00.000Z",
-        archivedAt: null,
         values: { ...starts, ...values },
-        checklistTotal: 0,
-        checklistDone: 0,
-        commentCount: 0,
-        blockedBy: [],
-        parts: null,
-        parentId: null,
-      };
+      });
       server.tasks.unshift(task);
       return { status: 201, body: { task } };
     }
@@ -137,10 +124,6 @@ function serving(data: BoardData) {
 const grid = () => page.getByRole("group", { name: "The types" });
 const cell = (property: string, type: string) =>
   grid().getByRole("checkbox", { name: `${property} on ${type}`, exact: true });
-
-async function says(locator: Locator, words: string) {
-  await expect.poll(() => locator.element().textContent).toContain(words);
-}
 
 describe("The types grid", () => {
   test("ticks every property against every type, and unticking asks with the count", async () => {

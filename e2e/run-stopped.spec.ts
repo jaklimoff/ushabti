@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   addTask,
   backdateRun,
@@ -6,37 +6,11 @@ import {
   centreOf,
   createProject,
   dragCard,
-  gotoSettings,
   register,
   unique,
+  agentApi,
+  connectAgent,
 } from "./helpers";
-
-/** The calls an agent makes, each token from an address of its own. */
-function agentApi(request: APIRequestContext, token: string) {
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json",
-    "x-forwarded-for": unique("198.51.100"),
-  };
-  return {
-    get: (path: string) => request.get(path, { headers }),
-    post: (path: string, data: unknown = {}) => request.post(path, { headers, data }),
-    patch: (path: string, data: unknown = {}) => request.patch(path, { headers, data }),
-    put: (path: string, data: unknown = {}) => request.put(path, { headers, data }),
-  };
-}
-
-async function agentToken(page: Page, projectId: string, name: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const agentBox = page.getByTestId("agent-box").filter({ hasText: name });
-  await agentBox.getByRole("button", { name: "Connect" }).click();
-  await agentBox.getByRole("button", { name: "Make token" }).click();
-  return (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-}
 
 /*
  * The card's one quiet line after the lease closed a run. The rule itself is
@@ -55,7 +29,7 @@ test.describe("A card whose agent stopped answering", () => {
     await addTask(page, "Todo", "Picked up again");
     await page.getByRole("button", { name: "Close task" }).click();
 
-    const api = agentApi(request, await agentToken(page, projectId, "Reis"));
+    const api = agentApi(request, await connectAgent(page, projectId, "Reis"));
     const board = await (await api.get(`/api/projects/${projectId}/board`)).json();
     const idOf = (title: string) =>
       board.tasks.find((t: { title: string }) => t.title === title).id as string;

@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import type { BoardData, CommentDTO, TaskDTO } from "@/lib/types";
@@ -16,8 +17,6 @@ import { BoardShell } from "./BoardApp";
 const TASK = /^\/api\/tasks\/[0-9a-f-]+$/;
 const VALUE = /^\/api\/tasks\/[0-9a-f-]+\/values\/[0-9a-f-]+$/;
 const COMMENTS = /^\/api\/tasks\/[0-9a-f-]+\/comments$/;
-
-const byTestId = (id: string) => page.getByTestId(id);
 
 /**
  * The server, as far as the panel reads it: the board, the one task, and the

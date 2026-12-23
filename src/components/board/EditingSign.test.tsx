@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { ME, newProject, renderWithBoard, withPerson, withTask } from "@/test/board";
@@ -11,7 +12,6 @@ import { BoardShell } from "./BoardApp";
  * with two real people on one task stays end to end.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 const sign = () => byTestId("editing-sign");
 
 afterEach(async () => {

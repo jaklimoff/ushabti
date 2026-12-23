@@ -1,5 +1,6 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { ME, optionOf, newProject, propertyOf, renderWithBoard, withTask } from "@/test/board";
 import { liveValue, serving } from "@/test/panel";
 import { BoardShell } from "./BoardApp";
@@ -20,7 +21,6 @@ const TEXT = [
   "last line",
 ].join("\n");
 
-const byTestId = (id: string) => page.getByTestId(id);
 const chipsIn = (testId: string) => [
   ...byTestId(testId).element().querySelectorAll<HTMLElement>("[data-key-chip]"),
 ];

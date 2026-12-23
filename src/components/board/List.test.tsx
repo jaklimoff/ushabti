@@ -1,3 +1,5 @@
+import { byTestId, gone, says } from "@/test/locate";
+import { taskOf } from "@/test/dto";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { defaultCardView } from "@/lib/card-view";
@@ -50,24 +52,16 @@ function serving(data: BoardData): Answer {
       const sent = body as { title: string; values: Record<string, string> };
       made += 1;
       const last = [...server.tasks].sort((a, b) => (a.position < b.position ? -1 : 1)).at(-1);
-      const task: TaskDTO = {
+      const task: TaskDTO = taskOf({
         id: `00000000-0000-4000-8000-000000000${made}`,
         number: made,
         key: `${data.project.key}-${made}`,
         title: sent.title,
-        description: "",
         position: rankBetween(last?.position, null),
         createdAt: "2026-10-08T10:00:00.000Z",
         updatedAt: "2026-10-08T10:00:00.000Z",
-        archivedAt: null,
         values: sent.values ?? {},
-        checklistTotal: 0,
-        checklistDone: 0,
-        commentCount: 0,
-        blockedBy: [],
-        parts: null,
-        parentId: null,
-      };
+      });
       server = { ...server, tasks: [...server.tasks, task] };
       return { body: { task } };
     }
@@ -141,7 +135,6 @@ function draw(data: BoardData) {
   return renderWithBoard(<BoardShell initialTask={null} />, data, serving(data));
 }
 
-const byTestId = (id: string) => page.getByTestId(id);
 const listRow = (title: string) => byTestId("list-row").filter({ hasText: title });
 const listHead = (name: string) =>
   byTestId("list-head-cell").filter({
@@ -174,19 +167,12 @@ const middle = (locator: Locator) => {
 const headOrder = () => texts(byTestId("list-head-name"));
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
-
 /** Waits until `count` requests of one kind have gone out. */
 async function wrote(sent: () => Sent[], count: number) {
   await expect.poll(() => sent().length).toBe(count);
 }
 
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
 
 /** A heading pressed, and the lens it writes. */
 async function press(sent: () => Sent[], name: string) {

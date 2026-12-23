@@ -1,5 +1,6 @@
+import { byTestId, gone } from "@/test/locate";
 import { describe, expect, test } from "vitest";
-import { page, type Locator } from "vitest/browser";
+import { page } from "vitest/browser";
 import type { ActivityDTO, MemberDTO, TaskDTO } from "@/lib/types";
 import {
   detailOf,
@@ -22,14 +23,9 @@ import { BoardShell } from "./BoardApp";
 const TASK = /^\/api\/tasks\/([0-9a-f-]+)$/;
 const OLDER = /^\/api\/tasks\/([0-9a-f-]+)\/activity$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const lines = () => byTestId("activity-line");
 const count = () => lines().elements().length;
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 let made = 0;
 /** A line by `who`, or by nobody, saying "<who> created the task" or a note. */

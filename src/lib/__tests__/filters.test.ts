@@ -1,3 +1,4 @@
+import { optionOf, taskOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import { DATE_WINDOWS } from "../day";
 import { roadmapRows } from "../roadmap";
@@ -48,28 +49,8 @@ const status: PropertyDTO = {
   position: "V",
   config: {},
   options: [
-    {
-      id: "o-todo",
-      name: "Todo",
-      color: "#9aa0aa",
-      icon: null,
-      position: "V",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-    {
-      id: "o-done",
-      name: "Done",
-      color: "#4f8a5b",
-      icon: null,
-      position: "k",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
+    optionOf({ id: "o-todo", name: "Todo", color: "#9aa0aa", position: "V" }),
+    optionOf({ id: "o-done", name: "Done", color: "#4f8a5b", position: "k" }),
   ],
 };
 
@@ -80,28 +61,8 @@ const labels: PropertyDTO = {
   position: "W",
   config: {},
   options: [
-    {
-      id: "o-bug",
-      name: "bug",
-      color: "#e0574d",
-      icon: null,
-      position: "V",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-    {
-      id: "o-ux",
-      name: "ux",
-      color: "#c2557a",
-      icon: null,
-      position: "k",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
+    optionOf({ id: "o-bug", name: "bug", color: "#e0574d", position: "V" }),
+    optionOf({ id: "o-ux", name: "ux", color: "#c2557a", position: "k" }),
   ],
 };
 
@@ -187,24 +148,7 @@ const members: MemberDTO[] = [
 ];
 
 function task(id: string, values: TaskDTO["values"] = {}, blockedBy: string[] = []): TaskDTO {
-  return {
-    id,
-    number: 1,
-    key: `USH-${id}`,
-    title: id,
-    description: "",
-    position: "V",
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    archivedAt: null,
-    values,
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy,
-    parts: null,
-    parentId: null,
-  };
+  return taskOf({ id, values, blockedBy });
 }
 
 function keep(rule: FilterRule, values: TaskDTO["values"], property: PropertyDTO) {
@@ -1477,17 +1421,7 @@ describe("a rule that says a dated option is current", () => {
     startAt: string | null,
     targetAt: string | null,
   ): PropertyDTO["options"][number] {
-    return {
-      id,
-      name,
-      color: "#6d5bd0",
-      icon: null,
-      position: "V",
-      startAt,
-      targetAt,
-      shippedAt: null,
-      note: null,
-    };
+    return optionOf({ id, name, color: "#6d5bd0", position: "V", startAt, targetAt });
   }
 
   const sprints: PropertyDTO = {

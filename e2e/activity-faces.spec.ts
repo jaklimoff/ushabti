@@ -1,21 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addTask, createProject, gotoSettings, inDatabase, register, unique } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { addTask, createProject, inDatabase, register, unique, connectAgent } from "./helpers";
 import { openTab } from "./tabs";
-
-/** Makes an agent in Settings -> People and reads its token off the page. */
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: name });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  return token;
-}
 
 /* USH-469: the Activity tab wears faces, narrows to people or agents, and
    reads past its newest sixty lines. */

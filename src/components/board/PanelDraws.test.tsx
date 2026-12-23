@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { newProject, renderWithBoard, withPerson, withTask } from "@/test/board";
@@ -26,7 +27,6 @@ beforeEach(() => {
   draws.comments = 0;
 });
 
-const byTestId = (id: string) => page.getByTestId(id);
 const rendered = () =>
   byTestId("comment-markdown")
     .elements()

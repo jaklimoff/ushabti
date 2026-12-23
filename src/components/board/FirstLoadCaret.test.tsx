@@ -1,5 +1,6 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { newProject, renderWithBoard, withTask } from "@/test/board";
 import { BoardShell } from "./BoardApp";
 
@@ -19,8 +20,6 @@ vi.mock("./SearchPalette", async (original) => {
   await palette.came;
   return original();
 });
-
-const byTestId = (id: string) => page.getByTestId(id);
 
 afterEach(() => {
   vi.unstubAllGlobals();
