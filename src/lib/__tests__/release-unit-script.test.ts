@@ -13,12 +13,13 @@ const UNIT_SH = path.resolve(process.cwd(), ".setmaat/release/unit.sh");
 const read = (file: string) => readFileSync(path.resolve(process.cwd(), file), "utf8");
 
 describe(".setmaat/release/unit.sh", () => {
-  it("runs in the image the gate job of ci.yml names, read from that file", () => {
-    const gate = read(".github/workflows/ci.yml").match(
-      /\n {2}gate:\n[\s\S]*?(mcr\.microsoft\.com\/playwright:v[\d.]+-noble)/,
+  it("runs in the image the unit job of ci.yml names, read from that file", () => {
+    const unit = read(".github/workflows/ci.yml").match(
+      /\n {2}unit:\n[\s\S]*?(mcr\.microsoft\.com\/playwright:v[\d.]+-noble)/,
     )?.[1];
     const image = execFileSync("sh", [UNIT_SH, "--image"], { encoding: "utf8" }).trim();
-    expect(image).toBe(gate);
+    expect(unit).toBeDefined();
+    expect(image).toBe(unit);
     expect(read(".setmaat/release/unit.sh")).not.toMatch(/playwright:v\d/);
   });
 

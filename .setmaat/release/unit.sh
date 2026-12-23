@@ -1,6 +1,6 @@
 #!/bin/sh
 # The unit tests of a release, the CI way (USH-559): `npm test` in the image
-# the gate job of ci.yml runs it in. v0.66.0 was tagged on a commit whose
+# the unit job of ci.yml runs it in. v0.66.0 was tagged on a commit whose
 # browser tests failed on Linux and passed on this Mac (USH-557).
 #
 # The image is read from ci.yml, so a Playwright bump moves both. The tests run
@@ -9,7 +9,7 @@
 # volume named by package-lock.json and the image, so a release with no bump
 # installs nothing. Low priority and four CPUs: other agents share this Mac.
 #
-# It runs the image's own Node, where the gate puts Node 24 on top with
+# It runs the image's own Node, where the unit job puts Node 24 on top with
 # setup-node. The failures this exists for are browser ones, which come from
 # the image's Chromium and its Linux libraries, not from Node.
 #
@@ -19,14 +19,14 @@
 set -eu
 cd "$(dirname "$0")/../.."
 
-# The gate's image: the first Playwright image after `gate:` in ci.yml.
+# The unit tests' image: the first Playwright image after `unit:` in ci.yml.
 image=$(awk '
-  /^  gate:/ { inside = 1; next }
+  /^  unit:/ { inside = 1; next }
   inside && /^  [a-z][a-z0-9_-]*:/ { exit }
   inside && match($0, /mcr\.microsoft\.com\/playwright:v[0-9.]+-noble/) { print substr($0, RSTART, RLENGTH); exit }
 ' .github/workflows/ci.yml)
 if [ -z "$image" ]; then
-  echo "unit.sh: found no Playwright image in the gate job of .github/workflows/ci.yml" >&2
+  echo "unit.sh: found no Playwright image in the unit job of .github/workflows/ci.yml" >&2
   exit 1
 fi
 if [ "${1:-}" = "--image" ]; then
