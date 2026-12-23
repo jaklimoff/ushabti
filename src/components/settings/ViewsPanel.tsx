@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   DndContext,
@@ -19,13 +19,12 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { editedText } from "@/lib/leave";
 import { useBoard } from "@/components/board/store";
 import { ReadRuleChips } from "@/components/board/Filters";
 import { Button, IconButton, Pill } from "@/components/ui/Button";
 import { Label, NameInput, Select } from "@/components/ui/Form";
 import { Chevron, ViewKindMark } from "@/components/ui/Marks";
-import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
+import { useSavedBox } from "@/components/ui/useSavedBox";
 import { Card, Note, Row, Section, Tag } from "@/components/ui/Layout";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { dateProperties, endsFor, firstDates, startsFor, withEnd } from "@/lib/timeline";
@@ -128,11 +127,15 @@ function ViewRow({
 }) {
   const { data, updateView, deleteView, setMainView } = useBoard();
   const confirm = useConfirm();
-  const box = useRef<HTMLInputElement>(null);
   const part = useId();
-  /* The box holds a name that another tab can change under it, so only what
-     this tab typed may be written back. */
-  const [typed, setTyped] = useState(false);
+  /* Another tab can rename the view under the box, so the box shows the
+     saved name until somebody types. A blur saves, and a closed tab sends
+     the same. */
+  const name = useSavedBox({
+    saved: view.name,
+    save: (edit) => updateView(view.id, { name: edit }),
+    leave: (edit) => ({ method: "PATCH", url: `/api/views/${view.id}`, body: { name: edit } }),
+  });
   const canEdit = canManage(data.project.role);
   const {
     attributes,
@@ -174,13 +177,6 @@ function ViewRow({
     }
     void updateView(view.id, { kind: next });
   }
-
-  /* The name saves on blur, and a closed tab sends no blur. The box holds its
-     own words, so the leave reads the box. */
-  useSaveOnLeave(() => {
-    const edit = typed ? editedText(box.current?.value ?? "", view.name) : null;
-    return edit ? { method: "PATCH", url: `/api/views/${view.id}`, body: { name: edit } } : null;
-  });
 
   if (confirm.asking) {
     return (
@@ -238,16 +234,10 @@ function ViewRow({
         <span className={styles.viewName}>
           <ViewKindGlyph kind={view.kind} />
           <NameInput
-            ref={box}
             aria-label={`Name of the view ${view.name}`}
-            defaultValue={view.name}
-            onChange={() => setTyped(true)}
-            onBlur={(e) => {
-              setTyped(false);
-              const edit = editedText(e.target.value, view.name);
-              if (edit) void updateView(view.id, { name: edit });
-              else e.target.value = view.name;
-            }}
+            value={name.value}
+            onChange={(e) => name.change(e.target.value)}
+            onBlur={name.blur}
           />
         </span>
         {/* The main view is named, never unnamed: a project always has one, so

@@ -140,6 +140,32 @@ describe("Agent rules", () => {
     }
   });
 
+  it("rules saved from an old base are refused with the saved text, and write nothing", async () => {
+    const { owner, project: p } = await team("Based");
+    const url = `/api/projects/${p.id}`;
+    await ok(api(owner).patch(url, { agentRules: "First." }));
+    // Another admin adds a rule.
+    await ok(api(owner).patch(url, { agentRules: "First. Second.", baseAgentRules: "First." }));
+
+    // A tab still on the first text is refused, and the name it carried too.
+    const stale = await api(owner).patch(url, {
+      agentRules: "First. Mine.",
+      baseAgentRules: "First.",
+      name: "Not this",
+    });
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).current).toBe("First. Second.");
+    const after = (await board(owner, p.id)).project;
+    expect(after.agentRules).toBe("First. Second.");
+    expect(after.name).not.toBe("Not this");
+
+    // Words that already read so are no clash, and a script with no base still writes.
+    await ok(api(owner).patch(url, { agentRules: "First. Second.", baseAgentRules: "Old." }));
+    await ok(api(owner).patch(url, { agentRules: "From a script." }));
+    expect((await board(owner, p.id)).project.agentRules).toBe("From a script.");
+    expect((await api(owner).patch(url, { agentRules: "x", baseAgentRules: 3 })).status).toBe(400);
+  });
+
   it("an agent and a member read them with no claim; a stranger cannot", async () => {
     const { owner, member, project: p, bot } = await team("Reader");
     const path = `/api/projects/${p.id}/agent-rules`;
