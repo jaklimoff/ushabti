@@ -945,6 +945,8 @@ export type InviteDTO = {
   live: boolean;
   /** The role the person joins with. */
   role: "member" | "admin";
+  /** Who sent it. Their invites end when they may no longer invite. */
+  invitedBy: string;
 };
 
 export type BoardData = {

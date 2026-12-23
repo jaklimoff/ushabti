@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { projectInvites, projectMembers, projects } from "@/db/schema";
 import { hashToken } from "./agents";
@@ -87,4 +87,26 @@ export async function acceptInvite(
     if (!member) await joinProject(tx, { projectId: spent.projectId, userId: user.id, role });
     return spent.projectId;
   });
+}
+
+/**
+ * Ends the open invites one person sent in one project, inside the
+ * transaction that takes their right to invite away: a removal, a leave, or
+ * an admin made a member. Somebody who may no longer invite must not come
+ * back, or bring anybody, through a link made before. A dead invite stays
+ * listed, as every dead invite does. Answers how many it ended.
+ */
+export async function endInvitesOf(tx: Tx, projectId: string, userId: string): Promise<number> {
+  const ended = await tx
+    .delete(projectInvites)
+    .where(
+      and(
+        eq(projectInvites.projectId, projectId),
+        eq(projectInvites.invitedBy, userId),
+        isNotNull(projectInvites.hash),
+        gt(projectInvites.expiresAt, new Date()),
+      ),
+    )
+    .returning({ email: projectInvites.email });
+  return ended.length;
 }

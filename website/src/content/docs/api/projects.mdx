@@ -187,7 +187,7 @@ filename="ushabti-{KEY}-{YYYY-MM-DD}.json"`, the day being the project's time zo
   "properties": [{ "id": "…", "name": "Status", "type": "select", "position": "a0", "config": {}, "options": [{ "id": "…", "name": "Todo", "color": "#8a8f98", "position": "a0" }] }],
   "views": [{ "id": "…", "name": "Board", "kind": "board", "groupById": "…", "position": "a0", "isDefault": true, "filters": { "rules": [] }, "sort": null, "cardView": null, "startFolded": [], "nested": false, "dates": { "startBy": null, "endBy": null } }],
   "members": [{ "id": "…", "name": "Ada", "email": "ada@example.com", "kind": "human", "role": "owner", "color": "#6d5bd0" }],
-  "invites": [{ "email": "new@example.com" }],
+  "invites": [{ "email": "new@example.com", "createdAt": "…", "live": true, "role": "member", "invitedBy": "…" }],
   "tasks": [{
     "id": "…", "key": "USH-14", "number": 14, "title": "…", "description": "…", "rank": "a0",
     "createdBy": "…", "createdAt": "…", "updatedAt": "…", "archivedAt": null,
@@ -257,7 +257,9 @@ link. It is `true` only when the mail server took it. It is `false` when mail is
 its ten sends in ten minutes. The invite is written before the send, so `false` never means it is
 missing: send the link yourself. The server waits for the send at most 10 seconds.
 
-Invites are listed on the board as `invites`.
+Invites are listed on the board as `invites`, each with `invitedBy`, the id of its sender.
+The invite is written under the project lock, after the sender's role is read again, so an invite
+sent while its sender is removed or made a member is refused, or ended by that change.
 An agent token reads `invites: []` there, and `email: null` on every member, on the board and on
 `GET /api/projects/{projectId}/settings` alike. It still reads every member's id, name and role, so a
 person value still names somebody.
@@ -267,6 +269,8 @@ person value still names somebody.
 | `400` | `A role is owner, admin or member.` · `An invite is for a member or an admin.` · `That email address does not look correct.` |
 | `400` | `The address this request came through is not a web address.` — with nothing mailed, a forwarded scheme that is not `http` or `https`, or a forwarded host that is not a host |
 | `403` | `Only the owner can hand the project over.` — an admin who sends `role: "owner"` |
+| `403` | `Only the owner or an admin can add members.` — also a sender made a member while the invite was on its way |
+| `404` | `Project not found.` — a sender removed while the invite was on its way |
 | `409` | `That email is already invited.` — while an earlier link still works |
 | `409` | `That person is already a member.` |
 
@@ -313,6 +317,9 @@ may pick `owner`, which **hands the project over**: in one transaction the perso
 `ownerId` on the project moves to them, and the old owner becomes an admin. There is always exactly
 one owner. Picking the role a person already has changes nothing.
 
+Making an admin a **member** ends the open invites they sent in this project, in the same
+transaction: their links answer as a dead link does. A hand-over keeps the old owner's invites.
+
 ```json title="200"
 { "ok": true }
 ```
@@ -344,6 +351,8 @@ removes an admin. Removing **yourself** is anybody's but the owner's, and is how
 | `404` | `That person is not in this project.` |
 
 The membership row goes; the `users` row stays, so the person's tasks, comments and activity remain.
+The open invites the person sent in this project go in the same transaction, so their links answer
+as a dead link does; invites sent by others stay.
 
 ### `POST /api/projects/{projectId}/members/{userId}/reset` <Badge text="owner and admins" variant="caution" size="small" />
 
