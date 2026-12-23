@@ -43,7 +43,7 @@ export function route<Ctx>(handler: (req: Request, ctx: Ctx) => Promise<Response
       if (crossSite(req)) return withId(fail(403, "This request came from another site."), id);
       let res: Response;
       try {
-        res = await handler(req, ctx);
+        res = await handler(req, lowerParams(ctx));
       } catch (err) {
         const line = () => ({
           id,
@@ -68,6 +68,21 @@ export function route<Ctx>(handler: (req: Request, ctx: Ctx) => Promise<Response
          Next strips it and still sends the packed bytes (vercel/next.js#101192). */
       return withId(res, id);
     }, req.headers.get("x-request-id"));
+}
+
+/**
+ * A path names a row in either case, but a value is jsonb and every reader of
+ * it compares text, so an upper-case option id found the option and then
+ * matched no task. Every id in a path is put in the one form here, before any
+ * route reads it, so no route needs to remember.
+ */
+export function lowerParams<Ctx>(ctx: Ctx): Ctx {
+  const params = (ctx as { params?: unknown } | undefined)?.params;
+  if (!params || typeof (params as Promise<unknown>).then !== "function") return ctx;
+  const lowered = (params as Promise<Record<string, unknown>>).then((all) =>
+    Object.fromEntries(Object.entries(all ?? {}).map(([k, v]) => [k, isId(v) ? lowerId(v) : v])),
+  );
+  return { ...ctx, params: lowered } as Ctx;
 }
 
 /* The handler's own Response, with the id on it. A proxied response's
@@ -370,4 +385,18 @@ export async function broadcast(event: BoardEvent) {
   // Every write goes out here, so the kept public changelog is forgotten here.
   forgetChangelog(event.projectId);
   await publish(event);
+}
+
+/**
+ * The place in `siblings` of the row a move lands after: -1 for the front,
+ * which `afterId` asks for with null or nothing. An id that names none of
+ * them is refused. It used to read as the front, so a stale or mistyped id
+ * moved the row to the start of the list with nothing to say why.
+ */
+export function landedAt(siblings: { id: string }[], afterId: unknown, what: string): number {
+  if (afterId === null || afterId === undefined || afterId === "") return -1;
+  const id = typeof afterId === "string" ? lowerId(afterId) : afterId;
+  const index = siblings.findIndex((s) => s.id === id);
+  if (index < 0) throw new HttpError(400, `The ${what} it lands after is not in this list.`);
+  return index;
 }

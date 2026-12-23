@@ -232,25 +232,61 @@ export function excerptOf(markdown: string, name?: string): string | null {
 
 /** Markdown with its marks taken off, on one line. */
 export function plainOf(markdown: string): string {
-  return (
-    markdown
-      /* Images and links keep their words. */
-      .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-      .replace(/<\/?[a-zA-Z][^>]*>/g, "")
-      /* What opens a line: a heading, a quote, a list item, a task box, a rule. */
-      .replace(/^[ \t]*(#{1,6}[ \t]+|>[ \t]?)+/gm, "")
-      .replace(/^[ \t]*([-*+]|\d+[.)])[ \t]+(\[[ xX]\][ \t]+)?/gm, "")
-      .replace(/^[ \t]*([-*_][ \t]*){3,}$/gm, "")
-      /* Emphasis, strike and code around words. */
-      .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2")
-      .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?!\w)/g, "$1$2")
-      .replace(/(^|[^\w])_(?=\S)([^_\n]*?\S)_(?!\w)/g, "$1$2")
-      .replace(/~~?(?=\S)([^~\n]*?\S)~~?/g, "$1")
-      .replace(/`+([^`\n]*)`+/g, "$1")
-      .replace(/\s+/g, " ")
-      .trim()
-  );
+  const lines = markdown
+    /* Images and links keep their words. No part of a mark may hold its
+         own opener, so an opener that never closes is given up at the next
+         one instead of at the end of the text. A URL may hold one level
+         of parens, as a Wikipedia link does. */
+    .replace(/!\[([^[\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g, "$1")
+    .replace(/\[([^[\]]+)\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g, "$1")
+    .replace(/<\/?[a-zA-Z][^<>]*>/g, "")
+    /* What opens a line: a heading, a quote, a list item, a task box, a rule. */
+    .replace(/^[ \t]*(#{1,6}[ \t]+|>[ \t]?)+/gm, "")
+    .replace(/^[ \t]*([-*+]|\d+[.)])[ \t]+(\[[ xX]\][ \t]+)?/gm, "")
+    .replace(/^[ \t]*([-*_][ \t]*){3,}$/gm, "");
+  /* Emphasis, strike and code around words. */
+  return unbold(lines)
+    .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?!\w)/g, "$1$2")
+    .replace(/(^|[^\w])_(?=\S)([^_\n]*?\S)_(?!\w)/g, "$1$2")
+    .replace(/~~?(?=\S)([^~\n]*?\S)~~?/g, "$1")
+    .replace(/`+([^`\n]*)`+/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const SPACE = /\s/;
+
+/**
+ * `**words**` and `__words__` with the marks taken off, as
+ * `/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g` would, in one pass. That pattern looked
+ * for a closer from every opener, so a comment of unclosed `**` took
+ * quadratic time on the server that draws the Inbox. A mark with no closer
+ * after one opener has none after any later one, so it is not looked for
+ * again.
+ */
+export function unbold(text: string): string {
+  const dead = { "**": false, __: false };
+  let out = "";
+  let from = 0;
+  let i = 0;
+  while (i < text.length - 1) {
+    const pair = text.slice(i, i + 2);
+    const mark = pair === "**" || pair === "__" ? pair : null;
+    if (!mark || dead[mark] || i + 2 >= text.length || SPACE.test(text[i + 2])) {
+      i++;
+      continue;
+    }
+    let j = text.indexOf(mark, i + 3);
+    while (j !== -1 && SPACE.test(text[j - 1])) j = text.indexOf(mark, j + 1);
+    if (j === -1) {
+      dead[mark] = true;
+      continue;
+    }
+    out += text.slice(from, i) + text.slice(i + 2, j);
+    from = j + 2;
+    i = from;
+  }
+  return out + text.slice(from);
 }
 
 /** How long ago, short: "now", "5m", "3h", then "Yesterday", "Mon", and the day in the project's zone. */

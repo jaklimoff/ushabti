@@ -13,6 +13,7 @@ import {
   mayOnly,
   route,
   str,
+  landedAt,
 } from "@/lib/api";
 import { optionPropertyId, withProjectLock } from "@/lib/queries";
 import { rankBetween } from "@/lib/rank";
@@ -104,7 +105,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     }
 
     if (input.afterId !== undefined) {
-      const index = input.afterId ? siblings.findIndex((s) => s.id === input.afterId) : -1;
+      const index = landedAt(siblings, input.afterId, "option");
       const before = index >= 0 ? siblings[index].position : null;
       const after = siblings[index + 1]?.position ?? null;
       patch.position = rankBetween(before, after);

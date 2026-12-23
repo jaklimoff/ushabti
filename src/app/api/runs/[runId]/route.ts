@@ -164,8 +164,14 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     if (texts.length > 50) throw new HttpError(400, "A plan has at most 50 steps.");
   }
   const stepIndex = input.stepIndex;
-  if (typeof stepIndex === "number" && (!Number.isInteger(stepIndex) || stepIndex < 0)) {
-    throw new HttpError(400, "stepIndex must be a whole number, zero or more.");
+  /* A plan holds at most 50 steps, and an index one past the last marks them
+     all done, so 50 is the most an index can mean. Past it, a number such as
+     1e12 reached Postgres as a value no integer holds. */
+  if (
+    typeof stepIndex === "number" &&
+    (!Number.isInteger(stepIndex) || stepIndex < 0 || stepIndex > 50)
+  ) {
+    throw new HttpError(400, "stepIndex must be a whole number from 0 to 50.");
   }
   const line = optionalStr(input.log, "Log", 400)?.trim() || step?.trim();
 

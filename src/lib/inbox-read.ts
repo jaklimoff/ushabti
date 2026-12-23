@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { HttpError } from "./auth";
 import type { ConcernReason } from "./concerns";
 import { isId } from "./ids";
+import { isMoment } from "./moment";
 import { EVERYTHING, readInboxChoice, type InboxChoice, type InboxProject } from "./inbox-choice";
 import {
   INBOX_PAGE,
@@ -168,7 +169,7 @@ export type InboxBefore = { at: string; taskId: string };
 /** Reads the `before` of a request; a bad one is a 400. */
 export function readBefore(at: string | null, taskId: string | null): InboxBefore | null {
   if (at === null && taskId === null) return null;
-  if (!at || !taskId || !isId(taskId) || Number.isNaN(Date.parse(at))) {
+  if (!at || !taskId || !isId(taskId) || !isMoment(at)) {
     throw new HttpError(400, "before and beforeTask go together: a moment and a task id.");
   }
   return { at: new Date(at).toISOString(), taskId };
@@ -353,7 +354,7 @@ export async function readInbox(
  * cursor under the very line the page drew, which would then stay new.
  */
 export async function moveInboxCursor(userId: string, at: string): Promise<string | null> {
-  if (Number.isNaN(Date.parse(at))) throw new HttpError(400, "at is a moment.");
+  if (!isMoment(at)) throw new HttpError(400, "at is a moment in the years 0001 to 9999.");
   const moment = new Date(at).toISOString();
   const { choice } = await inboxChoiceOf(userId);
   await db.execute(sql`

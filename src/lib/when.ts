@@ -1,5 +1,6 @@
 import { keyName } from "./filters";
 import { isSelect, NO_VALUE_KEY, type PropertyDTO, type TaskValue, type When } from "./types";
+import { cutText } from "./cut-text";
 
 /**
  * When a property shows on a task.
@@ -360,7 +361,7 @@ export function readDefault(raw: unknown, property: PropertyDTO): TaskValue | un
     case "number":
       return typeof raw === "number" && Number.isFinite(raw) ? raw : undefined;
     case "text":
-      return typeof raw === "string" && raw.trim() !== "" ? raw.slice(0, 2000) : undefined;
+      return typeof raw === "string" && raw.trim() !== "" ? cutText(raw, 2000) : undefined;
     default:
       return undefined;
   }

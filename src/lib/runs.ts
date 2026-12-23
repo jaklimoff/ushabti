@@ -35,6 +35,7 @@ import type {
   RunStepState,
   StoppedRunDTO,
 } from "./types";
+import { cutText } from "./cut-text";
 
 /** The panel shows the tail of the log. The table keeps everything. */
 const LOG_TAIL = 40;
@@ -590,7 +591,7 @@ export async function replaceSteps(runId: string, texts: string[], tx?: Tx): Pro
   await on.insert(agentRunSteps).values(
     texts.map((text, index) => ({
       runId,
-      text: text.slice(0, 200),
+      text: cutText(text, 200),
       state: index === 0 ? "active" : "todo",
       index,
     })),
@@ -616,7 +617,7 @@ export async function setCurrentStep(runId: string, index: number, tx?: Tx): Pro
 }
 
 export async function addLog(runId: string, text: string, tx?: Tx): Promise<void> {
-  await (tx ?? db).insert(agentRunLog).values({ runId, text: text.slice(0, 400) });
+  await (tx ?? db).insert(agentRunLog).values({ runId, text: cutText(text, 400) });
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   disposition,
   getInput,
   imageSize,
+  sideTooLong,
   isImage,
   isInline,
   markdownLine,
@@ -224,6 +225,15 @@ describe("imageSize", () => {
       ...new Array(5).fill(0),
     ]);
     expect(imageSize("image/webp", lossless)).toEqual({ width: 15, height: 7 });
+  });
+
+  it("reads a PNG that claims a side no column holds, and calls it too long", () => {
+    const png = bytes([0x89], "PNG", [13, 10, 26, 10], u32(13), "IHDR", u32(4000000000), u32(480));
+    const size = imageSize("image/png", png)!;
+    expect(size.width).toBe(4000000000);
+    expect(sideTooLong(size)).toBe(true);
+    expect(sideTooLong({ width: 2 ** 31 - 1, height: 1 })).toBe(false);
+    expect(sideTooLong({ width: null, height: null })).toBe(false);
   });
 
   it("answers null for bytes that are not the image the mime says", () => {
