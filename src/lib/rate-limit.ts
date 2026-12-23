@@ -5,6 +5,13 @@
  * must never meet it, and a team signing up on its first day would otherwise
  * spend the budget of the address they all share.
  *
+ * A password is a try held before it is checked, with `take`: a burst sent at
+ * once would otherwise all be checked before the first failure was counted.
+ * A held try counts against the cap; a wrong password turns it into a
+ * failure and a right one gives it back. A caller that finds the cap full of
+ * held tries waits for one of them to end instead of being refused, so
+ * people signing in right at once from one address never refuse each other.
+ *
  * One thing is counted although it worked: an email the server sends for
  * somebody, because there the success is what a stranger would be after.
  *
@@ -37,9 +44,22 @@ export type Limiter = {
   waitMs(key: string, now?: number): number;
   /** Forgets this key. A success on sign-in does this to the email. */
   clear(key: string): void;
+  /** Holds one try on each of these keys, when every one of them has room. */
+  take(keys: string[], now?: number): Taken;
   /** How many keys are remembered. The test reads it; nothing else does. */
   size(): number;
 };
+
+/** A try on a password, held until its check ends. Only the first end counts. */
+export type Held = {
+  /** The password was wrong: the try becomes a failure on every key. */
+  failed(now?: number): void;
+  /** The password was right, or was never checked: the try is given back. */
+  passed(): void;
+};
+
+/** What `take` answers: the try, a wait for the held ones, or a refusal. */
+export type Taken = { held: Held } | { busy: Promise<void> } | { refusedMs: number };
 
 /** How many keys one process remembers. A flood of new addresses evicts the oldest. */
 export const MAX_KEYS = 10_000;
@@ -59,7 +79,22 @@ export function createLimiter(): Limiter {
   /** A key, and the moments it failed: oldest first, at most its cap of them.
       The map's own order is the order the keys were last hit, oldest first. */
   const failures = new Map<string, number[]>();
+  /** How many tries each key holds that are being checked now. */
+  const held = new Map<string, number>();
+  /** Whoever waits for a held try to end. Every end wakes them all to ask again. */
+  let waiters: (() => void)[] = [];
   let sweptAt = -Infinity;
+
+  const release = (keys: string[]) => {
+    for (const key of keys) {
+      const left = (held.get(key) ?? 0) - 1;
+      if (left > 0) held.set(key, left);
+      else held.delete(key);
+    }
+    const woken = waiters;
+    waiters = [];
+    for (const wake of woken) wake();
+  };
 
   const live = (times: number[], now: number) => times.filter((at) => at > now - WINDOW_MS);
 
@@ -79,7 +114,7 @@ export function createLimiter(): Limiter {
     }
   };
 
-  return {
+  const limiter: Limiter = {
     hit(key, now = Date.now()) {
       sweep(now);
       const times = within(key, now);
@@ -110,10 +145,37 @@ export function createLimiter(): Limiter {
       failures.delete(key);
     },
 
+    take(keys, now = Date.now()) {
+      const refusedMs = Math.max(0, ...keys.map((key) => limiter.waitMs(key, now)));
+      if (refusedMs > 0) return { refusedMs };
+      const full = keys.some(
+        (key) => within(key, now).length + (held.get(key) ?? 0) >= triesOf(key),
+      );
+      if (full) return { busy: new Promise<void>((wake) => void waiters.push(wake)) };
+      for (const key of keys) held.set(key, (held.get(key) ?? 0) + 1);
+      let ended = false;
+      return {
+        held: {
+          failed(at = Date.now()) {
+            if (ended) return;
+            ended = true;
+            for (const key of keys) limiter.hit(key, at);
+            release(keys);
+          },
+          passed() {
+            if (ended) return;
+            ended = true;
+            release(keys);
+          },
+        },
+      };
+    },
+
     size() {
       return failures.size;
     },
   };
+  return limiter;
 }
 
 /* The one limiter this process counts in. It lives on globalThis because the

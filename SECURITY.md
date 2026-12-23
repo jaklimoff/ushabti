@@ -32,7 +32,13 @@ report:
   guesser on one or two addresses cannot shut the owner out. A guesser with
   three or more addresses still can: thirty failures for one email refuse it,
   the right password included, for ten minutes at a time, and the owner's way
-  back in is a reset link. The count is held in memory, at most 10,000 keys, so a restart
+  back in is a reset link. A sign-in and a password change hold a try before
+  the password is checked, so tries sent all at once stop at the same cap as
+  slow ones; a right password gives its try back, and a caller that finds
+  the cap full of tries still being checked waits for them rather than being
+  refused, so people signing in right at once from one address never refuse
+  each other. A sign-in or a new personal token that crossed a change of
+  password is refused. The count is held in memory, at most 10,000 keys, so a restart
   forgets it and a second process counts separately. It slows a guess; it does
   not stop a botnet. Put Ushabti behind a proxy that limits requests as well.
 - **The app caps a request body, but only once a route reads it.** A JSON
