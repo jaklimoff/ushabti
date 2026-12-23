@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { formatDate } from "../src/lib/board";
-import { createProject, hydrated, register, unique } from "./helpers";
+import { createProject, gotoSettings, hydrated, register, unique } from "./helpers";
 
 type Page = import("@playwright/test").Page;
 
@@ -248,7 +248,7 @@ test.describe("A roadmap on a laptop", () => {
 test("the first release is made on the roadmap Use releases makes", async ({ page }, testInfo) => {
   await register(page);
   const projectId = await createProject(page, unique("Releases"));
-  await page.goto(`/p/${projectId}/settings/properties`);
+  await gotoSettings(page, projectId, "properties");
   const tile = page.getByTestId("role-tile").filter({ hasText: "The releases" });
   await tile.getByRole("button", { name: "Use releases" }).click();
   await expect(page.getByRole("button", { name: "Turn off the releases" })).toBeVisible();

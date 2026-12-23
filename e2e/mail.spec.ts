@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
   addMember,
   createProject,
+  reloadSettings,
   gotoSettings,
   inDatabase,
   letterTo,
@@ -107,7 +108,7 @@ function mailOn() {
         await them.getByLabel("Your password").fill("ushabti-secret");
         await them.getByRole("button", { name: "Create account" }).click();
         await them.waitForURL(/\/p\/[\w-]+$/);
-        await expect(them.getByText(projectName)).toBeVisible();
+        await expect(them.getByTestId("board-crumb")).toHaveText(projectName);
         await theirs.close();
       } finally {
         await mail.stop();
@@ -131,7 +132,7 @@ function mailOn() {
         await account.page.getByRole("button", { name: `Join ${projectName}` }).click();
         await account.page.waitForURL(/\/p\/[\w-]+$/);
         await account.page.context().close();
-        await page.reload();
+        await reloadSettings(page);
         await expect(page.getByText("Ada Lovelace")).toBeVisible();
 
         const answer = await makeLink(page);
@@ -186,7 +187,7 @@ function mailOn() {
 
       await addMember(page, projectId, account.page, account.email);
       await account.page.context().close();
-      await page.reload();
+      await reloadSettings(page);
       await expect(page.getByText("Grace Hopper")).toBeVisible();
       const reset = await makeLink(page);
       // A lost email is not a reason to hand the link to somebody else.
@@ -218,7 +219,7 @@ function mailOff() {
 
       await addMember(page, projectId, account.page, account.email);
       await account.page.context().close();
-      await page.reload();
+      await reloadSettings(page);
       await expect(page.getByText("Ada Lovelace")).toBeVisible();
       const reset = await makeLink(page);
       expect(reset.emailed).toBe(false);

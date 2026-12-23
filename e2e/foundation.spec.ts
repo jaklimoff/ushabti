@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createProject, inDatabase, overflow, register, unique } from "./helpers";
+import {
+  createProject,
+  settled,
+  gotoSettings,
+  inDatabase,
+  overflow,
+  register,
+  unique,
+} from "./helpers";
 
 /*
  * The base every page off the board stands on: one bar, one project mark, a
@@ -61,6 +69,7 @@ test.describe("The design foundation", () => {
     const pages = pagesOff(projectId);
     for (const { path } of pages) {
       await page.goto(path);
+      await settled(page);
       const header = bar(page);
       await expect(header, path).toHaveCount(1);
       await expect(header.getByRole("link", { name: /Home|Ushabti/ }).first()).toHaveAttribute(
@@ -72,6 +81,7 @@ test.describe("The design foundation", () => {
        marked current too, so read the trail's own. */
     for (const { path, here } of pages.filter((p) => p.here !== null)) {
       await page.goto(path);
+      await settled(page);
       await expect(
         bar(page)
           .getByRole("navigation", { name: "Where you are" })
@@ -83,11 +93,12 @@ test.describe("The design foundation", () => {
     const wash = await painted(page, `color-mix(in srgb, ${project.color} 18%, transparent)`);
     for (const { path } of pages.filter((p) => p.path.startsWith("/p/"))) {
       await page.goto(path);
+      await settled(page);
       const mark = bar(page).getByText(project.key, { exact: true });
       await expect(mark, path).toBeVisible();
       await expect(mark, path).toHaveCSS("background-color", wash);
     }
-    await page.goto(`/p/${projectId}/settings/properties`);
+    await gotoSettings(page, projectId, "properties");
     await expect(bar(page)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("seen-settings-bar.png") });
   });
@@ -221,6 +232,7 @@ test.describe("The design foundation", () => {
     await releasesOn(page, projectId);
     for (const { path } of pagesOff(projectId)) {
       await page.goto(path);
+      await settled(page);
       await expect(bar(page)).toBeVisible();
       expect(await overflow(page), path).toBe(0);
     }

@@ -76,6 +76,23 @@ export async function gotoSettings(
     | "project" = "properties",
 ) {
   await page.goto(`/p/${projectId}/settings/${section}`);
+  await settled(page);
+}
+
+/** A reload of a Settings page, with the same wait as `gotoSettings`. */
+export async function reloadSettings(page: Page) {
+  await page.reload();
+  await settled(page);
+}
+
+/**
+ * Waits until React has put every streamed part of the page in its place.
+ * For a moment after the load it holds the server's copy of a part in a
+ * `<div hidden id="S:1">` beside the live one, so a locator finds two boxes
+ * where a person sees one. React reveals them in a batch, after `load`.
+ */
+export async function settled(page: Page) {
+  await expect(page.locator('div[hidden][id^="S:"]')).toHaveCount(0);
 }
 
 /**

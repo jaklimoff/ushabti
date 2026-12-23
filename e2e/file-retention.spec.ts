@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createProject, gotoSettings, hydrated, register, unique } from "./helpers";
+import { createProject, reloadSettings, gotoSettings, hydrated, register, unique } from "./helpers";
 
 /*
  * How long an archived task keeps each kind of file, in Settings → Project →
@@ -48,7 +48,7 @@ test.describe("File retention", () => {
       "30",
     );
 
-    await page.reload();
+    await reloadSettings(page);
     await expect(videoDays).toHaveValue("90");
     await expect(files.getByLabel("Days images are kept after the task is archived")).toHaveValue(
       "30",

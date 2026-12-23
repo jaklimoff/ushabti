@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createProject, gotoSettings, hydrated, register, unique } from "./helpers";
+import { createProject, reloadSettings, gotoSettings, hydrated, register, unique } from "./helpers";
 
 /*
  * Two tabs of one admin on Settings. A box shows what is saved now, so the
@@ -92,7 +92,7 @@ test.describe("A box in Settings and another tab", () => {
 
     /* What the server holds is the proof: a write the blur sent lands
        before the read the reload makes. */
-    await page.reload();
+    await reloadSettings(page);
     await expect(
       page.getByLabel("Name of the view Day shift").filter({ visible: true }),
     ).toHaveValue("Day shift");

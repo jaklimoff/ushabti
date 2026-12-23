@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { card, column, createProject, inDatabase, register, unique } from "./helpers";
+import { card, column, createProject, gotoSettings, inDatabase, register, unique } from "./helpers";
 
 type Page = import("@playwright/test").Page;
 
@@ -297,7 +297,7 @@ test("a new project's Status carries Done when on Properties, and a pill saves i
 }, testInfo) => {
   await register(page);
   const projectId = await createProject(page, unique("Done"));
-  await page.goto(`/p/${projectId}/settings/properties`);
+  await gotoSettings(page, projectId, "properties");
 
   const panel = page.getByTestId("role-panel");
   await expect(panel).toHaveCount(1);
@@ -328,7 +328,7 @@ test("a new project's Status carries Done when on Properties, and a pill saves i
   await panel.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("seen-new-project-done-when.png") });
 
-  await page.goto(`/p/${projectId}/settings/project`);
+  await gotoSettings(page, projectId, "project");
   await expect(page.getByLabel("Project name")).toBeVisible();
   await expect(page.getByText("Done when", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Count progress by")).toHaveCount(0);

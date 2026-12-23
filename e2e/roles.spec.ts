@@ -84,7 +84,7 @@ test.describe("Roles", () => {
       await gotoSettings(memberPage, projectId, "properties");
       await expect(memberPage.getByRole("button", { name: "Add property" })).toBeVisible();
       // The old Types page sends a bookmark to the property that holds them.
-      await memberPage.goto(`/p/${projectId}/settings/types`);
+      await gotoSettings(memberPage, projectId, "types");
       await expect(memberPage).toHaveURL(
         new RegExp(`/p/${projectId}/settings/properties#prop-${type.id}$`),
       );

@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createProject, gotoSettings, hydrated, inDatabase, register, unique } from "./helpers";
+import {
+  createProject,
+  reloadSettings,
+  gotoSettings,
+  hydrated,
+  inDatabase,
+  register,
+  unique,
+} from "./helpers";
 
 /*
  * A retention change that would remove files asks first, with the numbers
@@ -69,7 +77,7 @@ test("a shorter rule asks with the real numbers; Put it back keeps, Yes, apply r
 
   await files.getByRole("button", { name: "Put it back" }).click();
   await expect(videoDays).toHaveValue("30");
-  await page.reload();
+  await reloadSettings(page);
   await expect(videoDays).toHaveValue("30");
   expect(await removedCount([...due, kept])).toBe(0);
 

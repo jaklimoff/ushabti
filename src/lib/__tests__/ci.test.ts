@@ -167,6 +167,13 @@ describe(".github/workflows/docs.yml", () => {
 });
 
 describe(".github/dependabot.yml", () => {
+  it("bumps @playwright/test in a pull request of its own, since the image tag must follow it", () => {
+    const root = dependabot.slice(0, dependabot.indexOf("directory: /website"));
+    const group = root.slice(root.indexOf("patch-and-minor:"), root.indexOf("ignore:"));
+    expect(group).toMatch(/\n\s+patterns: \["\*"\]\n/);
+    expect(group).toMatch(/\n\s+exclude-patterns: \["@playwright\/test"\]\n/);
+  });
+
   it("holds TypeScript 7 back for the website, with the reason", () => {
     const website = dependabot.slice(
       dependabot.indexOf("directory: /website"),

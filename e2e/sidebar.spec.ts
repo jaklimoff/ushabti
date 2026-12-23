@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addTask, card, createProject, gotoSettings, register, unique } from "./helpers";
+import { addTask, card, createProject, settled, gotoSettings, register, unique } from "./helpers";
 
 /*
  * The sidebar names every project of the person on every signed-in page, says
@@ -84,6 +84,7 @@ test.describe("The sidebar", () => {
       `/lists/${listId}`,
     ]) {
       await page.goto(path);
+      await settled(page);
       await expect(sidebar(page), path).toBeVisible();
       /* It sits on the left, the page beside it. */
       expect((await sidebar(page).boundingBox())?.x, path).toBe(0);
@@ -96,6 +97,7 @@ test.describe("The sidebar", () => {
       `/p/${open}/changelog`,
     ]) {
       await page.goto(path);
+      await settled(page);
       await expect(page.getByTestId("project-switcher")).toHaveCount(0);
       await expect(page.getByTestId("project-crumb")).toBeVisible();
       expect(

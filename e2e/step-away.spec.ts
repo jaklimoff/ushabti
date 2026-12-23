@@ -3,6 +3,7 @@ import {
   addTask,
   card,
   createProject,
+  gotoSettings,
   descriptionBox,
   expectBoxValue,
   fillBox,
@@ -68,7 +69,7 @@ test.describe("Back keeps what a box was typing", () => {
     await page.waitForURL((url) => url.pathname === `/p/${projectId}`);
     expect((await saved).status()).toBe(200);
 
-    await page.goto(`/p/${projectId}/settings/properties`);
+    await gotoSettings(page, projectId, "properties");
     await expect(page.getByRole("textbox", { name: "Name of the Stage property" })).toHaveValue(
       "Stage",
     );

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createProject, gotoSettings, hydrated, register, unique } from "./helpers";
+import { createProject, reloadSettings, gotoSettings, hydrated, register, unique } from "./helpers";
 
 /*
  * The May line of an agent in Settings -> People, against the real server:
@@ -56,7 +56,7 @@ test("an admin lets an agent delete tasks on the May line, and takes it back", a
   await expect(del).toBeChecked();
   expect((await deleteOne()).status()).toBe(200);
 
-  await page.reload();
+  await reloadSettings(page);
   // The page opens with every agent folded, and the line follows the switch.
   await expect(head).toContainText("May everything · 1 token");
   await hydrated(head);

@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { createProject, gotoSettings, inDatabase, register, unique, type Account } from "./helpers";
+import {
+  createProject,
+  gotoSettings,
+  inDatabase,
+  register,
+  reloadSettings,
+  unique,
+  type Account,
+} from "./helpers";
 
 /**
  * An invite is a link. The email alone opens nothing, because nothing in
@@ -117,7 +125,7 @@ test.describe("Invites", () => {
     await expect(guest.page.getByLabel("Your email")).not.toBeEditable();
     await guest.page.screenshot({ path: testInfo.outputPath("seen-invite-page.png") });
     await signUpOn(guest.page, link, null, "Guest Person");
-    await expect(guest.page.getByText(projectName)).toBeVisible();
+    await expect(guest.page.getByTestId("board-crumb")).toHaveText(projectName);
     await guest.context.close();
 
     // The owner's page follows: the invite is a member now.
@@ -162,7 +170,7 @@ test.describe("Invites", () => {
 
     const guest = await stranger(browser);
     await signUpOn(guest.page, invited.link!, null, "Admin Person");
-    await expect(guest.page.getByText(projectName)).toBeVisible();
+    await expect(guest.page.getByTestId("board-crumb")).toHaveText(projectName);
     await guest.context.close();
 
     // The owner's page follows: the invite is an admin now.
@@ -200,7 +208,7 @@ test.describe("Invites", () => {
     await squatter.context.close();
 
     // The invite is still the owner's to withdraw; nothing was spent.
-    await page.reload();
+    await reloadSettings(page);
     await expect(page.getByTestId("invite-row").filter({ hasText: email })).toBeVisible();
   });
 
@@ -233,7 +241,7 @@ test.describe("Invites", () => {
     );
     await them.page.screenshot({ path: testInfo.outputPath("seen-invite-dead.png") });
 
-    await page.reload();
+    await reloadSettings(page);
     const row = page.getByTestId("invite-row").filter({ hasText: email });
     const expired = row.getByText("Link expired", { exact: true });
     await expect(expired).toBeVisible();
@@ -250,7 +258,7 @@ test.describe("Invites", () => {
     await them.page.goto(old);
     await expect(them.page.getByTestId("invite-dead")).toBeVisible();
     await signUpOn(them.page, again.link!, null, "Late Person");
-    await expect(them.page.getByText(projectName)).toBeVisible();
+    await expect(them.page.getByTestId("board-crumb")).toHaveText(projectName);
     await them.context.close();
   });
 
@@ -276,7 +284,7 @@ test.describe("Invites", () => {
     await squatter.context.close();
     await inDatabase((client) => client.query("delete from users where email = $1", [email]));
 
-    await page.reload();
+    await reloadSettings(page);
     const row = page.getByTestId("invite-row").filter({ hasText: email });
     await expect(row.getByText("link expired")).toBeVisible();
     const again = await add(page, email);
@@ -285,7 +293,7 @@ test.describe("Invites", () => {
 
     const them = await stranger(browser);
     await signUpOn(them.page, again.link!, null, "Legacy Person");
-    await expect(them.page.getByText(projectName)).toBeVisible();
+    await expect(them.page.getByTestId("board-crumb")).toHaveText(projectName);
     await them.context.close();
   });
 
@@ -360,7 +368,7 @@ test.describe("Invites", () => {
       return rows.length;
     });
     expect(joined).toBe(0);
-    await page.reload();
+    await reloadSettings(page);
     await expect(page.getByTestId("invite-row").filter({ hasText: account.email })).toBeVisible();
   });
 

@@ -5,6 +5,7 @@ import {
   card,
   column,
   createProject,
+  reloadSettings,
   gotoSettings,
   holdsStill,
   putFilterOnView,
@@ -262,7 +263,7 @@ test.describe("Filters inside a view", () => {
     await addFilter(page, "Priority", "Urgent");
     await expect(chip(page, "Priority is Urgent")).toBeVisible();
 
-    await page.goto(`/p/${projectId}/settings/properties`);
+    await gotoSettings(page, projectId, "properties");
     await page.getByRole("button", { name: "Delete the option Urgent" }).click();
     await settles(page, /\/api\/options\//, () =>
       page.getByRole("button", { name: "Yes, delete" }).click(),
@@ -359,7 +360,7 @@ test.describe("A date rule that names a window of days", () => {
     // Refused on purpose: the server does not know the zone.
     await settles(page, zoneSaved, () => zone.blur(), { refused: true });
     await expect(page.getByTestId("toast")).toContainText("No time zone is called Europe/Atlantis");
-    await page.reload();
+    await reloadSettings(page);
     await expect(zone).toHaveValue("UTC");
 
     /* And a name that is not a place is still a zone. `Etc/GMT+12` is UTC−12,
@@ -368,7 +369,7 @@ test.describe("A date rule that names a window of days", () => {
     await zone.fill(PROJECT_ZONE);
     await settles(page, zoneSaved, () => zone.blur());
     await expect(page.getByTestId("toast")).toHaveCount(0);
-    await page.reload();
+    await reloadSettings(page);
     await expect(zone).toHaveValue(PROJECT_ZONE);
 
     /* That 400 is the refusal we asked for. Everything the board says from

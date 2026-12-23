@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createProject, pastTheBar, register, unique } from "./helpers";
+import { createProject, settled, gotoSettings, pastTheBar, register, unique } from "./helpers";
 
 /*
  * A project page's bar opens on the project. The sidebar leads Home, folded,
@@ -45,6 +45,7 @@ test.describe("A project's top bar", () => {
       [`/p/${open}/changelog`, "Changelog"],
     ]) {
       await page.goto(path);
+      await settled(page);
       const nav = where(page);
       await expect(nav.locator('[aria-current="page"]')).toHaveText(here);
       await expect(nav.locator('a[href="/projects"]')).toHaveCount(0);
@@ -52,7 +53,7 @@ test.describe("A project's top bar", () => {
       /* Project, one slash, the page. */
       expect((await nav.innerText()).match(/\//g), path).toHaveLength(1);
     }
-    await page.goto(`/p/${open}/settings/properties`);
+    await gotoSettings(page, open, "properties");
     await page.screenshot({ path: testInfo.outputPath("seen-settings-bar.png") });
   });
 
@@ -61,6 +62,7 @@ test.describe("A project's top bar", () => {
     await twoProjects(page);
     for (const path of ["/projects", "/account", "/lists/new"]) {
       await page.goto(path);
+      await settled(page);
       /* The sidebar leads Home, so the bar does not repeat it. */
       await expect(
         sidebar(page).getByRole("link", { name: "Home", exact: true }),
@@ -105,7 +107,7 @@ test.describe("A project's top bar", () => {
     const top = page.getByTestId("top-bar");
     await expect(top.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/projects");
 
-    await page.goto(`/p/${only}/settings/properties`);
+    await gotoSettings(page, only, "properties");
     await expect(where(page).getByRole("link", { name: "Home" })).toHaveAttribute(
       "href",
       "/projects",
