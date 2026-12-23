@@ -50,7 +50,9 @@ async function barsInside(page: Page) {
   expect(bars[29].fill).toBeGreaterThan(40);
 }
 
-test("a chart added on Home shows the tasks that entered a column today", async ({ page }) => {
+test("a chart added on Home shows the tasks that entered a column today", async ({
+  page,
+}, testInfo) => {
   await register(page, "Chart Person");
   const name = unique("Pace");
   await createProject(page, name);
@@ -81,6 +83,12 @@ test("a chart added on Home shows the tasks that entered a column today", async 
   await expect(preview).toContainText("Entered Todo");
   await expect(preview.getByTestId("chart-today")).toHaveText("2");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  /* The form's buttons stand apart, side by side. Their row once lost its class. */
+  const addBox = await page.getByRole("button", { name: "Add chart" }).boundingBox();
+  const cancelBox = await picker.getByRole("button", { name: "Cancel" }).boundingBox();
+  expect(Math.abs(addBox!.y - cancelBox!.y)).toBeLessThan(2);
+  expect(cancelBox!.x - (addBox!.x + addBox!.width)).toBeGreaterThanOrEqual(6);
+  await picker.screenshot({ path: testInfo.outputPath("seen-chart-form.png") });
   await settles(page, /\/api\/charts$/, () =>
     page.getByRole("button", { name: "Add chart" }).click(),
   );

@@ -1970,17 +1970,17 @@ label.act > input {
 }
 
 /* Every box says where it is by being there. The letters are only a reminder
-   which end of the row is which. */
+   which end of the row is which, and words somebody reads: the sans, in
+   sentence case, at the meta grey. */
 .placeBox,
 .placeWide,
 .placeEdge {
   border-radius: var(--r-xs);
   background: var(--bg-card-hover);
   box-shadow: inset 0 0 0 1px var(--line-dash);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--t-label);
-  letter-spacing: 0.1em;
-  color: var(--icon);
+  color: var(--text-meta);
   transition:
     background 140ms var(--ease),
     box-shadow 140ms var(--ease);

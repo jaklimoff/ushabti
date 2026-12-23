@@ -26,10 +26,20 @@ export function useWhenWrites() {
     question: string;
   } | null>(null);
   const asked = useRef(0);
+  /* The rule a count is out for. A second press lands on it, not on the rule
+     the board still draws, so two quick presses both count. */
+  const counting = useRef<{ propertyId: string; when: When | null } | null>(null);
+
+  /** The rule a press builds on, while one is out or asked about; else undefined. */
+  function intended(propertyId: string): When | null | undefined {
+    const out = counting.current ?? asking;
+    return out?.propertyId === propertyId ? out.when : undefined;
+  }
 
   /* A write that shows more and hides nothing goes without a count. */
   function save(property: PropertyDTO, when: When | null) {
     asked.current++;
+    counting.current = null;
     setAsking(null);
     void patchProperty(property.id, { when });
   }
@@ -38,16 +48,20 @@ export function useWhenWrites() {
      circle. So everything else is counted first. */
   async function write(property: PropertyDTO, when: When | null) {
     const mine = ++asked.current;
+    counting.current = { propertyId: property.id, when };
     setAsking(null);
     try {
       const drops = await api.get<{ tasks: number; names: string[] }>(
         `/api/properties/${property.id}/count?when=${encodeURIComponent(JSON.stringify(when))}`,
       );
       if (asked.current !== mine) return;
+      counting.current = null;
       if (drops.tasks === 0) return void patchProperty(property.id, { when });
       setAsking({ propertyId: property.id, when, question: `${ruleAsked(drops)}.` });
     } catch {
-      if (asked.current === mine) notify("Could not count the values the rule hides.");
+      if (asked.current !== mine) return;
+      counting.current = null;
+      notify("Could not count the values the rule hides.");
     }
   }
 
@@ -55,16 +69,18 @@ export function useWhenWrites() {
     if (!asking) return;
     const { propertyId, when } = asking;
     asked.current++;
+    counting.current = null;
     setAsking(null);
     void patchProperty(propertyId, { when });
   }
 
   function cancel() {
     asked.current++;
+    counting.current = null;
     setAsking(null);
   }
 
-  return { asking, save, write, confirm, cancel };
+  return { asking, intended, save, write, confirm, cancel };
 }
 
 /** The writes of one property's rule. */
@@ -74,11 +90,17 @@ export function useWhenWrite(property: PropertyDTO) {
 
   /* Tick or untick one option of a select. */
   function toggle(select: PropertyDTO, id: string, on: boolean) {
-    const ticked = rule && rule.propertyId === select.id ? rule.optionIds : [];
-    const next = on ? [...ticked, id] : ticked.filter((t) => t !== id);
+    const out = writes.intended(property.id);
+    const base = out === undefined ? rule : out;
+    const ticked = base && base.propertyId === select.id ? base.optionIds : [];
+    const next = on ? [...ticked.filter((t) => t !== id), id] : ticked.filter((t) => t !== id);
     const when = next.length ? { propertyId: select.id, optionIds: next } : null;
-    /* One more option under the same rule shows more and hides nothing. */
-    if (on && rule?.propertyId === select.id) return writes.save(property, when);
+    /* One more option under the same rule shows more and hides nothing, but
+       only on top of the rule the board holds: on top of one still being
+       counted, it is counted with it. */
+    if (on && out === undefined && rule?.propertyId === select.id) {
+      return writes.save(property, when);
+    }
     return write(when);
   }
 

@@ -250,6 +250,23 @@ function HookBox({
   const urlEdit = typed ? editedText(url, hook.url) : null;
   useSaveOnLeave(() => (urlEdit ? { method: "PATCH", url: base, body: { url: urlEdit } } : null));
 
+  /* The kinds picked and not yet read back. They are drawn at once and sent
+     one after the other, so a second quick press builds on the first and
+     lands after it. */
+  const [picking, setPicking] = useState<WebhookKind[] | null>(null);
+  const picks = useRef({ n: 0, chain: Promise.resolve() });
+  const kinds = picking ?? hook.kinds;
+
+  function pickKinds(next: WebhookKind[]) {
+    const mine = ++picks.current.n;
+    setPicking(next);
+    picks.current.chain = picks.current.chain
+      .then(() => save({ kinds: next }))
+      .then(() => {
+        if (picks.current.n === mine) setPicking(null);
+      });
+  }
+
   async function save(patch: Record<string, unknown>) {
     setError(null);
     try {
@@ -379,7 +396,7 @@ function HookBox({
           </span>
         )}
 
-        <Kinds kinds={hook.kinds} quiet={!hook.active} onPick={(kinds) => void save({ kinds })} />
+        <Kinds kinds={kinds} quiet={!hook.active} onPick={pickKinds} />
 
         {secret && (
           <div className={styles.hookSecret} data-testid="webhook-secret">
@@ -424,7 +441,7 @@ function Kinds({
 }: {
   kinds: WebhookKind[];
   quiet: boolean;
-  onPick: (kinds: string[]) => void;
+  onPick: (kinds: WebhookKind[]) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
   const all = kinds.length === 0;

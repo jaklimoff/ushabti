@@ -140,7 +140,7 @@ export function PersonalTokens({
     <Section title="Personal tokens">
       <Card>
         {tokens && tokens.length > 0 && (
-          <div className={styles.tokens}>
+          <div>
             {tokens.map((token) => (
               <PersonalTokenRow
                 key={token.id}

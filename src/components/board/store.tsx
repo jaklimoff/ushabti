@@ -380,7 +380,8 @@ type Store = {
    */
   moveOption: (optionId: string, overId: string) => Promise<void>;
   deleteOption: (optionId: string) => Promise<void>;
-  addProperty: (name: string, type: PropertyType, options?: string[]) => Promise<void>;
+  /** True once the property is made; false when it was refused. */
+  addProperty: (name: string, type: PropertyType, options?: string[]) => Promise<boolean>;
   patchProperty: (propertyId: string, patch: PropertyPatch) => Promise<void>;
   /**
    * Puts one row of the order — a property, or a part a task has of its own —
@@ -2157,12 +2158,11 @@ export function BoardProvider({
   );
 
   const addProperty = useCallback<Store["addProperty"]>(
-    async (name, type, options) => {
-      await guarded(async () => {
+    (name, type, options) =>
+      guarded(async () => {
         await tracked.post(`/api/projects/${projectId}/properties`, { name, type, options });
         await refresh();
-      });
-    },
+      }),
     [guarded, projectId, refresh, tracked],
   );
 

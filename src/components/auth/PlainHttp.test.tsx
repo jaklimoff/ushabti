@@ -72,3 +72,15 @@ describe("Signing in over plain http", () => {
     await expect.element(notice()).toBeVisible();
   });
 });
+
+test("the invite's form says it too", async () => {
+  open("http:", "192.168.1.20");
+  await draw(
+    <AuthForm
+      mode="login"
+      secureCookie
+      invite={{ token: "t", email: "ada@example.com", project: "Launch" }}
+    />,
+  );
+  await expect.element(notice()).toBeVisible();
+});

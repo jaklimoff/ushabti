@@ -54,6 +54,9 @@ export function ImportPanel() {
 
   /* The file itself, which never leaves the browser between the two posts. */
   const file = useRef<File | null>(null);
+  /* Each look counts, so an answer for a file or a mapping somebody moved on
+     from lands nowhere. */
+  const asks = useRef(0);
   const [name, setName] = useState("");
   const [preview, setPreview] = useState<ImportPreviewDTO | null>(null);
   const [ask, setAsk] = useState<Ask>({ lists: {}, labels: {}, selects: {}, archived: false });
@@ -67,6 +70,7 @@ export function ImportPanel() {
   async function look(next: Ask) {
     const picked = file.current;
     if (!picked) return;
+    const asked = ++asks.current;
     setBusy(true);
     setError(null);
     try {
@@ -75,13 +79,15 @@ export function ImportPanel() {
         picked,
         next,
       );
+      if (asked !== asks.current) return;
       setAsk(next);
       setPreview(res.preview);
     } catch (err) {
+      if (asked !== asks.current) return;
       setPreview(null);
       setError(errorText(err, "Could not read that file."));
     } finally {
-      setBusy(false);
+      if (asked === asks.current) setBusy(false);
     }
   }
 
@@ -111,6 +117,7 @@ export function ImportPanel() {
   }
 
   function startAgain() {
+    asks.current++;
     file.current = null;
     setName("");
     setPreview(null);
@@ -204,13 +211,16 @@ export function ImportPanel() {
                     disabled={busy || !ready}
                     onChange={(e) => {
                       const picked = e.target.files?.[0] ?? null;
+                      /* The page holds the file, so the box lets it go: the
+                         same file picked again is a change, and read again. */
+                      e.target.value = "";
+                      if (!picked) return;
                       file.current = picked;
                       setName(picked?.name ?? "");
                       setMade(null);
                       const fresh: Ask = { lists: {}, labels: {}, selects: {}, archived: false };
                       setAsk(fresh);
-                      if (picked) void look(fresh);
-                      else setPreview(null);
+                      void look(fresh);
                     }}
                   />
                 </Field>

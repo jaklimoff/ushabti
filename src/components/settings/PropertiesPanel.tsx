@@ -100,6 +100,10 @@ export function PropertiesPanel() {
   const [name, setName] = useState("");
   const [type, setType] = useState<PropertyType>("select");
   const [options, setOptions] = useState("");
+  /* A press while the last one is out does nothing, and an empty name says so. */
+  const [adding, setAdding] = useState(false);
+  const [unnamed, setUnnamed] = useState(false);
+  const nameBox = useRef<HTMLInputElement>(null);
   const canEdit = canManage(data.project.role);
   const sensors = useGripSensors();
   const named = name.trim() !== "";
@@ -121,13 +125,25 @@ export function PropertiesPanel() {
   }
 
   async function create() {
+    if (adding) return;
     const trimmed = name.trim();
+    if (!trimmed) {
+      setUnnamed(true);
+      return nameBox.current?.focus();
+    }
     // A list too long is refused whole, and stays in the box to be cut down.
-    if (!trimmed || tooMany) return;
+    if (tooMany) return;
     const list = hasOptions(type) ? listed : undefined;
-    setName("");
-    setOptions("");
-    await addProperty(trimmed, type, list);
+    setAdding(true);
+    try {
+      /* A refused property keeps its boxes, so the name and the pasted
+         options are there to be put right. */
+      if (!(await addProperty(trimmed, type, list))) return;
+      setName("");
+      setOptions("");
+    } finally {
+      setAdding(false);
+    }
   }
 
   return (
@@ -169,7 +185,13 @@ export function PropertiesPanel() {
             aria-label="New property name"
             value={name}
             placeholder="New property name"
-            onChange={(e) => setName(e.target.value)}
+            ref={nameBox}
+            invalid={unnamed}
+            aria-describedby={unnamed ? "new-property-unnamed" : undefined}
+            onChange={(e) => {
+              setName(e.target.value);
+              setUnnamed(false);
+            }}
           />
           <Select
             aria-label="Type of the new property"
@@ -183,6 +205,7 @@ export function PropertiesPanel() {
           <Button
             variant={named ? "primary" : "ghost"}
             disabled={tooMany}
+            busy={adding}
             onClick={() => void create()}
           >
             Add property
@@ -201,6 +224,16 @@ export function PropertiesPanel() {
           {tooMany && (
             <span className={styles.keyWarn} role="alert" style={{ width: "100%" }}>
               {tooManySaid(listed.length)}
+            </span>
+          )}
+          {unnamed && (
+            <span
+              id="new-property-unnamed"
+              className={styles.keyWarn}
+              role="alert"
+              style={{ width: "100%" }}
+            >
+              Give the property a name first.
             </span>
           )}
         </Foot>

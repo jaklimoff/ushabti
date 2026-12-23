@@ -166,6 +166,27 @@ describe("Your own account", () => {
     await picked(page.getByRole("radio", { name: back }));
   });
 
+  /* The first refusal lands while the second pick is still out, so only the
+     second may put anything back, and it puts back the colour the server holds. */
+  test("after two refused colours the first colour is shown again", async () => {
+    const { patches } = await draw(null, (sent) =>
+      sent.path === ME_PATH && (sent.body as { color?: unknown })?.color !== undefined
+        ? { status: 500, body: { error: "The colour did not save." } }
+        : undefined,
+    );
+    const swatches = page.getByRole("radiogroup", { name: "Your colour" }).getByRole("radio");
+    await expect.poll(() => swatches.all().length).toBe(11);
+    const labels = swatches.elements().map((s) => s.getAttribute("aria-label")!);
+    const first = swatches.elements().find((s) => s.getAttribute("aria-checked") === "true")!;
+    const [a, b] = labels.filter((l) => l !== first.getAttribute("aria-label"));
+    await page.getByRole("radio", { name: a, exact: true }).click();
+    await page.getByRole("radio", { name: b, exact: true }).click();
+    await expect.poll(() => patches().length).toBe(2);
+    await picked(page.getByRole("radio", { name: first.getAttribute("aria-label")!, exact: true }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await picked(page.getByRole("radio", { name: first.getAttribute("aria-label")!, exact: true }));
+  });
+
   // The screen half of e2e "a face set through the API and not on the grid still shows as picked".
   test("a face set through the API and not on the grid still shows as picked", async () => {
     const pair = "🧑🏿‍🤝‍🧑🏻";

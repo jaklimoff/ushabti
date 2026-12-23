@@ -18,10 +18,15 @@ const tokens = new Map(
 /** The colour a rule gives, with its token resolved. */
 function colourOf(path: string, selector: string): string {
   const css = read(path);
-  const at = css.search(new RegExp(`^\\${selector}\\s*\\{`, "m"));
+  /* The first rule that names the selector and gives a colour, alone or in a list. */
+  const named = new RegExp(
+    `^(?:[^{}]*,\\s*)?\\${selector}\\s*(?:,[^{}]*)?\\{[^}]*[\\s;{]color:`,
+    "m",
+  );
+  const at = css.search(named);
   expect(at, `${selector} in ${path}`).toBeGreaterThanOrEqual(0);
-  const body = css.slice(at, css.indexOf("}", at));
-  const value = /\bcolor:\s*([^;]+);/.exec(body)?.[1].trim() ?? "";
+  const body = css.slice(css.indexOf("{", at), css.indexOf("}", at));
+  const value = /[\s;{]color:\s*([^;]+);/.exec(body)?.[1].trim() ?? "";
   const token = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
   return token ? (tokens.get(token) ?? "") : value;
 }
@@ -47,6 +52,7 @@ describe("settings words on the card", () => {
     ["components/settings/settings.module.css", ".railItem"],
     ["components/settings/settings.module.css", ".memberMail"],
     ["components/settings/settings.module.css", ".cardFieldLabel"],
+    ["components/settings/settings.module.css", ".placeBox"],
   ])("%s %s stands at least 4:1 off the card", (path, selector) => {
     expect(contrast(colourOf(path, selector), card)).toBeGreaterThanOrEqual(4);
   });

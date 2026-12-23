@@ -48,13 +48,18 @@ export function readCadenceInput(input: {
 }
 
 /**
- * "Sprint 14" becomes "Sprint 15"; a name with no trailing number gets " 2".
+ * "Sprint 14" becomes "Sprint 15" and "Sprint 01" "Sprint 02"; a name with no
+ * trailing number gets " 2".
  * Null when the number alone no longer fits a name.
  */
 export function nextSprintName(name: string): string | null {
   const m = /^(.*?)(\d+)$/.exec(name.trim());
   // A BigInt, because a Number stops counting past 2^53 and a name can hold 40 digits.
-  const [stem, number] = m ? [m[1], String(BigInt(m[2]) + 1n)] : [`${name.trim()} `, "2"];
+  /* The next number keeps the width of the last, so "Sprint 01" becomes "Sprint 02"
+     and "Sprint 09" "Sprint 10". */
+  const [stem, number] = m
+    ? [m[1], String(BigInt(m[2]) + 1n).padStart(m[2].length, "0")]
+    : [`${name.trim()} `, "2"];
   if (number.length > NAME_MAX) return null;
   // An option name is at most 40 characters, so the stem gives way to the number.
   return `${stem.slice(0, NAME_MAX - number.length)}${number}`;
