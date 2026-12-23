@@ -19,7 +19,7 @@ export const LOOK_EVERY_MS = 10_000;
 
 /**
  * One look at a time in this process, and no more than one in each ten
- * seconds. A flag and not a lock, as the webhook sender's is: a second
+ * seconds. A flag and not a lock: a second
  * process could look at the same moment, and the claim below is what keeps
  * the email to one.
  */
@@ -29,10 +29,9 @@ const globalForAsks = globalThis as unknown as {
 };
 
 /**
- * Starts a look and does not wait for it. There is no timer: the board read
- * and the stream's own ping call this, as the board read starts the webhook
- * sender. An agent that waits for an answer holds the stream, so the look
- * happens even when no person has the board open.
+ * Starts a look and does not wait for it. The timer in `due-look.ts` calls
+ * it about once a minute, so the email goes with no board open and no
+ * stream; a board read and a stream's ping call it too.
  */
 export function kickAskMail(): void {
   const now = Date.now();

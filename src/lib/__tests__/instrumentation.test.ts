@@ -3,6 +3,13 @@ import { CreateBucketCommand, S3Client } from "@aws-sdk/client-s3";
 import { onRequestError, register } from "@/instrumentation";
 
 vi.mock("server-only", () => ({}));
+const looks = vi.hoisted(() => ({ started: 0 }));
+vi.mock("@/lib/due-look", () => ({
+  startDueLook: () => {
+    looks.started += 1;
+    return () => {};
+  },
+}));
 
 /** The server's one word about mail, said once as it starts. */
 describe("register", () => {
@@ -89,8 +96,11 @@ describe("register", () => {
 
   it("makes the bucket when attachments are on, and not when they are off", async () => {
     const send = vi.spyOn(S3Client.prototype, "send").mockResolvedValue({} as never);
+    const looked = looks.started;
     const off = start({});
     await off.done;
+    // Due emails and retries are looked for with attachments off too.
+    expect(looks.started).toBe(looked + 1);
     await vi.waitFor(() => expect(send).not.toHaveBeenCalled());
 
     const on = start({ S3_BUCKET: "ushabti", S3_ACCESS_KEY: "k", S3_SECRET_KEY: "s" });
