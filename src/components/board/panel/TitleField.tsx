@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import { useMemo, useRef, useState } from "react";
 import { editedText } from "@/lib/leave";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
@@ -199,7 +200,7 @@ export function TitleField({
           }}
           onKeyDown={(e) => {
             const box = e.target as HTMLElement;
-            if (e.key === "Enter") {
+            if (isEnter(e)) {
               e.preventDefault();
               box.blur();
             }

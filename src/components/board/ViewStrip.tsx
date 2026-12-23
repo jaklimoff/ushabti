@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -296,7 +297,7 @@ export function ViewStrip({
             placeholder="View name"
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void submit();
+              if (isEnter(e)) void submit();
               if (e.key === "Escape") setAdding(false);
             }}
           />
@@ -502,7 +503,7 @@ function ViewPill({
           size={Math.max(view.name.length, 6)}
           onChange={() => setTyped(true)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            if (isEnter(e)) {
               e.preventDefault();
               refocus.current = true;
               e.currentTarget.blur();

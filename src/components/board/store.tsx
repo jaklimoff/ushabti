@@ -56,6 +56,8 @@ import { backoff, keepOpen } from "@/lib/reopen";
 import { loginFor } from "@/lib/next-path";
 import { oneRead } from "@/lib/one-read";
 import { trackWrites } from "@/lib/writes";
+import { listTree } from "@/lib/list-tree";
+import { openPartsOf, subscribeFolded } from "@/lib/fold";
 import { shareEqual } from "@/lib/share";
 import { boardReader, REMOTE_CHANGE, type RemoteChange } from "@/lib/board-live";
 import type {
@@ -94,6 +96,8 @@ import { errorText } from "@/lib/error-text";
 
 /** One object for every view with no widths, so a memo keyed on it holds. */
 const NO_WIDTHS: ColumnWidths = {};
+const NO_OPEN_PARTS: string[] = [];
+const noneOpenParts = () => NO_OPEN_PARTS;
 
 /** A write sent through the one rule of `trackWrites`. */
 export type Send = {
@@ -302,6 +306,8 @@ type Store = {
   pickTo: (taskId: string, columnTaskIds: string[], openTaskId: string | null) => void;
   /** Nothing is picked. Escape, the ✕ and a change of view all end here. */
   clearPicks: () => void;
+  /** These tasks are no longer picked, as when their parent folds them away. */
+  unpick: (taskIds: string[]) => void;
   /** Sets one property on every picked task, in one call. */
   /** With a change, `value` is the one option a multi-select gains or loses. */
   setPickedValue: (propertyId: string, value: TaskValue, change?: Change) => Promise<void>;
@@ -459,6 +465,7 @@ const ACTION_KEYS = [
   "togglePick",
   "pickTo",
   "clearPicks",
+  "unpick",
   "setPickedValue",
   "archivePicked",
   "syncTaskCounts",
@@ -1149,6 +1156,28 @@ export function BoardProvider({
     [data.project.timeZone, data.properties, data.tasks, data.today, filters, user.id, waiting],
   );
 
+  /* A list that shows parts draws the parts of an open parent whether they
+     pass or not, so what it draws is `listTree`'s answer and not the filter's.
+     The order does not matter here, only which rows there are. */
+  const nestedId = view?.kind === "list" && view.nested ? view.id : "";
+  const openedParts = useSyncExternalStore(
+    subscribeFolded,
+    () => openPartsOf(nestedId),
+    noneOpenParts,
+  );
+  const drawnTasks = useMemo(
+    () =>
+      nestedId
+        ? listTree({
+            tasks: data.tasks,
+            passing: visibleTasks,
+            order: (tasks) => tasks,
+            open: new Set(openedParts),
+          }).map((row) => row.task)
+        : visibleTasks,
+    [nestedId, data.tasks, visibleTasks, openedParts],
+  );
+
   /*
    * Only what the view draws. Everything that counts the picks, writes them or
    * says how many there are reads this one answer, so the bar, the border on
@@ -1157,9 +1186,9 @@ export function BoardProvider({
    */
   const pickedHere = useMemo(() => {
     if (pickedRaw.length === 0) return pickedRaw;
-    const drawn = new Set(visibleTasks.map((t) => t.id));
+    const drawn = new Set(drawnTasks.map((t) => t.id));
     return pickedRaw.filter((id) => drawn.has(id));
-  }, [pickedRaw, visibleTasks]);
+  }, [pickedRaw, drawnTasks]);
 
   const pickedSet = useMemo(() => new Set(pickedHere), [pickedHere]);
   const isPicked = useCallback<Store["isPicked"]>((taskId) => pickedSet.has(taskId), [pickedSet]);
@@ -1194,6 +1223,15 @@ export function BoardProvider({
   const clearPicks = useCallback<Store["clearPicks"]>(() => {
     anchor.current = null;
     setPickedRaw([]);
+  }, []);
+
+  const unpick = useCallback<Store["unpick"]>((taskIds) => {
+    if (taskIds.length === 0) return;
+    const gone = new Set(taskIds);
+    if (anchor.current && gone.has(anchor.current)) anchor.current = null;
+    setPickedRaw((current) =>
+      current.some((id) => gone.has(id)) ? current.filter((id) => !gone.has(id)) : current,
+    );
   }, []);
 
   const runsByTask = useMemo(() => {
@@ -2239,6 +2277,7 @@ export function BoardProvider({
     togglePick,
     pickTo,
     clearPicks,
+    unpick,
     setPickedValue,
     archivePicked,
     syncTaskCounts,

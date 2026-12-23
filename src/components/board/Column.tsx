@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import Link from "next/link";
 import { useDroppable } from "@dnd-kit/core";
 import {
@@ -745,7 +746,7 @@ export const Composer = function Composer({
           /* The list has the keys while it is open, so Enter picks a name
              instead of making the task. */
           if (picker.onKeyDown(e)) return;
-          if (e.key === "Enter" && !e.shiftKey) {
+          if (isEnter(e) && !e.shiftKey) {
             e.preventDefault();
             send();
           }

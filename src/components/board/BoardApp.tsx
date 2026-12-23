@@ -138,6 +138,15 @@ export function BoardShell({
      panel that is still open. */
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  /* The panels hold a place in one view's rules, so another view closes them:
+     a jump from search left the panel open on the old place, and the next
+     tick changed a different rule of the new view. */
+  const [panelView, setPanelView] = useState(view?.id ?? null);
+  if (panelView !== (view?.id ?? null)) {
+    setPanelView(view?.id ?? null);
+    setFilterOpen(false);
+    setSortOpen(false);
+  }
   /* One panel shows at a time: opening the card closes the task, and opening
      a task closes the card. */
   const [cardOpen, setCardOpen] = useState(false);

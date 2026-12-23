@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import { Fragment, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/client";
 import { editedText } from "@/lib/leave";
@@ -216,7 +217,7 @@ export function Checklist({
                     void saveText(item.id, text, from);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  if (isEnter(e)) (e.target as HTMLInputElement).blur();
                   if (e.key === "Escape") editItem(null);
                 }}
               />
@@ -274,7 +275,7 @@ export function Checklist({
                 void run(() => api.post(`/api/tasks/${taskId}/checklist`, { text }));
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (isEnter(e)) {
                 const text = draft.trim();
                 if (text) {
                   setDraft("");

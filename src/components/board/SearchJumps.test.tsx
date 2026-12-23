@@ -275,6 +275,46 @@ describe("Jumping", () => {
     expect(new URL(window.location.href).searchParams.get("view")).toBe(data.views[1].id);
   });
 
+  test("a jump to another view with the Filter panel open changes no rule there", async () => {
+    const data = newProject();
+    withTask(data, "A task", { Status: "Todo" });
+    // The list has a rule of its own, which a stale place in the panel would tick.
+    data.views[1].filters = {
+      rules: [
+        {
+          propertyId: propertyOf(data, "Status").id,
+          op: "is",
+          values: [optionOf(data, "Status", "Todo")],
+        },
+      ],
+    };
+    const { sent } = await draw(data);
+    const pill = (name: string) => byTestId("view-pill").filter({ hasText: name });
+    await byTestId("filter-button").click();
+    await byTestId("filter-search").fill("Status");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(byTestId("filter-menu")).toBeVisible();
+
+    // Mod+K, so no press outside the panel closes it on the way.
+    const mod = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
+    await userEvent.keyboard(`{${mod}>}k{/${mod}}`);
+    await expect.element(box()).toHaveFocus();
+    await userEvent.keyboard("list");
+    await expect.element(jump("List")).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(pill("List")).toHaveAttribute("aria-current", "true");
+
+    // The panel closed with the old view, so the next key ticks nothing.
+    await gone(byTestId("filter-menu"));
+    await userEvent.keyboard("{Enter}");
+    expect(sent("PUT").filter((r) => r.path.endsWith("/lens"))).toEqual([]);
+    expect(sent("PATCH").filter((r) => r.path.startsWith("/api/views/"))).toEqual([]);
+    // Opened again, it starts afresh: on the list of properties.
+    await userEvent.keyboard("{Escape}");
+    await byTestId("filter-button").click();
+    await expect.element(byTestId("filter-search")).toBeVisible();
+  });
+
   test("a project's name and Enter opens its board, and a page goes to its page", async () => {
     const data = newProject();
     await draw(data);

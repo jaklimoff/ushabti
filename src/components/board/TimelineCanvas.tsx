@@ -6,7 +6,7 @@ import { Chevron } from "@/components/ui/Marks";
 import { formatDate, sortByPosition } from "@/lib/board";
 import { cardFace } from "@/lib/card-view";
 import { seedNote, seedValues } from "@/lib/filters";
-import { startsWith } from "@/lib/when";
+import { keptSeeds, startsWith } from "@/lib/when";
 import { isOver } from "@/lib/links";
 import { sortTasks } from "@/lib/sort";
 import { dayOf } from "@/lib/roadmap";
@@ -157,8 +157,14 @@ export function TimelineCanvas({
      drag or resize that draws the canvas again. */
   const named = useMemo(() => [...data.tasks, ...data.archived], [data.tasks, data.archived]);
   const seed = useMemo(
-    () => seedValues(filters, data.properties, null, user.id, data.today, data.members, named),
-    [filters, data.properties, user.id, data.today, data.members, named],
+    () =>
+      keptSeeds(
+        seedValues(filters, data.properties, null, user.id, data.today, data.members, named),
+        {},
+        data.project.typeBy,
+        data.properties,
+      ),
+    [filters, data.properties, user.id, data.today, data.members, named, data.project.typeBy],
   );
   const addNote = useMemo(
     () =>

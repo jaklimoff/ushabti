@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import { useId, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { formatDate } from "@/lib/board";
@@ -724,7 +725,7 @@ function DateField({ property, value, onChange, labelId }: Props) {
           onChange(e.target.value || null);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (isEnter(e)) (e.target as HTMLInputElement).blur();
           if (e.key === "Escape") {
             thrown.current = true;
             setEditing(false);
@@ -810,7 +811,7 @@ function ScalarField({
         }}
         onBlur={() => dirty && !thrown.current && commit()}
         onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (isEnter(e)) (e.target as HTMLInputElement).blur();
           if (e.key === "Escape") {
             setDirty(false);
             setProblem(null);
@@ -938,7 +939,7 @@ function LinkList({ property, value, onChange, labelId }: Props) {
                 onChange={(e) => setEditing({ ...editing, draft: e.target.value, problem: null })}
                 onBlur={() => saveEdit(false)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
+                  if (isEnter(e)) {
                     e.preventDefault();
                     saveEdit(true);
                   }
@@ -999,7 +1000,7 @@ function LinkList({ property, value, onChange, labelId }: Props) {
           }}
           onBlur={add}
           onKeyDown={(e) => {
-            if (e.key === "Enter") add();
+            if (isEnter(e)) add();
             /* No blur here: the blur would add the words Escape just took back. */
             if (e.key === "Escape") {
               setDraft("");
