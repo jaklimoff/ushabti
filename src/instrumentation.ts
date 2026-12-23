@@ -12,8 +12,10 @@ import { loggablePath } from "./lib/log-path";
  * and both say so the same way.
  *
  * With attachments on, it also makes the bucket, so a fresh store needs no
- * helper to do it, and starts the hourly sweep of archived files. And it ends every open stream when the server is told to
- * stop, or a deploy waits out its whole grace period.
+ * helper to do it, and starts the hourly sweep of archived files. It looks
+ * for due ask emails and webhook retries about once a minute. And it ends
+ * every open stream when the server is told to stop, or a deploy waits out
+ * its whole grace period.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
@@ -43,6 +45,11 @@ export async function register() {
   const { trustedProxiesConfig } = await import("./lib/trusted-proxies");
   const proxies = trustedProxiesConfig();
   if (proxies.why) log("warn", "proxies", { message: proxies.why });
+  /* An email about a waiting agent and a webhook's retry fall due while
+     nobody reads a board, so each server looks for them about once a
+     minute, whatever else is on. */
+  const { startDueLook } = await import("./lib/due-look");
+  startDueLook();
   const { attachmentConfig } = await import("./lib/attachments");
   const files = attachmentConfig();
   if (!files.on && files.why) log("warn", "attachments", { message: files.why });

@@ -1,5 +1,18 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
 import { projects, tasks, webhookDeliveries, webhooks } from "@/db/schema";
@@ -265,10 +278,9 @@ export async function queueTest(webhookId: string): Promise<void> {
 /**
  * One drain at a time in this process.
  *
- * It is a flag rather than a lock in the database, for the same reason the
- * rate limit counts in memory: Ushabti runs as one server. A second process
- * would drain the same queue, and a delivery could go out twice — which the
- * `delivery` id on the body is there to let a receiver answer.
+ * The flag only saves work. What keeps a try to one sender is the claim in
+ * the database: `claimDue` pushes a row's next try past `CLAIM_MS` before it
+ * is sent, so a second drain, here or in another process, finds it not due.
  */
 const globalForSender = globalThis as unknown as {
   __ushabtiDraining?: boolean;
@@ -276,6 +288,16 @@ const globalForSender = globalThis as unknown as {
   __ushabtiKicked?: boolean;
   __ushabtiLookedAt?: number;
 };
+
+/**
+ * How long a claimed try is held. Its answer moves the row on long before
+ * this. A process that died while it sent leaves the row due again after it,
+ * and the next drain tries it again.
+ */
+export const CLAIM_MS = 10 * 60_000;
+
+/** The error of a last try whose server stopped before it wrote the answer. */
+export const STOPPED_WHILE_SENDING = "the server stopped while it sent this";
 
 /**
  * Starts a drain and does not wait for it.
@@ -298,10 +320,9 @@ export function kickSender(): void {
 }
 
 /**
- * Kicks the sender at most once in `LOOK_EVERY_MS`. There is no timer: the
- * stream's ping calls this beside the ask mail, so a retry that falls due on
- * a board nobody reads or writes, where only an agent holds the stream, still
- * goes out within a ping of its time.
+ * Kicks the sender at most once in `LOOK_EVERY_MS`. The timer in
+ * `due-look.ts` calls it about once a minute, and the stream's ping beside
+ * the ask mail, so a retry goes out with no board open.
  */
 export function lookForWebhooks(): void {
   const now = Date.now();
@@ -318,35 +339,18 @@ export async function drainWebhooks(now: () => Date = () => new Date()): Promise
   }
   globalForSender.__ushabtiDraining = true;
   let full = false;
+  /* Every row this drain took. A row whose answer could not be written is
+     still held by its claim; this makes sure a long drain never takes it
+     again either. */
+  const taken = new Set<string>();
   try {
+    await closeStopped(now());
     for (let pass = 0; pass < MAX_PASSES; pass += 1) {
       /* A kick from here on may have queued a row this read misses, so it
          is owed one more read. One before it is seen by this read. */
       globalForSender.__ushabtiKicked = false;
-      const due = await db
-        .select({
-          id: webhookDeliveries.id,
-          body: webhookDeliveries.body,
-          tries: webhookDeliveries.tries,
-          url: webhooks.url,
-          secret: webhooks.secret,
-        })
-        .from(webhookDeliveries)
-        .innerJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
-        .where(
-          and(
-            isNull(webhookDeliveries.deliveredAt),
-            isNotNull(webhookDeliveries.nextTryAt),
-            lte(webhookDeliveries.nextTryAt, now()),
-            /* Turning a webhook off has to stop it at once, including the
-               deliveries already in the queue behind it. Without this a hook
-               switched off in the middle of a retry schedule still rang, up
-               to half an hour later. */
-            eq(webhooks.active, true),
-          ),
-        )
-        .orderBy(asc(webhookDeliveries.nextTryAt))
-        .limit(BATCH);
+      const due = await claimDue(now(), taken);
+      for (const row of due) taken.add(row.id);
 
       if (due.length === 0 && !globalForSender.__ushabtiKicked) return;
       if (due.length > 0) await sendBatch(due, now);
@@ -360,44 +364,118 @@ export async function drainWebhooks(now: () => Date = () => new Date()): Promise
   }
 }
 
+/** What makes a row due now. */
+function dueAt(at: Date) {
+  return and(
+    isNull(webhookDeliveries.deliveredAt),
+    isNotNull(webhookDeliveries.nextTryAt),
+    lte(webhookDeliveries.nextTryAt, at),
+  );
+}
+
+/**
+ * Ends the rows whose last try was claimed by a process that died. Their
+ * tries are spent, so the claim below would never take them, and they would
+ * read as waiting for ever.
+ */
+async function closeStopped(at: Date): Promise<void> {
+  await db
+    .update(webhookDeliveries)
+    .set({ nextTryAt: null, code: null, error: STOPPED_WHILE_SENDING })
+    .where(and(dueAt(at), gte(webhookDeliveries.tries, MAX_TRIES)));
+}
+
+/**
+ * Takes up to `BATCH` due rows for this drain, in one statement.
+ *
+ * It counts the try and moves the next one `CLAIM_MS` on before anything is
+ * sent. A row another drain holds the lock of is skipped rather than waited
+ * for, and a row another drain has claimed is no longer due, so two drains
+ * never send the same try.
+ */
+async function claimDue(at: Date, taken: Set<string>): Promise<DueRow[]> {
+  const pick = db
+    .select({ id: webhookDeliveries.id })
+    .from(webhookDeliveries)
+    .innerJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
+    .where(
+      and(
+        dueAt(at),
+        lt(webhookDeliveries.tries, MAX_TRIES),
+        /* Turning a webhook off has to stop it at once, including the
+           deliveries already in the queue behind it. Without this a hook
+           switched off in the middle of a retry schedule still rang, up
+           to half an hour later. */
+        eq(webhooks.active, true),
+        taken.size > 0 ? notInArray(webhookDeliveries.id, [...taken]) : undefined,
+      ),
+    )
+    .orderBy(asc(webhookDeliveries.nextTryAt))
+    .limit(BATCH)
+    .for("update", { of: webhookDeliveries, skipLocked: true });
+
+  return db
+    .update(webhookDeliveries)
+    .set({
+      tries: sql`${webhookDeliveries.tries} + 1`,
+      nextTryAt: new Date(at.getTime() + CLAIM_MS),
+    })
+    .from(webhooks)
+    .where(
+      and(
+        eq(webhooks.id, webhookDeliveries.webhookId),
+        inArray(webhookDeliveries.id, pick),
+        dueAt(at),
+      ),
+    )
+    .returning({
+      id: webhookDeliveries.id,
+      body: webhookDeliveries.body,
+      tries: webhookDeliveries.tries,
+      url: webhooks.url,
+      secret: webhooks.secret,
+    });
+}
+
 /**
  * Sends one batch, `SEND_AT_ONCE` of them at a time.
  *
- * A row is taken by one lane and by no other, so the claim is the one the
- * drain already made: the flag above says one drain in this process, the
- * query says a row is due, and `sendOne` always writes an answer, which takes
- * the row out of the next pass. Nothing here sends a delivery twice.
- *
- * The pass waits for the whole batch before it asks for the next one, so a
- * row that is still in flight is never selected again.
+ * Every row is claimed already, and a row is taken by one lane and by no
+ * other. The pass waits for the whole batch before it claims the next one.
  */
 async function sendBatch(due: DueRow[], now: () => Date): Promise<void> {
   let next = 0;
   const take = (): DueRow | null => (next < due.length ? due[next++] : null);
 
   const lane = async () => {
-    for (let row = take(); row !== null; row = take()) await sendOne(row, now());
+    for (let row = take(); row !== null; row = take()) {
+      try {
+        await sendOne(row, now());
+      } catch (err) {
+        /* The answer could not be written. The claim still holds the row,
+           so it is tried again once the claim runs out, and not before. */
+        log("error", "webhooks", { delivery: row.id, error: messageOf(err) });
+      }
+    }
   };
 
-  /* `sendOne` writes its own failures and does not throw. `allSettled` is for
-     the one that somehow does: a lane that fell over must not take the rows
-     of the other lanes with it. */
-  await Promise.allSettled(Array.from({ length: Math.min(SEND_AT_ONCE, due.length) }, lane));
+  await Promise.all(Array.from({ length: Math.min(SEND_AT_ONCE, due.length) }, lane));
 }
 
 type DueRow = {
   id: string;
   body: unknown;
+  /** The tries so far, this one counted: the claim counted it. */
   tries: number;
   url: string;
   secret: string;
 };
 
-/** One try. It always writes an answer, so a row is never due twice over. */
+/** One try of a claimed row. It writes the answer, which ends the claim. */
 async function sendOne(row: DueRow, now: Date): Promise<void> {
   const payload = row.body as WebhookPayload;
   const body = JSON.stringify(payload);
-  const tries = row.tries + 1;
+  const tries = row.tries;
 
   const allowPrivate = privateAddressesAllowed();
   /* The text is asked again here, for a literal saved before the rule grew.
@@ -413,21 +491,14 @@ async function sendOne(row: DueRow, now: Date): Promise<void> {
     return;
   }
 
+  let status: number;
   try {
-    const status = await postWebhook(row.url, {
+    status = await postWebhook(row.url, {
       headers: deliveryHeaders(payload, row.secret, body, now),
       body,
       timeoutMs: SEND_TIMEOUT_MS,
       allowPrivate,
     });
-    if (status >= 200 && status < 300) {
-      await db
-        .update(webhookDeliveries)
-        .set({ tries, code: status, error: null, deliveredAt: new Date(), nextTryAt: null })
-        .where(eq(webhookDeliveries.id, row.id));
-      return;
-    }
-    await failed(row.id, tries, status, null, now);
   } catch (err) {
     if (err instanceof PrivateAddressError) {
       // No retry, as for a refused literal above.
@@ -438,7 +509,18 @@ async function sendOne(row: DueRow, now: Date): Promise<void> {
       return;
     }
     await failed(row.id, tries, null, reasonOf(err), now);
+    return;
   }
+  /* Outside the try above: a write of the answer that throws is not a
+     failed send, and must not be written as one. */
+  if (status >= 200 && status < 300) {
+    await db
+      .update(webhookDeliveries)
+      .set({ tries, code: status, error: null, deliveredAt: new Date(), nextTryAt: null })
+      .where(eq(webhookDeliveries.id, row.id));
+    return;
+  }
+  await failed(row.id, tries, status, null, now);
 }
 
 async function failed(
