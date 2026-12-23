@@ -1,8 +1,8 @@
 import "server-only";
-import { and, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { personalTokens, sessions, users } from "@/db/schema";
-import { hashToken, mintToken, PERSONAL_PREFIX } from "./agents";
+import { hashToken, mintToken, PERSONAL_PREFIX, touchLastUsed } from "./agents";
 import { HttpError } from "./auth";
 import { isId, notAnId } from "./ids";
 import type { PersonalTokenDTO } from "./types";
@@ -46,7 +46,7 @@ export async function personOfToken(token: string): Promise<PersonHolder | null>
   if (!row || row.kind !== "human") return null;
   /* The read already says when it was last used, so a fresh one costs no
      second round trip. */
-  if (isStale(row.lastUsedAt)) await touch(row.tokenId);
+  await touchLastUsed(personalTokens, row);
   return {
     id: row.id,
     name: row.name,
@@ -55,30 +55,6 @@ export async function personOfToken(token: string): Promise<PersonHolder | null>
     tokenId: row.tokenId,
     tokenName: row.tokenName,
   };
-}
-
-/* "Last used" only has to be right to the minute, as for an agent token. */
-const TOUCH_AFTER_MS = 60_000;
-
-function isStale(lastUsedAt: Date | null): boolean {
-  return !lastUsedAt || Date.now() - lastUsedAt.getTime() >= TOUCH_AFTER_MS;
-}
-
-async function touch(tokenId: string): Promise<void> {
-  const stale = new Date(Date.now() - TOUCH_AFTER_MS);
-  try {
-    await db
-      .update(personalTokens)
-      .set({ lastUsedAt: new Date() })
-      .where(
-        and(
-          eq(personalTokens.id, tokenId),
-          or(isNull(personalTokens.lastUsedAt), lt(personalTokens.lastUsedAt, stale)),
-        ),
-      );
-  } catch {
-    // A missed timestamp must never fail the request that carried the token.
-  }
 }
 
 function toDTO(row: typeof personalTokens.$inferSelect): PersonalTokenDTO {

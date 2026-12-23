@@ -8,7 +8,6 @@ import {
   newestShipped,
   publicChangelog,
   readShown,
-  shippedDay,
   shippedSaid,
   type ChangelogInput,
 } from "../changelog";
@@ -230,11 +229,11 @@ describe("a page of the changelog", () => {
 
 describe("the shipped day", () => {
   it("reads in words with its year, the same in every zone", () => {
-    expect(shippedDay("2026-10-01")).toBe("October 1, 2026");
+    expect(shippedSaid({ shippedAt: "2026-10-01" })).toBe("✓ Oct 1, 2026");
   });
 
   it("leaves a day it cannot read as it is", () => {
-    expect(shippedDay("soon")).toBe("soon");
+    expect(shippedSaid({ shippedAt: "soon" })).toBe("✓ soon");
   });
 });
 

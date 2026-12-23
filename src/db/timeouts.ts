@@ -81,12 +81,6 @@ export function classifyDbError(err: unknown): "busy" | null {
   return null;
 }
 
-/** True when the error, or what it wraps, is a wait that ran out. */
-export function isDatabaseTimeout(err: unknown): boolean {
-  for (const e of chain(err)) if (isTimeout(e)) return true;
-  return false;
-}
-
 /** True when the error, or what it wraps, broke the one unique constraint named. */
 export function uniqueViolation(err: unknown, constraint: string): boolean {
   for (const e of chain(err)) if (e.code === "23505" && e.constraint === constraint) return true;

@@ -226,14 +226,3 @@ export function shippedSaid(entry: { shippedAt: string }): string {
 }
 
 const SHORT_MONTHS = MONTHS.map((month) => month.slice(0, 3));
-
-/**
- * The day an option shipped, in words. It is cut from the string and never
- * made into a `Date`: a date is a day, and a `Date` reads it in the zone of
- * whoever draws it, which moves it back a day west of UTC.
- */
-export function shippedDay(day: string): string {
-  const [y, m, d] = day.split("-").map(Number);
-  const month = MONTHS[m - 1];
-  return month && d ? `${month} ${d}, ${y}` : day;
-}

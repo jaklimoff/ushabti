@@ -1,5 +1,5 @@
 import { HttpError } from "@/lib/auth";
-import { body, guard, json, route } from "@/lib/api";
+import { body, json, route } from "@/lib/api";
 import { insertAttachment, listReady, toAttachmentDTO } from "@/lib/attachment-rows";
 import {
   attachmentConfig,
@@ -8,8 +8,8 @@ import {
   putHeaders,
   readUploadAsk,
 } from "@/lib/attachments";
-import { taskProjectId } from "@/lib/queries";
 import { presignPut } from "@/lib/storage";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -17,9 +17,7 @@ type Ctx = { params: Promise<{ taskId: string }> };
 export const GET = route<Ctx>(async (_req, ctx) => {
   if (!attachmentConfig().on) throw new HttpError(503, ATTACHMENTS_OFF);
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  await guard(projectId);
+  await openTask(taskId);
   const rows = await listReady(taskId);
   return json({ attachments: rows.map(toAttachmentDTO) });
 });
@@ -33,9 +31,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const config = attachmentConfig();
   if (!config.on) throw new HttpError(503, ATTACHMENTS_OFF);
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openTask(taskId);
 
   const ask = readUploadAsk(await body(req), config);
   if ("error" in ask) throw new HttpError(400, ask.error);

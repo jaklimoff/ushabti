@@ -24,6 +24,7 @@ import {
   type SourceMember,
   type SourceRead,
 } from "./source";
+import { namesSaid } from "../names-said";
 
 /** The plain command the preview and the docs name, for a project with no
  * sub-issues. */
@@ -64,7 +65,7 @@ export const GITHUB: Source = {
       .filter((key) => key.startsWith(FIELD))
       .map((key) => key.slice(FIELD.length));
     if (fields.length) {
-      said.push(`${listed(fields)} ${fields.length === 1 ? "is" : "are"} not brought in.`);
+      said.push(`${namesSaid(fields)} ${fields.length === 1 ? "is" : "are"} not brought in.`);
     }
     const line = (n: number | undefined, one: string, many: string) => {
       if (n && n > 0) said.push(`${n} ${n === 1 ? one : many}`);
@@ -110,11 +111,6 @@ function words(value: unknown): string[] {
         .filter((v): v is string => typeof v === "string" && v.trim() !== "")
         .map((v) => v.trim())
     : [];
-}
-
-/** "A", "A and B", "A, B and C". */
-function listed(names: string[]): string {
-  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
 }
 
 /** A key as people read it: gh lowercased only its first letter. */

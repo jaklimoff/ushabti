@@ -4,10 +4,17 @@ import { db } from "@/db";
 import { listSources, lists } from "@/db/schema";
 import { humanOnly, readId } from "./api";
 import { HttpError, requireActor } from "./auth";
-import { listGroups, sourceRules, summaryOf, type ListSummary, type StoredSource } from "./lists";
+import {
+  listGroups,
+  sourceRules,
+  summaryOf,
+  type ListSummary,
+  type SourceBoard,
+  type StoredSource,
+} from "./lists";
 import { isId } from "./ids";
 import { byPos } from "./order";
-import { listBoards, listProjects, loadBoard, type ListBoard } from "./queries";
+import { listBoards, listProjects, type ListBoard } from "./queries";
 import type { BoardData, ViewFilters } from "./types";
 
 /**
@@ -17,21 +24,6 @@ import type { BoardData, ViewFilters } from "./types";
 
 export type ProjectRow = Awaited<ReturnType<typeof listProjects>>[number];
 
-/** One board per project, asked once however many readers want it. */
-export type BoardOf = (row: Pick<ProjectRow, "id" | "role">) => Promise<BoardData>;
-
-export function boardsOnce(userId: string): BoardOf {
-  const asked = new Map<string, Promise<BoardData>>();
-  return (row) => {
-    let board = asked.get(row.id);
-    if (!board) {
-      board = loadBoard(row.id, row.role, userId);
-      asked.set(row.id, board);
-    }
-    return board;
-  };
-}
-
 /**
  * The person's own list, or a 404. A list another person owns answers the
  * same as one that does not exist, so an id never tells anybody it is there.
@@ -40,12 +32,7 @@ export function boardsOnce(userId: string): BoardOf {
 export async function ownList(listId: string) {
   const user = await requireActor();
   humanOnly(user);
-  readId(listId, "list");
-  const [list] = await db
-    .select()
-    .from(lists)
-    .where(and(eq(lists.id, listId), eq(lists.userId, user.id)))
-    .limit(1);
+  const list = await findList(readId(listId, "list"), user.id);
   if (!list) throw new HttpError(404, "List not found.");
   return { user, list };
 }
@@ -78,30 +65,27 @@ export async function sourcesOf(
 /**
  * The boards of the projects these sources name that the person is still a
  * member of, in their project order. A source of a project they left finds
- * no board here, so it brings nothing; nothing deletes it.
+ * no board here, so it brings nothing; nothing deletes it. It reads the
+ * light board of `listBoards`, as Home does, so a list's page and its card
+ * on Home read alike.
  */
 export async function boardsFor(
-  sources: StoredSource[],
-  projects: ProjectRow[],
-  boardOf: BoardOf,
-): Promise<BoardData[]> {
-  const named = new Set(sources.map((s) => s.projectId));
-  return Promise.all(projects.filter((p) => named.has(p.id)).map(boardOf));
+  sources: Pick<StoredSource, "projectId">[],
+  projects: Pick<ProjectRow, "id">[],
+): Promise<ListBoard[]> {
+  return inOrder(projects, await listBoards(namedIn({ sources }, projects)));
 }
 
-/**
- * Every list of the person, as the cards on Home read them. Home reads again
- * on every ring, so it reads the light board of `listBoards`, every project
- * at once, and never a whole one. The rows are the list page's, through the
- * same `listGroups`.
- */
-export async function listSummaries(
-  userId: string,
-  projects: ProjectRow[],
-): Promise<ListSummary[]> {
-  const mine = await listedBy(userId);
-  const read = await listBoards(namedIn(mine, projects));
-  return summariesOf(userId, mine, projects, read);
+/** One project's board as a list reads it. A project gone since the membership was read is not found. */
+export async function boardOf(projectId: string): Promise<ListBoard> {
+  const board = (await listBoards([projectId])).get(projectId);
+  if (!board) throw new HttpError(404, "Project not found.");
+  return board;
+}
+
+/* In the person's project order; a project deleted between the reads is gone. */
+function inOrder(projects: Pick<ProjectRow, "id">[], read: Map<string, ListBoard>): ListBoard[] {
+  return projects.flatMap((p) => read.get(p.id) ?? []);
 }
 
 /** The person's lists and their sources, before any board is read. */
@@ -114,7 +98,10 @@ export async function listedBy(userId: string) {
 export type Listed = Awaited<ReturnType<typeof listedBy>>;
 
 /** The projects a list names, of these, so only those are read for a list. */
-export function namedIn({ sources }: Listed, projects: ProjectRow[]): string[] {
+export function namedIn(
+  { sources }: { sources: Pick<StoredSource, "projectId">[] },
+  projects: Pick<ProjectRow, "id">[],
+): string[] {
   const named = new Set(sources.map((s) => s.projectId));
   return projects.filter((p) => named.has(p.id)).map((p) => p.id);
 }
@@ -129,8 +116,7 @@ export function summariesOf(
   projects: ProjectRow[],
   read: Map<string, ListBoard>,
 ): ListSummary[] {
-  /* In the person's project order; a project deleted between the reads is gone. */
-  const boards = projects.flatMap((p) => read.get(p.id) ?? []);
+  const boards = inOrder(projects, read);
   return rows.map((list) =>
     summaryOf(
       list,
@@ -166,12 +152,7 @@ export type SourceShape = {
   rules: ViewFilters["rules"];
 };
 
-export async function sourceShape(
-  source: StoredSource,
-  row: Pick<ProjectRow, "id" | "role">,
-  boardOf: BoardOf,
-): Promise<SourceShape> {
-  const board = await boardOf(row);
+export function sourceShape(source: StoredSource, board: SourceBoard): SourceShape {
   return {
     id: source.id,
     projectId: source.projectId,

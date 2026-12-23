@@ -13,6 +13,7 @@ import { imageTagsIn } from "./image-size";
 import { keyLinksIn, type TaskLinks } from "./task-keys";
 import { faceOf, LEFT_TIP, type MentionChip } from "./mention-chips";
 import { keyChipHtml, type KeyFacts } from "./key-chips";
+import { escapeHtml } from "./escape-html";
 
 /** A key that names a task, as the markdown carries it until it is drawn. */
 type TaskKeyToken = {
@@ -29,9 +30,6 @@ type MentionToken = { type: "mention"; raw: string; text: string; chip: MentionC
 
 /** Who a text names, asked of the page: `mentionChips()` with its people. */
 export type MentionsIn = (text: string) => MentionChip[];
-
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /**
  * A GFM task box, drawn as a span because the sanitiser lets no `<input>`

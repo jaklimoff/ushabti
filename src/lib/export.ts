@@ -7,8 +7,6 @@ import {
   projectInvites,
   projectMembers,
   projects,
-  properties,
-  propertyOptions,
   taskLinks,
   taskValues,
   tasks,
@@ -26,7 +24,7 @@ import { readSort } from "./sort";
 import { readDefaults, readTypeBy, readWhens } from "./when";
 import { readReleaseBy } from "./releases";
 import { readSprintBy } from "./sprints";
-import { optionColumns, toOptionDTO } from "./queries";
+import { optionRows, propertyRows, toOptionDTO } from "./queries";
 import { VIEW_KINDS } from "./types";
 import type {
   CardView,
@@ -174,17 +172,8 @@ export async function loadExport(
       .from(projectInvites)
       .where(eq(projectInvites.projectId, projectId))
       .orderBy(asc(projectInvites.createdAt)),
-    db
-      .select()
-      .from(properties)
-      .where(eq(properties.projectId, projectId))
-      .orderBy(byPos(properties.position)),
-    db
-      .select(optionColumns)
-      .from(propertyOptions)
-      .innerJoin(properties, eq(properties.id, propertyOptions.propertyId))
-      .where(eq(properties.projectId, projectId))
-      .orderBy(byPos(propertyOptions.position)),
+    propertyRows(projectId),
+    optionRows(projectId),
     db.select().from(views).where(eq(views.projectId, projectId)).orderBy(byPos(views.position)),
     db
       .select({

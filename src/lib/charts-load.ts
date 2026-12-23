@@ -23,7 +23,7 @@ import {
   type StoredChart,
   type StoredSource,
 } from "./charts";
-import type { BoardOf, ProjectRow } from "./lists-load";
+import type { ProjectRow } from "./lists-load";
 import { beforeDayAnywhere, DAY_BIN_SECONDS, daysOfBins } from "./day";
 import { byPos } from "./order";
 import { isSelect, type BoardData } from "./types";
@@ -248,7 +248,7 @@ export async function loadCharts(
   projects: ProjectRow[],
   /* Home hands in the parts its pulse read, so a chart reads no board. */
   boardOf: (
-    row: Parameters<BoardOf>[0],
+    row: Pick<ProjectRow, "id" | "role">,
   ) => Promise<(ChartBoard & Pick<BoardData, "today">) | undefined>,
 ): Promise<{ charts: ChartDTO[]; choices: ChartChoice[] }> {
   const boards = (await Promise.all(projects.map(boardOf))).filter((b) => b !== undefined);

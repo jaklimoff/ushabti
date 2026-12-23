@@ -36,6 +36,8 @@ export {
   toViewDTO,
   defaultGroupById,
   optionColumns,
+  optionRows,
+  propertyRows,
   projectToday,
   loadProperties,
   loadRawProperties,

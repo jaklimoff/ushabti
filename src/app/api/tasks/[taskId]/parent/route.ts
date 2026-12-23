@@ -2,10 +2,11 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { taskLinks } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import { body, broadcast, clientIdOf, guard, json, readId, route } from "@/lib/api";
+import { body, broadcast, clientIdOf, json, readId, route } from "@/lib/api";
 import { PARENT, parentRefusal, SELF_PARENT_SAID } from "@/lib/links";
 import { logActivityIn } from "@/lib/activity";
-import { projectLinks, taskCards, taskProjectId, touchTasks, withProjectLock } from "@/lib/queries";
+import { projectLinks, taskCards, touchTasks, withProjectLock } from "@/lib/queries";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -23,9 +24,7 @@ type Ctx = { params: Promise<{ taskId: string }> };
  */
 export const PUT = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openTask(taskId);
 
   const input = await body<{ parentId?: unknown }>(req);
   const parentId = readId(input.parentId, "task");
@@ -86,9 +85,7 @@ export const PUT = route<Ctx>(async (req, ctx) => {
  */
 export const DELETE = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openTask(taskId);
 
   const ring = await db.transaction(async (tx) => {
     const gone = await tx

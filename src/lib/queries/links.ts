@@ -10,7 +10,6 @@ import {
   projectMembers,
   projects,
   properties,
-  propertyOptions,
   taskLinks,
   taskValues,
   tasks,
@@ -43,11 +42,10 @@ import type {
   MemberDTO,
   TaskDTO,
   TaskDetailDTO,
-  TaskValue,
   ViewDTO,
 } from "../types";
 import { type Tx } from "./rank-locks";
-import { optionColumns, toViewDTO, withOptions } from "./views";
+import { optionRows, propertyRows, toViewDTO, withOptions } from "./views";
 import {
   archivedRead,
   archivedUnderRows,
@@ -56,6 +54,7 @@ import {
   liveTaskRows,
   previewTaskRows,
 } from "./board";
+import { valuesByTask } from "../values-by-task";
 
 /**
  * Every link of one kind in one project, as the pairs of ids they are.
@@ -506,17 +505,8 @@ async function loadProject(
           .from(projectInvites)
           .where(eq(projectInvites.projectId, projectId))
           .orderBy(asc(projectInvites.createdAt)),
-    db
-      .select()
-      .from(properties)
-      .where(eq(properties.projectId, projectId))
-      .orderBy(byPos(properties.position)),
-    db
-      .select(optionColumns)
-      .from(propertyOptions)
-      .innerJoin(properties, eq(properties.id, propertyOptions.propertyId))
-      .where(eq(properties.projectId, projectId))
-      .orderBy(byPos(propertyOptions.position)),
+    propertyRows(projectId),
+    optionRows(projectId),
     db.select().from(views).where(eq(views.projectId, projectId)).orderBy(byPos(views.position)),
     preview ? previewTaskRows(projectId) : liveTaskRows(projectId),
     whole ? archivedRead(projectId, held, shipped) : null,
@@ -596,12 +586,7 @@ async function loadProject(
       : undefined,
   ]);
 
-  const valuesByTask = new Map<string, Record<string, TaskValue>>();
-  for (const v of valueRows) {
-    const bag = valuesByTask.get(v.taskId) ?? {};
-    bag[v.propertyId] = v.value as TaskValue;
-    valuesByTask.set(v.taskId, bag);
-  }
+  const valuesOf = valuesByTask(valueRows);
 
   /* The defaults are read against the Type, so a deleted type or value
      reads as none on the board and in Settings alike. */
@@ -634,7 +619,7 @@ async function loadProject(
   for (const t of taskRows) {
     blockers.set(t.id, {
       number: t.number,
-      over: isOver({ archivedAt: null, values: valuesByTask.get(t.id) ?? {} }, doneWhen),
+      over: isOver({ archivedAt: null, values: valuesOf.get(t.id) ?? {} }, doneWhen),
     });
   }
   /* An archived blocker is over and draws nothing, so it needs no entry. */
@@ -680,7 +665,7 @@ async function loadProject(
     /* This list is the live one by construction, so the field is not read
        from the row: a task here is never archived. */
     archivedAt: null,
-    values: valuesByTask.get(t.id) ?? {},
+    values: valuesOf.get(t.id) ?? {},
     checklistTotal: t.checklistTotal,
     checklistDone: t.checklistDone,
     commentCount: t.commentCount,

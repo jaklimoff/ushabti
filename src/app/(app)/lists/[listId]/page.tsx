@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { loginFor } from "@/lib/next-path";
 import { renderUser } from "@/lib/auth-render";
 import { listGroups } from "@/lib/lists";
-import { boardsFor, boardsOnce, findList, sourcesOf } from "@/lib/lists-load";
+import { boardsFor, findList, sourcesOf } from "@/lib/lists-load";
 import { listProjects } from "@/lib/queries";
 import { ListPage } from "@/components/lists/ListPage";
 
@@ -28,7 +28,7 @@ export default async function ListRoute({ params }: { params: Promise<{ listId: 
   if (!list) notFound();
 
   const [sources, projects] = await Promise.all([sourcesOf([list.id]), listProjects(user.id)]);
-  const boards = await boardsFor(sources, projects, boardsOnce(user.id));
+  const boards = await boardsFor(sources, projects);
   return (
     <ListPage
       user={user}

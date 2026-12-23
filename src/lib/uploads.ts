@@ -12,6 +12,7 @@
  */
 
 import { formatBytes, isImage, isInline } from "./attachments";
+import { escapeHtml } from "./escape-html";
 
 /**
  * What the markdown needs to know of a file to draw it. `removed` is the line
@@ -41,9 +42,6 @@ export function attachmentIdOf(href: string): string | null {
 export function allowedVideoSrc(src: string | null): boolean {
   return !!src && attachmentIdOf(src) !== null;
 }
-
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** How a file is drawn: as an image, as a player, or as its name and size. */
 export type FileLook =

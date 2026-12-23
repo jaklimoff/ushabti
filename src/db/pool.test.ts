@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  classifyDbError,
-  isDatabaseTimeout,
-  TIMEOUTS,
-  timeoutSettings,
-  uniqueViolation,
-} from "./timeouts";
+import { classifyDbError, TIMEOUTS, timeoutSettings, uniqueViolation } from "./timeouts";
 
 vi.mock("server-only", () => ({}));
 
@@ -90,15 +84,14 @@ describe("The limits", () => {
 
   it("are told apart from every other failure, also when wrapped", () => {
     const pg = (code: string) => Object.assign(new Error("pg"), { code });
-    expect(isDatabaseTimeout(pg("57014"))).toBe(true);
-    expect(isDatabaseTimeout(pg("55P03"))).toBe(true);
-    expect(isDatabaseTimeout(pg("25P03"))).toBe(true);
-    expect(isDatabaseTimeout(new Error("Failed query", { cause: pg("55P03") }))).toBe(true);
-    expect(isDatabaseTimeout(new Error("timeout exceeded when trying to connect"))).toBe(true);
-    expect(isDatabaseTimeout(pg("23505"))).toBe(false);
-    expect(isDatabaseTimeout(new Error("Something else"))).toBe(false);
-    expect(isDatabaseTimeout(null)).toBe(false);
-    expect(isDatabaseTimeout(pg("40P01"))).toBe(false);
+    expect(classifyDbError(pg("57014"))).toBe("busy");
+    expect(classifyDbError(pg("55P03"))).toBe("busy");
+    expect(classifyDbError(pg("25P03"))).toBe("busy");
+    expect(classifyDbError(new Error("Failed query", { cause: pg("55P03") }))).toBe("busy");
+    expect(classifyDbError(new Error("timeout exceeded when trying to connect"))).toBe("busy");
+    expect(classifyDbError(pg("23505"))).toBe(null);
+    expect(classifyDbError(new Error("Something else"))).toBe(null);
+    expect(classifyDbError(null)).toBe(null);
   });
 });
 

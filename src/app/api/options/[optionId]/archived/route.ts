@@ -1,6 +1,6 @@
-import { HttpError } from "@/lib/auth";
-import { guard, json, route } from "@/lib/api";
-import { archivedUnderOption, optionPropertyId } from "@/lib/queries";
+import { json, route } from "@/lib/api";
+import { archivedUnderOption } from "@/lib/queries";
+import { openOption } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ optionId: string }> };
 
@@ -12,8 +12,6 @@ type Ctx = { params: Promise<{ optionId: string }> };
  */
 export const GET = route<Ctx>(async (_req, ctx) => {
   const { optionId } = await ctx.params;
-  const owner = await optionPropertyId(optionId);
-  if (!owner) throw new HttpError(404, "Option not found.");
-  await guard(owner.projectId);
+  const owner = await openOption(optionId);
   return json({ taskIds: await archivedUnderOption(owner.projectId, owner.propertyId, optionId) });
 });

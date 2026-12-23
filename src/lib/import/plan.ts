@@ -8,6 +8,7 @@ import {
   MAX_TITLE,
 } from "../limits";
 import { cutText } from "../cut-text";
+import { namesSaid } from "../names-said";
 
 /**
  * What an import will do, worked out before anything is written.
@@ -509,8 +510,9 @@ export function droppedSaid(plan: Plan): string[] {
       deeper > 0 ? `${deeper} would be a second level` : "",
       behind > 0 ? `${behind} ${behind === 1 ? "has its" : "have their"} parent stay behind` : "",
     ].filter(Boolean);
-    const joined = why.length > 1 ? `${why.slice(0, -1).join(", ")} and ${why.at(-1)}` : why[0];
-    said.push(`${loose} ${loose === 1 ? "part comes" : "parts come"} without a parent: ${joined}.`);
+    said.push(
+      `${loose} ${loose === 1 ? "part comes" : "parts come"} without a parent: ${namesSaid(why)}.`,
+    );
   }
   line(
     plan.extraMembers,

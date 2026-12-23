@@ -10,8 +10,7 @@ const { db, pool } = await import("@/db");
 const { activity, projects } = await import("@/db/schema");
 const { agent, api, board, join, ok, person, project, task } = await import("@/test/route");
 const { loadCharts } = await import("@/lib/charts-load");
-const { boardsOnce } = await import("@/lib/lists-load");
-const { listProjects } = await import("@/lib/queries");
+const { listProjects, loadBoard } = await import("@/lib/queries");
 const { CHART_TWICE, dayBefore } = await import("@/lib/charts");
 type ChartDTO = import("@/lib/charts").ChartDTO;
 
@@ -40,7 +39,7 @@ async function addChart(who: Who, projectId: string, propertyId: string, optionI
 
 async function chartsFor(who: Who) {
   const rows = await listProjects(who.id);
-  return (await loadCharts(who.id, rows, boardsOnce(who.id))).charts;
+  return (await loadCharts(who.id, rows, (row) => loadBoard(row.id, row.role, who.id))).charts;
 }
 
 const set = (who: Who, taskId: string, propertyId: string, value: string) =>

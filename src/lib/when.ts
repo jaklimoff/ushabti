@@ -1,6 +1,7 @@
 import { keyName } from "./filters";
 import { isSelect, NO_VALUE_KEY, type PropertyDTO, type TaskValue, type When } from "./types";
 import { cutText } from "./cut-text";
+import { namesSaid } from "./names-said";
 
 /**
  * When a property shows on a task.
@@ -197,12 +198,6 @@ function causeOf(
     at = named;
   }
   return null;
-}
-
-/** "Severity", "Severity and Repro", "Severity, Repro and Steps". */
-export function namesSaid(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /** A value as the question names it: the option, or "nothing". */

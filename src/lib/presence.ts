@@ -1,5 +1,6 @@
 import { shareEqual } from "./share";
 import type { MemberDTO } from "./types";
+import { namesSaid } from "./names-said";
 
 /*
  * An agent is listening while it holds the project stream open. That is the
@@ -83,20 +84,6 @@ export function expirePresence(room: Room, now: number = Date.now()): Room {
   return Object.fromEntries(kept);
 }
 
-/**
- * The people on one task other than me, once each, in the order they came.
- * Two tabs of one person are one face, and my own tabs are never a face: I
- * know I am here.
- */
-export function peopleOn(
-  room: Room,
-  taskId: string,
-  meId: string,
-  now: number = Date.now(),
-): string[] {
-  return whoIsOn(room, taskId, undefined, meId, now);
-}
-
 /*
  * A tab that is typing in a box says which one: `"title"`, `"description"`,
  * or `checklistField(item)` for one checklist item. The others draw a line of
@@ -111,41 +98,12 @@ export function checklistField(itemId: string): string {
 }
 
 /**
- * The people other than me who are typing in one field of one task, once
- * each, in the order they came to the task. My own other tabs are never on
- * it: I know where I type.
- */
-export function editorsOf(
-  room: Room,
-  taskId: string,
-  field: string,
-  meId: string,
-  now: number = Date.now(),
-): string[] {
-  return whoIsOn(room, taskId, field, meId, now);
-}
-
-/**
  * The sign on a field: "Anna is editing the title", "Anna and Ben are editing
  * the title". Null when nobody is, so the line takes no room.
  */
 export function editingSaid(names: string[], what: string): string | null {
   if (names.length === 0) return null;
-  const who =
-    names.length === 1
-      ? names[0]
-      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-  return `${who} ${names.length === 1 ? "is" : "are"} editing ${what}`;
-}
-
-function whoIsOn(
-  room: Room,
-  taskId: string,
-  field: string | undefined,
-  meId: string,
-  now: number,
-): string[] {
-  return whoSits(seatsOn(room, taskId, meId, now), field);
+  return `${namesSaid(names)} ${names.length === 1 ? "is" : "are"} editing ${what}`;
 }
 
 /** One other tab on one task, without the moment it was last heard. */

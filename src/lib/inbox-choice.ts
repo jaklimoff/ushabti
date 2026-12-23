@@ -9,6 +9,7 @@
  */
 
 import type { ConcernReason } from "./concerns";
+import { namesSaid } from "./names-said";
 
 /** The kinds a chip narrows to, in the order the chips are drawn. */
 export const INBOX_KINDS = ["mention", "assigned", "comment", "ask"] as const;
@@ -83,19 +84,13 @@ export function sameChoice(a: InboxChoice, b: InboxChoice): boolean {
   );
 }
 
-/** "A", "A and B", "A, B and C". */
-function listed(words: string[]): string {
-  if (words.length <= 1) return words.join("");
-  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
-}
-
 /**
  * How the choice narrows, in words beside the title: "Mentions and Assigned
  * to me only, in Docs". Null while it shows everything.
  */
 export function choiceSaid(choice: InboxChoice, projectName: string | null): string | null {
   const parts: string[] = [];
-  if (choice.kinds.length) parts.push(listed(choice.kinds.map((k) => INBOX_KIND_WORDS[k])));
+  if (choice.kinds.length) parts.push(namesSaid(choice.kinds.map((k) => INBOX_KIND_WORDS[k])));
   if (choice.who === "human") parts.push("by people");
   if (choice.who === "agent") parts.push("by agents");
   if (choice.project !== null) parts.push(`in ${projectName ?? "one project"}`);

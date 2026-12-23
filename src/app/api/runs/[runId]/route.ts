@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { agentRuns } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
 import { agentOnly, body, broadcast, clientIdOf, guard, json, optionalStr, route } from "@/lib/api";
-import { logActivityIn, type Ring } from "@/lib/activity";
+import { logActivityIn, type ActivityEntry, type Ring } from "@/lib/activity";
 import {
   addLog,
   asMoments,
@@ -221,59 +221,32 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
        line never commits behind a watcher's cursor and never outlives a
        report that rolled back. */
     const rings: Ring[] = [];
+    const runLine = async (data: ActivityEntry["data"]) => {
+      const entry = { projectId: context.projectId, taskId: context.taskId, actorId: user.id };
+      rings.push(await logActivityIn(tx, [{ ...entry, kind: "run", data }]));
+    };
     if (status && CLOSED_STATUSES.includes(status)) {
-      rings.push(
-        await logActivityIn(tx, [
-          {
-            projectId: context.projectId,
-            taskId: context.taskId,
-            actorId: user.id,
-            kind: "run",
-            /* `lost` is one word for two endings, and the feed says which.
-               The sweep asks the same function of the row it closed, so the
-               board's lease and an agent's goodbye never read the same. */
-            data:
-              status === "lost"
-                ? { action: status, by: lostBy(asMoments(written)) }
-                : { action: status },
-          },
-        ]),
+      /* `lost` is one word for two endings, and the feed says which. The
+         sweep asks the same function of the row it closed, so the board's
+         lease and an agent's goodbye never read the same. */
+      await runLine(
+        status === "lost" ? { action: status, by: lostBy(asMoments(written)) } : { action: status },
       );
     }
 
     /* A run that begins to wait has asked somebody a question. The line is
        what the Inbox points at for whoever the ask is for. */
     if (status === "waiting" && context.status !== "waiting") {
-      rings.push(
-        await logActivityIn(tx, [
-          {
-            projectId: context.projectId,
-            taskId: context.taskId,
-            actorId: user.id,
-            kind: "run",
-            /* The question rides on the line, so the Inbox can still quote it
-               once the run has moved on to another step. */
-            data: { action: "waiting", question: written.step },
-          },
-        ]),
-      );
+      /* The question rides on the line, so the Inbox can still quote it
+         once the run has moved on to another step. */
+      await runLine({ action: "waiting", question: written.step });
     }
 
     /* A hand-over is not a close, but it is the end of this agent's session
        and the feed is the record. The name goes in the line, so a reader
        learns who has the task without asking for the run. */
     if (status === "handed_over") {
-      rings.push(
-        await logActivityIn(tx, [
-          {
-            projectId: context.projectId,
-            taskId: context.taskId,
-            actorId: user.id,
-            kind: "run",
-            data: { action: "handed_over", to: (step ?? "").trim() },
-          },
-        ]),
-      );
+      await runLine({ action: "handed_over", to: (step ?? "").trim() });
     }
     return rings;
   });

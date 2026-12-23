@@ -1,7 +1,7 @@
 import { HttpError } from "@/lib/auth";
-import { guard, json, route } from "@/lib/api";
-import { taskProjectId } from "@/lib/queries";
+import { json, route } from "@/lib/api";
 import { loadPastRunsBefore } from "@/lib/runs";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -12,9 +12,7 @@ type Ctx = { params: Promise<{ taskId: string }> };
  */
 export const GET = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  await guard(projectId);
+  await openTask(taskId);
   const before = new URL(req.url).searchParams.get("before");
   if (before === null) throw new HttpError(400, "Name the run to read before, as ?before=.");
   return json(await loadPastRunsBefore(taskId, before));

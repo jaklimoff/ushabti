@@ -43,9 +43,10 @@ import {
 import type { ChartBoard, ChartDay } from "../charts";
 import { joinProject } from "../membership";
 import { writeSetupFrom } from "../setup-write";
-import type { RunStatus, TaskValue } from "../types";
-import { optionColumns, toViewDTO, withOptions } from "./views";
+import type { RunStatus } from "../types";
+import { optionRows, propertyRows, toViewDTO, withOptions } from "./views";
 import { asUserId, formerColumns } from "./links";
+import { valuesByTask } from "../values-by-task";
 
 /**
  * The live tasks whose open run has this status, on a task neither archived
@@ -291,17 +292,8 @@ async function readParts(
     archivedRows,
   ] = await Promise.all([
     db.select().from(projects).where(inArray(projects.id, projectIds)),
-    db
-      .select()
-      .from(properties)
-      .where(inArray(properties.projectId, projectIds))
-      .orderBy(byPos(properties.position)),
-    db
-      .select(optionColumns)
-      .from(propertyOptions)
-      .innerJoin(properties, eq(properties.id, propertyOptions.propertyId))
-      .where(inArray(properties.projectId, projectIds))
-      .orderBy(byPos(propertyOptions.position)),
+    propertyRows(projectIds),
+    optionRows(projectIds),
     /* A list reads no view. */
     noViews
       ? []
@@ -373,12 +365,7 @@ async function readParts(
     runs,
     archived,
   ]);
-  const valuesByTask = new Map<string, Record<string, TaskValue>>();
-  for (const v of valueRows) {
-    const bag = valuesByTask.get(v.taskId) ?? {};
-    bag[v.propertyId] = v.value as TaskValue;
-    valuesByTask.set(v.taskId, bag);
-  }
+  const valuesOf = valuesByTask(valueRows);
   /* One level deep, so a part has one parent row at most. */
   const parentOf = new Map(
     blockRows.filter((l) => l.kind === PARENT).map((l) => [l.toId, l.fromId]),
@@ -447,7 +434,7 @@ async function readParts(
         t.id,
         {
           number: t.number,
-          over: isOver({ archivedAt: null, values: valuesByTask.get(t.id) ?? {} }, doneWhen),
+          over: isOver({ archivedAt: null, values: valuesOf.get(t.id) ?? {} }, doneWhen),
         },
       ]),
     );
@@ -493,7 +480,7 @@ async function readParts(
         createdAt: t.createdAt.toISOString(),
         updatedAt: t.updatedAt.toISOString(),
         archivedAt: null,
-        values: valuesByTask.get(t.id) ?? {},
+        values: valuesOf.get(t.id) ?? {},
         checklistTotal: 0,
         checklistDone: 0,
         commentCount: 0,
@@ -544,17 +531,8 @@ export async function chartBoards(
       })
       .from(projects)
       .where(inArray(projects.id, projectIds)),
-    db
-      .select()
-      .from(properties)
-      .where(inArray(properties.projectId, projectIds))
-      .orderBy(byPos(properties.position)),
-    db
-      .select(optionColumns)
-      .from(propertyOptions)
-      .innerJoin(properties, eq(properties.id, propertyOptions.propertyId))
-      .where(inArray(properties.projectId, projectIds))
-      .orderBy(byPos(propertyOptions.position)),
+    propertyRows(projectIds),
+    optionRows(projectIds),
   ]);
   for (const row of projectRows) {
     const own = propRows.filter((p) => p.projectId === row.id);

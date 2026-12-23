@@ -22,7 +22,7 @@ import { readId } from "./api";
 import { HttpError } from "./auth";
 import { publish } from "./events";
 import type { Tx } from "./queries";
-import { ON_A_TASK_YOU_CAN_SEE } from "./run-visible";
+import { ON_A_LIVE_TASK, ON_A_TASK_YOU_CAN_SEE } from "./run-visible";
 import { lostBy, REPORT_LEASE_MS, stoppedAnswering, WAITING_STATUSES } from "./run-state";
 import type {
   AgentRunDTO,
@@ -355,7 +355,7 @@ export async function loadStoppedRuns(projectId: string): Promise<StoppedRunDTO[
         eq(agentRuns.projectId, projectId),
         eq(agentRuns.status, "lost"),
         isNotNull(agentRuns.endedAt),
-        ON_A_TASK_YOU_CAN_SEE,
+        ON_A_LIVE_TASK,
         /* The tables are named by hand: a one-table subquery writes its
            columns bare, and the outer run's would read as the inner one's. */
         sql`not exists (select 1 from ${agentRuns} newer

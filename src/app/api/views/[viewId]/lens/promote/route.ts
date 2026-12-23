@@ -1,12 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { viewLenses, views } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import { broadcast, clientIdOf, guard, humanOnly, json, route } from "@/lib/api";
+import { broadcast, clientIdOf, humanOnly, json, route } from "@/lib/api";
 import { clashOf, clashSaid, mergeFilters, readFilters, RULES_MAX } from "@/lib/filters";
 import { BOARD_WIDTH_DEFAULT, readLensBoardWidth } from "@/lib/board-width";
 import { readLensWidths } from "@/lib/list-view";
-import { loadProperties, viewProjectId, withProjectLock } from "@/lib/queries";
+import { loadProperties, withProjectLock } from "@/lib/queries";
 import { readLensSort } from "@/lib/sort";
+import { openView } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ viewId: string }> };
 
@@ -33,9 +34,7 @@ type Ctx = { params: Promise<{ viewId: string }> };
  */
 export const POST = route<Ctx>(async (req, ctx) => {
   const { viewId } = await ctx.params;
-  const projectId = await viewProjectId(viewId);
-  if (!projectId) throw new HttpError(404, "View not found.");
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openView(viewId);
   humanOnly(user);
 
   const properties = await loadProperties(projectId);

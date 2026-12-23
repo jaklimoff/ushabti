@@ -2,9 +2,10 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { viewLenses, views } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import { body, broadcast, clientIdOf, guard, humanOnly, json, readId, route } from "@/lib/api";
+import { body, broadcast, clientIdOf, humanOnly, json, route } from "@/lib/api";
 import { ownCardView } from "@/lib/card-view";
 import { loadProperties, toViewDTO } from "@/lib/queries";
+import { openView } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ viewId: string }> };
 
@@ -22,15 +23,7 @@ type Ctx = { params: Promise<{ viewId: string }> };
  */
 export const PATCH = route<Ctx>(async (req, ctx) => {
   const { viewId } = await ctx.params;
-  readId(viewId, "view");
-  const [view] = await db
-    .select({ projectId: views.projectId })
-    .from(views)
-    .where(eq(views.id, viewId))
-    .limit(1);
-  if (!view) throw new HttpError(404, "View not found.");
-  const { projectId } = view;
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openView(viewId);
   humanOnly(user);
 
   const input = await body<{ cardView?: unknown }>(req);

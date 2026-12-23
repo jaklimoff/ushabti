@@ -1,6 +1,6 @@
 import "server-only";
 import { byPos } from "@/lib/order";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { projects, properties, propertyOptions, views } from "@/db/schema";
 import { mainBoardGroupById, ownCardView } from "../card-view";
@@ -120,26 +120,35 @@ export async function loadProperties(projectId: string, tx?: Tx): Promise<Proper
  * has to start here, and read the rules again with its change in place.
  */
 export async function loadRawProperties(projectId: string, tx?: Tx): Promise<PropertyDTO[]> {
-  const handle = tx ?? db;
-  const propRows = () =>
-    handle
-      .select()
-      .from(properties)
-      .where(eq(properties.projectId, projectId))
-      .orderBy(byPos(properties.position));
-  const optRows = () =>
-    handle
-      .select(optionColumns)
-      .from(propertyOptions)
-      .innerJoin(properties, eq(properties.id, propertyOptions.propertyId))
-      .where(eq(properties.projectId, projectId))
-      .orderBy(byPos(propertyOptions.position));
   /* A transaction is one pg client, which runs one statement at a time: two
      at once is a warning on pg@8 and an error on pg@9. Without one, each read
      takes a client of its own from the pool. */
-  if (tx) return rawWithOptions(await propRows(), await optRows());
-  const [props, opts] = await Promise.all([propRows(), optRows()]);
+  if (tx) return rawWithOptions(await propertyRows(projectId, tx), await optionRows(projectId, tx));
+  const [props, opts] = await Promise.all([propertyRows(projectId), optionRows(projectId)]);
   return rawWithOptions(props, opts);
+}
+
+/* One project's, or every project's of a list. */
+const ofProjects = (column: typeof properties.projectId, projectIds: string | string[]) =>
+  typeof projectIds === "string" ? eq(column, projectIds) : inArray(column, projectIds);
+
+/** The properties of a project, or of several, in the one order. */
+export function propertyRows(projectIds: string | string[], tx?: Tx) {
+  return (tx ?? db)
+    .select()
+    .from(properties)
+    .where(ofProjects(properties.projectId, projectIds))
+    .orderBy(byPos(properties.position));
+}
+
+/** Their options, in their order. */
+export function optionRows(projectIds: string | string[], tx?: Tx) {
+  return (tx ?? db)
+    .select(optionColumns)
+    .from(propertyOptions)
+    .innerJoin(properties, eq(properties.id, propertyOptions.propertyId))
+    .where(ofProjects(properties.projectId, projectIds))
+    .orderBy(byPos(propertyOptions.position));
 }
 
 type PropRow = typeof properties.$inferSelect;
