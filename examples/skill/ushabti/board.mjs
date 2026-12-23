@@ -1068,11 +1068,14 @@ function escapeRegExp(text) {
  * Where a name counts as written: `@Ada`, and not inside a longer word.
  *
  * Both sides are guarded, so `bob@Ada.com` is an address and not a mention.
+ * A word is letters, marks and digits of any alphabet, `_` and `-`, so
+ * `@Яна` does not name Ян. The flags carry `u`, or `\p{L}` reads as `p`.
  * The watcher and `unmention` ask this one function, because a name that
  * wakes an agent and a name the agent can take out again have to be the same
  * name. If they disagree, the agent is woken by something it cannot clear.
  */
-const mentionPattern = (name) => `(?<![\\w-])@${escapeRegExp(name)}(?![\\w-])`;
+const mentionPattern = (name) =>
+  `(?<![\\p{L}\\p{M}\\p{N}_-])@${escapeRegExp(name)}(?![\\p{L}\\p{M}\\p{N}_-])`;
 
 /**
  * Who wrote the description as it stands: "me", "someone" or "unknown".
@@ -1133,7 +1136,7 @@ function without(text, name) {
   const source = String(text ?? "");
   let out = "";
   let last = 0;
-  for (const found of source.matchAll(new RegExp(mentionPattern(name), "gi"))) {
+  for (const found of source.matchAll(new RegExp(mentionPattern(name), "giu"))) {
     const at = found.index;
     let end = at + found[0].length;
     let from = at;
@@ -1901,7 +1904,7 @@ finish and watch need an agent token.`);
     const data = await board();
     const task = findTask(data, positional[0]);
     const name = data.me.agent.name;
-    const holds = (text) => new RegExp(mentionPattern(name), "i").test(String(text ?? ""));
+    const holds = (text) => new RegExp(mentionPattern(name), "iu").test(String(text ?? ""));
 
     const detail = await readTask(task.id);
     const patch = {};
@@ -2377,7 +2380,7 @@ commands.watch = async function watch() {
     }
     view = { id: found.id, name: found.name };
   }
-  let mention = new RegExp(mentionPattern(me.agent.name), "i");
+  let mention = new RegExp(mentionPattern(me.agent.name), "iu");
 
   /* An admin can rename the agent while this runs. The rename's event names
      the agent, and a stream that was down for it says `ready` again, so the
@@ -2388,7 +2391,7 @@ commands.watch = async function watch() {
     if (!now) return say(`could not read my name again, so I keep ${me.agent.name}`);
     if (now.agent.name !== me.agent.name) say(`renamed: I answer to @${now.agent.name} now`);
     me = now;
-    mention = new RegExp(mentionPattern(me.agent.name), "i");
+    mention = new RegExp(mentionPattern(me.agent.name), "iu");
   };
   const renames = (block) => {
     try {

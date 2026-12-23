@@ -218,8 +218,9 @@ export function sentenceOf(
  */
 export function excerptOf(markdown: string, name?: string): string | null {
   let text = markdown.replace(/\r/g, "");
-  /* A fenced block is code, not a sentence. */
-  text = text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?(\n\1[^\n]*|$)/gm, " ");
+  /* A fenced block is code, not a sentence. One left open runs to the end
+     of the text, never to the end of its first line. */
+  text = text.replace(/^(```|~~~)[^\n]*(?:\n[\s\S]*?)??(?:\n\1[^\n]*|(?![\s\S]))/gm, " ");
   if (name) {
     const lines = text.split("\n");
     const at = lines.findIndex((l) => namedIn(l, [{ id: "_", name }]).size > 0);
