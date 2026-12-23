@@ -282,7 +282,6 @@ export const Description = memo(function Description({
           key={taskId}
           autoFocus={() => wake.current}
           boxRef={ref}
-          live
           preview={preview}
           taskId={taskId}
           send={counted}

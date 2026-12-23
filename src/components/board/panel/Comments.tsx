@@ -132,7 +132,6 @@ export const Comments = memo(function Comments({
               they go into the draft and survive a closed tab like the rest. */}
           <MarkdownBox
             boxRef={box}
-            live
             preview={preview}
             taskId={taskId}
             send={counted}
@@ -398,7 +397,6 @@ const CommentItem = memo(function CommentItem({
         ) : editing ? (
           <>
             <MarkdownBox
-              live
               preview={preview}
               taskId={taskId}
               send={counted}

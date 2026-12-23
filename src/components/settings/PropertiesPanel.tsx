@@ -24,10 +24,8 @@ import {
   SortableContext,
   rectSortingStrategy,
   sortableKeyboardCoordinates,
-  useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import { useBoard } from "@/components/board/store";
 import { formatDate, shippedOn } from "@/lib/board";
 import { api } from "@/lib/client";
@@ -43,6 +41,7 @@ import { Card, Foot, Note, Tag } from "@/components/ui/Layout";
 import { Chevron } from "@/components/ui/Marks";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { useDismiss } from "@/components/ui/useDismiss";
+import { useMenu } from "@/components/ui/useMenu";
 import { optionLines, OPTIONS_MAX, tooManySaid } from "@/lib/option-name";
 import { keyName } from "@/lib/filters";
 import { whenSaid } from "@/lib/when";
@@ -75,6 +74,7 @@ import { useWhenWrite } from "./useWhenWrite";
 import { RolePanel, RoleRow } from "./RolePanel";
 import { TypesGrid } from "./TypesGrid";
 import { FlagLook, OptionLook } from "./OptionLook";
+import { Grip, useGripRow } from "./Grip";
 import styles from "./settings.module.css";
 import { errorText } from "@/lib/error-text";
 
@@ -248,39 +248,20 @@ export function PropertiesPanel() {
  */
 function BuiltinRow({ id }: { id: MovingBuiltin }) {
   const name = CARD_BUILTIN_NAME[id];
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id, transition: { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" } });
+  const { setNodeRef, isDragging, style, grip } = useGripRow(id);
   return (
     <div
       ref={setNodeRef}
       className={`${styles.propBox} ${isDragging ? styles.rowLifted : ""}`}
       data-testid="builtin-row"
-      style={{ transform: CSS.Translate.toString(transform), transition: transition ?? undefined }}
+      style={style}
     >
       <div className={`${styles.propHead} ${styles.builtinHead}`}>
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          className={styles.grip}
+        <Grip
+          {...grip}
           aria-label={`Move ${name}`}
           title="Drag to change where it sits on a card and in a list"
-          {...attributes}
-          {...listeners}
-        >
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-        </button>
+        />
         <span className={styles.builtinName}>{name}</span>
         <div className={styles.propTags}>
           <Tag title="Every task has it. It moves, and nothing else about it changes here.">
@@ -303,18 +284,7 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
   const { open: openOptions, shipped } = splitShipped(property);
   const [unfolded, setUnfolded] = useState(false);
   const optionSensors = useGripSensors();
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: property.id,
-    transition: { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-  });
+  const { setNodeRef, isDragging, style, grip } = useGripRow(property.id);
   /* The box shows the saved name until somebody types, so a rename from
      another tab shows at once. A blur saves, and a closed tab sends the same. */
   const name = useSavedBox({
@@ -415,28 +385,14 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
       id={propertyAnchor(property.id)}
       className={`${styles.propBox} ${isDragging ? styles.rowLifted : ""}`}
       data-testid="property-box"
-      style={{
-        transform: CSS.Translate.toString(transform),
-        transition: transition ?? undefined,
-      }}
+      style={style}
     >
       <div className={styles.propHead}>
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          className={styles.grip}
+        <Grip
+          {...grip}
           aria-label={`Move ${property.name}`}
           title="Drag to change the order of the fields in the task panel"
-          {...attributes}
-          {...listeners}
-        >
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-        </button>
+        />
         <div
           className={`${styles.propName} ${property.type === "checkbox" ? styles.propNameLook : ""}`}
         >
@@ -627,10 +583,10 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
         <DonePanel property={property} canEdit={canEdit} />
       )}
       {data.project.releaseBy === property.id && (
-        <ReleasesPanel property={property} canEdit={canEdit} />
+        <PlanPanel noun="release" property={property} canEdit={canEdit} />
       )}
       {property.type === "iteration" && data.project.sprintBy === property.id && (
-        <SprintsPanel property={property} canEdit={canEdit} />
+        <PlanPanel noun="sprint" property={property} canEdit={canEdit} />
       )}
       {data.project.typeBy === property.id && <TypesGrid type={property} canEdit={canEdit} />}
     </div>
@@ -742,17 +698,39 @@ function DonePanel({ property, canEdit }: { property: PropertyDTO; canEdit: bool
 }
 
 /*
- * The off question of the releases or the sprints, with how many tasks keep
- * a value, counted by the server over the whole project: Settings reads only
- * a preview of the tasks, so a count of those names a wrong number. It is
- * asked when the switch is pressed, as the delete row's count is. Until it
- * arrives, or if it fails, the question names no task number. An answer that
- * lands after Cancel, or after a second press, is dropped.
+ * The releases, said on the property that is them, or the sprints, said on
+ * the iteration that is them, beside how long one is. Off asks first in real
+ * numbers, because a person who reads only "turn off?" fears for the data,
+ * and then clears the pointer and nothing else.
+ *
+ * The question says how many tasks keep a value, counted by the server over
+ * the whole project: Settings reads only a preview of the tasks, so a count
+ * of those names a wrong number. It is asked when the switch is pressed, as
+ * the delete row's count is. Until it arrives, or if it fails, the question
+ * names no task number: off deletes nothing, so it can be answered without
+ * one. An answer that lands after Cancel, or after a second press, is
+ * dropped.
  */
-function useOffQuestion(property: PropertyDTO) {
+const PLAN = {
+  release: { path: "releases", said: "Ship and the changelog read it." },
+  sprint: { path: "sprints", said: "Close makes the next one." },
+} as const;
+
+function PlanPanel({
+  noun,
+  property,
+  canEdit,
+}: {
+  noun: "release" | "sprint";
+  property: PropertyDTO;
+  canEdit: boolean;
+}) {
+  const { data, send, refresh, notify } = useBoard();
   const off = useConfirm();
   const [holders, setHolders] = useState<number | null>(null);
   const asked = useRef(0);
+  const [sending, setSending] = useState(false);
+  const { path, said } = PLAN[noun];
 
   async function ask() {
     const mine = ++asked.current;
@@ -762,8 +740,7 @@ function useOffQuestion(property: PropertyDTO) {
       const answer = await api.get<{ values: number }>(`/api/properties/${property.id}/count`);
       if (asked.current === mine && typeof answer.values === "number") setHolders(answer.values);
     } catch {
-      /* The question stays, with no number: off deletes nothing, so it can
-         be answered without one. */
+      /* The question stays, with no number. */
     }
   }
 
@@ -772,39 +749,14 @@ function useOffQuestion(property: PropertyDTO) {
     setHolders(null);
   }
 
-  return {
-    asking: off.asking,
-    holders,
-    ask: () => void ask(),
-    confirm: (then: () => void) => {
-      answered();
-      off.confirm(then);
-    },
-    cancel: () => {
-      answered();
-      off.cancel();
-    },
-  };
-}
-
-/*
- * The releases, said on the property that is them. Off asks first in real
- * numbers, because a person who reads only "turn off?" fears for the data,
- * and then clears the pointer and nothing else.
- */
-function ReleasesPanel({ property, canEdit }: { property: PropertyDTO; canEdit: boolean }) {
-  const { data, send, refresh, notify } = useBoard();
-  const off = useOffQuestion(property);
-  const [sending, setSending] = useState(false);
-
   async function turnOff() {
     if (sending) return;
     setSending(true);
     try {
-      await send.del(`/api/projects/${data.project.id}/releases`);
+      await send.del(`/api/projects/${data.project.id}/${path}`);
       await refresh();
     } catch (err) {
-      notify(errorText(err, "Could not turn releases off."));
+      notify(errorText(err, `Could not turn ${path} off.`));
     } finally {
       setSending(false);
     }
@@ -813,75 +765,40 @@ function ReleasesPanel({ property, canEdit }: { property: PropertyDTO; canEdit: 
   if (canEdit && off.asking)
     return (
       <ConfirmRow
-        question={offQuestion("release", property, off.holders, data.views)}
+        question={offQuestion(noun, property, holders, data.views)}
         confirmLabel="Yes, turn off"
-        onConfirm={() => off.confirm(() => void turnOff())}
-        onCancel={off.cancel}
+        onConfirm={() => {
+          answered();
+          off.confirm(() => void turnOff());
+        }}
+        onCancel={() => {
+          answered();
+          off.cancel();
+        }}
       />
     );
 
   return (
     <RolePanel
-      label="The releases"
-      head={`${property.name} is the releases.`}
-      onOff={canEdit ? off.ask : undefined}
+      label={`The ${path}`}
+      head={`${property.name} is the ${path}.`}
+      onOff={canEdit ? () => void ask() : undefined}
       offBusy={sending}
-      said="Ship and the changelog read it."
-    />
-  );
-}
-
-/*
- * The sprints, said on the iteration that is them, beside how long one is.
- * Off asks first, as the releases do, and clears the pointer and nothing else.
- */
-function SprintsPanel({ property, canEdit }: { property: PropertyDTO; canEdit: boolean }) {
-  const { data, send, refresh, notify } = useBoard();
-  const off = useOffQuestion(property);
-  const [sending, setSending] = useState(false);
-
-  async function turnOff() {
-    if (sending) return;
-    setSending(true);
-    try {
-      await send.del(`/api/projects/${data.project.id}/sprints`);
-      await refresh();
-    } catch (err) {
-      notify(errorText(err, "Could not turn sprints off."));
-    } finally {
-      setSending(false);
-    }
-  }
-
-  if (canEdit && off.asking)
-    return (
-      <ConfirmRow
-        question={offQuestion("sprint", property, off.holders, data.views)}
-        confirmLabel="Yes, turn off"
-        onConfirm={() => off.confirm(() => void turnOff())}
-        onCancel={off.cancel}
-      />
-    );
-
-  return (
-    <RolePanel
-      label="The sprints"
-      head={`${property.name} is the sprints.`}
-      onOff={canEdit ? off.ask : undefined}
-      offBusy={sending}
-      said="Close makes the next one."
+      said={said}
     >
-      <RoleRow label="Cadence">
-        <CadenceBox
-          property={property}
-          field="length"
-          saved={readCadence(property.config).length}
-          max={LENGTH_MAX}
-          label="Sprint length in days"
-          unit="days a sprint"
-          canEdit={canEdit}
-        />
-      </RoleRow>
+      {noun === "sprint" && (
+        <RoleRow label="Cadence">
+          <CadenceBox
+            property={property}
+            field="length"
+            saved={readCadence(property.config).length}
+            max={LENGTH_MAX}
+            label="Sprint length in days"
+            unit="days a sprint"
+            canEdit={canEdit}
+          />
+        </RoleRow>
+      )}
     </RolePanel>
   );
 }
@@ -900,18 +817,7 @@ function OptionChip({
   onDelete: () => void;
 }) {
   const { data } = useBoard();
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: option.id,
-    transition: { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-  });
+  const { setNodeRef, isDragging, style, grip } = useGripRow(option.id);
 
   return (
     <span
@@ -923,28 +829,14 @@ function OptionChip({
         .filter(Boolean)
         .join(" ")}
       ref={setNodeRef}
-      style={{
-        transform: CSS.Translate.toString(transform),
-        transition: transition ?? undefined,
-      }}
+      style={style}
     >
-      {/* Six dots, as on the property row: one grip reads as one gesture. */}
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        className={`${styles.grip} ${styles.optionGrip}`}
+      <Grip
+        {...grip}
+        className={styles.optionGrip}
         aria-label={`Move the option ${option.name}`}
         title="Drag to change the order of its columns and its sort"
-        {...attributes}
-        {...listeners}
-      >
-        <span />
-        <span />
-        <span />
-        <span />
-        <span />
-        <span />
-      </button>
+      />
       <OptionLook option={option} mayEdit={data.project.mayStructure} />
       <OptionName option={option} />
       {dated && <OptionPlan option={option} canEdit={canEdit} />}
@@ -1276,34 +1168,12 @@ function RolePick({ role }: { role: "types" | "done" }) {
   const [open, setOpen] = useState(false);
   /* A pick waits for its answer, so a second one cannot land on top of it. */
   const [sending, setSending] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const ref = useDismiss<HTMLDivElement>(close, open);
-  const menu = useRef<HTMLDivElement>(null);
+  const { trigger, menu, wrap, walk } = useMenu(open, setOpen);
   /* What the route accepts: any select or sprint property, and for Done when
      one with an option to name. */
   const choices = data.properties.filter(
     (p) => isSelect(p.type) && (role === "types" || p.options.length > 0),
   );
-
-  useEffect(() => {
-    if (open) menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-  }, [open]);
-
-  function walk(event: React.KeyboardEvent<HTMLDivElement>) {
-    const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    if (items.length === 0) return;
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const key = event.key;
-    let next: number | null = null;
-    if (key === "ArrowDown") next = (at + 1) % items.length;
-    else if (key === "ArrowUp") next = (at - 1 + items.length) % items.length;
-    else if (key === "Home") next = 0;
-    else if (key === "End") next = items.length - 1;
-    else if (key === "Tab") setOpen(false);
-    if (next === null) return;
-    event.preventDefault();
-    items[next].focus();
-  }
 
   async function pick(property: PropertyDTO) {
     if (sending) return;
@@ -1328,8 +1198,9 @@ function RolePick({ role }: { role: "types" | "done" }) {
   }
 
   return (
-    <div className={styles.roleAct} ref={ref}>
+    <div className={styles.roleAct} ref={wrap}>
       <Button
+        ref={trigger}
         variant="ghost"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -1345,8 +1216,7 @@ function RolePick({ role }: { role: "types" | "done" }) {
           role="menu"
           aria-label={PICK_QUESTION[role]}
           onKeyDown={(e) => {
-            /* The press that opened it takes the focus back. */
-            if (e.key === "Escape") ref.current?.querySelector("button")?.focus();
+            if (e.key === "Tab") setOpen(false);
             walk(e);
           }}
         >
