@@ -60,9 +60,12 @@ test.describe("Home follows every project live", () => {
     const token = await connectAgent(page, second, "Worker");
 
     const streams: string[] = [];
+    /* Home's refresh draws the sidebar too, so the sidebar reads nothing of its own. */
+    const sidebarReads: string[] = [];
     page.on("request", (req) => {
       const url = new URL(req.url());
       if (url.pathname.endsWith("/stream")) streams.push(url.pathname);
+      if (url.pathname === "/api/home/projects") sidebarReads.push(url.pathname);
     });
     const reads = countReads(page);
 
@@ -75,6 +78,8 @@ test.describe("Home follows every project live", () => {
     await expect.poll(() => reads.count).toBe(1);
     await holdsStill(page, () => Promise.resolve(reads.count));
     reads.count = 0;
+    /* The sidebar reads once on the way in, as on every page. */
+    sidebarReads.length = 0;
 
     const card = page.locator(`[data-testid="project-card"] > a[href="/p/${second}"]`);
     await expect(card.getByTestId("project-agents")).toHaveCount(0);
@@ -91,6 +96,7 @@ test.describe("Home follows every project live", () => {
     await expect(card.getByTestId("project-agents")).toHaveText("Worker working");
     expect(await holdsStill(page, () => Promise.resolve(reads.count), 1500)).toBe(1);
     expect(streams).toEqual(["/api/home/stream"]);
+    expect(sidebarReads).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath("seen-home-live.png") });
   });
 

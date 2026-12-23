@@ -21,7 +21,6 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { api } from "@/lib/client";
 import { landedAfter } from "@/lib/landed";
-import { SILENCE_CHECK_MS, homeReader, type HomeReader } from "@/lib/home-live";
 import { trackWrites, type Reading, type Writes } from "@/lib/writes";
 import { ButtonPageLink, IconButton } from "@/components/ui/Button";
 import type { SessionUser } from "@/components/ui/UserMenu";
@@ -47,7 +46,7 @@ import { Charts } from "./Charts";
 import { FirstProjectPanel, HomeSection, WidePanel } from "./Empty";
 import { useNow } from "@/components/ui/useElapsed";
 import { initials, keyTint } from "@/lib/colors";
-import { PROJECTS_MOVED, useSidebar, useTabRings } from "@/components/ui/SidebarProvider";
+import { PROJECTS_MOVED, useRingReader, useSidebar } from "@/components/ui/SidebarProvider";
 import styles from "./ProjectList.module.css";
 import { errorText } from "@/lib/error-text";
 
@@ -257,43 +256,28 @@ type Live = {
  */
 function useLive(projects: ProjectRow[]): Live {
   const router = useRouter();
-  const reader = useRef<HomeReader | null>(null);
   const asked = useRef<Reading | null>(null);
   const judged = useRef<{ projects: ProjectRow[]; fresh: boolean } | null>(null);
-  const [writes] = useState(() => trackWrites(() => reader.current?.ring()));
-
-  useEffect(() => {
-    const live = homeReader({
-      read: () => {
-        asked.current = writes.reading();
-        router.refresh();
-      },
-      hidden: () => document.visibilityState === "hidden",
-    });
-    reader.current = live;
-    const shown = () => live.shown();
-    document.addEventListener("visibilitychange", shown);
-    return () => {
-      document.removeEventListener("visibilitychange", shown);
-      live.stop();
-      reader.current = null;
-    };
-  }, [router, writes]);
+  const ring = useRef<(() => void) | null>(null);
+  const [writes] = useState(() => trackWrites(() => ring.current?.()));
 
   /* The tab's one stream, which the sidebar holds. Ready comes after the
      subscriptions, so reading on it misses nothing that happened while the
-     socket was down. */
-  useTabRings((ring) => {
-    if (ring === "ready" || ring === "change") reader.current?.ring();
-  });
-
-  const working = projects.some((p) => (p.pulse?.agents.names.length ?? 0) > 0);
-  const every = useSidebar()?.look ?? SILENCE_CHECK_MS;
+     socket was down. A refresh draws the layout too, so the sidebar's
+     projects come with it and the sidebar reads nothing of its own. */
+  const rung = useRingReader(
+    () => {
+      asked.current = writes.reading();
+      router.refresh();
+    },
+    {
+      working: projects.some((p) => (p.pulse?.agents.names.length ?? 0) > 0),
+      layout: true,
+    },
+  );
   useEffect(() => {
-    if (!working) return;
-    const look = setInterval(() => reader.current?.ring(), every);
-    return () => clearInterval(look);
-  }, [working, every]);
+    ring.current = rung;
+  }, [rung]);
 
   return {
     writes,

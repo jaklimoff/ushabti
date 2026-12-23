@@ -32,7 +32,7 @@ import { Button, Pill } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Form";
 import { Segmented } from "@/components/ui/Segmented";
 import { Card, EmptyState, PageHead, PageShell } from "@/components/ui/Layout";
-import { useSidebar, useTabRings } from "@/components/ui/SidebarProvider";
+import { useRingReader, useSidebar } from "@/components/ui/SidebarProvider";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import styles from "./inbox.module.css";
 
@@ -133,8 +133,9 @@ export function Inbox({ user, first }: { user: SessionUser; first: InboxPage }) 
   }, [look]);
 
   /* A ring is a doorbell: read the first page again, and keep the earlier
-     rows this page brought below it. Of two reads only the newer lands. */
-  useTabRings(
+     rows this page brought below it. Of two reads only the newer lands. A
+     burst is one read, and a hidden tab reads once it is shown. */
+  useRingReader(
     useCallback(() => {
       const ask = ++asked.current;
       void api

@@ -57,6 +57,14 @@ type Sidebar = {
   /** A page that already holds a stream lends it, so a tab holds one. */
   lend: (source: EventSource) => () => void;
   hear: (listener: Hear) => () => void;
+  /**
+   * A page whose read draws the layout again says so while it is open. Its
+   * refresh hands the sidebar fresh projects, so the sidebar's own read of a
+   * ring would be the same answer twice. It hands its own ring, which the
+   * sidebar's look rings instead, so an agent that falls silent somewhere
+   * the page does not show still reaches the sidebar.
+   */
+  cover: (ring: () => void) => () => void;
   /** How often Home and the sidebar look on their own while an agent works. */
   look: number;
 };
@@ -66,7 +74,7 @@ const SidebarContext = createContext<Sidebar | null>(null);
 /* What never changes once the provider is up, apart from what changes with
    a count, a run or a clock: the board shell reads only this and `shown`,
    so the sidebar's own clock draws no column. */
-type SidebarActions = Pick<Sidebar, "own" | "disown" | "lend" | "hear" | "look">;
+type SidebarActions = Pick<Sidebar, "own" | "disown" | "lend" | "hear" | "cover" | "look">;
 const ActionsContext = createContext<SidebarActions | null>(null);
 /* Null is no provider, so no sidebar. */
 const ShownContext = createContext<boolean | null>(null);
@@ -161,6 +169,8 @@ export function SidebarProvider({
   const gaveBack = useRef(false);
   const asked = useRef(0);
   const reader = useRef<HomeReader | null>(null);
+  /* How many open pages read the layout again on a ring themselves. */
+  const covered = useRef(new Set<() => void>());
 
   /* A refresh of the layout hands down a fresh answer, which is newer than
      any read still out. */
@@ -237,8 +247,9 @@ export function SidebarProvider({
           if (ring === "ready") ready.current = true;
           /* A board's own ring reads too: a line on the open project can
              concern this person, and the Inbox's count rides on this read.
-             `homeReader` gathers a burst into one read. */
-          reader.current?.ring();
+             `homeReader` gathers a burst into one read. A page that draws
+             the layout again reads for it. */
+          if (covered.current.size === 0) reader.current?.ring();
           for (const listener of listeners.current) listener(ring);
         };
         held.addEventListener(ring, on);
@@ -317,6 +328,13 @@ export function SidebarProvider({
     };
   }, []);
 
+  const cover = useCallback((ring: () => void) => {
+    covered.current.add(ring);
+    return () => {
+      covered.current.delete(ring);
+    };
+  }, []);
+
   /* The open project's count and agents are the board's own, so the sidebar
      and the board never disagree, and a ring of the board needs no read of
      every project to light the dot. */
@@ -342,7 +360,10 @@ export function SidebarProvider({
   useEffect(() => {
     if (!working) return;
     const timer = setInterval(() => {
-      reader.current?.ring();
+      /* A covering page looks only for what it shows; the sidebar's look
+         goes through the page's read, which draws the layout too. */
+      if (covered.current.size === 0) reader.current?.ring();
+      else for (const ring of covered.current) ring();
       setOwned((was) => (was ? { ...was, now: Date.now() } : was));
     }, look);
     return () => clearInterval(timer);
@@ -362,14 +383,15 @@ export function SidebarProvider({
       disown,
       lend,
       hear,
+      cover,
       look,
     }),
-    [drawn, inbox, inboxSeen, lists, current, folded, toggle, own, disown, lend, hear, look],
+    [drawn, inbox, inboxSeen, lists, current, folded, toggle, own, disown, lend, hear, cover, look],
   );
 
   const actions = useMemo<SidebarActions>(
-    () => ({ own, disown, lend, hear, look }),
-    [own, disown, lend, hear, look],
+    () => ({ own, disown, lend, hear, cover, look }),
+    [own, disown, lend, hear, cover, look],
   );
 
   return (
@@ -410,6 +432,56 @@ export function useTabRings(listener: Hear) {
       },
     );
   }, [hear]);
+}
+
+/**
+ * Reads a page again when the tab's stream rings, as Home does: `homeReader`
+ * gathers a burst into one read, a hidden tab reads nothing and reads once
+ * when it is shown, and while `working` it also looks every `look`, because
+ * time passing rings nothing. `layout` says the read is `router.refresh()`,
+ * which draws the sidebar's data too, so the sidebar leaves the ring to it.
+ * Gives back a ring of its own, for a write that owes a read.
+ */
+export function useRingReader(
+  read: () => void,
+  { working = false, layout = false }: { working?: boolean; layout?: boolean } = {},
+): () => void {
+  const sidebar = useContext(ActionsContext);
+  const latest = useRef(read);
+  useEffect(() => {
+    latest.current = read;
+  });
+  const reader = useRef<HomeReader | null>(null);
+
+  useEffect(() => {
+    const live = homeReader({
+      read: () => latest.current(),
+      hidden: () => document.visibilityState === "hidden",
+    });
+    reader.current = live;
+    const shown = () => live.shown();
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      document.removeEventListener("visibilitychange", shown);
+      live.stop();
+      reader.current = null;
+    };
+  }, []);
+
+  const ring = useCallback(() => reader.current?.ring(), []);
+  useTabRings(ring);
+
+  const cover = sidebar?.cover;
+  useEffect(() => (layout && cover ? cover(ring) : undefined), [layout, cover, ring]);
+
+  const every = sidebar?.look ?? SILENCE_CHECK_MS;
+  useEffect(() => {
+    if (!working) return;
+    const look = setInterval(ring, every);
+    return () => clearInterval(look);
+  }, [working, every, ring]);
+
+  return ring;
 }
 
 /** An open run as the sidebar names its agent: with the key of its task. */
