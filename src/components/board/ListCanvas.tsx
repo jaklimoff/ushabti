@@ -17,8 +17,6 @@ import { cursorTarget, sortByPosition, type BoardColumn, type CursorStep } from 
 import { openPartsOf, setFolded, subscribeFolded, writeOpenParts } from "@/lib/fold";
 import { listTree, type TreeRow } from "@/lib/list-tree";
 import { canResize, listColumns, sortArrow, type ListColumn } from "@/lib/list-view";
-import { seedNote, seedValues } from "@/lib/filters";
-import { keptSeeds, startsWith } from "@/lib/when";
 import { canSort, pressSort, sortTasks, sortWayInline } from "@/lib/sort";
 import type { AgentRunDTO, TaskDTO } from "@/lib/types";
 import { useMoveStyle, useSameIds, useStable } from "@/components/ui/useStable";
@@ -29,7 +27,7 @@ import { TaskRow, capOf, pinProps } from "./TaskRow";
 import { STILL, useListHead } from "./useListHead";
 import { peersOf, useListDrag } from "./useListDrag";
 import styles from "./board.module.css";
-import { useOpenWhenStill } from "./useOpenWhenStill";
+import { useAddRow } from "./useAddRow";
 
 /** The keys that move the cursor. Every other key is left alone. */
 const STEPS: Record<string, CursorStep | undefined> = {
@@ -142,7 +140,6 @@ export function ListCanvas({
   const {
     data,
     view,
-    filters,
     visibleTasks,
     cardItems,
     sort,
@@ -152,7 +149,6 @@ export function ListCanvas({
     setWidths,
     moveRow,
     moveTask,
-    createTask,
     togglePick,
     pickTo,
     unpick,
@@ -161,11 +157,9 @@ export function ListCanvas({
     isPicked,
     controlRun,
     notify,
-    user,
   } = useBoard();
-  const openWhenStill = useOpenWhenStill(selectedTaskId, onOpenTask);
+  const { composing, setComposing, addNote, commit } = useAddRow(selectedTaskId, onOpenTask);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [composing, setComposing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   /* Where the table sat sideways before the last scroll, so a focus that
@@ -307,52 +301,6 @@ export function ListCanvas({
     if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => observer.disconnect();
   }, []);
-
-  /*
-   * A list has no columns, so nothing else decides the grouping property and
-   * the filter has to answer for it too. Without the null the row is written
-   * and hidden in the same breath, with nothing on screen to say why.
-   */
-  /* A Tasks rule seeds a task that is still here, and says it by its key. */
-  /* Worked out again only when what it reads changes, not on every hover,
-     drag or resize that draws the canvas again. */
-  const named = useMemo(() => [...data.tasks, ...data.archived], [data.tasks, data.archived]);
-  const seed = useMemo(
-    () =>
-      keptSeeds(
-        seedValues(filters, data.properties, null, user.id, data.today, data.members, named),
-        {},
-        data.project.typeBy,
-        data.properties,
-      ),
-    [filters, data.properties, user.id, data.today, data.members, named, data.project.typeBy],
-  );
-  const addNote = useMemo(
-    () =>
-      seedNote(
-        seed,
-        data.properties,
-        data.members,
-        startsWith(data.project.typeBy, seed, data.properties),
-        named,
-      ),
-    [seed, data.properties, data.members, data.project.typeBy, named],
-  );
-
-  async function commit(title: string) {
-    setComposing(false);
-    if (!title) return;
-    const opens = openWhenStill();
-    /* After the last row a person can see. The global bottom is somewhere else
-       entirely once a filter is on. */
-    const task = await createTask({
-      title,
-      values: seed,
-      afterId: base.at(-1)?.id ?? null,
-      atTop: false,
-    });
-    opens(task);
-  }
 
   /*
    * Picking one row, and picking a run of them.
@@ -637,7 +585,7 @@ export function ListCanvas({
                   <Composer
                     ref={inputRef}
                     note={addNote}
-                    commit={(title) => void commit(title)}
+                    commit={(title) => void commit(title, base.at(-1)?.id ?? null)}
                     cancel={() => setComposing(false)}
                   />
                 </div>

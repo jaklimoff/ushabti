@@ -18,7 +18,7 @@ export type SessionUser = {
   emoji: string | null;
 };
 
-export function UserMenu({ user, extra }: { user: SessionUser; extra?: React.ReactNode }) {
+export function UserMenu({ user }: { user: SessionUser }) {
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -64,7 +64,6 @@ export function UserMenu({ user, extra }: { user: SessionUser; extra?: React.Rea
             <div className={styles.email} aria-hidden="true">
               {user.email}
             </div>
-            {extra}
             <Link
               className={styles.item}
               role="menuitem"

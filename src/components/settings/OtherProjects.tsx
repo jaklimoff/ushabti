@@ -65,10 +65,6 @@ export function OtherProjects() {
   /* An answer that comes back after somebody asked again is not the answer. */
   const asked = useRef(0);
   const question = useRef<HTMLDivElement>(null);
-  const copyId = useId();
-  const fromId = useId();
-  const applyId = useId();
-  const toId = useId();
 
   const load = useCallback(async () => {
     const mine = ++asked.current;
@@ -171,254 +167,245 @@ export function OtherProjects() {
     >
       <Card>
         {open === "copy" ? (
-          <div
-            ref={question}
-            className={styles.lookAsk}
-            data-testid="copy-look"
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              e.stopPropagation();
-              cancel();
+          <LookQuestion
+            box={question}
+            kind="copy"
+            parts={parts}
+            setParts={setParts}
+            confirm={{
+              question: blocked ?? copyQuestion(picked!.name, picked!.count, parts),
+              confirmLabel: "Yes, copy",
+              pending: blocked !== null,
+              onConfirm: () => void copy(),
+              onCancel: cancel,
             }}
           >
-            <div className={styles.lookHead}>
-              <span className={styles.actionTitle}>Copy from another project</span>
-              <Note>This project takes another project&apos;s card layout, icons and colours.</Note>
-            </div>
-            <div className={styles.lookGrid}>
-              <Label id={copyId} className={styles.lookLabel}>
-                Copy
-              </Label>
-              <div className={styles.lookTicks} role="group" aria-labelledby={copyId}>
-                <Checkbox
-                  label="Card layout"
-                  checked={parts.layout}
-                  onChange={(e) => setParts((p) => ({ ...p, layout: e.target.checked }))}
+            {(name) =>
+              lines.map((line) => (
+                <ProjectLine
+                  key={line.id}
+                  line={line}
+                  name={name}
+                  parts={parts}
+                  on={line.id === from}
+                  onTick={() => setFrom(line.id)}
                 />
-                <Checkbox
-                  label="Icons and colours"
-                  checked={parts.looks}
-                  onChange={(e) => setParts((p) => ({ ...p, looks: e.target.checked }))}
-                />
-              </div>
-              <Label id={fromId} className={styles.lookLabel}>
-                From
-              </Label>
-              <div>
-                <div className={styles.lookList} role="radiogroup" aria-labelledby={fromId}>
-                  {lines.map((line) => (
-                    <LookChoice
-                      key={line.id}
-                      line={line}
-                      name={fromId}
-                      parts={parts}
-                      on={line.id === from}
-                      onPick={() => setFrom(line.id)}
-                    />
-                  ))}
-                </div>
-                <p className={styles.lookSmall}>
-                  Properties and options match by name. Only the default card is written: a view
-                  with a card of its own keeps it. No property or option is made or removed.
-                </p>
-              </div>
-            </div>
-            <ConfirmRow
-              question={blocked ?? copyQuestion(picked!.name, picked!.count, parts)}
-              confirmLabel="Yes, copy"
-              pending={blocked !== null}
-              onConfirm={() => void copy()}
-              onCancel={cancel}
-            />
-          </div>
+              ))
+            }
+          </LookQuestion>
         ) : (
-          <Row className={styles.actionRow}>
-            <div className={styles.actionSay}>
-              <span className={styles.actionTitle}>Copy from another project</span>
-              <Note>This project takes another project&apos;s card layout, icons and colours.</Note>
-            </div>
-            <Button variant="ghost" onClick={ask}>
-              Copy from…
-            </Button>
-          </Row>
+          <LookAction kind="copy" onClick={ask} />
         )}
         {open === "apply" ? (
-          <div
-            ref={question}
-            className={styles.lookAsk}
-            data-testid="apply-look"
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              e.stopPropagation();
-              cancel();
-            }}
-          >
-            <div className={styles.lookHead}>
-              <span className={styles.actionTitle}>Apply to other projects</span>
-              <Note>
-                The projects you pick take this project&apos;s card layout, icons and colours.
-              </Note>
-            </div>
-            <div className={styles.lookGrid}>
-              <Label id={applyId} className={styles.lookLabel}>
-                Apply
-              </Label>
-              <div className={styles.lookTicks} role="group" aria-labelledby={applyId}>
-                <Checkbox
-                  label="Card layout"
-                  checked={parts.layout}
-                  onChange={(e) => setParts((p) => ({ ...p, layout: e.target.checked }))}
-                />
-                <Checkbox
-                  label="Icons and colours"
-                  checked={parts.looks}
-                  onChange={(e) => setParts((p) => ({ ...p, looks: e.target.checked }))}
-                />
-              </div>
-              <Label id={toId} className={styles.lookLabel}>
-                To
-              </Label>
-              <div>
-                <div className={styles.lookList} role="group" aria-labelledby={toId}>
-                  {lines.map((line) => (
-                    <ApplyChoice
-                      key={line.id}
-                      line={line}
-                      parts={parts}
-                      on={to.includes(line.id)}
-                      onTick={(on) =>
-                        setTo((was) =>
-                          on ? [...was, line.id] : was.filter((id) => id !== line.id),
-                        )
-                      }
-                    />
-                  ))}
-                </div>
-                <p className={styles.lookSmall}>
-                  Properties and options match by name. Only the default card is written: a view
-                  with a card of its own keeps it. No property or option is made or removed.
-                </p>
-              </div>
-            </div>
-            <ConfirmRow
-              question={
+          <LookQuestion
+            box={question}
+            kind="apply"
+            parts={parts}
+            setParts={setParts}
+            confirm={{
+              question:
                 blockedApply ??
                 applyQuestion(
                   targets.map((l) => l.name),
                   applyLooks,
                   parts,
-                )
-              }
-              confirmLabel={applyLabel(targets.length)}
-              pending={blockedApply !== null}
-              onConfirm={() => void apply()}
-              onCancel={cancel}
-            />
-          </div>
+                ),
+              confirmLabel: applyLabel(targets.length),
+              pending: blockedApply !== null,
+              onConfirm: () => void apply(),
+              onCancel: cancel,
+            }}
+          >
+            {() =>
+              lines.map((line) => (
+                <ProjectLine
+                  key={line.id}
+                  line={line}
+                  parts={parts}
+                  on={to.includes(line.id)}
+                  onTick={(on) =>
+                    setTo((was) => (on ? [...was, line.id] : was.filter((id) => id !== line.id)))
+                  }
+                />
+              ))
+            }
+          </LookQuestion>
         ) : (
-          <Row className={styles.actionRow}>
-            <div className={styles.actionSay}>
-              <span className={styles.actionTitle}>Apply to other projects</span>
-              <Note>
-                The projects you pick take this project&apos;s card layout, icons and colours.
-              </Note>
-              {applied && (
-                <span className={styles.lookApplied} data-testid="look-applied">
-                  {appliedSaid(applied.names, longAgo(applied.at))}
-                </span>
-              )}
-            </div>
-            <Button variant="ghost" onClick={askApply}>
-              Apply to…
-            </Button>
-          </Row>
+          <LookAction kind="apply" onClick={askApply}>
+            {applied && (
+              <span className={styles.lookApplied} data-testid="look-applied">
+                {appliedSaid(applied.names, longAgo(applied.at))}
+              </span>
+            )}
+          </LookAction>
         )}
       </Card>
     </Section>
   );
 }
 
-function LookChoice({
-  line,
-  name,
-  parts,
-  on,
-  onPick,
+/* Copy and Apply ask alike: which parts, which projects, and the cost. */
+const ASK = {
+  copy: {
+    title: "Copy from another project",
+    note: "This project takes another project's card layout, icons and colours.",
+    button: "Copy from…",
+    what: "Copy",
+    whence: "From",
+    role: "radiogroup",
+  },
+  apply: {
+    title: "Apply to other projects",
+    note: "The projects you pick take this project's card layout, icons and colours.",
+    button: "Apply to…",
+    what: "Apply",
+    whence: "To",
+    role: "group",
+  },
+} as const;
+
+/* The row a question opens from, which it stands in for until it closes. */
+function LookAction({
+  kind,
+  onClick,
+  children,
 }: {
-  line: LookLine;
-  name: string;
-  parts: LookParts;
-  on: boolean;
-  onPick: () => void;
+  kind: keyof typeof ASK;
+  onClick: () => void;
+  children?: React.ReactNode;
 }) {
-  const counted = countSaid(line.count, parts);
-  const stays = parts.layout || parts.looks ? staysSaid(line.count) : null;
   return (
-    <label className={`${styles.lookLine} ${on ? styles.lookOn : ""}`} data-testid="look-line">
-      <input
-        type="radio"
-        name={name}
-        value={line.id}
-        checked={on}
-        onChange={onPick}
-        className={styles.lookRadio}
-      />
-      <span className={styles.lookSay}>
-        <span className={styles.lookName}>
-          <ProjectMark projectKey={line.key} color={line.color} />
-          {line.name}
-        </span>
-        <span className={styles.lookCount}>
-          {counted}
-          {stays && (
-            <>
-              {counted && ". "}
-              <span className={styles.lookStays}>{stays}</span>
-            </>
-          )}
-        </span>
-      </span>
-    </label>
+    <Row className={styles.actionRow}>
+      <div className={styles.actionSay}>
+        <span className={styles.actionTitle}>{ASK[kind].title}</span>
+        <Note>{ASK[kind].note}</Note>
+        {children}
+      </div>
+      <Button variant="ghost" onClick={onClick}>
+        {ASK[kind].button}
+      </Button>
+    </Row>
   );
 }
 
-function ApplyChoice({
+function LookQuestion({
+  box,
+  kind,
+  parts,
+  setParts,
+  confirm,
+  children,
+}: {
+  box: React.RefObject<HTMLDivElement | null>;
+  kind: keyof typeof ASK;
+  parts: LookParts;
+  setParts: React.Dispatch<React.SetStateAction<LookParts>>;
+  confirm: React.ComponentProps<typeof ConfirmRow>;
+  /** The projects, handed the id that names their list. */
+  children: (name: string) => React.ReactNode;
+}) {
+  const { title, note, what, whence, role } = ASK[kind];
+  const whatId = useId();
+  const whenceId = useId();
+  return (
+    <div
+      ref={box}
+      className={styles.lookAsk}
+      data-testid={`${kind}-look`}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        confirm.onCancel();
+      }}
+    >
+      <div className={styles.lookHead}>
+        <span className={styles.actionTitle}>{title}</span>
+        <Note>{note}</Note>
+      </div>
+      <div className={styles.lookGrid}>
+        <Label id={whatId} className={styles.lookLabel}>
+          {what}
+        </Label>
+        <div className={styles.lookTicks} role="group" aria-labelledby={whatId}>
+          <Checkbox
+            label="Card layout"
+            checked={parts.layout}
+            onChange={(e) => setParts((p) => ({ ...p, layout: e.target.checked }))}
+          />
+          <Checkbox
+            label="Icons and colours"
+            checked={parts.looks}
+            onChange={(e) => setParts((p) => ({ ...p, looks: e.target.checked }))}
+          />
+        </div>
+        <Label id={whenceId} className={styles.lookLabel}>
+          {whence}
+        </Label>
+        <div>
+          <div className={styles.lookList} role={role} aria-labelledby={whenceId}>
+            {children(whenceId)}
+          </div>
+          <p className={styles.lookSmall}>
+            Properties and options match by name. Only the default card is written: a view with a
+            card of its own keeps it. No property or option is made or removed.
+          </p>
+        </div>
+      </div>
+      <ConfirmRow {...confirm} />
+    </div>
+  );
+}
+
+/*
+ * One project in a question. With a `name` it is a radio of Copy, which says
+ * how much of its look comes here; without, a tick of Apply, which says what
+ * of this one it lacks. The tick is the project; its counts are what it says
+ * about it.
+ */
+function ProjectLine({
   line,
+  name,
   parts,
   on,
   onTick,
 }: {
   line: LookLine;
+  name?: string;
   parts: LookParts;
   on: boolean;
   onTick: (on: boolean) => void;
 }) {
-  const counted = countSaid(line.applies, parts);
-  const missing = parts.layout || parts.looks ? missingSaid(line.applies) : null;
+  const copy = name !== undefined;
+  const count = copy ? line.count : line.applies;
+  const counted = countSaid(count, parts);
+  const more = parts.layout || parts.looks ? (copy ? staysSaid : missingSaid)(count) : null;
   const said = useId();
   return (
-    <label className={`${styles.lookLine} ${on ? styles.lookOn : ""}`} data-testid="apply-line">
-      {/* The tick is the project; its counts are what it says about it. */}
+    <label
+      className={`${styles.lookLine} ${on ? styles.lookOn : ""}`}
+      data-testid={copy ? "look-line" : "apply-line"}
+    >
       <input
-        type="checkbox"
+        type={copy ? "radio" : "checkbox"}
+        name={name}
         value={line.id}
         checked={on}
         onChange={(e) => onTick(e.target.checked)}
         className={styles.lookRadio}
-        aria-label={line.name}
-        aria-describedby={said}
+        aria-label={copy ? undefined : line.name}
+        aria-describedby={copy ? undefined : said}
       />
       <span className={styles.lookSay}>
         <span className={styles.lookName}>
           <ProjectMark projectKey={line.key} color={line.color} />
           {line.name}
         </span>
-        <span className={styles.lookCount} id={said}>
+        <span className={styles.lookCount} id={copy ? undefined : said}>
           {counted}
-          {missing && (
+          {more && (
             <>
               {counted && ". "}
-              <span className={styles.lookStays}>{missing}</span>
+              <span className={styles.lookStays}>{more}</span>
             </>
           )}
         </span>

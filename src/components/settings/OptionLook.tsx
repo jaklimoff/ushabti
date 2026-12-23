@@ -32,92 +32,31 @@ const PER_ROW = 8;
  */
 export function OptionLook({ option, mayEdit }: { option: PropertyOptionDTO; mayEdit: boolean }) {
   const { patchOption } = useBoard();
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => setOpen(false), []);
-  const ref = useDismiss<HTMLSpanElement>(close, open);
   const icon = readOptionIcon(option.icon);
-
-  /* Escape is the dismiss hook's too; this half only hands the focus back. */
-  function closeToButton() {
-    setOpen(false);
-    button.current?.focus();
-  }
-
-  function pickIcon(next: IconName | null) {
-    closeToButton();
-    if (next !== icon) void patchOption(option.id, { icon: next });
-  }
-
   /* The option's colour as a variable, so a hover, the picked swatch and the
      picked icon can all wear it from the stylesheet. */
   const look = { "--look": option.color } as CSSProperties;
-
   return (
-    <span ref={ref} className={styles.lookHold}>
-      {/* The colour is the longhand, because on a phone the button holds a
-          24 px square and clips the colour to the middle of it. The
-          `background` shorthand would put that clip back to the whole button. */}
-      <button
-        ref={button}
-        type="button"
-        className={`${styles.swatchBtn} ${icon ? styles.swatchBtnIcon : ""}`}
-        style={icon ? look : { ...look, backgroundColor: option.color }}
-        aria-label={`Colour of ${option.name}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        title={mayEdit ? "Colour and icon" : undefined}
-        disabled={!mayEdit}
-        onClick={() => setOpen((v) => !v)}
-      >
-        {icon && <OptionIcon name={icon} color={option.color} size={12} />}
-      </button>
-      {open && (
-        <span
-          className={styles.swatchPop}
-          style={look}
-          role="dialog"
-          aria-label={`Colour and icon of ${option.name}`}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") closeToButton();
-          }}
-        >
-          <span className={styles.popHead} aria-hidden="true">
-            Colour
-          </span>
-          <span className={styles.swatchRow} role="listbox" aria-label={`Colour of ${option.name}`}>
-            {PALETTE.map((color) => (
-              <button
-                key={color}
-                type="button"
-                role="option"
-                aria-selected={color === option.color}
-                aria-label={colorName(color)}
-                title={colorName(color)}
-                className={`${styles.swatchChip} ${color === option.color ? styles.swatchChipOn : ""}`}
-                style={{ background: color }}
-                onClick={() => {
-                  closeToButton();
-                  if (color !== option.color) void patchOption(option.id, { color });
-                }}
-              />
-            ))}
-          </span>
-          <span className={styles.popHead}>
-            <span aria-hidden="true">Icon</span>
-            <button
-              type="button"
-              className={`${styles.iconNone} ${icon ? "" : styles.iconNoneOn}`}
-              aria-pressed={!icon}
-              onClick={() => pickIcon(null)}
-            >
-              No icon
-            </button>
-          </span>
-          <IconGrid name={option.name} current={icon} onPick={(next) => pickIcon(next)} />
-        </span>
-      )}
-    </span>
+    <LookPop
+      name={option.name}
+      look={look}
+      color={option.color}
+      icon={icon}
+      onColor={(color) => color && void patchOption(option.id, { color })}
+      onIcon={(next) => void patchOption(option.id, { icon: next })}
+      hold={styles.lookHold}
+      /* The colour is the longhand, because on a phone the button holds a
+         24 px square and clips the colour to the middle of it. The
+         `background` shorthand would put that clip back to the whole button. */
+      button={{
+        className: `${styles.swatchBtn} ${icon ? styles.swatchBtnIcon : ""}`,
+        style: icon ? look : { ...look, backgroundColor: option.color },
+        "aria-label": `Colour of ${option.name}`,
+        title: mayEdit ? "Colour and icon" : undefined,
+        disabled: !mayEdit,
+        children: icon && <OptionIcon name={icon} color={option.color} size={12} />,
+      }}
+    />
   );
 }
 
@@ -130,15 +69,64 @@ export function OptionLook({ option, mayEdit }: { option: PropertyOptionDTO; may
  */
 export function FlagLook({ property, mayEdit }: { property: PropertyDTO; mayEdit: boolean }) {
   const { patchProperty } = useBoard();
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => setOpen(false), []);
-  const ref = useDismiss<HTMLSpanElement>(close, open);
   const icon = readOptionIcon(property.config.icon);
   const color = readHex(property.config.color);
   const ink = color ?? "var(--text-meta)";
   const look = { "--look": ink } as CSSProperties;
+  return (
+    <LookPop
+      name={property.name}
+      look={look}
+      color={color}
+      icon={icon}
+      noColour
+      onColor={(next) => void patchProperty(property.id, { color: next })}
+      onIcon={(next) => void patchProperty(property.id, { icon: next })}
+      hold={styles.flagHold}
+      button={{
+        className: `${styles.swatchBtn} ${styles.swatchBtnIcon}`,
+        style: look,
+        "aria-label": `Icon of ${property.name}`,
+        title: mayEdit ? "The colour and icon a ticked box shows on a card" : undefined,
+        disabled: !mayEdit,
+        "data-icon": icon ?? "",
+        "data-color": color ?? "",
+        children: <OptionIcon name={icon ?? "CheckSquare"} color={ink} size={12} />,
+      }}
+    />
+  );
+}
 
+/* The button and its popover, an option's and a checkbox's. A pick closes
+   it, hands the focus back, and writes only what changed. */
+function LookPop({
+  name,
+  look,
+  color,
+  icon,
+  noColour = false,
+  onColor,
+  onIcon,
+  hold,
+  button: face,
+}: {
+  name: string;
+  look: CSSProperties;
+  color: string | null;
+  icon: IconName | null;
+  /** The palette has a way back to no colour. */
+  noColour?: boolean;
+  onColor: (color: string | null) => void;
+  onIcon: (icon: IconName | null) => void;
+  hold: string;
+  button: React.ComponentProps<"button"> & Record<`data-${string}`, string>;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useDismiss<HTMLSpanElement>(close, open);
+
+  /* Escape is the dismiss hook's too; this half only hands the focus back. */
   function closeToButton() {
     setOpen(false);
     button.current?.focus();
@@ -146,58 +134,52 @@ export function FlagLook({ property, mayEdit }: { property: PropertyDTO; mayEdit
 
   function pickIcon(next: IconName | null) {
     closeToButton();
-    if (next !== icon) void patchProperty(property.id, { icon: next });
+    if (next !== icon) onIcon(next);
   }
 
   function pickColor(next: string | null) {
     closeToButton();
-    if (next !== color) void patchProperty(property.id, { color: next });
+    if (next !== color) onColor(next);
   }
 
   return (
-    <span ref={ref} className={styles.flagHold}>
+    <span ref={ref} className={hold}>
       <button
-        ref={button}
         type="button"
-        className={`${styles.swatchBtn} ${styles.swatchBtnIcon}`}
-        style={look}
-        aria-label={`Icon of ${property.name}`}
+        {...face}
+        ref={button}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={mayEdit ? "The colour and icon a ticked box shows on a card" : undefined}
-        disabled={!mayEdit}
-        data-icon={icon ?? ""}
-        data-color={color ?? ""}
         onClick={() => setOpen((v) => !v)}
-      >
-        <OptionIcon name={icon ?? "CheckSquare"} color={ink} size={12} />
-      </button>
+      />
       {open && (
         <span
           className={styles.swatchPop}
           style={look}
           role="dialog"
-          aria-label={`Colour and icon of ${property.name}`}
+          aria-label={`Colour and icon of ${name}`}
           onKeyDown={(e) => {
             if (e.key === "Escape") closeToButton();
           }}
         >
-          <span className={styles.popHead}>
-            <span aria-hidden="true">Colour</span>
-            <button
-              type="button"
-              className={`${styles.iconNone} ${color ? "" : styles.iconNoneOn}`}
-              aria-pressed={!color}
-              onClick={() => pickColor(null)}
-            >
-              No colour
-            </button>
-          </span>
-          <span
-            className={styles.swatchRow}
-            role="listbox"
-            aria-label={`Colour of ${property.name}`}
-          >
+          {noColour ? (
+            <span className={styles.popHead}>
+              <span aria-hidden="true">Colour</span>
+              <button
+                type="button"
+                className={`${styles.iconNone} ${color ? "" : styles.iconNoneOn}`}
+                aria-pressed={!color}
+                onClick={() => pickColor(null)}
+              >
+                No colour
+              </button>
+            </span>
+          ) : (
+            <span className={styles.popHead} aria-hidden="true">
+              Colour
+            </span>
+          )}
+          <span className={styles.swatchRow} role="listbox" aria-label={`Colour of ${name}`}>
             {PALETTE.map((c) => (
               <button
                 key={c}
@@ -223,7 +205,7 @@ export function FlagLook({ property, mayEdit }: { property: PropertyDTO; mayEdit
               No icon
             </button>
           </span>
-          <IconGrid name={property.name} current={icon} onPick={(next) => pickIcon(next)} />
+          <IconGrid name={name} current={icon} onPick={(next) => pickIcon(next)} />
         </span>
       )}
     </span>

@@ -7,12 +7,9 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ClipboardEvent,
-  type DragEvent,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
-  type TextareaHTMLAttributes,
 } from "react";
 import { flushSync } from "react-dom";
 import { markdownLine } from "@/lib/attachments";
@@ -30,10 +27,16 @@ type Send = <T>(write: () => Promise<T>) => Promise<T>;
    the key, the modifiers, the target and the two stops, which both have. */
 type KeyboardEventLike = KeyboardEvent<HTMLTextAreaElement>;
 
-type BoxProps = Omit<
-  TextareaHTMLAttributes<HTMLTextAreaElement>,
-  "value" | "onChange" | "ref" | "autoFocus"
-> & { autoFocus?: boolean | (() => boolean) };
+type BoxProps = {
+  className?: string;
+  placeholder?: string;
+  "aria-label"?: string;
+  "data-testid"?: string;
+  autoFocus?: boolean | (() => boolean);
+  onKeyDown?: (event: KeyboardEventLike) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+};
 
 /* CodeMirror comes in its own chunk, so the board itself does not carry it.
    The panel asks for it as it opens, so a click on the description does not
@@ -58,8 +61,8 @@ const LazyLiveEditor = lazy(loadLiveEditor);
  *
  * It decides nothing about saving, as `PropertyControl` does not. Each place
  * keeps its own save and asks `onUploading` whether a file is still on its
- * way. With `live`, the box is a CodeMirror editor that shows every line
- * rendered but the cursor's. All three boxes pass it, so they read alike.
+ * way. The box is a CodeMirror editor that shows every line rendered but
+ * the cursor's, so every box reads alike.
  */
 export function MarkdownBox({
   taskId,
@@ -69,14 +72,17 @@ export function MarkdownBox({
   onUploading,
   onUploaded,
   boxRef,
-  live = false,
   line = false,
   preview,
   waiting,
+  className,
+  placeholder,
+  "aria-label": label = "Description",
+  "data-testid": testId = "live-editor",
+  autoFocus,
   onKeyDown,
-  onSelect,
+  onFocus,
   onBlur,
-  ...rest
 }: BoxProps & {
   taskId: string;
   value: string;
@@ -92,13 +98,11 @@ export function MarkdownBox({
   /** A file is ready, so the task's file list has one more. */
   onUploaded?: () => void;
   boxRef?: RefObject<TextBox | null>;
-  /** A CodeMirror box whose lines read as rendered markdown, but the cursor's. */
-  live?: boolean;
-  /** A live box of one line of plain words, as the title is. */
+  /** A box of one line of plain words, as the title is. */
   line?: boolean;
-  /** What a live box draws files and keys by, as the page does. */
+  /** What the box draws files and keys by, as the page does. */
   preview?: PreviewContext;
-  /** What a live box draws in its place until the editor is here. */
+  /** What the box draws in its place until the editor is here. */
   waiting?: ReactNode;
 }) {
   const own = useRef<TextBox>(null);
@@ -205,110 +209,53 @@ export function MarkdownBox({
     });
   }
 
-  function onDragOver(e: DragEvent<HTMLTextAreaElement>) {
-    if (e.dataTransfer.types.includes("Files")) e.preventDefault();
-  }
-  function onDrop(e: DragEvent<HTMLTextAreaElement>) {
-    const files = [...e.dataTransfer.files];
-    if (files.length === 0) return;
-    e.preventDefault();
-    take(files);
-  }
-  function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
-    const files = [...e.clipboardData.files];
-    if (files.length === 0) return;
-    e.preventDefault();
-    take(files);
-  }
-
-  if (live) {
-    const testId = (rest as { "data-testid"?: string })["data-testid"] ?? "live-editor";
-    /* Named after its box: the description and the comment box wait at once. */
-    const wait = (
-      <div
-        className={rest.className}
-        data-testid={`${testId}-wait`}
-        onPointerDown={(e) => {
-          if (!(e.target as Element).closest?.("a, img"))
-            pressed.current = { x: e.clientX, y: e.clientY };
-        }}
-      >
-        {waiting}
-      </div>
-    );
-    return (
-      <>
-        {!mounted ? (
-          wait
-        ) : (
-          <Suspense fallback={wait}>
-            <LiveEditor
-              boxRef={ref}
-              value={value}
-              label={rest["aria-label"] ?? "Description"}
-              testId={testId}
-              className={rest.className}
-              placeholder={rest.placeholder}
-              autoFocus={rest.autoFocus}
-              pressed={pressed}
-              preview={preview}
-              line={line}
-              onChange={(text) => write(text)}
-              onSelect={() => picker.sync()}
-              onKeyDown={(e) => {
-                const key = e as unknown as KeyboardEventLike;
-                if (picker.onKeyDown(key)) return true;
-                onKeyDown?.(key);
-                return e.defaultPrevented;
-              }}
-              onFocus={() => rest.onFocus?.(undefined as never)}
-              onBlur={() => {
-                picker.close();
-                onBlur?.(undefined as never);
-              }}
-              onFiles={take}
-            />
-          </Suspense>
-        )}
-        <MentionList picker={picker} />
-        {refused?.taskId === taskId && (
-          <span className={styles.boxRefused} role="status" data-testid="upload-refused">
-            {refused.said}
-          </span>
-        )}
-      </>
-    );
-  }
-
+  /* Named after its box: the description and the comment box wait at once. */
+  const wait = (
+    <div
+      className={className}
+      data-testid={`${testId}-wait`}
+      onPointerDown={(e) => {
+        if (!(e.target as Element).closest?.("a, img"))
+          pressed.current = { x: e.clientX, y: e.clientY };
+      }}
+    >
+      {waiting}
+    </div>
+  );
   return (
     <>
-      <textarea
-        {...rest}
-        autoFocus={typeof rest.autoFocus === "function" ? rest.autoFocus() : rest.autoFocus}
-        ref={ref as RefObject<HTMLTextAreaElement | null>}
-        value={value}
-        onChange={(e) => {
-          write(e.target.value);
-          picker.sync();
-        }}
-        onSelect={(e) => {
-          picker.sync();
-          onSelect?.(e);
-        }}
-        onBlur={(e) => {
-          picker.close();
-          onBlur?.(e);
-        }}
-        onKeyDown={(e) => {
-          /* The list has the keys while it is open, so Enter picks a name and
-             Escape closes the list and leaves the words alone. */
-          if (picker.onKeyDown(e)) return;
-          onKeyDown?.(e);
-        }}
-        onDragOver={onDragOver}
-        onDrop={onDrop}
-        onPaste={onPaste}
-      />
+      {!mounted ? (
+        wait
+      ) : (
+        <Suspense fallback={wait}>
+          <LiveEditor
+            boxRef={ref}
+            value={value}
+            label={label}
+            testId={testId}
+            className={className}
+            placeholder={placeholder}
+            autoFocus={autoFocus}
+            pressed={pressed}
+            preview={preview}
+            line={line}
+            onChange={(text) => write(text)}
+            onSelect={() => picker.sync()}
+            onKeyDown={(e) => {
+              const key = e as unknown as KeyboardEventLike;
+              if (picker.onKeyDown(key)) return true;
+              onKeyDown?.(key);
+              return e.defaultPrevented;
+            }}
+            onFocus={() => onFocus?.()}
+            onBlur={() => {
+              picker.close();
+              onBlur?.();
+            }}
+            onFiles={take}
+          />
+        </Suspense>
+      )}
       <MentionList picker={picker} />
       {refused?.taskId === taskId && (
         <span className={styles.boxRefused} role="status" data-testid="upload-refused">

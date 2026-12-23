@@ -2,38 +2,19 @@
 
 import { MentionText } from "./MentionText";
 import { forwardRef, memo, useMemo } from "react";
-import { buildRow, partsChip, type TaskName } from "@/lib/card-view";
+import { buildRow, partsChip } from "@/lib/card-view";
 import { canResize, cellCap, trackFloor, type ListColumn } from "@/lib/list-view";
 import { isOpen, lifeOf, runClock, runIsStill, runLine } from "@/lib/run-state";
-import type { AgentRunDTO, TaskDTO } from "@/lib/types";
+import type { AgentRunDTO } from "@/lib/types";
 import { Chevron } from "@/components/ui/Marks";
 import { useNow } from "@/components/ui/useElapsed";
 import { Chip } from "./Chip";
 import { useCardLook } from "./store";
+import { PickCheck, pressProps, useParentName, type TaskFaceProps } from "./taskPress";
 import styles from "./board.module.css";
 
-type Props = {
-  task: TaskDTO;
+type Props = TaskFaceProps & {
   columns: ListColumn[];
-  selected?: boolean;
-  /** This row carries the list cursor, so it is the list's tab stop. */
-  cursor?: boolean;
-  ghost?: boolean;
-  overlay?: boolean;
-  /** This row is one of the picked ones. */
-  picked?: boolean;
-  /** The task's open run. */
-  run?: AgentRunDTO | null;
-  onOpen?: () => void;
-  /** The parent's key and title, as `TaskCard` takes them. */
-  parentKey?: string | null;
-  parentTitle?: string | null;
-  /** Opens a task by id: the parent the row names. */
-  onOpenTask?: (taskId: string) => void;
-  /** Picks this row, or puts it back. Absent on the drag overlay. */
-  onPick?: (event: React.MouseEvent) => void;
-  style?: React.CSSProperties;
-  dragProps?: Record<string, unknown>;
   /**
    * Where the row sits in a list of parts under their parents, as
    * `listTree` says: absent when the list is flat. The row only draws it.
@@ -82,14 +63,7 @@ function TaskRowDrawn(
      whole list while anything is picked, so the way out of a pick is where
      the way in was. */
 
-  const parentId = task.parentId;
-  const parent = useMemo<TaskName | null>(
-    () =>
-      parentId && parentKey !== null && parentTitle !== null
-        ? { id: parentId, key: parentKey, title: parentTitle }
-        : null,
-    [parentId, parentKey, parentTitle],
-  );
+  const parent = useParentName(task.parentId, parentKey, parentTitle);
 
   const slots = useMemo(
     () => buildRow(cardItems, task, members, former, timeZone, keys, parent),
@@ -112,11 +86,6 @@ function TaskRowDrawn(
     .filter(Boolean)
     .join(" ");
 
-  // dnd-kit puts its keyboard handler in dragProps. Ours has to run after it,
-  // and only when the drag sensor did not already claim the key.
-  const dragKeyDown = dragProps?.onKeyDown as
-    ((event: React.KeyboardEvent<HTMLDivElement>) => void) | undefined;
-
   return (
     <div
       ref={ref}
@@ -125,39 +94,11 @@ function TaskRowDrawn(
       style={style}
       data-task-id={task.id}
       data-picked={mine ? "true" : undefined}
-      /* A plain click still opens the task. Shift is what says "and this one
-         too", so it never opens anything. */
-      onClick={(event: React.MouseEvent) => {
-        if (event.shiftKey && onPick) return onPick(event);
-        onOpen?.();
-      }}
-      /* A Shift-mousedown means "and the ones in between", never "select the
-         words in between", so the browser's own text selection is stopped
-         before it starts. Without it a range leaves the table striped blue
-         from the heading down. */
-      onMouseDown={(event: React.MouseEvent) => {
-        if (event.shiftKey) event.preventDefault();
-      }}
       data-tree={tree}
       title={grip}
-      {...dragProps}
-      /* The row holds the check, the fold and the parent's chip, and the
-         children of a button are only pictures to a screen reader, so the row
-         is a group named for its task. It keeps the drag, the focus and the
-         click; the title is the button a reader presses to open it. A part
-         under its parent says so in the name, as the indent says it. */
-      role="group"
+      {...pressProps({ onOpen, onPick, dragProps, tabStop: !!cursor && !overlay })}
+      /* A part under its parent says so in the name, as the indent says it. */
       aria-label={`${task.key} ${task.title}${part ? `, a part of the task above` : ""}`}
-      /* dnd-kit hands every row a tab stop. The list keeps one, so Tab reaches
-         the cursor in one press and the arrow keys do the walking. */
-      tabIndex={cursor && !overlay ? 0 : -1}
-      onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
-        dragKeyDown?.(event);
-        if (event.key === "Enter" && !event.defaultPrevented && onOpen) {
-          event.preventDefault();
-          onOpen();
-        }
-      }}
     >
       {columns.map((column, at) => {
         const held = pinProps(columns, column, at);
@@ -182,32 +123,13 @@ function TaskRowDrawn(
          * sideways keeps its checks beside its keys.
          */
         const check = at === 0 && onPick && !overlay && (
-          <button
-            className={styles.listPick}
-            data-testid="list-pick"
-            /* The button is where it is pressed; the box inside it is what is
-               drawn. Where there is no hover the button is a 24 px square and
-               the box is the same check it always was. */
-            data-on={picking ? "true" : undefined}
-            aria-pressed={mine}
-            aria-label={mine ? `Deselect ${task.key}` : `Select ${task.key}`}
-            /* The list has one tab stop, which is the row the cursor is on.
-               Forty checks would give it forty-one. `x` is the keyboard way
-               in, exactly as it is on the board. */
-            tabIndex={-1}
-            /* The row is the drag handle and this button sits on top of it. */
-            onPointerDown={(event) => event.stopPropagation()}
-            /* The press must not move the focus off the cursor row. */
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={(event) => {
-              event.stopPropagation();
-              onPick(event);
-            }}
-          >
-            <span className={styles.listPickBox} data-testid="list-pick-box" aria-hidden>
-              {mine ? "✓" : ""}
-            </span>
-          </button>
+          <PickCheck
+            kind="list"
+            taskKey={task.key}
+            picked={mine}
+            picking={picking}
+            onPick={onPick}
+          />
         );
 
         if (column.id === "_key") {

@@ -171,7 +171,6 @@ export function TitleField({
           taskId={taskId}
           value={text}
           send={(write) => write()}
-          live
           line
           preview={preview}
           boxRef={ref}

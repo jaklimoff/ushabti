@@ -87,7 +87,6 @@ export function TaskPanel({
     user,
     cardItems,
     setValue,
-    patchTask,
     deleteTask,
     archiveTask,
     restoreTask,
@@ -392,11 +391,8 @@ export function TaskPanel({
      rather than landing on top of it. */
   const reload = load;
 
-  /* What the panel hands to the store is counted on the way out, as its own
-     writes are.
-
-     A field somebody typed in also sends the text it started from, and then
-     the write goes straight to the route rather than through the store: the
+  /* A field somebody typed in sends the text it started from, and the
+     write goes straight to the route rather than through the store: the
      store turns every refusal into a toast, and a refused text save has to
      come back here, to the field, which asks in place what to do. The field
      keeps its words on screen until this answers, so nothing flickers back
@@ -404,12 +400,8 @@ export function TaskPanel({
   const patch = useCallback(
     async (
       fields: { title?: string; description?: string },
-      base?: { title?: string; description?: string },
+      base: { title?: string; description?: string },
     ): Promise<Saved> => {
-      if (!base) {
-        await counted(() => patchTask(taskId, fields));
-        return "saved";
-      }
       /* The store watches it too. A board read that crossed this save would
          otherwise put the old words back on the card and in the field, and
          the next edit would start from them. */
@@ -431,7 +423,7 @@ export function TaskPanel({
       await Promise.all([reload(), refresh()]);
       return answer;
     },
-    [counted, direct, notify, patchTask, refresh, reload, taskId],
+    [direct, notify, refresh, reload, taskId],
   );
 
   /* The versions the Activity tab opened, kept while the panel is on this

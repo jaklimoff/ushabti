@@ -224,7 +224,6 @@ type Store = {
     afterId?: string | null;
     atTop?: boolean;
   }) => Promise<TaskDTO | null>;
-  patchTask: (taskId: string, patch: { title?: string; description?: string }) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
   /** Takes a task off every board and list. Everything on it stays. */
   archiveTask: (taskId: string) => Promise<void>;
@@ -452,7 +451,6 @@ const ACTION_KEYS = [
   "refresh",
   "wrote",
   "createTask",
-  "patchTask",
   "deleteTask",
   "archiveTask",
   "restoreTask",
@@ -1379,16 +1377,6 @@ export function BoardProvider({
     [notify, projectId, tracked],
   );
 
-  const patchTask = useCallback<Store["patchTask"]>(
-    async (taskId, patch) => {
-      patchLocalTask(taskId, patch);
-      await guarded(async () => {
-        await tracked.patch(`/api/tasks/${taskId}`, patch);
-      });
-    },
-    [guarded, patchLocalTask, tracked],
-  );
-
   /*
    * This one waits for the board rather than drawing the answer itself: a
    * deleted task is on no list the browser holds, so there is nothing here to
@@ -2263,7 +2251,6 @@ export function BoardProvider({
     wrote,
     send: tracked,
     createTask,
-    patchTask,
     deleteTask,
     archiveTask,
     restoreTask,

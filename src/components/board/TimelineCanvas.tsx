@@ -5,8 +5,6 @@ import { useStable } from "@/components/ui/useStable";
 import { Chevron } from "@/components/ui/Marks";
 import { formatDate, sortByPosition } from "@/lib/board";
 import { cardFace } from "@/lib/card-view";
-import { seedNote, seedValues } from "@/lib/filters";
-import { keptSeeds, startsWith } from "@/lib/when";
 import { isOver } from "@/lib/links";
 import { sortTasks } from "@/lib/sort";
 import { dayOf } from "@/lib/roadmap";
@@ -30,7 +28,7 @@ import { TimelineDatesChips } from "./TimelineDates";
 import { DatedRow, EmptyRow } from "./TimelineRows";
 import { useBoard } from "./store";
 import styles from "./board.module.css";
-import { useOpenWhenStill } from "./useOpenWhenStill";
+import { useAddRow } from "./useAddRow";
 
 function sameDays(a: HeldDays, b: HeldDays): boolean {
   return a.start === b.start && a.end === b.end;
@@ -57,21 +55,9 @@ export function TimelineCanvas({
   selectedTaskId: string | null;
   onOpenTask: (task: TaskDTO | null) => void;
 }) {
-  const {
-    data,
-    view,
-    visibleTasks,
-    filters,
-    cardItems,
-    sort,
-    createTask,
-    updateView,
-    setValue,
-    user,
-  } = useBoard();
-  const openWhenStill = useOpenWhenStill(selectedTaskId, onOpenTask);
+  const { data, view, visibleTasks, cardItems, sort, updateView, setValue } = useBoard();
+  const { composing, setComposing, addNote, commit } = useAddRow(selectedTaskId, onOpenTask);
   const [folded, setFolded] = useState(false);
-  const [composing, setComposing] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   /* The bar being moved and the days it will stand on, before they are
@@ -150,46 +136,6 @@ export function TimelineCanvas({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [pointerDrag]);
-
-  /* A timeline has no column, so the filter answers for every property, as
-     a list's does. Without it the task is written and hidden at once. */
-  /* Worked out again only when what it reads changes, not on every hover,
-     drag or resize that draws the canvas again. */
-  const named = useMemo(() => [...data.tasks, ...data.archived], [data.tasks, data.archived]);
-  const seed = useMemo(
-    () =>
-      keptSeeds(
-        seedValues(filters, data.properties, null, user.id, data.today, data.members, named),
-        {},
-        data.project.typeBy,
-        data.properties,
-      ),
-    [filters, data.properties, user.id, data.today, data.members, named, data.project.typeBy],
-  );
-  const addNote = useMemo(
-    () =>
-      seedNote(
-        seed,
-        data.properties,
-        data.members,
-        startsWith(data.project.typeBy, seed, data.properties),
-        named,
-      ),
-    [seed, data.properties, data.members, data.project.typeBy, named],
-  );
-
-  async function commit(title: string) {
-    setComposing(false);
-    if (!title) return;
-    const opens = openWhenStill();
-    const task = await createTask({
-      title,
-      values: seed,
-      afterId: ordered.at(-1)?.id ?? null,
-      atTop: false,
-    });
-    opens(task);
-  }
 
   /* Moving dates is content, as the task panel's date boxes are: anybody
      who may write a value may drag. A backwards row has no bar to hold. */
@@ -475,7 +421,7 @@ export function TimelineCanvas({
                 <Composer
                   ref={inputRef}
                   note={addNote}
-                  commit={(title) => void commit(title)}
+                  commit={(title) => void commit(title, ordered.at(-1)?.id ?? null)}
                   cancel={() => setComposing(false)}
                 />
               </div>

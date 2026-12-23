@@ -19,7 +19,7 @@ export function Button({
   children,
   onClick,
   ...rest
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+}: React.ComponentPropsWithRef<"button"> & {
   variant?: Variant;
   /** `xl` is the sign-in pages' front door, and nowhere else. */
   size?: "md" | "lg" | "xl";
