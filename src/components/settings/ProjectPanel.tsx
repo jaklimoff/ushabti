@@ -6,10 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { formatDate } from "@/lib/board";
 import { changelogSlug } from "@/lib/changelog";
 import { canManage, isOwner as isOwnerRole } from "@/lib/roles";
-import { editedText } from "@/lib/leave";
 import { useBoard } from "@/components/board/store";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
+import { useSavedBox } from "@/components/ui/useSavedBox";
 import { Field, Input, ProjectColorSwatches, Select } from "@/components/ui/Form";
 import { ConfirmRow } from "@/components/ui/ConfirmRow";
 import { CopyField } from "@/components/ui/CopyField";
@@ -53,15 +52,6 @@ export function ProjectPanel({ files }: { files: boolean }) {
      for: everything else, without the power to end the board. */
   const isOwner = isOwnerRole(data.project.role);
 
-  const [name, setName] = useState(data.project.name);
-  const [key, setKey] = useState(data.project.key);
-  const [zone, setZone] = useState(data.project.timeZone);
-  /* Each box mirrors what is saved, and the mirror goes stale when somebody
-     else changes it. So a box says whether this tab typed in it since its
-     last save: nothing else may be written back. */
-  const [typedName, setTypedName] = useState(false);
-  const [typedKey, setTypedKey] = useState(false);
-  const [typedZone, setTypedZone] = useState(false);
   const zones = useSyncExternalStore(tellNobody, zonesInBrowser, zonesOnServer);
   const origin = useSyncExternalStore(tellNobody, originInBrowser, originOnServer);
   /* People is a sibling page, so it keeps the view the rail carries. */
@@ -87,20 +77,27 @@ export function ProjectPanel({ files }: { files: boolean }) {
   /* Every task of the project, archived ones too: a rename renames their keys
      as well, and a delete takes them with it. */
   const taskCount = data.taskCount ?? data.tasks.length + data.archived.length;
-  const keyChanged = key !== data.project.key && key.length > 0;
-
   /*
-   * What each box still owes. A blur saves it; a closed tab sends no blur, so
-   * the same answer goes out on the way off the page.
+   * Each box shows what is saved until somebody types in it, so a change from
+   * another tab shows at once and a box nobody typed in writes nothing. A blur
+   * saves; a closed tab sends no blur, so the same answer goes out on the way
+   * off the page.
    */
   const url = `/api/projects/${data.project.id}`;
-  const nameEdit = typedName ? editedText(name, data.project.name) : null;
-  const keyEdit = typedKey ? editedText(key, data.project.key) : null;
-  const zoneEdit = typedZone ? editedText(zone, data.project.timeZone) : null;
-  useSaveOnLeave(() => (nameEdit ? { method: "PATCH", url, body: { name: nameEdit } } : null));
+  const name = useSavedBox({
+    saved: data.project.name,
+    save: (edit) => save({ name: edit }),
+    leave: (edit) => ({ method: "PATCH", url, body: { name: edit } }),
+  });
   /* The key owes nothing on the way out. A new key renames every task, and a
      closed tab must not rename work nobody said yes to. */
-  useSaveOnLeave(() => (zoneEdit ? { method: "PATCH", url, body: { timeZone: zoneEdit } } : null));
+  const key = useSavedBox({ saved: data.project.key, save: (edit) => save({ key: edit }) });
+  const zone = useSavedBox({
+    saved: data.project.timeZone,
+    save: (edit) => save({ timeZone: edit }),
+    leave: (edit) => ({ method: "PATCH", url, body: { timeZone: edit } }),
+  });
+  const keyChanged = key.edit !== null;
 
   async function save(patch: {
     name?: string;
@@ -115,13 +112,9 @@ export function ProjectPanel({ files }: { files: boolean }) {
       router.refresh();
     } catch (err) {
       /* The server is the one place that knows which zone names this
-         runtime has, so its sentence is the one the row says. */
+         runtime has, so its sentence is the one the row says. The box then
+         shows what is saved again. */
       notify(errorText(err, "Could not save."));
-      /* Only what this request carried goes back. A refused name must not
-         take away a zone somebody is still typing in the next box. */
-      if (patch.name !== undefined) setName(data.project.name);
-      if (patch.key !== undefined) setKey(data.project.key);
-      if (patch.timeZone !== undefined) setZone(data.project.timeZone);
     }
   }
 
@@ -200,17 +193,10 @@ export function ProjectPanel({ files }: { files: boolean }) {
               <Input
                 width="long"
                 aria-label="Project name"
-                value={name}
+                value={name.value}
                 disabled={!canEdit}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setTypedName(true);
-                }}
-                onBlur={() => {
-                  setTypedName(false);
-                  if (!name.trim()) return setName(data.project.name);
-                  if (nameEdit) void save({ name: nameEdit });
-                }}
+                onChange={(e) => name.change(e.target.value)}
+                onBlur={name.blur}
               />
             </Field>
           </Row>
@@ -222,12 +208,9 @@ export function ProjectPanel({ files }: { files: boolean }) {
               unasked
               onConfirm={() => {
                 setRenameTo(null);
-                void save({ key: renameTo });
+                void key.send(renameTo);
               }}
-              onCancel={() => {
-                setRenameTo(null);
-                setKey(data.project.key);
-              }}
+              onCancel={() => setRenameTo(null)}
             />
           ) : (
             <Row>
@@ -235,25 +218,25 @@ export function ProjectPanel({ files }: { files: boolean }) {
                 <Input
                   width="short"
                   aria-label="Project key"
-                  value={key}
+                  value={key.value}
                   maxLength={6}
                   disabled={!canEdit}
-                  onChange={(e) => {
-                    setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
-                    setTypedKey(true);
-                  }}
+                  onChange={(e) =>
+                    key.change(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+                  }
                   onBlur={() => {
-                    setTypedKey(false);
-                    if (!key) return setKey(data.project.key);
-                    if (!keyEdit) return;
                     /* A blur saves, but this one would rename every task, so
-                       the row asks first. A project with no tasks loses nothing. */
-                    if (taskCount > 0) setRenameTo(keyEdit);
-                    else void save({ key: keyEdit });
+                       the row asks first, and only somebody who typed a new
+                       key. A project with no tasks loses nothing. */
+                    const owed = key.drop();
+                    if (owed === null) return;
+                    if (taskCount > 0) setRenameTo(owed);
+                    else void key.send(owed);
                   }}
                 />
                 <Note>
-                  Task keys look like <span className={styles.keySample}>{key || "USH"}-14</span>.
+                  Task keys look like{" "}
+                  <span className={styles.keySample}>{key.value || "USH"}-14</span>.
                 </Note>
               </Field>
             </Row>
@@ -306,17 +289,10 @@ export function ProjectPanel({ files }: { files: boolean }) {
                 width="long"
                 aria-label="The time zone this project's day is worked out in"
                 list={zones.length ? zoneList : undefined}
-                value={zone}
+                value={zone.value}
                 disabled={!canEdit}
-                onChange={(e) => {
-                  setZone(e.target.value);
-                  setTypedZone(true);
-                }}
-                onBlur={() => {
-                  setTypedZone(false);
-                  if (!zone.trim()) return setZone(data.project.timeZone);
-                  if (zoneEdit) void save({ timeZone: zoneEdit });
-                }}
+                onChange={(e) => zone.change(e.target.value)}
+                onBlur={zone.blur}
               />
               {zones.length > 0 && (
                 <datalist id={zoneList}>

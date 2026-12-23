@@ -90,7 +90,11 @@ every link and every agent instruction that used the old one stops working.
 `agentRules` is how to work on this board, in words every agent of it is given: at most 20000
 characters, trimmed, `""` for none. A change writes a `rules` line on the project carrying the words
 and their `hash`, so the rules a run was given can be matched to the change that wrote them. Saving
-the same words again writes nothing.
+the same words again writes nothing. `baseAgentRules` is optional: the rules the caller started
+from. With it the save lands only while the rules still read so, and otherwise answers `409` with
+`current`, the rules saved now, and writes nothing of the request. Rules that already read as the
+new words are no clash. Without it the last write wins, so a script that sends only `agentRules`
+works as before. Settings always sends it.
 
 `fileRetention` is how long an archived task keeps each kind of file: `{ "video": 7 }` for 7 days,
 `"keep"` to keep. The kinds are `video`, `image` and `other`, and only the kinds given change. With

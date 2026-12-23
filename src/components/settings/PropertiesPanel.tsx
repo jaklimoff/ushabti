@@ -32,13 +32,13 @@ import { useBoard } from "@/components/board/store";
 import { formatDate, shippedOn } from "@/lib/board";
 import { api } from "@/lib/client";
 import { canManage } from "@/lib/roles";
-import { editedText } from "@/lib/leave";
 import { carriesDates, NOTE_MAX, optionEdit, splitShipped } from "@/lib/option-dates";
 import { CADENCE_DEFAULT, cadenceEdit, LENGTH_MAX, readCadence, type Cadence } from "@/lib/cadence";
 import { Button, IconButton, Pill } from "@/components/ui/Button";
 import { Checkbox, Input, Label, NameInput, Select, TextArea } from "@/components/ui/Form";
 import { isSteppingAway } from "@/components/ui/stepAway";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
+import { useSavedBox } from "@/components/ui/useSavedBox";
 import { Card, Foot, Note, Tag } from "@/components/ui/Layout";
 import { Chevron } from "@/components/ui/Marks";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
@@ -282,10 +282,17 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
     id: property.id,
     transition: { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" },
   });
-  const [name, setName] = useState(property.name);
-  /* The box mirrors what is saved, and the mirror goes stale when somebody
-     else changes it. Only what this tab typed may be written back. */
-  const [typed, setTyped] = useState(false);
+  /* The box shows the saved name until somebody types, so a rename from
+     another tab shows at once. A blur saves, and a closed tab sends the same. */
+  const name = useSavedBox({
+    saved: property.name,
+    save: (edit) => patchProperty(property.id, { name: edit }),
+    leave: (edit) => ({
+      method: "PATCH",
+      url: `/api/properties/${property.id}`,
+      body: { name: edit },
+    }),
+  });
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const confirm = useConfirm();
@@ -300,14 +307,6 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
      after the ✕ of another option, would name the wrong number, so it is
      dropped. */
   const asked = useRef(0);
-
-  /* The name saves on blur, and a closed tab sends no blur. */
-  const nameEdit = typed ? editedText(name, property.name) : null;
-  useSaveOnLeave(() =>
-    nameEdit
-      ? { method: "PATCH", url: `/api/properties/${property.id}`, body: { name: nameEdit } }
-      : null,
-  );
 
   /* How much a delete costs, in the numbers the person can check. The count
      comes from the server because the cascade does not care whether a task is
@@ -413,16 +412,9 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
           )}
           <NameInput
             aria-label={`Name of the ${property.name} property`}
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setTyped(true);
-            }}
-            onBlur={() => {
-              setTyped(false);
-              if (nameEdit) void patchProperty(property.id, { name: nameEdit });
-              else setName(property.name);
-            }}
+            value={name.value}
+            onChange={(e) => name.change(e.target.value)}
+            onBlur={name.blur}
           />
         </div>
         {/* What it is, then the role it plays. A dated select is still a
@@ -937,41 +929,21 @@ function OptionChip({
   );
 }
 
-/** Keyed on the option, so a rename from somebody else does not fight the box. */
+/** The box shows the saved name until somebody types, as every Settings box does. */
 function OptionName({ option }: { option: PropertyDTO["options"][number] }) {
   const { patchOption } = useBoard();
-  const box = useRef<HTMLInputElement>(null);
-  /* Only what this tab typed may be written back. The box below is put right
-     from the saved name while nobody is in it, but a box somebody is sitting
-     in keeps whatever it held, and that is the stale one. */
-  const [typed, setTyped] = useState(false);
-
-  /* The box holds its words itself, so the leave asks the box rather than a
-     render that may be one keystroke old. */
-  useSaveOnLeave(() => {
-    const edit = typed ? editedText(box.current?.value ?? "", option.name) : null;
-    return edit
-      ? { method: "PATCH", url: `/api/options/${option.id}`, body: { name: edit } }
-      : null;
+  const name = useSavedBox({
+    saved: option.name,
+    save: (edit) => patchOption(option.id, { name: edit }),
+    leave: (edit) => ({ method: "PATCH", url: `/api/options/${option.id}`, body: { name: edit } }),
   });
-
-  useEffect(() => {
-    if (box.current && document.activeElement !== box.current) box.current.value = option.name;
-  }, [option.name]);
-
   return (
     <input
-      ref={box}
       className={styles.optionInput}
       aria-label={`Name of the option ${option.name}`}
-      defaultValue={option.name}
-      onChange={() => setTyped(true)}
-      onBlur={(e) => {
-        setTyped(false);
-        const edit = editedText(e.target.value, option.name);
-        if (edit) void patchOption(option.id, { name: edit });
-        else e.target.value = option.name;
-      }}
+      value={name.value}
+      onChange={(e) => name.change(e.target.value)}
+      onBlur={name.blur}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
     />
   );
@@ -1624,21 +1596,17 @@ function WhenRow({
  */
 function ReverseNameRow({ property, mayEdit }: { property: PropertyDTO; mayEdit: boolean }) {
   const { patchProperty } = useBoard();
-  const saved = property.config.reverseName ?? "";
-  const [draft, setDraft] = useState(saved);
-  /* Only what this tab typed may be written back, as for the name. */
-  const [typed, setTyped] = useState(false);
-  const trimmed = draft.trim();
-  const edit = typed && trimmed !== saved ? trimmed : null;
-  useSaveOnLeave(() =>
-    edit === null
-      ? null
-      : {
-          method: "PATCH",
-          url: `/api/properties/${property.id}`,
-          body: { reverseName: edit || null },
-        },
-  );
+  const reverse = useSavedBox({
+    saved: property.config.reverseName ?? "",
+    /* Empty is an answer here: it takes the reverse name off. */
+    editOf: (draft, saved) => (draft.trim() !== saved ? draft.trim() : null),
+    save: (edit) => patchProperty(property.id, { reverseName: edit || null }),
+    leave: (edit) => ({
+      method: "PATCH",
+      url: `/api/properties/${property.id}`,
+      body: { reverseName: edit || null },
+    }),
+  });
   return (
     <div className={styles.cadence}>
       <label className={styles.cadenceBox}>
@@ -1648,17 +1616,10 @@ function ReverseNameRow({ property, mayEdit }: { property: PropertyDTO; mayEdit:
           className={styles.reverseInput}
           maxLength={40}
           placeholder={property.name}
-          value={typed ? draft : saved}
+          value={reverse.value}
           disabled={!mayEdit}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setTyped(true);
-          }}
-          onBlur={() => {
-            setTyped(false);
-            if (edit !== null) void patchProperty(property.id, { reverseName: edit || null });
-            setDraft(edit ?? saved);
-          }}
+          onChange={(e) => reverse.change(e.target.value)}
+          onBlur={reverse.blur}
         />
       </label>
     </div>
@@ -1705,36 +1666,29 @@ function CadenceBox({
   canEdit: boolean;
 }) {
   const { patchProperty } = useBoard();
-  const [draft, setDraft] = useState(String(saved));
-  /* Only what this tab typed may be written back, as for the name. */
-  const [typed, setTyped] = useState(false);
-  const edit = typed ? cadenceEdit(draft, saved, max) : null;
-  useSaveOnLeave(() =>
-    edit === null
-      ? null
-      : {
-          method: "PATCH",
-          url: `/api/properties/${property.id}`,
-          body: { cadence: { [field]: edit } },
-        },
-  );
+  const box = useSavedBox({
+    saved: String(saved),
+    editOf: (draft) => {
+      const edit = cadenceEdit(draft, saved, max);
+      return edit === null ? null : String(edit);
+    },
+    save: (edit) => patchProperty(property.id, { cadence: { [field]: Number(edit) } }),
+    leave: (edit) => ({
+      method: "PATCH",
+      url: `/api/properties/${property.id}`,
+      body: { cadence: { [field]: Number(edit) } },
+    }),
+  });
   return (
     <label className={styles.cadenceBox}>
       <Input
         aria-label={`${label} of ${property.name}`}
         inputMode="numeric"
         className={styles.cadenceInput}
-        value={typed ? draft : String(saved)}
+        value={box.value}
         disabled={!canEdit}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          setTyped(true);
-        }}
-        onBlur={() => {
-          setTyped(false);
-          if (edit !== null) void patchProperty(property.id, { cadence: { [field]: edit } });
-          setDraft(String(edit ?? saved));
-        }}
+        onChange={(e) => box.change(e.target.value)}
+        onBlur={box.blur}
       />
       {unit}
     </label>

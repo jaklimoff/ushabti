@@ -45,6 +45,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     timeZone?: string;
     publicChangelog?: unknown;
     agentRules?: unknown;
+    baseAgentRules?: unknown;
     fileRetention?: unknown;
     apply?: unknown;
   }>(req);
@@ -149,6 +150,17 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
       throw new HttpError(400, `The agent rules can be at most ${AGENT_RULES_MAX} characters.`);
     }
   }
+  /* The rules the caller started from, as a task's description takes
+     `baseDescription`. With it the save lands only while the rules still
+     read so, and otherwise answers 409 with the saved text. Without it the
+     last write wins, so a script that sends only the rules works as before. */
+  let base: string | undefined;
+  if (rules !== null && input.baseAgentRules !== undefined) {
+    if (typeof input.baseAgentRules !== "string") {
+      throw new HttpError(400, "The base agent rules are text.");
+    }
+    base = input.baseAgentRules.trim();
+  }
   /*
    * How long an archived task keeps each kind of file. `adminOnly` above keeps
    * it the owner's or an admin's, because a rule here will remove files. Only
@@ -177,6 +189,18 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   let ring: Ring;
   try {
     ring = await db.transaction(async (tx) => {
+      /* Asked first, under the row's lock, so a refused save writes nothing
+         else of the patch either. Words that already read as these are no
+         clash: nothing is lost. */
+      if (base !== undefined) {
+        const [row] = await tx
+          .select({ agentRules: projects.agentRules })
+          .from(projects)
+          .where(eq(projects.id, projectId))
+          .for("no key update");
+        const current = row?.agentRules ?? "";
+        if (current !== base && current !== rules) throw new RulesClash(current);
+      }
       if (Object.keys(patch).length > 0) {
         await tx.update(projects).set(patch).where(eq(projects.id, projectId));
       }
@@ -198,6 +222,9 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
       ]);
     });
   } catch (err) {
+    if (err instanceof RulesClash) {
+      return json({ error: "The agent rules changed while you typed.", current: err.current }, 409);
+    }
     /* One address, one project: the index lets one project per key be
        public, and a turn-on or a rename that would make two is refused. */
     if (!isPublicKeyTaken(err)) throw err;
@@ -218,6 +245,13 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   }
   return json({ ok: true });
 });
+
+/** Rules saved from a base they no longer hold. */
+class RulesClash extends Error {
+  constructor(readonly current: string) {
+    super("The agent rules changed.");
+  }
+}
 
 function isPublicKeyTaken(err: unknown): boolean {
   return uniqueViolation(err, "projects_public_changelog_key");

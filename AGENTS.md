@@ -753,6 +753,11 @@ The rules by area:
   phone. It is not an autosave, so a field answers only for what somebody
   typed in this tab: a box that mirrors a saved value holds the old words
   after another tab changes it, and sending those would put the change back.
+  In Settings, `useSavedBox` in `src/components/ui/` is the one answer: the
+  box draws the saved value until a key is pressed, so its blur and a closed
+  tab owe nothing until then, and it holds the base the typing started from.
+  The agent rules send that base, and a stale one is refused and shown with
+  both texts, as a task's description is.
   A step inside the app sends no blur either: Back, Forward and a press that
   opens another task take the box away with the focus in it. `stepAway.ts`
   blurs the focused box first, from listeners added as it loads, before

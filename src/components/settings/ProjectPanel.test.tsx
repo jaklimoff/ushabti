@@ -349,10 +349,51 @@ describe("An edit the tab was closed on", () => {
        holding the name it was born with until the read lands. */
     await expect.element(page.getByTestId("project-crumb")).toHaveTextContent("Renamed elsewhere");
 
+    // The box shows the new name at once, since nobody typed in it.
+    await expect.element(page.getByLabelText("Project name")).toHaveValue("Renamed elsewhere");
+
     // Nobody typed in this tab, so closing it writes nothing.
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(sent("PATCH")).toEqual([]);
+  });
+
+  test("the key asks nothing of somebody who typed nothing, though another tab changed it", async () => {
+    const data = newProject();
+    withTask(data, "Named after the key", { Status: "Todo" });
+    const server = structuredClone(data);
+    const { sent, ring } = await renderWithBoard(
+      <ProjectPanel files={false} />,
+      data,
+      ({ method, path }) =>
+        method === "GET" && path.endsWith("/board") ? { body: server } : undefined,
+    );
+    const box = page.getByLabelText("Project key", { exact: true });
+    await expect.element(box).toHaveValue(data.project.key);
+
+    server.project = { ...server.project, key: "NEW" };
+    ring();
+    await expect.element(box).toHaveValue("NEW");
+
+    // Walking through the box is not typing a key.
+    (box.element() as HTMLInputElement).focus();
+    (box.element() as HTMLInputElement).blur();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(page.getByRole("alertdialog").elements()).toHaveLength(0);
+    expect(page.getByText(/Leaving this box asks/).elements()).toHaveLength(0);
+    expect(sent("PATCH")).toEqual([]);
+  });
+
+  test("a refused name does not stay in the box as if it were saved", async () => {
+    const data = newProject();
+    const { sent } = await renderWithBoard(<ProjectPanel files={false} />, data, ({ method }) =>
+      method === "PATCH" ? { status: 400, body: { error: "Not that name." } } : undefined,
+    );
+    const box = page.getByLabelText("Project name");
+    await box.fill("Refused");
+    (box.element() as HTMLInputElement).blur();
+    await wrote(() => sent("PATCH", PROJECT), 1);
+    await expect.element(box).toHaveValue(data.project.name);
   });
 });
 

@@ -40,6 +40,13 @@ import {
   TextArea,
 } from "@/components/ui/Form";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
+import { useSavedBox } from "@/components/ui/useSavedBox";
+import {
+  againFrom,
+  ChangedWhileTyping,
+  type Unsaved,
+  unsavedOf,
+} from "@/components/board/panel/shared";
 import {
   Card,
   EmptyState,
@@ -1328,25 +1335,36 @@ function AgentRules() {
   const canEdit = canManage(data.project.role);
   /* A person always reads the rules on the board; only an agent's is null. */
   const savedRules = data.project.agentRules ?? "";
-  const [rules, setRules] = useState(savedRules);
-  const [typedRules, setTypedRules] = useState(false);
   const url = `/api/projects/${data.project.id}`;
+  /* Words a save did not write: refused because the rules changed under
+     them, or failed on the way. Both texts stay on screen, as a task's
+     description keeps them. */
+  const [mine, setMine] = useState<Unsaved | null>(null);
 
   /* Unlike a name, the rules may be emptied on purpose, so an empty box is an
-     edit too. A blur saves it; a closed tab sends no blur, so the same answer
-     goes out on the way off the page. */
-  const rulesEdit = typedRules && rules.trim() !== savedRules ? rules.trim() : null;
-  useSaveOnLeave(() =>
-    rulesEdit !== null ? { method: "PATCH", url, body: { agentRules: rulesEdit } } : null,
-  );
+     edit too. Each save carries the rules it was typed from, so somebody
+     else's change is never written over. */
+  const rules = useSavedBox({
+    saved: savedRules,
+    editOf: (draft, saved) => (draft.trim() !== saved ? draft.trim() : null),
+    save,
+    leave: (edit, base) => ({
+      method: "PATCH",
+      url,
+      body: { agentRules: edit, baseAgentRules: base },
+    }),
+  });
 
-  async function save(agentRules: string) {
+  async function save(agentRules: string, base: string) {
     try {
-      await send.patch(url, { agentRules });
+      await send.patch(url, { agentRules, baseAgentRules: base });
+      setMine(null);
       await refresh();
     } catch (err) {
-      notify(errorText(err, "Could not save."));
-      setRules(savedRules);
+      const changed = err instanceof ApiError && err.status === 409;
+      if (changed) await refresh();
+      else notify(errorText(err, "Could not save."));
+      setMine(unsavedOf(changed ? "changed" : "failed", agentRules, base));
     }
   }
 
@@ -1359,32 +1377,42 @@ function AgentRules() {
             inline
             note={
               <>
-                <span data-testid="agent-rules-count">{rulesCount(rules)}</span>
-                {rules.length > AGENT_RULES_SOFT
+                <span data-testid="agent-rules-count">{rulesCount(rules.value)}</span>
+                {rules.value.length > AGENT_RULES_SOFT
                   ? ". Every run carries the whole text, so a shorter one costs less."
                   : ". Markdown. Every agent reads this when it claims a task, and obeys it."}
               </>
             }
           >
-            <TextArea
-              className={styles.rulesBox}
-              aria-label="Agent rules"
-              rows={8}
-              value={rules}
-              maxLength={AGENT_RULES_MAX}
-              disabled={!canEdit}
-              placeholder={
-                "Which option means review, when to ask a person, what an estimate means, what done means."
-              }
-              onChange={(e) => {
-                setRules(e.target.value);
-                setTypedRules(true);
-              }}
-              onBlur={() => {
-                setTypedRules(false);
-                if (rulesEdit !== null) void save(rulesEdit);
-              }}
-            />
+            {mine !== null ? (
+              <ChangedWhileTyping
+                theirs={savedRules}
+                mine={mine.words}
+                by={null}
+                failed={mine.failed}
+                onKeep={() => {
+                  /* The box draws the words on their way, so a second press
+                     finds no button to press. */
+                  setMine(null);
+                  void rules.send(mine.words, againFrom(mine, savedRules));
+                }}
+                onTake={() => setMine(null)}
+              />
+            ) : (
+              <TextArea
+                className={styles.rulesBox}
+                aria-label="Agent rules"
+                rows={8}
+                value={rules.value}
+                maxLength={AGENT_RULES_MAX}
+                disabled={!canEdit}
+                placeholder={
+                  "Which option means review, when to ask a person, what an estimate means, what done means."
+                }
+                onChange={(e) => rules.change(e.target.value)}
+                onBlur={rules.blur}
+              />
+            )}
           </Field>
         </Row>
         {!canEdit && (
