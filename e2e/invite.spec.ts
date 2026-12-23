@@ -434,4 +434,79 @@ test.describe("Invites", () => {
     });
     expect(invites).toBe(0);
   });
+
+  test("removing an admin says how many of their invites stop, and their link is dead", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { projectId } = await ownerOnPeople(page, "Removed admin");
+    await page.getByLabel("Role of the new member").click();
+    await page.getByRole("option", { name: "Admin", exact: true }).click();
+    const asAdmin = await add(page, freshEmail("admin"));
+    const admin = await stranger(browser);
+    await signUpOn(admin.page, asAdmin.link!, null, "Ada Admin");
+
+    // The admin sends an invite of their own; the owner sends one too.
+    const theirs = await admin.page.request.post(`/api/projects/${projectId}/members`, {
+      data: { email: freshEmail("theirs"), role: "admin" },
+    });
+    expect(theirs.status()).toBe(201);
+    const theirLink = ((await theirs.json()) as { link: string }).link;
+    const mine = await add(page, freshEmail("mine"));
+    await admin.context.close();
+
+    await reloadSettings(page);
+    await page.getByRole("button", { name: "Remove Ada Admin" }).click();
+    await expect(page.getByText(/^Remove Ada Admin\?/)).toHaveText(
+      "Remove Ada Admin? They lose the board; their tasks and comments stay. The invite they sent stops working.",
+    );
+    await page.screenshot({ path: testInfo.outputPath("seen-remove-invites.png") });
+    await page.getByRole("button", { name: "Yes, remove" }).click();
+    await expect(page.getByLabel("Role of Ada Admin")).toBeHidden();
+
+    const them = await stranger(browser);
+    await them.page.goto(theirLink);
+    await expect(them.page.getByTestId("invite-dead")).toContainText(DEAD);
+    await them.page.screenshot({ path: testInfo.outputPath("seen-removed-admin-link.png") });
+    // The owner's own invite still opens the project.
+    await them.page.goto(mine.link!);
+    await expect(them.page.getByTestId("invite-dead")).toHaveCount(0);
+    await expect(them.page.getByRole("button", { name: "Create an account" })).toBeVisible();
+    await them.context.close();
+  });
+
+  test("an invite sent while its sender is removed leaves no open invite", async ({
+    page,
+    browser,
+  }) => {
+    const { projectId } = await ownerOnPeople(page, "Race");
+    await page.getByLabel("Role of the new member").click();
+    await page.getByRole("option", { name: "Admin", exact: true }).click();
+    const adminEmail = freshEmail("racer");
+    const asAdmin = await add(page, adminEmail);
+    const admin = await stranger(browser);
+    await signUpOn(admin.page, asAdmin.link!, null, "Racing Admin");
+    const adminId = await inDatabase(async (client) => {
+      const { rows } = await client.query("select id from users where email = $1", [adminEmail]);
+      return rows[0].id as string;
+    });
+
+    const [sent, removed] = await Promise.all([
+      admin.page.request.post(`/api/projects/${projectId}/members`, {
+        data: { email: freshEmail("late") },
+      }),
+      page.request.delete(`/api/projects/${projectId}/members/${adminId}`),
+    ]);
+    expect(removed.status()).toBe(200);
+    expect([201, 403, 404]).toContain(sent.status());
+    const open = await inDatabase(async (client) => {
+      const { rows } = await client.query(
+        "select 1 from project_invites where project_id = $1 and invited_by = $2 and expires_at > now()",
+        [projectId, adminId],
+      );
+      return rows.length;
+    });
+    expect(open).toBe(0);
+    await admin.context.close();
+  });
 });

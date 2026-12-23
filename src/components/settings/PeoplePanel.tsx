@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/client";
 import { NOBODY } from "@/lib/colors";
 import { emailedLine } from "@/lib/emailed";
-import { INVITE_DAYS } from "@/lib/invite-link";
+import { INVITE_DAYS, invitesEndSaid } from "@/lib/invite-link";
 import { editedText } from "@/lib/leave";
 import {
   AGENT_ACTS,
@@ -268,6 +268,9 @@ function Members({ mail }: { mail: boolean }) {
             projectId={data.project.id}
             mail={mail}
             onRemove={() => void remove(member)}
+            invitesSent={
+              data.invites.filter((invite) => invite.live && invite.invitedBy === member.id).length
+            }
           />
         ))}
         {data.invites.map((invite) => (
@@ -357,6 +360,7 @@ function MemberRow({
   projectId,
   mail,
   onRemove,
+  invitesSent,
 }: {
   member: MemberDTO;
   isSelf: boolean;
@@ -368,6 +372,8 @@ function MemberRow({
   projectId: string;
   mail: boolean;
   onRemove: () => void;
+  /** The open invites this person sent, which end with a removal. */
+  invitesSent: number;
 }) {
   const { notify, send } = useBoard();
   const confirm = useConfirm();
@@ -399,8 +405,8 @@ function MemberRow({
       <ConfirmRow
         question={
           isSelf
-            ? "Leave this project? Only the owner or an admin can put you back."
-            : `Remove ${member.name}? They lose the board; their tasks and comments stay.`
+            ? `Leave this project? Only the owner or an admin can put you back.${invitesEndSaid(invitesSent, true)}`
+            : `Remove ${member.name}? They lose the board; their tasks and comments stay.${invitesEndSaid(invitesSent, false)}`
         }
         confirmLabel={isSelf ? "Yes, leave" : "Yes, remove"}
         onConfirm={() => confirm.confirm(onRemove)}

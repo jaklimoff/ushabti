@@ -515,7 +515,13 @@ describe("The members table", () => {
     const data = newProject();
     withPerson(data, "Nia Next");
     data.invites = [
-      { email: "new@example.com", createdAt: new Date().toISOString(), live: true, role: "admin" },
+      {
+        email: "new@example.com",
+        createdAt: new Date().toISOString(),
+        live: true,
+        role: "admin",
+        invitedBy: "u1",
+      },
     ];
     await renderWithBoard(<PeoplePanel mail={false} />, data, ({ path }) =>
       path.endsWith("/agents") ? { body: { agents: [] } } : undefined,
@@ -608,6 +614,41 @@ describe("A reset link on a member row", () => {
       .toHaveTextContent(`Emailed to ${bo.email}. It works once, for 24 hours.`);
     expect(box.element().querySelector("code, input")).toBeNull();
     await expect.element(page.getByRole("button", { name: /Copy/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("The question before a removal", () => {
+  test("names the open invites the person sent, and nothing when there are none", async () => {
+    const data = newProject();
+    const ada = withPerson(data, "Ada Admin", "admin");
+    withPerson(data, "Mo Member");
+    const sent = (email: string, by: string, live = true) => ({
+      email,
+      createdAt: new Date().toISOString(),
+      live,
+      role: "member" as const,
+      invitedBy: by,
+    });
+    data.invites = [
+      sent("one@example.com", ada.id),
+      sent("two@example.com", ada.id),
+      sent("old@example.com", ada.id, false),
+      sent("mine@example.com", data.members[0].id),
+    ];
+    await renderWithBoard(<PeoplePanel mail={false} />, data, ({ path }) =>
+      path.endsWith("/agents") ? { body: { agents: [] } } : undefined,
+    );
+    await page.getByRole("button", { name: "Remove Ada Admin" }).click();
+    await expect
+      .element(page.getByText(/^Remove Ada Admin\?/))
+      .toHaveTextContent(
+        "Remove Ada Admin? They lose the board; their tasks and comments stay. The 2 invites they sent stop working.",
+      );
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Remove Mo Member" }).click();
+    await expect
+      .element(page.getByText(/^Remove Mo Member\?/))
+      .toHaveTextContent("Remove Mo Member? They lose the board; their tasks and comments stay.");
   });
 });
 

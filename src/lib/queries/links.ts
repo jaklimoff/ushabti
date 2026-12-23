@@ -501,6 +501,7 @@ async function loadProject(
             hash: projectInvites.hash,
             expiresAt: projectInvites.expiresAt,
             role: projectInvites.role,
+            invitedBy: projectInvites.invitedBy,
           })
           .from(projectInvites)
           .where(eq(projectInvites.projectId, projectId))
@@ -742,6 +743,7 @@ async function loadProject(
       createdAt: i.createdAt.toISOString(),
       live: inviteIsLive(i, new Date()),
       role: i.role === "admin" ? ("admin" as const) : ("member" as const),
+      invitedBy: i.invitedBy,
     })),
     properties: propertyList,
     views: viewList,

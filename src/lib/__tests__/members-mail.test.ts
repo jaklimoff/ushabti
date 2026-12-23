@@ -63,6 +63,8 @@ vi.mock("@/lib/activity", () => ({
 }));
 vi.mock("@/lib/queries", () => ({
   projectName: vi.fn(async () => "Launch"),
+  withProjectLock: (_id: string, work: (tx: unknown) => Promise<unknown>) =>
+    fake.db.transaction(() => work(fake.db)),
 }));
 vi.mock("@/lib/resets", () => ({
   makeResetToken: vi.fn(async () => {
@@ -113,8 +115,8 @@ function request(path: string, body?: unknown, address?: string) {
 }
 
 async function invite(address?: string) {
-  // No account uses the email, and it is not invited yet.
-  fake.answer([], []);
+  // The sender is the owner, no account uses the email, and it is not invited yet.
+  fake.answer([{ role: "owner" }], [], []);
   const res = await invites.POST(
     request(`/api/projects/${PROJECT}/members`, { email: "new@example.com" }, address),
     {
@@ -225,7 +227,7 @@ describe("with mail on", () => {
     mail(true);
     const answer = await invite();
     expect(answer.body.emailed).toBe(true);
-    expect(fake.steps).toEqual(["insert", "send"]);
+    expect(fake.steps).toEqual(["insert", "commit", "send"]);
     const [letter] = send.mock.calls[0];
     expect(letter.to).toBe("new@example.com");
     expect(letter.text).toContain(`\n${answer.body.link}\n`);
@@ -259,7 +261,16 @@ describe("with mail on", () => {
     const made = await reset();
     expect(made.status).toBe(201);
     expect(made.body).toEqual({ emailed: false });
-    expect(fake.steps).toEqual(["insert", "send", "token", "activity", "commit", "ring", "send"]);
+    expect(fake.steps).toEqual([
+      "insert",
+      "commit",
+      "send",
+      "token",
+      "activity",
+      "commit",
+      "ring",
+      "send",
+    ]);
   });
 
   it("stops sending after ten from one caller, and still writes the invite", async () => {

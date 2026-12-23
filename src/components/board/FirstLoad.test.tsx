@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import {
   COLD_PARTS,
@@ -37,8 +37,27 @@ function holdIdle() {
   vi.stubGlobal("cancelIdleCallback", () => {});
 }
 
+/* A board warms what the pointer rests on: Find a task warms the palette on
+   pointerenter, the canvas the task panel. The files of a run share one
+   mouse, so another file's hover can land on this board and fetch a part
+   these tests need cold. The pointer's comings and goings stop at the
+   document here, before React hears them; a press still reaches the board. */
+const PASSING = [
+  "pointerover",
+  "pointerout",
+  "pointerenter",
+  "pointerleave",
+  "mouseover",
+  "mouseout",
+];
+const unheard = (event: Event) => event.stopPropagation();
+beforeEach(() => {
+  for (const type of PASSING) document.addEventListener(type, unheard, true);
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  for (const type of PASSING) document.removeEventListener(type, unheard, true);
 });
 
 describe("What opens on a press, on a cold board", () => {
