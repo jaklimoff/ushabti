@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.86.0 — 2026-12-23
+
 - The public changelog, Account, the project list and the list forms open faster on a slow connection: they no longer load the board's code. The public changelog loads about half the code it did. The browser gets the version and nothing else of `package.json`.
 - The invites somebody sent stop working when they are removed, when they leave, and when an admin is made a member, so a removed admin can no longer come back through a link they made before. Handing the project over keeps the old owner's invites. The question before a removal or a leave says how many open invites will stop. An invite sent while its sender is being removed is refused or ended with them. The board's `invites` name their sender as `invitedBy`.
 - Settings, Home and Account no longer lose a press or a typed word. The buttons of a new chart have their gap back, and a chart its grey line. The same export file can be picked twice in a row, and the import preview says how many long texts it cuts; the "Assigned on Trello to" line always stays. Two quick presses on webhook kinds or on "Show only when" are both saved. A refused new property keeps its name and options, and an empty name says what is missing. After failed picks, Account shows the colour and face that were saved. The invite page warns about plain http as sign-in does. The place picker of a card reads in the sans and brighter. "Sprint 01" is followed by "Sprint 02".
