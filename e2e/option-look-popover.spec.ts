@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { animationsEnd, createProject, register, unique } from "./helpers";
+import { animationsEnd, createProject, gotoSettings, register, unique } from "./helpers";
 
 /*
  * The colour and icon popover of an option hangs below its chip. On the last
@@ -14,7 +14,7 @@ async function lastPropertyWithOptions(page: Page) {
     data: { name: "Repos", type: "select", options: ["web", "api"] },
   });
   expect(made.status()).toBe(201);
-  await page.goto(`/p/${projectId}/settings/properties`);
+  await gotoSettings(page, projectId, "properties");
   const last = page.getByTestId("property-box").last();
   await expect(last.getByRole("button", { name: "Colour of api" })).toBeVisible();
 }

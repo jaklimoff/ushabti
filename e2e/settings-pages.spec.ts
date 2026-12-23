@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { addMember, createProject, gotoSettings, propertyBox, register, unique } from "./helpers";
+import {
+  addMember,
+  createProject,
+  reloadSettings,
+  gotoSettings,
+  propertyBox,
+  register,
+  unique,
+} from "./helpers";
 
 /*
  * The settings pages as a person sees them after the design pass: a grouped
@@ -30,7 +38,7 @@ test.describe("Settings pages", () => {
     ]);
     // Sharing holds the public changelog, so it shows once releases are on.
     expect((await page.request.post(`/api/projects/${projectId}/releases`)).ok()).toBe(true);
-    await page.reload();
+    await reloadSettings(page);
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
       "Name and look",
       "Sharing",
@@ -84,7 +92,7 @@ test.describe("Settings pages", () => {
 
     await addMember(page, projectId, heirPage, heir.email, "admin");
     await other.close();
-    await page.reload();
+    await reloadSettings(page);
     await expect(
       page.getByText("The new owner can delete the project. You stay an admin."),
     ).toBeVisible();
@@ -120,7 +128,7 @@ test.describe("Settings pages", () => {
     await box.blur();
     expect((await saved).ok()).toBe(true);
 
-    await page.reload();
+    await reloadSettings(page);
     await expect(box).toHaveValue("Done means merged.");
     await page.screenshot({ path: testInfo.outputPath("seen-people-rules.png"), fullPage: true });
   });
@@ -157,7 +165,7 @@ test.describe("Settings pages", () => {
       });
       expect(made.status()).toBe(201);
     }
-    await page.reload();
+    await reloadSettings(page);
 
     /* Off is on the property that is the releases, and it asks first. */
     const releases = page.getByRole("group", { name: "The releases" });

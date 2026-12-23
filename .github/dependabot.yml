@@ -22,7 +22,13 @@ updates:
     groups:
       # One pull request for the small stuff. A major still gets its own,
       # because a failure must point at one package.
+      #
+      # @playwright/test stays out: its version must match the image tag in
+      # ci.yml, which Dependabot cannot change, so its bump is red until a
+      # person moves the tag. In the group it held every other update back.
       patch-and-minor:
+        patterns: ["*"]
+        exclude-patterns: ["@playwright/test"]
         update-types: ["minor", "patch"]
     ignore:
       # eslint-config-next still carries eslint-plugin-react, which uses the

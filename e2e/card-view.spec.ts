@@ -4,6 +4,7 @@ import {
   addTask,
   card,
   createProject,
+  reloadSettings,
   dragOnto,
   gotoSettings,
   register,
@@ -120,7 +121,7 @@ test.describe("Card view", () => {
     ).toBeVisible();
 
     // What was saved is what the page draws again after a reload.
-    await page.reload();
+    await reloadSettings(page);
     await expect(
       page.getByTestId("card-zone-body").getByRole("button", { name: "Description, body" }),
     ).toBeVisible();

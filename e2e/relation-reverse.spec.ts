@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { card, createProject, gotoSettings, propertyBox, register, unique } from "./helpers";
+import {
+  card,
+  createProject,
+  reloadSettings,
+  gotoSettings,
+  propertyBox,
+  register,
+  unique,
+} from "./helpers";
 
 /*
  * The other side of a Tasks property, in the panel of the task a value names.
@@ -50,7 +58,7 @@ test("a task lists what points at it, under the reverse name, live from another 
   );
   await box.press("Tab");
   expect((await saved).ok()).toBeTruthy();
-  await page.reload();
+  await reloadSettings(page);
   await expect(
     propertyBox(page, "Duplicate of").getByLabel("Reverse name of Duplicate of"),
   ).toHaveValue("Duplicated by");

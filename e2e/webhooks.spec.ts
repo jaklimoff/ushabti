@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { expect, test } from "@playwright/test";
-import { addTask, createProject, inDatabase, register, unique } from "./helpers";
+import { addTask, createProject, gotoSettings, inDatabase, register, unique } from "./helpers";
 
 /**
  * A webhook has to be able to reach something, so the test is the receiver.
@@ -88,7 +88,7 @@ test.describe("Webhooks", () => {
     try {
       await register(page, "Owner Person");
       const projectId = await createProject(page, unique("Hooks"));
-      await page.goto(`/p/${projectId}/settings/webhooks`);
+      await gotoSettings(page, projectId, "webhooks");
 
       // Nothing yet, and the page says what one is for.
       await expect(page.getByText("No webhooks yet.")).toBeVisible();
@@ -127,7 +127,7 @@ test.describe("Webhooks", () => {
     try {
       await register(page, "Owner Person");
       const projectId = await createProject(page, unique("Rings"));
-      await page.goto(`/p/${projectId}/settings/webhooks`);
+      await gotoSettings(page, projectId, "webhooks");
       await page.getByLabel("URL of the new webhook").fill(hook.url);
       await page.getByRole("button", { name: "Add webhook" }).click();
       await expect(page.getByTestId("webhook-secret")).toBeVisible();
@@ -158,7 +158,7 @@ test.describe("Webhooks", () => {
     const dead = shut.url;
     await shut.stop();
 
-    await page.goto(`/p/${rung}/settings/webhooks`);
+    await gotoSettings(page, rung, "webhooks");
     await page.getByLabel("URL of the new webhook").fill(dead);
     await page.getByRole("button", { name: "Add webhook" }).click();
     await expect(page.getByTestId("webhook-secret")).toBeVisible();
@@ -206,7 +206,7 @@ test.describe("Webhooks", () => {
     try {
       await register(page, "Owner Person");
       const projectId = await createProject(page, unique("Switched"));
-      await page.goto(`/p/${projectId}/settings/webhooks`);
+      await gotoSettings(page, projectId, "webhooks");
       await page.getByLabel("URL of the new webhook").fill(hook.url);
       await page.getByRole("button", { name: "Add webhook" }).click();
       await expect(page.getByTestId("webhook-secret")).toBeVisible();
@@ -289,7 +289,7 @@ test.describe("Webhooks", () => {
         ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
         : route.continue(),
     );
-    await page.goto(`/p/${projectId}/settings/webhooks`);
+    await gotoSettings(page, projectId, "webhooks");
 
     await expect(page.getByText("Could not read the webhooks.")).toBeVisible();
     await expect(page.getByText("No webhooks yet.")).toHaveCount(0);
