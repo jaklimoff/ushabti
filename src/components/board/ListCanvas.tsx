@@ -18,7 +18,7 @@ import { openPartsOf, setFolded, subscribeFolded, writeOpenParts } from "@/lib/f
 import { listTree, type TreeRow } from "@/lib/list-tree";
 import { canResize, listColumns, sortArrow, type ListColumn } from "@/lib/list-view";
 import { seedNote, seedValues } from "@/lib/filters";
-import { startsWith } from "@/lib/when";
+import { keptSeeds, startsWith } from "@/lib/when";
 import { canSort, pressSort, sortTasks, sortWayInline } from "@/lib/sort";
 import type { AgentRunDTO, TaskDTO } from "@/lib/types";
 import { useMoveStyle, useSameIds, useStable } from "@/components/ui/useStable";
@@ -155,6 +155,7 @@ export function ListCanvas({
     createTask,
     togglePick,
     pickTo,
+    unpick,
     runOf,
     nameOf,
     isPicked,
@@ -317,8 +318,14 @@ export function ListCanvas({
      drag or resize that draws the canvas again. */
   const named = useMemo(() => [...data.tasks, ...data.archived], [data.tasks, data.archived]);
   const seed = useMemo(
-    () => seedValues(filters, data.properties, null, user.id, data.today, data.members, named),
-    [filters, data.properties, user.id, data.today, data.members, named],
+    () =>
+      keptSeeds(
+        seedValues(filters, data.properties, null, user.id, data.today, data.members, named),
+        {},
+        data.project.typeBy,
+        data.properties,
+      ),
+    [filters, data.properties, user.id, data.today, data.members, named, data.project.typeBy],
   );
   const addNote = useMemo(
     () =>
@@ -373,7 +380,11 @@ export function ListCanvas({
     if (task) onOpenTask(task);
   });
   const toggleParts = useStable((taskId: string) => {
-    writeOpenParts(viewId, setFolded(opened, taskId, !opened.includes(taskId)));
+    const folding = opened.includes(taskId);
+    /* What folds away is no longer on screen, so it is no longer picked: a
+       pick nobody can see would still be written by the bar. */
+    if (folding) unpick(data.tasks.filter((t) => t.parentId === taskId).map((t) => t.id));
+    writeOpenParts(viewId, setFolded(opened, taskId, !folding));
   });
   const openAny = useStable((taskId: string) => {
     const task = nameOf(taskId);

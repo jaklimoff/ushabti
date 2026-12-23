@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import {
   DndContext,
   DragOverlay,
@@ -40,7 +41,7 @@ import {
   type CursorStep,
 } from "@/lib/board";
 import { allowedColumns, seedNote, seedValues, takesCards } from "@/lib/filters";
-import { startsWith } from "@/lib/when";
+import { keptSeeds, startsWith } from "@/lib/when";
 import { isOpenOption } from "@/lib/option-dates";
 import { foldedOf, noFolds, setFolded, subscribeFolded, writeFolded } from "@/lib/fold";
 import { isPhone, notPhone, subscribePhone, swipeStep } from "@/lib/phone";
@@ -549,12 +550,20 @@ export function BoardCanvas({
   );
   /* What a task added to this column carries: the filter's seeds and the
      column's value, which is also how a board grouped by Type names the type. */
-  const sentTo = (column: BoardColumn): Record<string, TaskValue> =>
-    groupProperty && !column.isNone ? { ...seed, [groupProperty.id]: column.value } : { ...seed };
+  const columnValue = (column: BoardColumn): Record<string, TaskValue> =>
+    groupProperty && !column.isNone ? { [groupProperty.id]: column.value } : {};
+  /* Only the seeds the task keeps: a column of Type Story hides Severity, and
+     a seed the server drops would be named and then not be there. */
+  const seedOf = (column: BoardColumn) =>
+    keptSeeds(seed, columnValue(column), data.project.typeBy, data.properties);
+  const sentTo = (column: BoardColumn): Record<string, TaskValue> => ({
+    ...seedOf(column),
+    ...columnValue(column),
+  });
   /* The defaults are the server's to write; the note only says them. */
   const addNoteOf = (column: BoardColumn) =>
     seedNote(
-      seed,
+      seedOf(column),
       data.properties,
       data.members,
       startsWith(data.project.typeBy, sentTo(column), data.properties),
@@ -979,7 +988,7 @@ function AddColumn() {
             placeholder="Column name"
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void commit();
+              if (isEnter(e)) void commit();
               if (e.key === "Escape") {
                 setName("");
                 setAdding(false);

@@ -765,6 +765,45 @@ describe("the colour a panel takes from a card", () => {
     expect(cardAccent(plain, task(), [ADA])).toBeNull();
   });
 
+  it("takes the first colour the card draws, a square before a face in its place", () => {
+    // Assignee comes first in Settings, but a square opens its place.
+    const faceFirst = [STATUS, { ...ASSIGNEE, position: "0" }, PRIORITY];
+    const card = cardItems(
+      readCardView(
+        {
+          rows: {
+            "p-who": { place: "headerL", mode: "avatar" },
+            "p-prio": { place: "headerL", mode: "colour" },
+            _title: { place: "title", mode: "fixed" },
+          },
+        },
+        faceFirst,
+        "p-status",
+      ),
+      faceFirst,
+    );
+    const both = task({ "p-prio": "o-urgent", "p-who": "m-ada" });
+    expect(buildCard(card, both, [ADA]).headerL.map((c) => c.item)).toEqual([
+      "p-prio",
+      "_key",
+      "p-who",
+    ]);
+    expect(cardStripe(card, both, [ADA])).toEqual({ color: "#e0574d", word: "Urgent" });
+  });
+
+  it("reads the places as the card is read: the head before the foot", () => {
+    const card = items({
+      rows: {
+        "p-prio": { place: "footerL", mode: "colour" },
+        "p-who": { place: "headerL", mode: "avatar" },
+        _title: { place: "title", mode: "fixed" },
+      },
+    });
+    expect(cardAccent(card, task({ "p-prio": "o-urgent", "p-who": "m-ada" }), [ADA])).toBe(
+      "#6d5bd0",
+    );
+  });
+
   it("takes no colour from a row that reads as words", () => {
     const words = items({
       rows: {
@@ -773,6 +812,45 @@ describe("the colour a panel takes from a card", () => {
       },
     });
     expect(cardAccent(words, task({ "p-prio": "o-urgent" }), [])).toBeNull();
+  });
+});
+
+describe("a long Text value", () => {
+  const NOTE: PropertyDTO = {
+    id: "p-note",
+    name: "Note",
+    type: "text",
+    position: "w",
+    config: {},
+    options: [],
+  };
+  const withNote = [...PROPERTIES, NOTE];
+  const card = cardItems(
+    readCardView(
+      {
+        rows: {
+          "p-note": { place: "footerL", mode: "text" },
+          _title: { place: "title", mode: "fixed" },
+        },
+      },
+      withNote,
+      "p-status",
+    ),
+    withNote,
+  );
+  const chipOf = (value: string) =>
+    buildCard(card, task({ "p-note": value }), []).footerL.find((c) => c.item === "p-note")!;
+
+  it("is cut with a mark, and its tooltip holds all of it", () => {
+    const long = "The import reads every sub-issue and keeps its order on the board";
+    const chip = chipOf(long);
+    expect(chip.text).toBe(`${long.slice(0, 40).trimEnd()}…`);
+    expect(chip.tip).toBe(`Note · ${long}`);
+  });
+
+  it("is drawn whole when it fits", () => {
+    expect(chipOf("Short").text).toBe("Short");
+    expect(chipOf("x".repeat(40)).text).toBe("x".repeat(40));
   });
 });
 

@@ -445,3 +445,22 @@ export function startsWith(
   const type = typeById ? values[typeById] : null;
   return typeof type === "string" && type !== "" ? defaultsFor(type, properties, values) : {};
 }
+
+/**
+ * The filter's seeds a new task keeps, once the server has written them with
+ * what else it is given and the type's defaults, and dropped what does not
+ * show. The composer sends and names only these, so it never says "sets
+ * Severity High" for a Severity the new task's type hides.
+ */
+export function keptSeeds(
+  seed: Record<string, TaskValue>,
+  given: Record<string, TaskValue>,
+  typeById: string | null,
+  properties: PropertyDTO[],
+): Record<string, TaskValue> {
+  const sent = { ...seed, ...given };
+  const shown = withoutHidden({ ...startsWith(typeById, sent, properties), ...sent }, properties);
+  const kept: Record<string, TaskValue> = {};
+  for (const [id, value] of Object.entries(seed)) if (id in shown) kept[id] = value;
+  return kept;
+}

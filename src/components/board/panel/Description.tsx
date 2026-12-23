@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { LockIcon, PencilIcon } from "@/components/ui/Marks";
@@ -322,7 +323,7 @@ export const Description = memo(function Description({
             else close(value);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            if (isEnter(e) && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               (e.target as HTMLElement).blur();
             }

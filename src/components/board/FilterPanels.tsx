@@ -7,6 +7,7 @@
  * `warm.ts`.
  */
 
+import { isEnter } from "@/lib/enter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   describeRule,
@@ -368,7 +369,7 @@ export function Ask({
               return onBack();
             }
             if (!set && !win) {
-              if (e.key === "Enter") {
+              if (isEnter(e)) {
                 e.preventDefault();
                 commitText();
                 onClose();
@@ -383,7 +384,7 @@ export function Ask({
               e.preventDefault();
               return setAt((n) => step(n, rows.length, -1));
             }
-            if (e.key === "Enter" && rows[at]) {
+            if (isEnter(e) && rows[at]) {
               e.preventDefault();
               if (win) return pickWindow(rows[at].id);
               toggle(rows[at].id);

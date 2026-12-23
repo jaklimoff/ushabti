@@ -243,3 +243,27 @@ test("a tree draws no Children or Parent column, and a loose part names its pare
   /* The filter wrote the lens; turning the tree off wrote nothing more there. */
   expect(after.lens).toEqual(filtered);
 });
+
+test("a part that the filter hides is picked under its open parent, and a fold lets it go", async ({
+  page,
+}, testInfo) => {
+  const { epic } = await twoParentsAndALooseTask(page);
+  await page.reload();
+  await addListView(page, "Epics");
+  await page.getByTestId("card-button").click();
+  await page.getByRole("switch", { name: "Parts under their parent" }).click();
+  await page.getByRole("button", { name: "Close the columns" }).click();
+  await addFilter(page, "Status", "Todo");
+  await page.getByRole("button", { name: `Show the parts of ${epic.key}`, exact: true }).click();
+
+  // Done, so only its open parent draws it, and x picks it all the same.
+  const hidden = listRow(page, "Columns from the Status options");
+  await expect(hidden).toBeVisible();
+  await hidden.focus();
+  await page.keyboard.press("x");
+  await expect(page.getByTestId("pick-count")).toHaveText("1 selected");
+  await page.screenshot({ path: testInfo.outputPath("seen-list-tree-picked.png") });
+
+  await page.getByRole("button", { name: `Fold the parts of ${epic.key}`, exact: true }).click();
+  await expect(page.getByTestId("pick-bar")).toHaveCount(0);
+});

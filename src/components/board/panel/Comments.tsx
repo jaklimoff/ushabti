@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import { memo, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/client";
 import { relativeTime } from "@/lib/board";
@@ -152,7 +153,7 @@ export const Comments = memo(function Comments({
             onKeyDown={(e) => {
               /* The list has the keys while it is open, so Enter picks a
                  name. ⌘ or Ctrl + Enter still sends, which is how a note ends. */
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              if (isEnter(e) && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
                 void send();
               }
@@ -409,7 +410,7 @@ const CommentItem = memo(function CommentItem({
               value={draft}
               onChange={setDraft}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                if (isEnter(e) && (e.metaKey || e.ctrlKey)) {
                   e.preventDefault();
                   update();
                 }
