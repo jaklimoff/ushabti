@@ -1,10 +1,11 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { tasks, taskValues } from "@/db/schema";
+import { properties, propertyOptions, tasks, taskValues } from "@/db/schema";
 import { logActivityIn } from "@/lib/activity";
 import { lockTasks } from "@/lib/hidden";
 import { body, broadcast, clientIdOf, guard, humanOnly, json, route } from "@/lib/api";
-import { columnIdForValue } from "@/lib/board";
+import { drawnColumnId } from "@/lib/board";
+import { isId, lowerId } from "@/lib/ids";
 import { onBoardSaid, readArchiveAsk } from "@/lib/bulk";
 import type { TaskValue } from "@/lib/types";
 import { coerceValue, loadProperty, type PropertyRow } from "@/lib/values";
@@ -22,7 +23,7 @@ type Ctx = { params: Promise<{ projectId: string }> };
  * `taskIds` names the tasks the bar picked. `propertyId` and `value` name a
  * column, and never a column id, because the server has no idea what a column
  * is: a column *is* one value of the property the view groups by, and
- * `columnIdForValue` is the same answer the board itself draws with. It also
+ * `drawnColumnId` is the same answer the board itself draws with. It also
  * answers the column that holds the tasks with no value at all: that one is
  * `value: null`.
  *
@@ -122,15 +123,49 @@ async function namedTasks(projectId: string, ids: string[]): Promise<string[]> {
   return ids;
 }
 
-type Column = { property: PropertyRow; wanted: string };
+type Column = { property: DrawnProperty; wanted: string };
+type DrawnProperty = PropertyRow & {
+  config: { dated?: boolean } | null;
+  options: { id: string; shippedAt: string | null }[];
+};
 
 /** The column the body names: its property, and the column id of its value. */
 async function readColumn(projectId: string, propertyId: string, value: unknown): Promise<Column> {
-  const property = await loadProperty(propertyId);
-  if (property.projectId !== projectId) {
+  const row = await loadProperty(propertyId);
+  if (row.projectId !== projectId) {
     throw new HttpError(400, "That property is not in this project.");
   }
-  return { property, wanted: columnIdForValue(await coerceValue(property, value), property) };
+  /* The board draws a card of a shipped option in the "no value" column, so
+     the options and whether they date are read with the property. */
+  const [config] = await db
+    .select({ config: properties.config })
+    .from(properties)
+    .where(eq(properties.id, row.id))
+    .limit(1);
+  const options = await db
+    .select({ id: propertyOptions.id, shippedAt: propertyOptions.shippedAt })
+    .from(propertyOptions)
+    .where(eq(propertyOptions.propertyId, row.id));
+  const property: DrawnProperty = {
+    ...row,
+    config: (config?.config ?? null) as { dated?: boolean } | null,
+    options,
+  };
+  return { property, wanted: drawnColumnId(await columnValue(row, value), property) };
+}
+
+/**
+ * The value that names a column. A person's column may be somebody who left:
+ * the board keeps their cards under their name, so the archive takes them
+ * there too, and it asks only for an id. `coerceValue` asks for a member,
+ * because a card may not be given to somebody who left.
+ */
+async function columnValue(property: PropertyRow, value: unknown): Promise<TaskValue> {
+  if (property.type !== "person" || value === null || value === undefined || value === "") {
+    return coerceValue(property, value);
+  }
+  if (!isId(value)) throw new HttpError(400, "That person is not on this board.");
+  return lowerId(value);
 }
 
 /** Every live task whose value puts it in the column. */
@@ -151,6 +186,6 @@ async function columnTasks(
     .where(and(eq(tasks.projectId, projectId), isNull(tasks.archivedAt), isNull(tasks.deletedAt)));
 
   return rows
-    .filter((r) => columnIdForValue(r.value as TaskValue, property) === wanted)
+    .filter((r) => drawnColumnId(r.value as TaskValue, property) === wanted)
     .map((r) => r.id);
 }
