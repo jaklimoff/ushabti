@@ -348,6 +348,26 @@ describe("Jumping", () => {
     // n would add there.
     await expect.element(column("In Progress").getByPlaceholder("What needs doing?")).toBeVisible();
   });
+
+  /* From e2e/search-jumps.spec.ts: a view jumped to, then New task there. */
+  test("on a list jumped to, New task opens the list's composer", async () => {
+    const data = newProject();
+    withTask(data, "Write the release notes", { Status: "Todo" });
+    await draw(data);
+
+    await openPalette();
+    await userEvent.keyboard("list");
+    await userEvent.keyboard("{Enter}");
+    await gone(box());
+    await expect.element(byTestId("list-add")).toBeVisible();
+
+    await openPalette();
+    await userEvent.keyboard("new task");
+    await userEvent.keyboard("{Enter}");
+    await gone(box());
+    const input = byTestId("list-view").getByPlaceholder("What needs doing?");
+    await expect.element(input).toHaveFocus();
+  });
 });
 
 describe("The pane for a view and a page", () => {

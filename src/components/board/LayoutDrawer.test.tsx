@@ -285,6 +285,15 @@ describe("The Board section of the Layout drawer", () => {
     await expect.element(slider()).toHaveValue("336");
     await section().getByRole("button", { name: "Reset my width" }).click();
     await expect.poll(() => boardWidthsSent(sent)).toEqual([272]);
+    /* From e2e/board-width.spec.ts, "Reset my width puts 272 back and leaves
+       no lens": the lens sent is the default width alone, which the route
+       deletes ("leaves no row at the default" in `lens-route.test.ts`). */
+    expect(sent("PUT", LENS).at(-1)!.body).toEqual({
+      filters: { rules: [] },
+      sort: null,
+      widths: {},
+      board: { width: 272 },
+    });
     for (const column of openColumns()) expect(widthOf(column)).toBe(272);
     await expect
       .element(section().getByRole("button", { name: "Reset my width" }))

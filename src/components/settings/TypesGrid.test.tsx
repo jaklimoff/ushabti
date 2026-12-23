@@ -12,6 +12,7 @@ import {
   type When,
 } from "@/lib/types";
 import { newProject, propertyOf, renderWithBoard, withTask, type Sent } from "@/test/board";
+import { seen } from "@/test/shots";
 import { PropertiesPanel } from "./PropertiesPanel";
 
 /*
@@ -258,6 +259,33 @@ describe("The types grid", () => {
     await expect.poll(() => sent("PATCH", PROJECT).length).toBe(1);
     expect(sent("PATCH", PROJECT)[0].body).toEqual({ typeBy: null });
     await expect.element(grid()).not.toBeInTheDocument();
+  });
+
+  /* From e2e/types-grid.spec.ts: on a phone the grid scrolls inside the
+     panel, and the page does not. */
+  test("at phone width the grid scrolls inside the panel and the page holds still", async () => {
+    const { data, type } = typed();
+    // Four types are wider than a phone.
+    for (const name of ["Task", "Chore"])
+      type.options.push({ ...type.options[0], id: id(), name, position: `a00000${name}` });
+    await renderWithBoard(<PropertiesPanel />, data, serving(data));
+    await page.viewport(390, 800);
+    try {
+      await expect.element(cell("Priority", "Story")).toBeInTheDocument();
+      const doc = document.documentElement;
+      await expect.poll(() => doc.scrollWidth - doc.clientWidth).toBeLessThanOrEqual(0);
+      const table = grid().getByRole("table").element() as HTMLElement;
+      let box: HTMLElement | null = table;
+      while (box && box.scrollWidth <= box.clientWidth) box = box.parentElement;
+      // Something inside the page is wider than its box, and it scrolls.
+      expect(box).not.toBe(null);
+      expect(box).not.toBe(doc);
+      expect(["auto", "scroll"]).toContain(getComputedStyle(box!).overflowX);
+      // The grid itself, at phone width, for the reviewer.
+      await seen(grid());
+    } finally {
+      await page.viewport(1440, 900);
+    }
   });
 
   test("a member reads the grid and changes nothing", async () => {

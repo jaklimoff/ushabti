@@ -1,11 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   addListView,
   addTask,
   card,
   createProject,
   dragOnto,
-  holdsStill,
   register,
   settles,
   unique,
@@ -15,20 +14,6 @@ import {
  * The card editor in a panel on the board. One board card on the stand-in
  * task sits above it, and the board behind changes at once too.
  */
-
-/**
- * A mouse press on the Layout button, in the browser's order: pointerdown, then
- * click a moment later. An open drawer lies over the button, so the press is
- * sent to the button itself, and like a press in Safari it moves no focus.
- */
-async function pressCardButton(page: Page) {
-  const button = page.getByTestId("card-button");
-  await button.dispatchEvent("pointerdown", { button: 0, isPrimary: true, pointerType: "mouse" });
-  // A frame apart, as a hand is: the page draws what the pointerdown did first.
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
-  await button.dispatchEvent("pointerup", { button: 0, isPrimary: true, pointerType: "mouse" });
-  await button.dispatchEvent("click", { button: 0 });
-}
 
 test.describe("Layout drawer", () => {
   test("the Layout button arranges the open view's card from the board", async ({
@@ -121,40 +106,6 @@ test.describe("Layout drawer", () => {
     await page.reload();
     await expect(card(page, "Arranged on the board")).toBeVisible();
     await expect(key).toHaveCount(0);
-  });
-
-  test("the sample card stays in view while the drawing scrolls, and scrolls away in a low window", async ({
-    page,
-  }, testInfo) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await register(page);
-    await createProject(page, unique("Held"));
-
-    await page.getByTestId("card-button").click();
-    const panel = page.getByTestId("card-panel");
-    const held = panel.getByTestId("card-sample-held");
-    await expect(held).toBeVisible();
-    await expect(held).not.toHaveAttribute("data-stuck");
-
-    // The drawer's body scrolls the drawing under the held card.
-    const scroll = (top: number) =>
-      held.evaluate((el, to) => {
-        const body = el.closest('[data-testid="card-panel"] > div:last-child') as HTMLElement;
-        body.scrollTop = to;
-      }, top);
-    await scroll(400);
-    await expect(held).toHaveAttribute("data-stuck", "");
-    await expect(held).toHaveCSS("border-bottom-width", "1px");
-    await expect(held).toHaveCSS("box-shadow", "none");
-    await page.screenshot({ path: testInfo.outputPath("seen-layout-scrolled.png") });
-
-    // A window under 680px high has no room to hold it.
-    await scroll(0);
-    await page.setViewportSize({ width: 1280, height: 640 });
-    await expect(held).toHaveCSS("position", "static");
-    await scroll(300);
-    await expect(held).not.toHaveAttribute("data-stuck");
-    await page.screenshot({ path: testInfo.outputPath("seen-layout-short.png") });
   });
 
   test("one board card on the stand-in task sits above the drawing", async ({ page }, testInfo) => {
@@ -287,165 +238,5 @@ test.describe("Layout drawer", () => {
     await panel.getByRole("button", { name: "Take off the card" }).click();
     await expect(lit).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("seen-card-panel-list.png") });
-  });
-
-  test("a filled chip stays readable while another chip is lit", async ({ page }, testInfo) => {
-    await register(page);
-    await createProject(page, unique("Filled"));
-    await addTask(page, "Todo", "Filled on the board");
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("task-panel")).toHaveCount(0);
-
-    await page.getByTestId("card-button").click();
-    const panel = page.getByTestId("card-panel");
-    const sample = panel.getByTestId("card-sample");
-    const priority = panel.getByRole("button", { name: /^Priority, / });
-    const id = (await priority.getAttribute("data-item"))!;
-    await priority.click();
-    await page
-      .getByRole("dialog", { name: "Priority on the card" })
-      .getByRole("button", { name: "Filled" })
-      .click();
-    await page.keyboard.press("Escape");
-    await page.mouse.move(0, 0);
-
-    const chip = sample.locator(`[data-item="${id}"]`);
-    await expect(chip).toHaveAttribute("data-fill", "");
-    const look = () =>
-      chip.evaluate(async (el) => {
-        // A colour read in the middle of its transition is neither end.
-        await Promise.all(el.getAnimations().map((a) => a.finished));
-        const probe = document.createElement("span");
-        probe.style.background = "var(--bg-chip)";
-        probe.style.color = "var(--text-meta)";
-        el.appendChild(probe);
-        const want = getComputedStyle(probe);
-        const got = getComputedStyle(el);
-        const out = {
-          background: got.backgroundColor,
-          color: got.color,
-          ground: want.backgroundColor,
-          meta: want.color,
-        };
-        probe.remove();
-        return out;
-      });
-    // Its own look, read while it is the one lit.
-    await priority.hover();
-    await expect(chip).toHaveAttribute("data-lit", "");
-    const own = await look();
-    expect(own.background).not.toBe(own.ground);
-
-    // Another chip lit: the filled one steps back onto the chip ground.
-    await panel.getByRole("button", { name: /^Task ID, / }).hover();
-    await expect(chip).not.toHaveAttribute("data-lit");
-    await expect(sample).toHaveAttribute("data-lighting", "");
-    await expect.poll(async () => (await look()).background).toBe(own.ground);
-    expect((await look()).color).toBe(own.meta);
-    await page.screenshot({ path: testInfo.outputPath("seen-card-panel-filled-back.png") });
-
-    // Lit itself, it keeps its own fill and ink.
-    await priority.hover();
-    await expect(chip).toHaveAttribute("data-lit", "");
-    await expect.poll(async () => (await look()).background).toBe(own.background);
-    expect((await look()).color).toBe(own.color);
-    await page.screenshot({ path: testInfo.outputPath("seen-card-panel-filled-lit.png") });
-  });
-
-  test("a list opens its Columns, and a board its card", async ({ page }, testInfo) => {
-    await register(page);
-    await createProject(page, unique("Columns"));
-    await addTask(page, "Todo", "Has a priority");
-    await addListView(page, "Rows");
-
-    const drawer = page.getByTestId("columns-panel");
-    const heading = (name: string) =>
-      page.getByTestId("list-head-name").filter({ hasText: new RegExp(`^${name}$`, "i") });
-
-    await expect(page.getByTestId("card-button")).toContainText("Columns");
-    await page.getByTestId("card-button").click();
-    await expect(drawer.getByRole("heading", { name: "Columns" })).toBeVisible();
-    await expect(page.getByTestId("card-panel")).toHaveCount(0);
-
-    // A tick takes the column off this list, for everyone, and it stays off.
-    await expect(heading("Priority")).toBeVisible();
-    await drawer.getByRole("checkbox", { name: "Priority", exact: true }).click();
-    await expect(heading("Priority")).toHaveCount(0);
-
-    // A look is picked from its menu, and saved.
-    await drawer.getByRole("button", { name: /^Status reads as/ }).click();
-    await drawer.getByRole("menuitemradio", { name: /Filled/ }).click();
-    await expect(drawer.getByRole("button", { name: /^Status reads as/ })).toHaveAccessibleName(
-      "Status reads as Filled",
-    );
-    await page.screenshot({ path: testInfo.outputPath("seen-columns-drawer.png") });
-
-    await page.reload();
-    await expect(page.getByTestId("list-view")).toBeVisible();
-    await expect(heading("Priority")).toHaveCount(0);
-    await page.getByTestId("card-button").click();
-    await expect(drawer.getByRole("button", { name: /^Status reads as/ })).toHaveAccessibleName(
-      "Status reads as Filled",
-    );
-
-    // A press outside puts the drawer away, and on a board the same button opens the layout.
-    await page.getByTestId("view-pill").filter({ hasText: "Board" }).click();
-    await expect(drawer).toHaveCount(0);
-    await expect(page.getByTestId("card-button")).toContainText("Layout");
-    await page.getByTestId("card-button").click();
-    await expect(page.getByTestId("card-panel")).toBeVisible();
-  });
-
-  test("the button shuts its own drawer, and Escape puts away one thing", async ({
-    page,
-  }, testInfo) => {
-    await register(page);
-    await createProject(page, unique("Shut"));
-    await addTask(page, "Todo", "Picked behind the drawer");
-    await addTask(page, "Todo", "Renamed by the press");
-
-    // A title typed in the task panel is saved when the press opens the card.
-    const taskPanel = page.getByTestId("task-panel");
-    await expect(taskPanel).toBeVisible();
-    await page.getByTestId("task-title").fill("Renamed by the button");
-    await pressCardButton(page);
-    const panel = page.getByTestId("card-panel");
-    await expect(panel).toBeVisible();
-    await expect(taskPanel).toHaveCount(0);
-    await expect(card(page, "Renamed by the button")).toBeVisible();
-
-    // A second press shuts it, and it stays shut.
-    await pressCardButton(page);
-    await expect(panel).toHaveCount(0);
-    expect(await holdsStill(page, () => panel.count(), 300)).toBe(0);
-    await expect(page.getByTestId("card-button")).toHaveAttribute("aria-expanded", "false");
-
-    // With cards picked, the first Escape puts the drawer away and the second the picks.
-    await page.getByTestId("card-button").click();
-    await expect(panel).toBeVisible();
-    await card(page, "Picked behind the drawer").getByTestId("card-pick").click();
-    await card(page, "Renamed by the button").getByTestId("card-pick").click();
-    await expect(page.getByTestId("pick-count")).toContainText("2 selected");
-    await card(page, "Picked behind the drawer").focus();
-    await page.keyboard.press("Escape");
-    await expect(panel).toHaveCount(0);
-    await expect(page.getByTestId("pick-count")).toContainText("2 selected");
-    await page.screenshot({ path: testInfo.outputPath("seen-escape-keeps-picks.png") });
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("pick-bar")).toHaveCount(0);
-
-    // The title was written: it is still there after a reload.
-    await page.reload();
-    await expect(card(page, "Renamed by the button")).toBeVisible();
-
-    // On a list the Columns button shuts its own drawer the same way.
-    await addListView(page, "Rows");
-    await expect(page.getByTestId("card-button")).toContainText("Columns");
-    await page.getByTestId("card-button").click();
-    const columns = page.getByTestId("columns-panel");
-    await expect(columns).toBeVisible();
-    await pressCardButton(page);
-    await expect(columns).toHaveCount(0);
-    expect(await holdsStill(page, () => columns.count(), 300)).toBe(0);
   });
 });

@@ -229,3 +229,29 @@ describe("What a task is part of", () => {
     expect(await partsOf(epic.id)).toEqual({ done: 4, total: 5 });
   });
 });
+
+describe("A Links field", () => {
+  /* The server's half of e2e/link-edit.spec.ts, which read the field again
+     after a reload: a link edited in place is kept where it sits. What the
+     panel sends is `Links.test.tsx`. */
+  it("keeps a link edited in place at its place, across a read", async () => {
+    const me = await person("Links kept");
+    const p = await project(me);
+    const r = api(me);
+    await ok(r.post(`/api/projects/${p.id}/properties`, { name: "Pull requests", type: "link" }));
+    const made = await task(me, p.id, "Ship the cart");
+    const links = ((await board(me, p.id)) as Board).properties.find(
+      (x) => x.name === "Pull requests",
+    )!;
+    const url = `/api/tasks/${made.id}/values/${links.id}`;
+    const typo = "https://github.com/acme/shop/pull/21";
+    const issue = "https://github.com/acme/shop/issues/7";
+    const pr = "https://github.com/acme/shop/pull/12";
+    await ok(r.put(url, { value: [typo, issue] }));
+    await ok(r.put(url, { value: [pr, issue] }));
+    const read = (await board(me, p.id)) as {
+      tasks: { id: string; values: Record<string, unknown> }[];
+    };
+    expect(read.tasks.find((t) => t.id === made.id)!.values[links.id]).toEqual([pr, issue]);
+  });
+});

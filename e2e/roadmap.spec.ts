@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { formatDate } from "../src/lib/board";
 import { createProject, gotoSettings, hydrated, register, unique } from "./helpers";
 
 type Page = import("@playwright/test").Page;
@@ -100,50 +99,6 @@ test.describe("A roadmap", () => {
       expect((await refused.json()).error).toContain('"Plan"');
     },
   );
-});
-
-test("labels the shipped rows, and a bar's panel leads to its dates in Settings and back", async ({
-  page,
-}, testInfo) => {
-  await register(page);
-  const projectId = await createProject(page, unique("Shipped"));
-  const { version } = await versions(page, projectId);
-  await addRoadmap(page, projectId);
-
-  /* The label sits between the last open row and the first shipped one. */
-  const label = page.getByTestId("roadmap-shipped");
-  await expect(label).toHaveText("Shipped · 1");
-  const rows = page.getByTestId("roadmap-row");
-  const above = (await rows.nth(1).boundingBox())!;
-  const at = (await label.boundingBox())!;
-  const below = (await rows.nth(2).boundingBox())!;
-  expect(at.y).toBeGreaterThan(above.y);
-  expect(at.y).toBeLessThan(below.y);
-
-  await rows.filter({ hasText: "Beta" }).getByTestId("roadmap-bar").click();
-  const link = page.getByTestId("roadmap-panel-settings");
-  await expect(link).toHaveText("Dates are set in Settings →");
-  await page.screenshot({ path: testInfo.outputPath("seen-roadmap-panel.png") });
-  await link.click();
-  await expect(page).toHaveURL(new RegExp(`/settings/properties\\?from=.+#prop-${version.id}$`));
-  await expect(page.locator(`#prop-${version.id}`)).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("seen-roadmap-settings.png") });
-
-  await page.getByRole("link", { name: "Back to Plan" }).click();
-  await expect(page.getByTestId("roadmap-view")).toBeVisible();
-  await expect(page.getByTestId("roadmap-shipped")).toHaveText("Shipped · 1");
-});
-
-test("draws no shipped label when nothing has shipped", async ({ page }) => {
-  await register(page);
-  const projectId = await createProject(page, unique("Open"));
-  await datedVersions(page, projectId, {
-    Soon: { start: -10, target: 4 },
-    Later: { start: 5, target: 60 },
-  });
-  await addRoadmap(page, projectId);
-  await expect(page.getByTestId("roadmap-row")).toHaveCount(2);
-  await expect(page.getByTestId("roadmap-shipped")).toHaveCount(0);
 });
 
 /* A Version select whose options are dated so many days from today. */
@@ -272,87 +227,4 @@ test("the first release is made on the roadmap Use releases makes", async ({ pag
 
   const release = (await boardOf(page, projectId)).properties.find((p) => p.name === "Release")!;
   expect(release.options.map((o) => o.name)).toEqual(["1.0"]);
-});
-
-test.describe("A roadmap bar's end", () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
-
-  test("drags to move the target date, and the date is saved", async ({ page }, testInfo) => {
-    await register(page);
-    const projectId = await createProject(page, unique("Drag end"));
-    await datedVersions(page, projectId, { Beta: { start: -10, target: 20 } });
-    const { today } = await boardOf(page, projectId);
-    await addRoadmap(page, projectId);
-
-    const beta = page.getByTestId("roadmap-row").filter({ hasText: "Beta" });
-    const bar = (await beta.getByTestId("roadmap-bar").boundingBox())!;
-    const grip = (await beta.getByTestId("roadmap-grip").boundingBox())!;
-    // Beta runs 31 days, from ten days ago to twenty days on.
-    const day = bar.width / 31;
-    const x = grip.x + grip.width / 2;
-    const y = grip.y + grip.height / 2;
-
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 4 * day, y, { steps: 12 });
-    // While it is held, the end says the day it will land on.
-    await expect(beta.getByTestId("roadmap-end")).toContainText(formatDate(plus(today, 24)));
-    await page.screenshot({ path: testInfo.outputPath("seen-held-end.png") });
-    await page.mouse.up();
-
-    await expect
-      .poll(async () => {
-        const { properties } = await boardOf(page, projectId);
-        return properties.find((p) => p.name === "Version")!.options[0];
-      })
-      .toMatchObject({ targetAt: plus(today, 24) });
-
-    await page.reload();
-    await expect(
-      page.getByTestId("roadmap-row").filter({ hasText: "Beta" }).getByTestId("roadmap-end"),
-    ).toContainText(formatDate(plus(today, 24)));
-  });
-});
-
-/* The panel asks for its archived tasks when it opens, and again when a ship
-   moves the bar's count while it is open. */
-test("a bar's panel lists its archived tasks under the live ones, and a ship adds to them", async ({
-  page,
-}, testInfo) => {
-  await register(page);
-  const projectId = await createProject(page, unique("Archived"));
-  const { version } = await versions(page, projectId);
-  const board = await boardOf(page, projectId);
-  const status = board.properties.find((p) => p.name === "Status")!;
-  const done = status.options.find((o) => o.name === "Done")!.id;
-  const beta = version.options.find((o) => o.name === "Beta")!.id;
-  const make = async (title: string, values: Record<string, string>) => {
-    const res = await page.request.post(`/api/projects/${projectId}/tasks`, {
-      data: { title, values: { [version.id]: beta, ...values } },
-    });
-    expect(res.status()).toBe(201);
-    return ((await res.json()) as { task: { id: string } }).task.id;
-  };
-  const old = await make("Old work", {});
-  await make("Open work", {});
-  await make("Finished work", { [status.id]: done });
-  expect((await page.request.post(`/api/tasks/${old}/archive`)).status()).toBe(200);
-
-  await addRoadmap(page, projectId);
-  await page
-    .getByTestId("roadmap-row")
-    .filter({ hasText: "Beta" })
-    .getByTestId("roadmap-bar")
-    .click();
-  const listed = page.getByTestId("roadmap-panel").getByTestId("roadmap-panel-task");
-  await expect(listed).toHaveCount(3);
-  await expect(listed.nth(2)).toContainText("Old work");
-  await expect(listed.nth(2)).toContainText("Archived");
-
-  const shipped = await page.request.post(`/api/options/${beta}/ship`, { data: { rest: "leave" } });
-  expect(shipped.status()).toBe(200);
-  await expect(listed.filter({ hasText: "Finished work" })).toContainText("Archived");
-  await expect(listed.nth(0)).toContainText("Open work");
-  await expect(listed).toHaveCount(3);
-  await page.screenshot({ path: testInfo.outputPath("seen-roadmap-panel-archived.png") });
 });

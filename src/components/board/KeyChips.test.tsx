@@ -160,6 +160,19 @@ describe("A task key as a chip", () => {
     expect(liveValue("live-editor").split("\n")[0]).toBe("Related: TST-21");
   });
 
+  /* From e2e/key-chips.spec.ts: hover rings it in the accent. */
+  test("a hover rings the chip in the accent", async () => {
+    await draw();
+    await chipsDrawn("live-editor");
+    const over = chipOf("live-editor", "TST-3");
+    expect(getComputedStyle(over).boxShadow).not.toMatch(/rgba\(63, 176, 200, 0\.55\)/);
+    await userEvent.hover(over);
+    await expect
+      .poll(() => getComputedStyle(over).boxShadow)
+      .toMatch(/rgba\(63, 176, 200, 0\.55\)/);
+    await expect.poll(bubble).not.toBe(null);
+  });
+
   test("Open of the bubble on a chip opens the task", async () => {
     await draw();
     await chipsDrawn("live-editor");
