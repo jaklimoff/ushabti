@@ -1,4 +1,4 @@
-import { fail, guard } from "@/lib/api";
+import { fail, guard, lowerParams } from "@/lib/api";
 import { markListening } from "@/lib/agents";
 import { kickAskMail } from "@/lib/ask-sender";
 import { lookForWebhooks } from "@/lib/webhooks";
@@ -50,7 +50,7 @@ type Ctx = { params: Promise<{ projectId: string }> };
 export async function GET(req: Request, ctx: Ctx) {
   /* A server that is stopping sends the browser to the next one. */
   if (isStopping()) return fail(503, "The server is restarting.");
-  const { projectId } = await ctx.params;
+  const { projectId } = await lowerParams(ctx).params;
   let tokenId: string | undefined;
   let userId = "";
   /* An EventSource cannot set a header, so the tab names itself here. */

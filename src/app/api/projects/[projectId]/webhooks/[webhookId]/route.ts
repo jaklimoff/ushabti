@@ -4,7 +4,7 @@ import { webhooks } from "@/db/schema";
 import { body, guard, json, adminOnly, route, signedInOnly } from "@/lib/api";
 import { HttpError } from "@/lib/auth";
 import { kickSender, mintSecret, queueTest, webhookProjectId, webhookUrl } from "@/lib/webhooks";
-import { readKinds } from "@/lib/webhook-delivery";
+import { kindsRefusal, readKinds } from "@/lib/webhook-delivery";
 
 type Ctx = { params: Promise<{ projectId: string; webhookId: string }> };
 
@@ -43,6 +43,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   const patch: Record<string, unknown> = {};
 
   if (input.url !== undefined) patch.url = webhookUrl(input.url);
+  const refused = kindsRefusal(input.kinds);
+  if (refused) throw new HttpError(400, refused);
   if (input.kinds !== undefined) patch.kinds = readKinds(input.kinds);
   if (input.active !== undefined) {
     if (typeof input.active !== "boolean") throw new HttpError(400, "On or off, nothing else.");

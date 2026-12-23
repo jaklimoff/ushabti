@@ -29,6 +29,7 @@ import { personName, personOf } from "./people";
 import { taskOf } from "./related";
 import { linksOf } from "./web-links";
 import { carriesDates, optionStarts, splitShipped } from "./option-dates";
+import { cutText } from "./cut-text";
 
 /**
  * A filter is a rule about one property. Nothing here names Status, Priority or
@@ -628,7 +629,7 @@ export function readFilters(raw: unknown, properties: PropertyDTO[]): ViewFilter
       built = {
         propertyId: property.id,
         op: raw.op,
-        text: typeof raw.text === "string" ? raw.text.slice(0, 200) : "",
+        text: typeof raw.text === "string" ? cutText(raw.text, 200) : "",
       };
     }
 

@@ -1,7 +1,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { projectMembers } from "@/db/schema";
-import { body, guard, humanOnly, json, readId, route } from "@/lib/api";
+import { body, guard, humanOnly, json, landedAt, readId, route } from "@/lib/api";
 import { lockList } from "@/lib/membership";
 import { byPos } from "@/lib/order";
 import { rankBetween } from "@/lib/rank";
@@ -30,7 +30,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
       .from(projectMembers)
       .where(and(eq(projectMembers.userId, user.id), ne(projectMembers.projectId, projectId)))
       .orderBy(byPos(projectMembers.position));
-    const index = afterId ? siblings.findIndex((s) => s.id === afterId) : -1;
+    const index = landedAt(siblings, afterId, "project");
     const before = index >= 0 ? siblings[index].position : null;
     const after = siblings[index + 1]?.position ?? null;
     await tx

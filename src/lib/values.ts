@@ -9,6 +9,7 @@ import { DAY_RANGE_SAID, inDayRange } from "./day-range";
 import type { PropertyType, TaskValue } from "./types";
 import { LinkError, readLinks } from "./web-links";
 import { hasOptions, isSelect } from "./types";
+import { cutText } from "./cut-text";
 
 export type PropertyRow = {
   id: string;
@@ -78,7 +79,14 @@ export async function coerceValue(
       return userId;
     }
     case "number": {
-      const n = typeof raw === "number" ? raw : Number(raw);
+      /* `Number` reads a blank, a boolean and an empty list as a number, so
+         only a number or a string with digits in it is one. */
+      const n =
+        typeof raw === "number"
+          ? raw
+          : typeof raw === "string" && raw.trim() !== ""
+            ? Number(raw)
+            : NaN;
       if (!Number.isFinite(n)) throw new HttpError(400, `${prop.name} needs a number.`);
       return n;
     }
@@ -95,7 +103,7 @@ export async function coerceValue(
     }
     case "text": {
       if (typeof raw !== "string") throw new HttpError(400, `${prop.name} needs text.`);
-      return raw.slice(0, 2000);
+      return cutText(raw, 2000);
     }
     case "link": {
       if (Array.isArray(raw)) tooMany(prop, raw);

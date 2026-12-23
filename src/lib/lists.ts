@@ -23,6 +23,7 @@ import type {
   TaskDTO,
   ViewFilters,
 } from "./types";
+import { cutText } from "./cut-text";
 
 /**
  * A list: one person's tasks from several projects, picked by rules.
@@ -283,7 +284,7 @@ export const NAME_MAX = 80;
  * picked. It is cut rather than refused, since nobody typed it.
  */
 export function namedAfter(projects: string[]): string {
-  return projects.join(" · ").slice(0, NAME_MAX).trim();
+  return cutText(projects.join(" · "), NAME_MAX).trim();
 }
 
 /**

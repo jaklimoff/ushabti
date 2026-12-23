@@ -8,6 +8,7 @@ import {
   ATTACHMENTS_OFF,
   IMAGE_HEAD_BYTES,
   imageSize,
+  sideTooLong,
   SIZED_IMAGES,
 } from "@/lib/attachments";
 import { touchTasks } from "@/lib/queries";
@@ -46,6 +47,8 @@ export const POST = route<Ctx>(async (req, ctx) => {
   if (SIZED_IMAGES.includes(row.mime)) {
     const read = imageSize(row.mime, await readHead(row.key, IMAGE_HEAD_BYTES));
     if (!read) throw new HttpError(422, `The file is not a ${row.mime} image.`);
+    if (sideTooLong(read))
+      throw new HttpError(400, "The image says it is larger than any image can be.");
     size = read;
   }
 

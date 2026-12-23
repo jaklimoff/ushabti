@@ -12,6 +12,7 @@ import {
   mayOnly,
   route,
   str,
+  landedAt,
 } from "@/lib/api";
 import { filtersTooBig, groupsAnew, readFilters, startsOnCurrent } from "@/lib/filters";
 import { readNested, readStartFolded } from "@/lib/fold";
@@ -225,7 +226,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
         .from(views)
         .where(and(eq(views.projectId, projectId), ne(views.id, viewId)))
         .orderBy(byPos(views.position));
-      const index = input.afterId ? siblings.findIndex((s) => s.id === input.afterId) : -1;
+      const index = landedAt(siblings, input.afterId, "view");
       const before = index >= 0 ? siblings[index].position : null;
       const after = siblings[index + 1]?.position ?? null;
       await tx

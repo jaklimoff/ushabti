@@ -1,8 +1,9 @@
 import { db } from "@/db";
+import { HttpError } from "@/lib/auth";
 import { webhooks } from "@/db/schema";
 import { body, guard, json, adminOnly, route, signedInOnly } from "@/lib/api";
 import { loadWebhooks, mintSecret, webhookUrl } from "@/lib/webhooks";
-import { readKinds } from "@/lib/webhook-delivery";
+import { kindsRefusal, readKinds } from "@/lib/webhook-delivery";
 
 type Ctx = { params: Promise<{ projectId: string }> };
 
@@ -36,6 +37,8 @@ export const POST = route<Ctx>(async (req, ctx) => {
   signedInOnly(user);
 
   const input = await body<{ url?: string; kinds?: unknown }>(req);
+  const refused = kindsRefusal(input.kinds);
+  if (refused) throw new HttpError(400, refused);
   const url = webhookUrl(input.url);
   const minted = mintSecret();
 

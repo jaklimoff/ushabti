@@ -39,6 +39,7 @@ import type {
 } from "./types";
 import { log } from "./log";
 import { LOOK_EVERY_MS } from "./ask-sender";
+import { cutText } from "./cut-text";
 
 /**
  * The webhooks of a project, and the sender that rings them.
@@ -549,9 +550,9 @@ function reasonOf(err: unknown): string {
     const code =
       (err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code;
     if (code) return code;
-    return err.message.slice(0, 200);
+    return cutText(err.message, 200);
   }
-  return String(err).slice(0, 200);
+  return cutText(String(err), 200);
 }
 
 /* ------------------------------------------------------------------ */

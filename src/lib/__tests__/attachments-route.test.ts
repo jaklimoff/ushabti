@@ -301,6 +301,16 @@ describe("POST /api/attachments/{id}/ready", () => {
     expect(fake.rows.get(ID)!.readyAt).toBeNull();
   });
 
+  it("refuses with 400 a PNG claiming a width of 4000000000", async () => {
+    seed();
+    fake.head = { size: 33, mime: "image/png" };
+    const huge = PNG.slice();
+    new DataView(huge.buffer).setUint32(16, 4_000_000_000);
+    fake.bytes = huge;
+    expect((await ready()).status).toBe(400);
+    expect(fake.rows.get(ID)!.readyAt).toBeNull();
+  });
+
   it("is the uploader's to say", async () => {
     seed();
     fake.head = { size: 33, mime: "image/png" };

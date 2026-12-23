@@ -6,6 +6,7 @@ import {
   joinRows,
   newCount,
   plainOf,
+  unbold,
   shortAgo,
   waitedFor,
   whyOf,
@@ -20,6 +21,32 @@ describe("an excerpt", () => {
       "Plan bold and it and code a link",
     );
     expect(plainOf("keep snake_case_words and 2*3*4")).toBe("keep snake_case_words and 2*3*4");
+  });
+
+  it("takes bold off as the old pattern did, on every short mix of marks", () => {
+    const old = (text: string) => text.replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2");
+    const letters = ["*", "_", "a", " ", "\n"];
+    let seed = 7;
+    const next = () => (seed = (seed * 48271) % 2147483647);
+    for (let n = 0; n < 5000; n++) {
+      let text = "";
+      for (let k = next() % 12; k > 0; k--) text += letters[next() % letters.length];
+      expect(unbold(text)).toBe(old(text));
+    }
+    expect(unbold("a **bold** and __this__ too")).toBe("a bold and this too");
+  });
+
+  it("keeps the words of a link whose URL holds parens", () => {
+    expect(plainOf("see [Bar](https://en.wikipedia.org/wiki/Foo_(bar)) here")).toBe("see Bar here");
+  });
+
+  it("takes linear time on 48 KB of unclosed **", () => {
+    for (const unit of ["**a ", "**", "__a ", "** ", "[", "<a", "[a](", "[a](("]) {
+      const text = unit.repeat(Math.ceil(48_000 / unit.length));
+      const started = performance.now();
+      plainOf(text);
+      expect(performance.now() - started).toBeLessThan(50);
+    }
   });
 
   it("starts at the line that names the reader, and is cut with an ellipsis", () => {
