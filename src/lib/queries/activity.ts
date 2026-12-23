@@ -1,6 +1,6 @@
 import "server-only";
 import { byPos } from "@/lib/order";
-import { and, asc, eq, gt, gte, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activity,
@@ -97,11 +97,15 @@ export async function loadActivityFeed(
  */
 export async function taskProjectId(taskId: string): Promise<string | null> {
   readId(taskId, "task");
-  const [row] = await db
-    .select({ projectId: tasks.projectId })
-    .from(tasks)
-    .where(and(eq(tasks.id, taskId), isNull(tasks.deletedAt)))
-    .limit(1);
+  return projectOfRow(tasks, and(eq(tasks.id, taskId), isNull(tasks.deletedAt)));
+}
+
+/* The project of the one row this finds, or null. */
+async function projectOfRow(
+  table: typeof tasks | typeof properties | typeof views,
+  where: SQL | undefined,
+): Promise<string | null> {
+  const [row] = await db.select({ projectId: table.projectId }).from(table).where(where).limit(1);
   return row?.projectId ?? null;
 }
 
@@ -115,22 +119,12 @@ export async function taskProjectId(taskId: string): Promise<string | null> {
  */
 export async function taskProjectIdEvenDeleted(taskId: string): Promise<string | null> {
   readId(taskId, "task");
-  const [row] = await db
-    .select({ projectId: tasks.projectId })
-    .from(tasks)
-    .where(eq(tasks.id, taskId))
-    .limit(1);
-  return row?.projectId ?? null;
+  return projectOfRow(tasks, eq(tasks.id, taskId));
 }
 
 export async function propertyProjectId(propertyId: string): Promise<string | null> {
   readId(propertyId, "property");
-  const [row] = await db
-    .select({ projectId: properties.projectId })
-    .from(properties)
-    .where(eq(properties.id, propertyId))
-    .limit(1);
-  return row?.projectId ?? null;
+  return projectOfRow(properties, eq(properties.id, propertyId));
 }
 
 /**
@@ -207,12 +201,7 @@ export async function groupPropertyId(
 
 export async function viewProjectId(viewId: string): Promise<string | null> {
   readId(viewId, "view");
-  const [row] = await db
-    .select({ projectId: views.projectId })
-    .from(views)
-    .where(eq(views.id, viewId))
-    .limit(1);
-  return row?.projectId ?? null;
+  return projectOfRow(views, eq(views.id, viewId));
 }
 
 export async function checklistTaskId(itemId: string): Promise<string | null> {

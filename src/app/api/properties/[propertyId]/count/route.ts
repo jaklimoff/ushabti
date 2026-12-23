@@ -2,10 +2,11 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { tasks, taskValues } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import { guard, json, route } from "@/lib/api";
-import { countPropertyValues, loadRawProperties, propertyProjectId } from "@/lib/queries";
-import type { TaskValue } from "@/lib/types";
+import { json, route } from "@/lib/api";
+import { countPropertyValues, loadRawProperties } from "@/lib/queries";
 import { readWhen, ruleDrops } from "@/lib/when";
+import { openProperty } from "@/lib/open-route";
+import { valuesByTask } from "@/lib/values-by-task";
 
 type Ctx = { params: Promise<{ propertyId: string }> };
 
@@ -27,9 +28,7 @@ type Ctx = { params: Promise<{ propertyId: string }> };
  */
 export const GET = route<Ctx>(async (req, ctx) => {
   const { propertyId } = await ctx.params;
-  const projectId = await propertyProjectId(propertyId);
-  if (!projectId) throw new HttpError(404, "Property not found.");
-  await guard(projectId);
+  const { projectId } = await openProperty(propertyId);
 
   const raw = new URL(req.url).searchParams.get("when");
   if (raw === null) return json({ values: await countPropertyValues(propertyId) });
@@ -53,12 +52,6 @@ export const GET = route<Ctx>(async (req, ctx) => {
     .from(taskValues)
     .innerJoin(tasks, eq(tasks.id, taskValues.taskId))
     .where(and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt)));
-  const byTask = new Map<string, Record<string, TaskValue>>();
-  for (const row of rows) {
-    const values = byTask.get(row.taskId) ?? {};
-    values[row.propertyId] = row.value as TaskValue;
-    byTask.set(row.taskId, values);
-  }
-  const tasksOf = [...byTask.values()].map((values) => ({ values }));
+  const tasksOf = [...valuesByTask(rows).values()].map((values) => ({ values }));
   return json(ruleDrops(tasksOf, properties, propertyId, when));
 });

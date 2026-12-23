@@ -2,12 +2,12 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { tasks, taskValues } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import { broadcast, clientIdOf, guard, json, route } from "@/lib/api";
+import { broadcast, clientIdOf, json, route } from "@/lib/api";
 import { logActivityIn } from "@/lib/activity";
 import { lockTasks } from "@/lib/hidden";
-import { taskProjectId } from "@/lib/queries";
 import { changeLine, loadProperty } from "@/lib/values";
 import type { TaskValue } from "@/lib/types";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string; propertyId: string; pointedId: string }> };
 
@@ -20,9 +20,7 @@ type Ctx = { params: Promise<{ taskId: string; propertyId: string; pointedId: st
  */
 export const DELETE = route<Ctx>(async (req, ctx) => {
   const { taskId, propertyId, pointedId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openTask(taskId);
 
   const prop = await loadProperty(propertyId);
   if (prop.projectId !== projectId) {

@@ -2,7 +2,14 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { and, asc, eq, isNull, lt, ne, not, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { agentRunLog, agentRuns, agentTokens, projectMembers, users } from "@/db/schema";
+import {
+  agentRunLog,
+  agentRuns,
+  agentTokens,
+  personalTokens,
+  projectMembers,
+  users,
+} from "@/db/schema";
 import { HttpError } from "./auth";
 import type { Tx } from "./queries";
 import { readAgentActs } from "./roles";
@@ -89,7 +96,7 @@ export async function holderOfToken(token: string): Promise<TokenHolder | null> 
   if (!row || row.kind !== "agent") return null;
   /* The read already says when it was last used, so a fresh one costs no
      second round trip. */
-  if (isStale(row.lastUsedAt)) await touch(row.tokenId);
+  await touchLastUsed(agentTokens, row);
   return {
     id: row.id,
     name: row.name,
@@ -102,25 +109,23 @@ export async function holderOfToken(token: string): Promise<TokenHolder | null> 
 
 /**
  * "Last used" only has to be right to the minute. Writing it on every call
- * would put one extra write in front of every agent request.
+ * would put one extra write in front of every request a token carries.
  */
 const TOUCH_AFTER_MS = 60_000;
 
-function isStale(lastUsedAt: Date | null): boolean {
-  return !lastUsedAt || Date.now() - lastUsedAt.getTime() >= TOUCH_AFTER_MS;
-}
-
-async function touch(tokenId: string): Promise<void> {
+/** Stamps a token's "last used", for an agent's token and a person's alike. */
+export async function touchLastUsed(
+  table: typeof agentTokens | typeof personalTokens,
+  row: { tokenId: string; lastUsedAt: Date | null },
+): Promise<void> {
+  if (row.lastUsedAt && Date.now() - row.lastUsedAt.getTime() < TOUCH_AFTER_MS) return;
   const stale = new Date(Date.now() - TOUCH_AFTER_MS);
   try {
     await db
-      .update(agentTokens)
+      .update(table)
       .set({ lastUsedAt: new Date() })
       .where(
-        and(
-          eq(agentTokens.id, tokenId),
-          or(isNull(agentTokens.lastUsedAt), lt(agentTokens.lastUsedAt, stale)),
-        ),
+        and(eq(table.id, row.tokenId), or(isNull(table.lastUsedAt), lt(table.lastUsedAt, stale))),
       );
   } catch {
     // A missed timestamp must never fail the request that carried the token.

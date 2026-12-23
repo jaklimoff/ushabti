@@ -1,10 +1,9 @@
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { tasks } from "@/db/schema";
-import { HttpError } from "@/lib/auth";
-import { broadcast, clientIdOf, guard, json, mayOnly, route } from "@/lib/api";
+import { broadcast, clientIdOf, json, mayOnly, route } from "@/lib/api";
 import { logActivityIn } from "@/lib/activity";
-import { taskProjectId } from "@/lib/queries";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -26,9 +25,7 @@ type Ctx = { params: Promise<{ taskId: string }> };
  */
 export const POST = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user, membership } = await guard(projectId);
+  const { projectId, user, membership } = await openTask(taskId);
   mayOnly(user, membership, "archive");
 
   const ring = await db.transaction(async (tx) => {
@@ -52,9 +49,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
 
 export const DELETE = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user, membership } = await guard(projectId);
+  const { projectId, user, membership } = await openTask(taskId);
   mayOnly(user, membership, "archive");
 
   /* The task keeps its rank, so it comes back where it was. */

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { smtpReceiver, type SmtpReceiver } from "./smtp";
-import { inviteMail, mailConfig, mailIsOn, needsTls, resetMail, sendMail } from "@/lib/mail";
+import { inviteMail, mailConfig, needsTls, resetMail, sendMail } from "@/lib/mail";
 
 /**
  * Mail is the environment's to switch on, and a send never throws.
@@ -13,7 +13,6 @@ describe("mailConfig", () => {
   it("is off and silent with neither variable, as the board was before mail", () => {
     expect(mailConfig({})).toEqual({ on: false, why: null });
     expect(mailConfig({ SMTP_URL: " ", MAIL_FROM: "" })).toEqual({ on: false, why: null });
-    expect(mailIsOn({})).toBe(false);
   });
 
   it("stays off and says why when SMTP_URL has no MAIL_FROM", () => {
@@ -37,7 +36,6 @@ describe("mailConfig", () => {
       url: "smtp://127.0.0.1:2525",
       from: "Ushabti <board@example.com>",
     });
-    expect(mailIsOn(env)).toBe(true);
   });
 });
 

@@ -5,8 +5,8 @@ import { batches } from "./batches";
 import { logActivityIn, type ActivityEntry, type Ring } from "./activity";
 import { loadProperties, type Tx } from "./queries";
 import { lockTasks } from "./task-locks";
-import type { TaskValue } from "./types";
 import { hidBy, missedWhenHidden, withoutHidden } from "./when";
+import { valuesByTask } from "./values-by-task";
 
 /* Every caller that drops what it hides locks first, so the lock is reached
    from here too. */
@@ -67,12 +67,7 @@ export async function dropHidden(
     })
     .from(taskValues)
     .where(inArray(taskValues.taskId, ids));
-  const byTask = new Map<string, Record<string, TaskValue>>();
-  for (const row of rows) {
-    const values = byTask.get(row.taskId) ?? {};
-    values[row.propertyId] = row.value as TaskValue;
-    byTask.set(row.taskId, values);
-  }
+  const byTask = valuesByTask(rows);
 
   const dropped: Dropped[] = [];
   const entries: ActivityEntry[] = [];

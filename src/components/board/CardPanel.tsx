@@ -11,15 +11,10 @@ import {
   BOARD_WIDTH_STEP,
 } from "@/lib/board-width";
 import { drawsCards } from "@/lib/types";
+import { namesSaid } from "@/lib/names-said";
 import { isTyping } from "./keys";
 import { useBoard, useBoardActions } from "./store";
 import styles from "./panel.module.css";
-
-/** "A", "A and B", "A, B and C". */
-function namesSaid(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
 
 /**
  * The Layout drawer: how the open view is drawn, starting with its card. The

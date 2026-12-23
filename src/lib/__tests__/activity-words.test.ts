@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { activityWords, describeActivity } from "@/lib/activity-words";
+import { activityWords } from "@/lib/activity-words";
+
+const describeActivity = (...args: Parameters<typeof activityWords>) =>
+  activityWords(...args)
+    .map((s) => s.text)
+    .join("");
 
 /** The panel's activity log, in the words a person reads. */
 const line = (data: Record<string, unknown>, name = "Scribe") =>

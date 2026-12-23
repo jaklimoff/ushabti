@@ -11,6 +11,8 @@
  * It stays free of marked: the board and the live box read it.
  */
 
+import { escapeHtml } from "./escape-html";
+
 /** Open, over by the project's Done when, or archived. Archived wins over over. */
 export type KeyState = "open" | "over" | "archived";
 
@@ -108,9 +110,6 @@ export function keyFactsSource(first: ReadonlyMap<string, KeyFacts>): KeyFactsSo
     },
   };
 }
-
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /**
  * The chip as HTML for the rendered Markdown. It is still the link the key

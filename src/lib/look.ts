@@ -7,6 +7,7 @@ import {
   type PropertyOptionDTO,
   type PropertyType,
 } from "./types";
+import { namesSaid } from "./names-said";
 
 /**
  * The look of a project: its default card, and the icon and colour of each
@@ -194,11 +195,6 @@ export function copiedLooks(match: LookMatch): LookWrites {
 /* ------------------------------------------------------------------ */
 /* Words                                                               */
 /* ------------------------------------------------------------------ */
-
-function namesSaid(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
 
 function looksSaid(n: number): string {
   return n === 1 ? "1 icon and colour" : `${n} icons and colours`;

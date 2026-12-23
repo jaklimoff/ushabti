@@ -54,20 +54,6 @@ function whoseComment(
   return named ? `${named}'s comment` : "a comment";
 }
 
-export function describeActivity(
-  entry: {
-    kind: string;
-    data: Record<string, unknown>;
-    actor: { id?: string; name: string } | null;
-  },
-  projectName: string,
-  nameOf: (id: unknown) => string | null,
-): string {
-  return activityWords(entry, projectName, nameOf)
-    .map((s) => s.text)
-    .join("");
-}
-
 /** The words of a line, in pieces, so the panel can draw the new value
     brighter than the old one. A line with no `from` was written before it
     kept one, or by a write that changed nothing, and reads as it always did. */

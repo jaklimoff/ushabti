@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { loginFor } from "@/lib/next-path";
 import { renderUser } from "@/lib/auth-render";
-import { boardsOnce, findList, sourceShape, sourcesOf } from "@/lib/lists-load";
+import { boardsFor, findList, sourceShape, sourcesOf } from "@/lib/lists-load";
 import { listProjects } from "@/lib/queries";
 import { ListEditor } from "@/components/lists/ListEditor";
 
@@ -22,13 +22,11 @@ export default async function EditListRoute({ params }: { params: Promise<{ list
   if (!list) notFound();
 
   const [sources, projects] = await Promise.all([sourcesOf([list.id]), listProjects(user.id)]);
-  const boardOf = boardsOnce(user.id);
-  const shapes = await Promise.all(
-    sources.flatMap((source) => {
-      const row = projects.find((p) => p.id === source.projectId);
-      return row ? [sourceShape(source, row, boardOf)] : [];
-    }),
-  );
+  const boards = await boardsFor(sources, projects);
+  const shapes = sources.flatMap((source) => {
+    const board = boards.find((b) => b.project.id === source.projectId);
+    return board ? [sourceShape(source, board)] : [];
+  });
   return (
     <ListEditor
       user={user}

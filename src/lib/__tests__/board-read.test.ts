@@ -49,6 +49,21 @@ describe("A board read", () => {
     expect(read.stopped.map((s) => s.taskId)).toEqual([quiet.id]);
   });
 
+  it("sends no stopped run of an archived task, which has no card to draw it", async () => {
+    const owner = await person("Archive Read Owner");
+    const p = await project(owner);
+    const kept = await task(owner, p.id, "Kept");
+    const shelved = await task(owner, p.id, "Shelved");
+    const bot = await agent(owner, p.id);
+    for (const t of [kept, shelved]) await backdateRun((await claim(bot, t.id)).id, 60);
+    const swept = (await board(owner, p.id)) as Read;
+    expect(swept.stopped.map((s) => s.taskId).sort()).toEqual([kept.id, shelved.id].sort());
+
+    await ok(api(owner).post(`/api/tasks/${shelved.id}/archive`));
+    const read = (await board(owner, p.id)) as Read;
+    expect(read.stopped.map((s) => s.taskId)).toEqual([kept.id]);
+  });
+
   it("counts each task's checklist and comments, and nothing of another task", async () => {
     const owner = await person("Count Owner");
     const p = await project(owner);

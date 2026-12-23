@@ -23,9 +23,15 @@ const { db } = await import("@/test/db");
 const { and, eq } = await import("drizzle-orm");
 const { projectMembers } = await import("@/db/schema");
 const { api, board, join, ok, person, project, task } = await import("@/test/route");
-const { homeBoards, listProjects, listProjectsNow, listProjectsWithPulse, pulseBoards } =
-  await import("@/lib/queries");
-const { listSummaries } = await import("@/lib/lists-load");
+const {
+  homeBoards,
+  listBoards,
+  listProjects,
+  listProjectsNow,
+  listProjectsWithPulse,
+  pulseBoards,
+} = await import("@/lib/queries");
+const { listedBy, namedIn, summariesOf } = await import("@/lib/lists-load");
 const { loadCharts } = await import("@/lib/charts-load");
 const { loadHome } = await import("@/lib/home-load");
 
@@ -35,6 +41,12 @@ const { loadHome } = await import("@/lib/home-load");
  */
 
 type Who = Awaited<ReturnType<typeof person>>;
+
+/** The lists as Home read them on their own, from the light boards. */
+async function listSummaries(userId: string, projects: Awaited<ReturnType<typeof listProjects>>) {
+  const mine = await listedBy(userId);
+  return summariesOf(userId, mine, projects, await listBoards(namedIn(mine, projects)));
+}
 
 const LIVE_TASKS = /^select .* from "tasks" where .*"tasks"\."archived_at" is null.* order by/s;
 const LEASE_LOOK =

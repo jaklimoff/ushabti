@@ -2,11 +2,12 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { taskLinks, tasks } from "@/db/schema";
 import { logActivityIn } from "@/lib/activity";
 import { HttpError } from "@/lib/auth";
-import { broadcast, clientIdOf, guard, json, mayOnly, route } from "@/lib/api";
+import { broadcast, clientIdOf, json, mayOnly, route } from "@/lib/api";
 import { deletedLine } from "@/lib/deleted";
 import { dropHidden, lockTasks } from "@/lib/hidden";
 import { brokenParts, PARENT } from "@/lib/links";
-import { projectLinks, taskCards, taskProjectIdEvenDeleted, withProjectLock } from "@/lib/queries";
+import { projectLinks, taskCards, withProjectLock } from "@/lib/queries";
+import { openTaskEvenDeleted } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -32,9 +33,7 @@ type Ctx = { params: Promise<{ taskId: string }> };
  */
 export const POST = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectIdEvenDeleted(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user, membership } = await guard(projectId);
+  const { projectId, user, membership } = await openTaskEvenDeleted(taskId);
   mayOnly(user, membership, "delete");
 
   /* The task keeps its rank and its key, so it comes back where it was and

@@ -4,7 +4,7 @@ import { listSources, lists } from "@/db/schema";
 import { body, json, readId, route } from "@/lib/api";
 import { HttpError, requireMembership } from "@/lib/auth";
 import { SOURCES_FULL, SOURCES_MAX, SOURCE_TWICE } from "@/lib/lists";
-import { boardsOnce, ownList, sourceShape } from "@/lib/lists-load";
+import { boardOf, ownList, sourceShape } from "@/lib/lists-load";
 import { byPos } from "@/lib/order";
 import { rankAfter } from "@/lib/rank";
 
@@ -18,7 +18,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const { user, list } = await ownList((await ctx.params).listId);
   const input = await body<{ projectId?: unknown }>(req);
   const projectId = readId(input.projectId, "project");
-  const { role } = await requireMembership(user.id, projectId);
+  await requireMembership(user.id, projectId);
   /*
    * The list row is the lock: two tabs that each read nineteen sources, or
    * neither this project, would otherwise both write.
@@ -49,8 +49,5 @@ export const POST = route<Ctx>(async (req, ctx) => {
     return made;
   });
   /* The page draws the new source's chips at once, so it gets what they read. */
-  return json(
-    { source: await sourceShape(source, { id: projectId, role }, boardsOnce(user.id)) },
-    201,
-  );
+  return json({ source: sourceShape(source, await boardOf(projectId)) }, 201);
 });

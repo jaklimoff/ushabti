@@ -5,7 +5,6 @@ import {
   body,
   broadcast,
   clientIdOf,
-  guard,
   humanOnly,
   json,
   adminOnly,
@@ -17,25 +16,18 @@ import {
 import { filtersTooBig, groupsAnew, readFilters, startsOnCurrent } from "@/lib/filters";
 import { readNested, readStartFolded } from "@/lib/fold";
 import { byPos } from "@/lib/order";
-import {
-  groupPropertyId,
-  loadProperties,
-  projectToday,
-  viewProjectId,
-  withProjectLock,
-} from "@/lib/queries";
+import { groupPropertyId, loadProperties, projectToday, withProjectLock } from "@/lib/queries";
 import { rankBetween } from "@/lib/rank";
 import { readSort } from "@/lib/sort";
 import { readTimelineDates } from "@/lib/timeline";
 import { VIEW_KINDS, type ViewKind } from "@/lib/types";
+import { openView } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ viewId: string }> };
 
 export const PATCH = route<Ctx>(async (req, ctx) => {
   const { viewId } = await ctx.params;
-  const projectId = await viewProjectId(viewId);
-  if (!projectId) throw new HttpError(404, "View not found.");
-  const { user, membership } = await guard(projectId);
+  const { projectId, user, membership } = await openView(viewId);
   // The rest of a view is a person's already, so for an agent the switch covers it all.
   mayOnly(user, membership, "structure");
 
@@ -247,9 +239,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
 
 export const DELETE = route<Ctx>(async (req, ctx) => {
   const { viewId } = await ctx.params;
-  const projectId = await viewProjectId(viewId);
-  if (!projectId) throw new HttpError(404, "View not found.");
-  const { user, membership } = await guard(projectId);
+  const { projectId, user, membership } = await openView(viewId);
   adminOnly(user, membership, "delete a view");
 
   /* Under the lock, and in one statement that cannot delete the main view:

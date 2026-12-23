@@ -1,20 +1,18 @@
 import { eq } from "drizzle-orm";
 import { byPos } from "@/lib/order";
 import { checklistItems } from "@/db/schema";
-import { HttpError } from "@/lib/auth";
-import { body, broadcast, clientIdOf, guard, json, route, str } from "@/lib/api";
+import { body, broadcast, clientIdOf, json, route, str } from "@/lib/api";
 import { logActivityIn } from "@/lib/activity";
-import { taskProjectId, touchTasks, withProjectLock } from "@/lib/queries";
+import { touchTasks, withProjectLock } from "@/lib/queries";
 import { rankAfter } from "@/lib/rank";
 import { MAX_CHECKLIST_ITEM } from "@/lib/limits";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
 export const POST = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openTask(taskId);
 
   const input = await body<{ text?: string }>(req);
   const text = str(input.text, "Checklist item", { max: MAX_CHECKLIST_ITEM });

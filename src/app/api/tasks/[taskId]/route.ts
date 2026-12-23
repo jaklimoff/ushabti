@@ -6,7 +6,6 @@ import {
   body,
   broadcast,
   clientIdOf,
-  guard,
   json,
   mayOnly,
   optionalStr,
@@ -18,16 +17,15 @@ import { type ActivityEntry, logActivityIn } from "@/lib/activity";
 import { deletedLine, goesAt } from "@/lib/deleted";
 import { keepVersion } from "@/lib/description-versions";
 import { lockTasks } from "@/lib/hidden";
-import { followsTask, loadTaskDetail, sweepDeleted, taskProjectId } from "@/lib/queries";
+import { followsTask, loadTaskDetail, sweepDeleted } from "@/lib/queries";
 import { MAX_TITLE } from "@/lib/limits";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
 export const GET = route<Ctx>(async (_req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user } = await guard(projectId);
+  const { user } = await openTask(taskId);
   const task = await loadTaskDetail(taskId);
   /* Whether the reader follows it is read with the task, so the menu is
      right when it opens. An agent follows nothing. */
@@ -52,9 +50,7 @@ export const GET = route<Ctx>(async (_req, ctx) => {
  */
 export const PATCH = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openTask(taskId);
 
   const input = await body<{
     title?: string;
@@ -193,9 +189,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
  */
 export const DELETE = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user, membership } = await guard(projectId);
+  const { projectId, user, membership } = await openTask(taskId);
   mayOnly(user, membership, "delete");
 
   const at = new Date();

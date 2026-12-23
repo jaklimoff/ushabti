@@ -3,18 +3,8 @@ import { byPos } from "@/lib/order";
 import { db } from "@/db";
 import { properties, propertyOptions } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import {
-  adminOnly,
-  body,
-  broadcast,
-  clientIdOf,
-  guard,
-  json,
-  mayOnly,
-  route,
-  str,
-} from "@/lib/api";
-import { propertyProjectId, withProjectLock } from "@/lib/queries";
+import { adminOnly, body, broadcast, clientIdOf, json, mayOnly, route, str } from "@/lib/api";
+import { withProjectLock } from "@/lib/queries";
 import { nextPaletteColor } from "@/lib/colors";
 import { rankAfter } from "@/lib/rank";
 import { takenBy, takenSaid } from "@/lib/option-name";
@@ -22,14 +12,13 @@ import { datesClash, namesOptionDates, ONLY_SELECT, readOptionDates } from "@/li
 import { isSelect, hasOptions } from "@/lib/types";
 import { readIconInput } from "@/lib/option-icons";
 import { MAX_OPTION_NAME } from "@/lib/limits";
+import { openProperty } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ propertyId: string }> };
 
 export const POST = route<Ctx>(async (req, ctx) => {
   const { propertyId } = await ctx.params;
-  const projectId = await propertyProjectId(propertyId);
-  if (!projectId) throw new HttpError(404, "Property not found.");
-  const { user, membership } = await guard(projectId);
+  const { projectId, user, membership } = await openProperty(propertyId);
   mayOnly(user, membership, "structure");
 
   const [prop] = await db

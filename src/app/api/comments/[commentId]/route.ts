@@ -2,11 +2,12 @@ import { and, eq, or } from "drizzle-orm";
 import { db } from "@/db";
 import { comments } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import { body, broadcast, clientIdOf, guard, json, optionalStr, route, str } from "@/lib/api";
+import { body, broadcast, clientIdOf, json, optionalStr, route, str } from "@/lib/api";
 import { logActivityIn } from "@/lib/activity";
-import { commentRow, taskProjectId, touchTasks } from "@/lib/queries";
+import { touchTasks } from "@/lib/queries";
 import { canManage } from "@/lib/roles";
 import { MAX_COMMENT } from "@/lib/limits";
+import { openComment } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ commentId: string }> };
 
@@ -21,11 +22,7 @@ type Ctx = { params: Promise<{ commentId: string }> };
  */
 export const PATCH = route<Ctx>(async (req, ctx) => {
   const { commentId } = await ctx.params;
-  const row = await commentRow(commentId);
-  if (!row) throw new HttpError(404, "Comment not found.");
-  const projectId = await taskProjectId(row.taskId);
-  if (!projectId) throw new HttpError(404, "Comment not found.");
-  const { user } = await guard(projectId);
+  const { row, projectId, user } = await openComment(commentId);
   if (row.authorId !== user.id) throw new HttpError(403, "You can only edit your own comments.");
 
   const input = await body<{ body?: string; baseBody?: string }>(req);
@@ -80,11 +77,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
 
 export const DELETE = route<Ctx>(async (req, ctx) => {
   const { commentId } = await ctx.params;
-  const row = await commentRow(commentId);
-  if (!row) throw new HttpError(404, "Comment not found.");
-  const projectId = await taskProjectId(row.taskId);
-  if (!projectId) throw new HttpError(404, "Comment not found.");
-  const { user, membership } = await guard(projectId);
+  const { row, projectId, user, membership } = await openComment(commentId);
 
   /* Anybody may take back their own words. Somebody else's comment is taken
      down by the owner or an admin, and only by a person. */

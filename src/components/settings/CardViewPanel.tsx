@@ -34,6 +34,7 @@ import {
   type ViewDTO,
 } from "@/lib/types";
 import { canManage } from "@/lib/roles";
+import { namesSaid } from "@/lib/names-said";
 import { CardDrawing } from "./CardDrawing";
 import { OtherProjects } from "./OtherProjects";
 import { PageHead } from "./SettingsShell";
@@ -204,11 +205,6 @@ function FollowingCard({ view, defaultHref }: { view: ViewDTO; defaultHref: stri
       </Link>
     </>
   );
-}
-
-function namesSaid(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 export function followersSaid(follow: string[], own: string[]): string {
