@@ -20,7 +20,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useBoard } from "@/components/board/store";
-import { ReadRuleChips } from "@/components/board/Filters";
+import { ReadRuleChips } from "@/components/board/RuleChips";
 import { Button, IconButton, Pill } from "@/components/ui/Button";
 import { Label, NameInput, Select } from "@/components/ui/Form";
 import { Chevron, ViewKindMark } from "@/components/ui/Marks";

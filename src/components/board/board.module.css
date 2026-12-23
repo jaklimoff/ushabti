@@ -3551,15 +3551,6 @@ button.listHeadCell:focus-visible .listHeadHint {
   white-space: nowrap;
 }
 
-/* Why this is a hit, when neither the key nor the title says so. */
-.searchSnippet {
-  font-size: var(--t-chip);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /*
  * "N waiting", beside the box. It exists only while an agent waits for a
  * person, so a quiet board gives it no room at all. It never shrinks: a count
@@ -3795,8 +3786,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 /*
  * One row per dated option. The names are held at the left while the days
  * scroll under them, so a phone narrows the names and keeps the axis. The
- * canvas sets --rm-track (every day) and --rm-week (one week) once it has
- * measured the screen.
+ * canvas sets --rm-track (every day) once it has measured the screen.
  */
 
 .roadmap {

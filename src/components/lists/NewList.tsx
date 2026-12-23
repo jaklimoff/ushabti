@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { NAME_MAX, SOURCES_FULL, SOURCES_MAX } from "@/lib/lists";
+import { NAME_MAX, SOURCES_FULL, SOURCES_MAX } from "@/lib/list-words";
 import type { SourceShape } from "@/lib/lists-load";
 import type { FilterRule } from "@/lib/types";
-import { RuleChips } from "@/components/board/Filters";
+import { RuleChips } from "@/components/board/RuleChips";
 import { Button, ButtonPageLink, IconButton } from "@/components/ui/Button";
 import { Field, Input, Label } from "@/components/ui/Form";
 import type { SessionUser } from "@/components/ui/UserMenu";

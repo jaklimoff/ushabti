@@ -14,7 +14,7 @@ import { api } from "@/lib/client";
 import { NO_INBOX, type InboxCount } from "@/lib/inbox";
 import { keepOpen } from "@/lib/reopen";
 import { homeReader, SILENCE_CHECK_MS, type HomeReader } from "@/lib/home-live";
-import { agentsNamed } from "@/lib/pulse";
+import { agentsNamed } from "@/lib/agents-at-work";
 import type { ProjectNow } from "@/lib/queries";
 import {
   foldCookie,
