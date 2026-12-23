@@ -15,7 +15,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { useMenu } from "@/components/ui/useMenu";
 import { PropertyControl } from "./controls/PropertyControl";
 import { isTyping } from "./keys";
-import { useKeyLinks } from "./Markdown";
+import { useKeyLinks } from "./key-links";
 import { FilesStrip } from "./FilesStrip";
 import { withRemoved } from "@/lib/removed-file";
 import { useImageViewer } from "./useImageViewer";

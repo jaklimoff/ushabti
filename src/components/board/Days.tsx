@@ -101,8 +101,8 @@ export function useDays(
 }
 
 /** The grid's own variables, which the rows and the lines read. */
-export function daysStyle(track: number, day: number): CSSProperties {
-  return { "--rm-track": `${track}px`, "--rm-week": `${7 * day}px` } as CSSProperties;
+export function daysStyle(track: number): CSSProperties {
+  return { "--rm-track": `${track}px` } as CSSProperties;
 }
 
 /**

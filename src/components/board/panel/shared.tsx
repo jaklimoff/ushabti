@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/Button";
-import { type TaskKeyLinks } from "../Markdown";
+import type { TaskKeyLinks } from "../key-links";
 import { readKeyFacts } from "@/lib/key-chips";
 import { type FileFacts } from "@/lib/uploads";
 import { previewContextFor } from "@/lib/live-context";

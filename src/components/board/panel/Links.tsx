@@ -382,7 +382,7 @@ function LinkOffer({ onPick }: { onPick: (way: LinkWay) => void }) {
   if (!open) {
     return (
       <div className={styles.linkOffer} data-testid="link-offer">
-        <button ref={offer} className={styles.linkOfferButton} onClick={() => setOpen(true)}>
+        <button ref={offer} className={styles.addItem} onClick={() => setOpen(true)}>
           <LinkIcon />
           Link a task
         </button>

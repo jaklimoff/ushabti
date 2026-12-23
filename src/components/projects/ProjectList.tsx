@@ -30,16 +30,8 @@ import { ProjectMark } from "@/components/ui/Marks";
 import { canManage, isOwner } from "@/lib/roles";
 import { formatDate, longAgo } from "@/lib/board";
 import { foldedOf, noFolds, subscribeFolded } from "@/lib/fold";
-import {
-  agentsLine,
-  daysSaid,
-  pulseLabel,
-  quietFor,
-  splitFolded,
-  type Heading,
-  type ProjectPulse,
-  type PulseColumn,
-} from "@/lib/pulse";
+import { agentsLine, daysSaid, pulseLabel, quietFor, splitFolded } from "@/lib/pulse-words";
+import type { Heading, ProjectPulse, PulseColumn } from "@/lib/pulse";
 import type { ListSummary } from "@/lib/lists";
 import type { ChartChoice, ChartDTO } from "@/lib/charts";
 import { Charts } from "./Charts";

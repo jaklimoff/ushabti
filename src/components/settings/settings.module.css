@@ -2126,38 +2126,6 @@ label.act > input {
     background-color 140ms var(--ease);
 }
 
-/* ---- a page under another page --------------------------------------- */
-
-.subHead {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.backLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--t-small);
-  color: var(--muted);
-}
-
-.backLink:hover {
-  color: var(--text);
-}
-
-.backChevron {
-  transform: rotate(90deg);
-}
-
-.cardTitleRow {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
 /* ---- danger --------------------------------------------------------- */
 
 /* A card like every other, with a red edge and no red fill: the button says

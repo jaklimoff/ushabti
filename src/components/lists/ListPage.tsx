@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { Fragment } from "react";
 import { longAgo } from "@/lib/board";
-import { EVERY_TASK, type ListGroup } from "@/lib/lists";
+import { EVERY_TASK } from "@/lib/list-words";
+import type { ListGroup } from "@/lib/lists";
 import { ButtonPageLink } from "@/components/ui/Button";
 import { Card, EmptyState, PageHead, PageShell, TaskLine } from "@/components/ui/Layout";
 import { ProjectMark } from "@/components/ui/Marks";
