@@ -1,8 +1,5 @@
-import { spawn } from "node:child_process";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { boardOf, fakeBoard as serve, runBoard } from "@/test/fake-board";
 
 /**
  * After another agent took the task, the open run is that agent's: `step`,
@@ -10,57 +7,24 @@ import { afterEach, describe, expect, it } from "vitest";
  * write nothing. And `set` on a checkbox takes the true and false words and
  * refuses the rest.
  */
-const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
-
 type Seen = { method: string; url: string; body: unknown }[];
 
-let server: Server | null = null;
-afterEach(() => {
-  server?.close();
-  server = null;
-});
-
 async function fakeBoard(runAgent: string): Promise<{ url: string; seen: Seen }> {
-  const seen: Seen = [];
   const answers: Record<string, unknown> = {
     "/api/agent/me": { agent: { id: "u-me", name: "Reis" }, project: { id: "p1" } },
-    "/api/projects/p1/board": {
-      project: { id: "p1", name: "Demo", key: "T" },
+    "/api/projects/p1/board": boardOf({
       properties: [{ id: "p-ref", name: "Refined", type: "checkbox", config: {}, options: [] }],
-      members: [],
       tasks: [{ id: "t1", key: "T-1", title: "One", values: { "p-ref": true } }],
       runs: [{ id: "r2", taskId: "t1", status: "running", agent: { id: runAgent, name: "Other" } }],
-      archived: [],
-    },
+    }),
   };
-  server = createServer((req, res) => {
-    let raw = "";
-    req.on("data", (chunk) => (raw += chunk));
-    req.on("end", () => {
-      seen.push({ method: req.method ?? "", url: req.url ?? "", body: raw && JSON.parse(raw) });
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify((req.method === "GET" && answers[req.url ?? ""]) || {}));
-    });
-  });
-  await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
-  const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}`, seen };
+  const { url, writes } = await serve(
+    ({ method, url }) => (method === "GET" && answers[url]) || {},
+  );
+  return { url, seen: writes };
 }
 
-function run(url: string, args: string[]) {
-  return new Promise<{ code: number | null; err: string }>((done) => {
-    const child = spawn(process.execPath, [BOARD_MJS, ...args], {
-      env: { ...process.env, USHABTI_URL: url, USHABTI_TOKEN: "ush_test" },
-    });
-    let err = "";
-    child.stderr.on("data", (chunk) => (err += chunk));
-    const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      done({ code, err });
-    });
-  });
-}
+const run = (url: string, args: string[]) => runBoard(url, args, { killAfter: 5000 });
 
 const writes = (seen: Seen) => seen.filter((s) => s.method !== "GET");
 

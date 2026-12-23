@@ -1,5 +1,6 @@
+import { byTestId, gone, says } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
-import { page, userEvent, type Locator } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type { BoardData } from "@/lib/types";
 import {
   ME,
@@ -26,7 +27,6 @@ const BULK = /^\/api\/projects\/[0-9a-f-]+\/tasks\/values$/;
 const ARCHIVE = /^\/api\/projects\/[0-9a-f-]+\/archive$/;
 const LIST_ID = "00000000-0000-4000-8000-777777777777";
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const check = (title: string) => card(title).getByTestId("card-pick");
 const column = (name: string) =>
@@ -47,10 +47,6 @@ const columnOrder = (name: string) =>
     .getByTestId("card-title")
     .elements()
     .map((el) => el.textContent?.trim() ?? "");
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 /** What the browser thinks is selected, which after a Shift-click is nothing. */
 const selectedText = () => window.getSelection()?.toString() ?? "";
@@ -103,9 +99,6 @@ async function pick(...titles: string[]) {
 }
 
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
 
 async function count(text: string) {
   await expect.element(byTestId("pick-count")).toHaveTextContent(text);

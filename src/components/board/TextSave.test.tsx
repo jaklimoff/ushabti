@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { SessionUser } from "@/components/ui/UserMenu";
@@ -17,7 +18,6 @@ import { BoardShell } from "./BoardApp";
 
 const TASK = /^\/api\/tasks\/[0-9a-f-]+$/;
 const ITEM = /^\/api\/checklist\/[0-9a-f-]+$/;
-const byTestId = (id: string) => page.getByTestId(id);
 const mod = (key: string) => userEvent.keyboard(`{ControlOrMeta>}${key}{/ControlOrMeta}`);
 
 /**

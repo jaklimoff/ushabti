@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -18,7 +19,6 @@ import styles from "./panel.module.css";
  */
 
 const AGENT = "Night Builder";
-const byTestId = (id: string) => page.getByTestId(id);
 const editor = () => byTestId("live-editor");
 const inBox = (selector: string) => editor().element().querySelectorAll<HTMLElement>(selector);
 const markdown = () => byTestId("markdown").element();

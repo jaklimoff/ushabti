@@ -1,3 +1,4 @@
+import { optionOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import {
   dayOf,
@@ -20,18 +21,7 @@ import { optionStarts } from "../option-dates";
 import type { PropertyDTO, PropertyOptionDTO } from "../types";
 
 function option(id: string, dates: Partial<PropertyOptionDTO> = {}): PropertyOptionDTO {
-  return {
-    id,
-    name: id,
-    color: "#4b8fbe",
-    icon: null,
-    position: id,
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-    ...dates,
-  };
+  return optionOf({ id, name: id, color: "#4b8fbe", position: id, ...dates });
 }
 
 function release(options: PropertyOptionDTO[]): PropertyDTO {

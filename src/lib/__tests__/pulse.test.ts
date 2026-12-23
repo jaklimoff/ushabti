@@ -1,3 +1,4 @@
+import { optionOf, taskOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import {
   agentsAtWork,
@@ -26,17 +27,7 @@ import type {
 const EMPTY = { rules: [] };
 
 function option(id: string, name: string, color: string, position: string): PropertyOptionDTO {
-  return {
-    id,
-    name,
-    color,
-    icon: null,
-    position,
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-  };
+  return optionOf({ id, name, color, position });
 }
 
 /* Phase, not Status: the card counts whatever the main view groups by. */
@@ -63,24 +54,14 @@ const owner: PropertyDTO = {
 };
 
 function task(number: number, values: TaskDTO["values"]): TaskDTO {
-  return {
+  return taskOf({
     id: `t-${number}`,
     number,
     key: `PU-${number}`,
     title: `Task ${number}`,
-    description: "",
     position: String(number).padStart(3, "0"),
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    archivedAt: null,
     values,
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
-  };
+  });
 }
 
 function view(over: Partial<ViewDTO>): ViewDTO {

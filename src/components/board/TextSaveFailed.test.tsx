@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { commentDraftKey, draftOf } from "@/lib/draft";
@@ -17,7 +18,6 @@ const TASK = /^\/api\/tasks\/[0-9a-f-]+$/;
 const ITEM = /^\/api\/checklist\/[0-9a-f-]+$/;
 const COMMENT = /^\/api\/comments\/[0-9a-f-]+$/;
 const COMMENTS = /^\/api\/tasks\/[0-9a-f-]+\/comments$/;
-const byTestId = (id: string) => page.getByTestId(id);
 const mod = (key: string) => userEvent.keyboard(`{ControlOrMeta>}${key}{/ControlOrMeta}`);
 
 /** A board whose writes answer 503 while `down` is on. */

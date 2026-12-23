@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import type { BoardData, CommentDTO, TaskDTO } from "@/lib/types";
@@ -38,7 +39,6 @@ function withList(data: BoardData, name: string) {
   });
 }
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const listRow = (title: string) => byTestId("list-row").filter({ hasText: title });
 const html = (locator: Locator) => locator.element() as HTMLElement;

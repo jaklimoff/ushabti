@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createProject, gotoSettings, register, unique } from "./helpers";
+import { createProject, gotoSettings, register, unique, connectAgent } from "./helpers";
 
 /*
  * Settings -> People follows whether an agent listens while it is open. The
@@ -14,16 +14,8 @@ test("People says an agent listens when it starts and is silent when it stops, w
   test.setTimeout(4 * LOOK + 60_000);
   await register(page, "People Watcher");
   const projectId = await createProject(page, unique("People"));
+  const token = await connectAgent(page, projectId, "Listener");
   await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill("Listener");
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: "Listener" });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
 
   /* A fresh page, so only the page's own look can notice what follows. */
   await page.reload();

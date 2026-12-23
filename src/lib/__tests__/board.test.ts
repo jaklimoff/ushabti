@@ -1,3 +1,4 @@
+import { optionOf, taskOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import {
   buildColumns,
@@ -26,52 +27,15 @@ function property(over: Partial<PropertyDTO> = {}): PropertyDTO {
     position: "V",
     config: { showOnCard: true },
     options: [
-      {
-        id: "o-todo",
-        name: "Todo",
-        color: "#9aa0aa",
-        icon: null,
-        position: "V",
-        startAt: null,
-        targetAt: null,
-        shippedAt: null,
-        note: null,
-      },
-      {
-        id: "o-done",
-        name: "Done",
-        color: "#4f8a5b",
-        icon: null,
-        position: "k",
-        startAt: null,
-        targetAt: null,
-        shippedAt: null,
-        note: null,
-      },
+      optionOf({ id: "o-todo", name: "Todo", color: "#9aa0aa", position: "V" }),
+      optionOf({ id: "o-done", name: "Done", color: "#4f8a5b", position: "k" }),
     ],
     ...over,
   };
 }
 
 function task(id: string, values: TaskDTO["values"] = {}, position = "V"): TaskDTO {
-  return {
-    id,
-    number: 1,
-    key: `USH-${id}`,
-    title: id,
-    description: "",
-    position,
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    archivedAt: null,
-    values,
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
-  };
+  return taskOf({ id, position, values });
 }
 
 const members: MemberDTO[] = [
@@ -305,39 +269,9 @@ describe("the column a phone shows", () => {
     columns[2].value = "o-done";
     const status = property({
       options: [
-        {
-          id: "o-todo",
-          name: "Todo",
-          color: "#9aa0aa",
-          icon: null,
-          position: "V",
-          startAt: null,
-          targetAt: null,
-          shippedAt: null,
-          note: null,
-        },
-        {
-          id: "o-doing",
-          name: "Doing",
-          color: "#9aa0aa",
-          icon: null,
-          position: "c",
-          startAt: null,
-          targetAt: null,
-          shippedAt: null,
-          note: null,
-        },
-        {
-          id: "o-done",
-          name: "Done",
-          color: "#4f8a5b",
-          icon: null,
-          position: "k",
-          startAt: null,
-          targetAt: null,
-          shippedAt: null,
-          note: null,
-        },
+        optionOf({ id: "o-todo", name: "Todo", color: "#9aa0aa", position: "V" }),
+        optionOf({ id: "o-doing", name: "Doing", color: "#9aa0aa", position: "c" }),
+        optionOf({ id: "o-done", name: "Done", color: "#4f8a5b", position: "k" }),
       ],
     });
     const kept = allowedColumns(

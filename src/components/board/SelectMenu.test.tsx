@@ -1,3 +1,4 @@
+import { byTestId, gone } from "@/test/locate";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import type { BoardData } from "@/lib/types";
@@ -21,7 +22,6 @@ const WRITE =
   /^\/api\/(tasks\/[0-9a-f-]+\/values\/[0-9a-f-]+|projects\/[0-9a-f-]+\/tasks\/values)$/;
 const OPTIONS = /^\/api\/properties\/[0-9a-f-]+\/options$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const column = (name: string) =>
   byTestId("column").filter({
@@ -38,10 +38,6 @@ const field = (name: string) =>
 /** The words of the row the keys are on, inside `within`. */
 const atText = (within: Locator) =>
   within.element().querySelector('[data-at="true"]')?.textContent?.trim() ?? "";
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 async function draw(data: BoardData, open: string | null) {
   const server = serving(data);

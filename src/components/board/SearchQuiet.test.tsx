@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { newProject, renderWithBoard, withTask } from "@/test/board";
@@ -21,7 +22,6 @@ vi.mock("@/lib/search", async (original) => {
   };
 });
 
-const byTestId = (id: string) => page.getByTestId(id);
 const settle = () => new Promise((done) => setTimeout(done, 300));
 
 describe("A closed search", () => {

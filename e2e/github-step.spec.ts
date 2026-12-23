@@ -1,23 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pinnedBoardMjs, runStep } from "../src/lib/__tests__/workflow-step";
-import { createProject, gotoSettings, register, unique } from "./helpers";
+import { createProject, register, unique, connectAgent } from "./helpers";
 
 const PR = "https://github.com/acme/shop/pull/12";
-
-/** Makes an agent in Settings -> People and reads its token off the page. */
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: name });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  return token;
-}
 
 function boardUrl(): string {
   const base = test.info().project.use.baseURL;

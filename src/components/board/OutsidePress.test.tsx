@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { newProject, renderWithBoard, withTask } from "@/test/board";
@@ -15,7 +16,6 @@ const TASK = /^\/api\/tasks\/[0-9a-f-]+$/;
 const ITEM = /^\/api\/checklist\/[0-9a-f-]+$/;
 const CHECKLIST = /^\/api\/tasks\/[0-9a-f-]+\/checklist$/;
 const VALUE = /^\/api\/tasks\/[0-9a-f-]+\/values\/[0-9a-f-]+$/;
-const byTestId = (id: string) => page.getByTestId(id);
 
 /**
  * A mouse press on the Card button, as the browser sends it: pointerdown,

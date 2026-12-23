@@ -1,8 +1,5 @@
-import { spawn } from "node:child_process";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { boardOf, fakeBoard as serve, reply, startBoard, type Asked } from "@/test/fake-board";
 
 /**
  * What `board.mjs` decides before it writes: which checklist item its words
@@ -11,81 +8,50 @@ import { afterEach, describe, expect, it } from "vitest";
  * or to take an empty term", and the client's door of "a run hands the task
  * on, and the next claim closes it". The route's door is runs-route.test.ts.
  */
-const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
-
 type Item = { id: string; text: string; done: boolean };
-type Seen = { method: string; url: string; body: unknown }[];
-
-let server: Server | null = null;
+type Seen = Asked[];
 
 /* Every call starts a fresh Node, and a test makes up to eight of them. Alone
    that is a second; beside the rest of the suite on a loaded machine it took
    past the default of five. */
 const SPAWNS = { timeout: 30_000 };
 
-afterEach(() => {
-  server?.close();
-  server = null;
-});
-
 /** A board with one task, T-1, an open run, and a checklist the board keeps. */
 async function fakeBoard(): Promise<{ url: string; seen: Seen; items: Item[] }> {
-  const seen: Seen = [];
   const items: Item[] = [];
-  server = createServer((req, res) => {
-    let raw = "";
-    req.on("data", (chunk) => (raw += chunk));
-    req.on("end", () => {
-      const body = raw ? JSON.parse(raw) : undefined;
-      const url = req.url ?? "";
-      seen.push({ method: req.method ?? "", url, body });
-      let answer: unknown = {};
-      if (url === "/api/agent/me") answer = { agent: { name: "Ticker" }, project: { id: "p1" } };
-      else if (url === "/api/projects/p1/board") {
-        answer = {
-          project: { id: "p1", name: "Demo", key: "T" },
-          properties: [],
-          tasks: [{ id: "t1", key: "T-1" }],
-          runs: [{ id: "r1", taskId: "t1", status: "running" }],
-          archived: [],
-        };
-      } else if (url === "/api/tasks/t1") {
-        const task = { title: "Ship", description: "", values: {}, comments: [], checklist: items };
-        answer = { task };
-      } else if (req.method === "POST" && url === "/api/tasks/t1/checklist") {
-        items.push({ id: `i${items.length + 1}`, text: body.text, done: false });
-      } else if (req.method === "DELETE" && url.startsWith("/api/checklist/")) {
-        const at = items.findIndex((i) => url.endsWith(`/${i.id}`));
-        if (at >= 0) items.splice(at, 1);
-      } else if (req.method === "PATCH" && url.startsWith("/api/checklist/")) {
-        const item = items.find((i) => url.endsWith(`/${i.id}`));
-        if (item && body.baseText !== undefined && body.baseText !== item.text) {
-          res.writeHead(409, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ error: "This changed while you typed.", current: item.text }));
-          return;
-        }
-        if (item && body.done !== undefined) item.done = body.done;
-        if (item && body.text !== undefined) item.text = body.text;
-      }
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(answer));
-    });
+  const { url, calls } = await serve(({ method, url, body: sent }) => {
+    const body = sent as { text?: string; done?: boolean; baseText?: string };
+    if (url === "/api/agent/me") return { agent: { name: "Ticker" }, project: { id: "p1" } };
+    if (url === "/api/projects/p1/board")
+      return boardOf({
+        tasks: [{ id: "t1", key: "T-1" }],
+        runs: [{ id: "r1", taskId: "t1", status: "running" }],
+      });
+    if (url === "/api/tasks/t1")
+      return {
+        task: { title: "Ship", description: "", values: {}, comments: [], checklist: items },
+      };
+    if (method === "POST" && url === "/api/tasks/t1/checklist") {
+      items.push({ id: `i${items.length + 1}`, text: body.text!, done: false });
+    } else if (method === "DELETE" && url.startsWith("/api/checklist/")) {
+      const at = items.findIndex((i) => url.endsWith(`/${i.id}`));
+      if (at >= 0) items.splice(at, 1);
+    } else if (method === "PATCH" && url.startsWith("/api/checklist/")) {
+      const item = items.find((i) => url.endsWith(`/${i.id}`));
+      if (item && body.baseText !== undefined && body.baseText !== item.text)
+        return reply(409, { error: "This changed while you typed.", current: item.text });
+      if (item && body.done !== undefined) item.done = body.done;
+      if (item && body.text !== undefined) item.text = body.text;
+    }
+    return {};
   });
-  await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
-  const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}`, seen, items };
+  return { url, seen: calls, items };
 }
 
-function runBoard(url: string, ...args: string[]) {
-  return new Promise<{ code: number | null; output: string }>((done) => {
-    const child = spawn(process.execPath, [BOARD_MJS, ...args], {
-      env: { ...process.env, USHABTI_URL: url, USHABTI_TOKEN: "ush_test" },
-    });
-    let output = "";
-    child.stdout.on("data", (chunk) => (output += chunk));
-    child.stderr.on("data", (chunk) => (output += chunk));
-    child.on("close", (code) => done({ code, output }));
-  });
+async function runBoard(url: string, ...args: string[]) {
+  const run = startBoard(url, args);
+  const code = await run.closed;
+  return { code, output: run.output() };
 }
 
 describe("An agent's checklist", SPAWNS, () => {

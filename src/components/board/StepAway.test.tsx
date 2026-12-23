@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { newProject, renderWithBoard, withTask, type Sent } from "@/test/board";
@@ -15,7 +16,6 @@ const TASK = /^\/api\/tasks\/[0-9a-f-]+$/;
 const ITEM = /^\/api\/checklist\/[0-9a-f-]+$/;
 const CHECKLIST = /^\/api\/tasks\/[0-9a-f-]+\/checklist$/;
 const NEW_TASK = /^\/api\/projects\/[0-9a-f-]+\/tasks$/;
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const title = () => byTestId("task-title");
 

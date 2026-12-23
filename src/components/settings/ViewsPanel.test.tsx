@@ -1,3 +1,4 @@
+import { gone } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { BoardShell } from "@/components/board/BoardApp";
@@ -30,10 +31,6 @@ const viewRowOrder = () =>
 
 async function wrote(sent: () => Sent[], count: number) {
   await expect.poll(() => sent().length).toBe(count);
-}
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
 }
 
 /** A finger needs 24 px each way, whatever a mouse would settle for. */

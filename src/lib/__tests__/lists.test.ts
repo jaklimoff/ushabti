@@ -1,3 +1,4 @@
+import { optionOf, taskOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import { ME_KEY } from "../filters";
 import { agentsAtWork } from "../pulse";
@@ -25,17 +26,7 @@ import type {
  */
 
 function option(id: string, name: string, color: string, position: string): PropertyOptionDTO {
-  return {
-    id,
-    name,
-    color,
-    icon: null,
-    position,
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-  };
+  return optionOf({ id, name, color, position });
 }
 
 function statusOf(project: string): PropertyDTO {
@@ -64,24 +55,14 @@ function ownerOf(project: string): PropertyDTO {
 }
 
 function task(project: string, number: number, values: TaskDTO["values"]): TaskDTO {
-  return {
+  return taskOf({
     id: `${project}-t${number}`,
     number,
     key: `${project.toUpperCase()}-${number}`,
     title: `Task ${number}`,
-    description: "",
     position: String(number).padStart(3, "0"),
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    archivedAt: null,
     values,
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
-  };
+  });
 }
 
 const NOW = Date.parse("2026-10-09T12:00:00Z");

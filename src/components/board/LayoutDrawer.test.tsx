@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { useEffect } from "react";
 import { afterEach, describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
@@ -15,7 +16,6 @@ import { useBoardActions, type BoardActions } from "./store";
  */
 
 const CARD = /^\/api\/(projects|views)\/[0-9a-f-]+\/card-view$/;
-const byTestId = (id: string) => page.getByTestId(id);
 const drawer = () => byTestId("card-panel");
 const held = () => byTestId("card-sample-held");
 const zone = (place: string) => byTestId(`card-zone-${place}`);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { backdateRun, createProject, gotoSettings, holdsStill, register, unique } from "./helpers";
+import { backdateRun, createProject, holdsStill, register, unique, connectAgent } from "./helpers";
 
 /*
  * Home follows every project without a reload: one stream for all of them,
@@ -13,20 +13,6 @@ import { backdateRun, createProject, gotoSettings, holdsStill, register, unique 
  * gives the server it starts.
  */
 const LOOK = Number(process.env.USHABTI_SILENCE_CHECK_MS) || 30_000;
-
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: name });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  return token;
-}
 
 async function makeTask(page: Page, projectId: string, title: string): Promise<string> {
   const made = await page.request.post(`/api/projects/${projectId}/tasks`, { data: { title } });

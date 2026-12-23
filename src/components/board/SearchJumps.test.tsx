@@ -1,3 +1,4 @@
+import { byTestId, gone, says } from "@/test/locate";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
@@ -16,7 +17,6 @@ import { BoardShell } from "./BoardApp";
  * unit tests of its own.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 const box = () => byTestId("search-box");
 const section = (id: string) => byTestId(`search-section-${id}`);
 const jump = (name: string) => byTestId("search-jump").filter({ hasText: name });
@@ -26,13 +26,6 @@ const column = (name: string) =>
   });
 
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 const texts = (locator: Locator) => locator.elements().map((el) => el.textContent ?? "");
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createProject, listOrder, register, unique } from "./helpers";
+import { createProject, listOrder, register, unique, makeAgent } from "./helpers";
 
 /*
  * `GET /api/views/{viewId}/tasks`: the tasks a view shows, in its order, for
@@ -18,15 +18,10 @@ async function boardOf(page: Page, projectId: string) {
 }
 
 async function agentToken(page: Page, projectId: string, name: string) {
-  const { agent } = await (
-    await page.request.post(`/api/projects/${projectId}/agents`, { data: { name } })
-  ).json();
-  const { secret } = await (
-    await page.request.post(`/api/projects/${projectId}/agents/${agent.id}/tokens`, { data: {} })
-  ).json();
+  const { id, token } = await makeAgent(page, projectId, name);
   return {
-    id: agent.id as string,
-    headers: { Authorization: `Bearer ${secret}`, "x-forwarded-for": unique("198.51.100") },
+    id,
+    headers: { Authorization: `Bearer ${token}`, "x-forwarded-for": unique("198.51.100") },
   };
 }
 

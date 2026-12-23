@@ -1,3 +1,4 @@
+import { byTestId, gone } from "@/test/locate";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { BoardShell } from "@/components/board/BoardApp";
@@ -32,7 +33,6 @@ const ROW_ORDER = /^\/api\/projects\/[0-9a-f-]+\/row-order$/;
 const OPTION = /^\/api\/options\/[0-9a-f-]+$/;
 const PROJECT_CARD = /^\/api\/projects\/[0-9a-f-]+\/card-view$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /* A keyboard drag waits for the lift and for the move, not for a fixed time
@@ -61,10 +61,6 @@ const propertyBox = (name: string) =>
 
 const card = (title: string) =>
   byTestId("board-canvas").getByTestId("card").filter({ hasText: title });
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 async function wrote(sent: () => Sent[], count: number) {
   await expect.poll(() => sent().length).toBe(count);

@@ -1,23 +1,9 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { backdateRun, createProject, gotoSettings, register, unique } from "./helpers";
+import { backdateRun, createProject, register, unique, connectAgent } from "./helpers";
 
 type Option = { id: string; name: string };
 type Property = { id: string; name: string; options: Option[] };
 type View = { id: string; isDefault: boolean };
-
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: name });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  return token;
-}
 
 async function shapeOf(page: Page, projectId: string) {
   const board = await (await page.request.get(`/api/projects/${projectId}/board`)).json();

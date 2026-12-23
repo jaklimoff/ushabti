@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { Client } from "pg";
 import type { SmtpReceiver } from "../src/lib/__tests__/smtp";
 
@@ -234,14 +234,6 @@ export function listHead(page: Page, name: string) {
  */
 export async function listOrder(page: Page): Promise<string[]> {
   return page.getByTestId("list-row").getByTestId("list-row-title").allInnerTexts();
-}
-
-export async function addListTask(page: Page, title: string) {
-  await page.getByTestId("list-add").click();
-  const input = page.getByPlaceholder("What needs doing?");
-  await input.fill(title);
-  await input.press("Enter");
-  await expect(listRow(page, title).first()).toBeVisible();
 }
 
 /**
@@ -721,4 +713,51 @@ export async function animationsEnd(target: Page | Locator) {
     ).then(() => undefined);
   if ("goto" in target) await target.evaluate(under, null);
   else await target.evaluate(under);
+}
+
+/**
+ * Makes an agent on the project and a token for it, through the API, as the
+ * person `page` is signed in as. Only agents.spec.ts walks the screen for it.
+ */
+export async function makeAgent(
+  page: Page,
+  projectId: string,
+  name: string,
+): Promise<{ id: string; token: string }> {
+  const made = await page.request.post(`/api/projects/${projectId}/agents`, { data: { name } });
+  expect(made.ok()).toBeTruthy();
+  const { agent } = (await made.json()) as { agent: { id: string } };
+  const minted = await page.request.post(`/api/projects/${projectId}/agents/${agent.id}/tokens`, {
+    data: {},
+  });
+  expect(minted.ok()).toBeTruthy();
+  const { secret } = (await minted.json()) as { secret: string };
+  expect(secret).toMatch(/^ush_/);
+  return { id: agent.id, token: secret };
+}
+
+/** The token of a new agent on the project. */
+export async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
+  return (await makeAgent(page, projectId, name)).token;
+}
+
+/**
+ * The calls an agent makes with its token. The limiter counts a bad token per
+ * address, the address is what `x-forwarded-for` says, so each token takes an
+ * address of its own and a few runs in a row never meet the limit.
+ */
+export function agentApi(request: APIRequestContext, token: string) {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+    "x-forwarded-for": unique("198.51.100"),
+  };
+  return {
+    headers,
+    get: (path: string) => request.get(path, { headers }),
+    post: (path: string, data: unknown = {}) => request.post(path, { headers, data }),
+    patch: (path: string, data: unknown = {}) => request.patch(path, { headers, data }),
+    put: (path: string, data: unknown = {}) => request.put(path, { headers, data }),
+    del: (path: string) => request.delete(path, { headers }),
+  };
 }

@@ -1,3 +1,4 @@
+import { taskOf } from "@/test/dto";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildCard, buildRow, cardItems, readCardView, setCardPlace } from "../card-view";
 import { todayIn } from "../day";
@@ -25,24 +26,7 @@ const DUE: PropertyDTO = {
 };
 
 function task(id: string, createdAt: string, updatedAt: string, position = "V"): TaskDTO {
-  return {
-    id,
-    number: 1,
-    key: `USH-${id}`,
-    title: id,
-    description: "",
-    position,
-    createdAt,
-    updatedAt,
-    archivedAt: null,
-    values: {},
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
-  };
+  return taskOf({ id, position, createdAt, updatedAt });
 }
 
 const NONE: ReadonlySet<string> = new Set();

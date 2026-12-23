@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { newProject, renderWithBoard, withTask } from "@/test/board";
@@ -20,8 +21,6 @@ vi.mock("./LiveEditor", async (original) => {
   await chunk.landed;
   return original();
 });
-
-const byTestId = (id: string) => page.getByTestId(id);
 
 /** The box and what is under it, measured from the top of the block. */
 function measure(box: Element, block: Element) {

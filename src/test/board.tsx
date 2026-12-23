@@ -1,3 +1,4 @@
+import { optionOf as anOption, taskOf } from "./dto";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
 import { render } from "vitest-browser-react";
@@ -58,17 +59,9 @@ export function newProject(): BoardData {
     type: p.type,
     position: rank(i),
     config: {},
-    options: (p.options ?? []).map((o, j) => ({
-      id: id(),
-      name: o.name,
-      color: o.color,
-      icon: null,
-      position: rank(j),
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    })),
+    options: (p.options ?? []).map((o, j) =>
+      anOption({ id: id(), name: o.name, color: o.color, position: rank(j) }),
+    ),
   }));
   const named = (name: string | null) => properties.find((p) => p.name === name)?.id ?? null;
   const views = DEFAULT_VIEWS.map((v, i) => ({
@@ -136,17 +129,14 @@ export function withPhases(data: BoardData): BoardData {
     type: "select",
     position: rank(data.properties.length),
     config: {},
-    options: ["PoC", "MVP", "MMP", "Pilot", "GA"].map((name, j) => ({
-      id: id(),
-      name,
-      color: ["#8b8f98", "#3fb0c8", "#6d5bd0", "#d1913a", "#4f8a5b"][j],
-      icon: null,
-      position: rank(j),
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    })),
+    options: ["PoC", "MVP", "MMP", "Pilot", "GA"].map((name, j) =>
+      anOption({
+        id: id(),
+        name,
+        color: ["#8b8f98", "#3fb0c8", "#6d5bd0", "#d1913a", "#4f8a5b"][j],
+        position: rank(j),
+      }),
+    ),
   };
   data.properties.push(phase);
   data.views = data.views
@@ -206,24 +196,16 @@ export function withTask(
         ? byName(value)
         : value;
   }
-  const task: TaskDTO = {
+  const task = taskOf({
     id: id(),
     number,
     key: `${data.project.key}-${number}`,
     title,
-    description: "",
     position: rank(number),
     createdAt: "2026-10-08T09:00:00.000Z",
     updatedAt: "2026-10-08T09:00:00.000Z",
-    archivedAt: null,
     values: stored,
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
-  };
+  });
   data.tasks.push(task);
   return task;
 }

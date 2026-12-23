@@ -1,5 +1,6 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import type { AttachmentDTO } from "@/lib/types";
 import { DOUBLE_CLICK_MS } from "@/lib/live-markdown";
 import { detailOf, newProject, renderWithBoard, withTask } from "@/test/board";
@@ -16,7 +17,6 @@ const FILE = "0a1b2c3d-0000-4000-8000-00000000000f";
 const ADDRESS = "https://example.com/docs";
 const TEXT = `see [the docs](${ADDRESS}) and TST-2\nor https://example.com/bare\n![plan](/api/attachments/${FILE})\nlast line`;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const inBox = (testId: string, selector: string) => [
   ...byTestId(testId).element().querySelectorAll<HTMLElement>(selector),
 ];

@@ -1,29 +1,14 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addFilter, backdateRun, card, createProject, register, unique } from "./helpers";
-
-/** The calls an agent makes, with the token in place of a session cookie. */
-function agentApi(request: APIRequestContext, token: string) {
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-  return {
-    get: (url: string) => request.get(url, { headers }),
-    post: (url: string, data: unknown = {}) => request.post(url, { headers, data }),
-    patch: (url: string, data: unknown = {}) => request.patch(url, { headers, data }),
-  };
-}
-
-/** An agent with one token, made by the routes Settings -> People calls. */
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  const made = await page.request.post(`/api/projects/${projectId}/agents`, { data: { name } });
-  expect(made.ok()).toBeTruthy();
-  const { agent } = (await made.json()) as { agent: { id: string } };
-  const minted = await page.request.post(`/api/projects/${projectId}/agents/${agent.id}/tokens`, {
-    data: {},
-  });
-  expect(minted.ok()).toBeTruthy();
-  const { secret } = (await minted.json()) as { secret: string };
-  expect(secret).toMatch(/^ush_/);
-  return secret;
-}
+import {
+  addFilter,
+  backdateRun,
+  card,
+  createProject,
+  register,
+  unique,
+  connectAgent,
+  agentApi,
+} from "./helpers";
 
 /**
  * A project where Asker asked two questions, the older one in Backlog, and

@@ -1,5 +1,7 @@
+import { optionOf as anOption } from "@/test/dto";
+import { byTestId, gone, says } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
-import { commands, page, userEvent, type Locator } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { formatDate } from "@/lib/board";
 import type { BoardData, PropertyDTO } from "@/lib/types";
 import { shipQuestion, straysQuestion } from "@/lib/ship";
@@ -22,12 +24,7 @@ import { BoardShell } from "./BoardApp";
  * which makes the view from the strip, stays end to end.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
-const gone = (id: ReturnType<typeof byTestId>) => expect.element(id).not.toBeInTheDocument();
 const rows = () => byTestId("roadmap-row");
 const bars = () => byTestId("roadmap-bar");
 const panel = () => byTestId("roadmap-panel");
@@ -51,22 +48,8 @@ function plus(day: string, days: number): string {
 function versions(): BoardData {
   const data = newProject();
   const today = data.today;
-  const option = (
-    name: string,
-    position: string,
-    dates: Partial<PropertyDTO["options"][number]>,
-  ) => ({
-    id: crypto.randomUUID(),
-    name,
-    color: "#3fb0c8",
-    icon: null,
-    position,
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-    ...dates,
-  });
+  const option = (name: string, position: string, dates: Partial<PropertyDTO["options"][number]>) =>
+    anOption({ id: crypto.randomUUID(), name, color: "#3fb0c8", position, ...dates });
   data.properties.push({
     id: crypto.randomUUID(),
     name: "Version",
@@ -236,17 +219,9 @@ describe("A roadmap", () => {
       type: "select",
       position: "b",
       config: {},
-      options: ["Red", "Blue"].map((name, i) => ({
-        id: crypto.randomUUID(),
-        name,
-        color: "#c47a3a",
-        icon: null,
-        position: String(i),
-        startAt: null,
-        targetAt: null,
-        shippedAt: null,
-        note: null,
-      })),
+      options: ["Red", "Blue"].map((name, i) =>
+        anOption({ id: crypto.randomUUID(), name, color: "#c47a3a", position: String(i) }),
+      ),
     });
     withTask(data, "One", { Version: "Beta", Team: "Red" });
     withTask(data, "Two", { Version: "Beta", Team: "Blue" });
@@ -429,17 +404,13 @@ describe("A roadmap", () => {
     const made: Parameters<typeof renderWithBoard>[2] = ({ method, path, body }) => {
       if (method !== "POST" || !OPTIONS.test(path)) return;
       const { name, targetAt } = body as { name: string; targetAt: string };
-      const option = {
+      const option = anOption({
         id: crypto.randomUUID(),
         name,
         color: "#3fb0c8",
-        icon: null,
         position: "z",
-        startAt: null,
         targetAt,
-        shippedAt: null,
-        note: null,
-      };
+      });
       return { status: 201, body: { option } };
     };
     const nameBox = () => page.getByRole("textbox", { name: "Name of the new version" });

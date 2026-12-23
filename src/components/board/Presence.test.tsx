@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { newProject, renderWithBoard, withPerson, withTask } from "@/test/board";
@@ -10,8 +11,6 @@ import { BoardShell } from "./BoardApp";
  * tabs speak through the stream, as the server relays them; two people, a
  * closed tab and a dying one stayed end to end.
  */
-
-const byTestId = (id: string) => page.getByTestId(id);
 
 afterEach(async () => {
   await page.viewport(1440, 900);

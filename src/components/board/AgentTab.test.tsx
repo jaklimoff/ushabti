@@ -1,5 +1,6 @@
+import { byTestId, gone } from "@/test/locate";
 import { describe, expect, test } from "vitest";
-import { page, userEvent, type Locator } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type {
   AgentRunDetailDTO,
   AgentRunDTO,
@@ -36,12 +37,7 @@ import { BoardShell } from "./BoardApp";
 const TASK = /^\/api\/tasks\/([0-9a-f-]+)$/;
 const RUN = /^\/api\/runs\/([0-9a-f-]+)$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 /** A log in the order it was written, oldest first. */
 function logOf(texts: string[], from = 0): AgentRunLogDTO[] {

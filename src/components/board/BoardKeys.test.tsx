@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { BoardData } from "@/lib/types";
@@ -9,8 +10,6 @@ import { BoardShell } from "./BoardApp";
  * The board's menus, drawers and the pick bar, read by a keyboard and a
  * screen reader: roles, where the focus goes, and what is announced.
  */
-
-const byTestId = (id: string) => page.getByTestId(id);
 
 /**
  * A mouse press on the Card button, as the browser sends it: pointerdown,

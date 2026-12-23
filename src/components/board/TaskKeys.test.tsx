@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { ME, newProject, renderWithBoard, withTask } from "@/test/board";
@@ -11,8 +12,6 @@ import { BoardShell } from "./BoardApp";
  * `e2e/task-keys.spec.ts`, and its name is the name it had there. Which words
  * are a key is `task-keys.test.ts`; this is the page drawing that rule.
  */
-
-const byTestId = (id: string) => page.getByTestId(id);
 
 /* The panel writes the task it opens into the address, which is the frame
    the test runs in. */

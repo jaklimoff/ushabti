@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, type Locator } from "vitest/browser";
 import { BoardShell } from "@/components/board/BoardApp";
@@ -22,7 +23,6 @@ import { PropertiesPanel } from "./PropertiesPanel";
  */
 
 const PROPERTY = /^\/api\/properties\/[0-9a-f-]+$/;
-const byTestId = (id: string) => page.getByTestId(id);
 
 /** A project with a Type select of Bug and Story. */
 function typed() {

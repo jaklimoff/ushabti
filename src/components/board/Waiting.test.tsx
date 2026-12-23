@@ -1,5 +1,6 @@
+import { byTestId, gone } from "@/test/locate";
 import { describe, expect, test } from "vitest";
-import { page, userEvent, type Locator } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type { AgentRunDTO, BoardData, FilterRule } from "@/lib/types";
 import {
   detailOf,
@@ -23,14 +24,9 @@ import { BoardShell } from "./BoardApp";
 
 const TASK = /^\/api\/tasks\/([0-9a-f-]+)$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const rows = byTestId("waiting-row");
 const count = byTestId("waiting-count");
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 /**
  * The e2e `askTwice`: Asker asked two questions, the older one two hours ago
