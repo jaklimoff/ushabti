@@ -33,7 +33,9 @@ you send it. Say in the pull request that you used it.
 In review, answer in your own words. A pull request whose author cannot
 explain it is closed, however green CI is. Read [AGENTS.md](AGENTS.md) and
 point your tool at it: it holds the rules that are easy to break, and a change
-that breaks one is sent back.
+that breaks one is sent back. The full rules of the board's areas (cards,
+views, sort, filters, search, files and the Markdown box) are in
+[docs/rules/](docs/rules/); `AGENTS.md` names each one and the files it governs.
 
 ## Set up
 

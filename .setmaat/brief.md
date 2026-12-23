@@ -2,7 +2,10 @@
 
 These are Ushabti's rules. Setmaat's brief holds the rest. `AGENTS.md` and
 `CONTRIBUTING.md` hold the design rules, the style and the checks: read them
-before you change the code.
+before you change the code. `AGENTS.md` keeps one line for each rule of the
+board's areas; the full rules are in `docs/rules/`, one page an area (cards,
+views, sort, filters, search, files, interface). Read the page of rules for the
+area of the task before you change its files.
 
 ## While you build
 
