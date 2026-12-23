@@ -237,6 +237,8 @@ describe("Make main and Delete", () => {
     await openMenu("Phases");
 
     await item("Delete").click();
+    // From e2e/escape-question.spec.ts: the question opens on its yes.
+    await expect.element(page.getByRole("button", { name: "Yes, delete" })).toHaveFocus();
     const cancel = page.getByRole("button", { name: "Cancel" });
     await expect.element(cancel).toBeVisible();
     cancel.element().focus();

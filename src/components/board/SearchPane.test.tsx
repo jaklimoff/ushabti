@@ -337,6 +337,22 @@ describe("The pane beside the hits", () => {
     await expect.element(byTestId("search-pane-made")).not.toBeInTheDocument();
   });
 
+  /* From e2e/search-pane.spec.ts, "the palette shows the task under the
+     cursor beside the hits". */
+  test("wide, the list keeps 400 px and the pane takes the rest of 940", async () => {
+    const data = newProject();
+    withTask(data, "Log in with a passkey", { Status: "Todo" });
+    await draw(data);
+    await find("log");
+    await expect.element(pane()).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Search or jump to" }).element();
+    await expect.poll(() => Math.round(dialog.getBoundingClientRect().width)).toBe(940);
+    const hits = page.getByRole("listbox").element().getBoundingClientRect();
+    const beside = pane().element().getBoundingClientRect();
+    expect(Math.round(hits.width)).toBe(400);
+    expect(beside.x).toBeGreaterThan(hits.x + hits.width - 1);
+  });
+
   test("under 900 px, and with no hits, there is no pane", async () => {
     const data = newProject();
     withTask(data, "Log in with a passkey", { Status: "Todo" });

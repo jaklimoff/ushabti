@@ -47,6 +47,28 @@ afterEach(async () => {
 });
 
 describe("Settings", () => {
+  /* From e2e/roadmap.spec.ts, "labels the shipped rows, and a bar's panel
+     leads to its dates in Settings and back": the property it was sent to is
+     on the page, and the bar leads back to the view it came from. */
+  test("opened from a view, it leads back to that view, and the property linked to is drawn", async () => {
+    const data = newProject();
+    const plan = data.views[data.views.length - 1];
+    const status = data.properties.find((p) => p.name === "Status")!;
+    const before = window.location.href;
+    history.replaceState(null, "", `?from=${plan.id}#prop-${status.id}`);
+    try {
+      await drawAt("properties", <PropertiesPanel />, data);
+      const back = page.getByRole("link", { name: `Back to ${plan.name}` });
+      await expect.element(back).toBeVisible();
+      expect(back.element().getAttribute("href")).toBe(
+        `/p/${data.project.id}?view=${encodeURIComponent(plan.id)}`,
+      );
+      await expect.poll(() => document.getElementById(`prop-${status.id}`)).not.toBe(null);
+    } finally {
+      history.replaceState(null, "", before);
+    }
+  });
+
   test("each section has its own address", async () => {
     const data = newProject();
     const base = `/p/${data.project.id}/settings`;

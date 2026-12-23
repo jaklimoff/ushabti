@@ -192,6 +192,28 @@ describe("Picking several cards", () => {
     await expect.element(page.getByRole("button", { name: /Clear selection/ })).toBeVisible();
   });
 
+  /* From e2e/escape-question.spec.ts: a select's choices close the same way. */
+  test("Escape closes a select's choices in the bar, then the bar's menu, and the pick stays", async () => {
+    const data = newProject();
+    fourCards(data);
+    await draw(data);
+    await pick("Aardvark");
+
+    await setProperty("Status");
+    const menu = byTestId("pick-menu");
+    await menu.getByRole("button", { name: "No status" }).first().click();
+    const choices = menu.getByRole("option", { name: "Done" });
+    await expect.element(choices.first()).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await gone(choices);
+    await expect.element(menu).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await gone(menu);
+    await count("1 selected");
+  });
+
   test("Escape ends it, and so does the ✕", async () => {
     const data = newProject();
     fourCards(data);

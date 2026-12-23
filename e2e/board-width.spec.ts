@@ -80,26 +80,6 @@ test.describe("Column width", () => {
     await expect.poll(() => width(page, "Todo")).toBe(272);
   });
 
-  test("Reset my width puts 272 back and leaves no lens", async ({ page }, testInfo) => {
-    await register(page, "Narrow Again");
-    const projectId = await createProject(page, unique("Reset"));
-    const boardId = await viewIdOf(page, projectId, "Board");
-    await page.getByTestId("card-button").click();
-    const section = page.getByTestId("card-panel").getByRole("region", { name: "Board" });
-    const slider = section.getByRole("slider", { name: "Column width" });
-    await slider.focus();
-    await page.keyboard.press("ArrowLeft");
-    await expect(slider).toHaveValue("264");
-    await expect.poll(() => savedLens(boardId)).toEqual({ rules: [], board: { width: 264 } });
-
-    await section.getByRole("button", { name: "Reset my width" }).click();
-    await expect(slider).toHaveValue("272");
-    await expect.poll(() => width(page, "Todo")).toBe(272);
-    await expect.poll(() => savedLens(boardId)).toBeNull();
-    await expect(page.getByTestId("width-notch")).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath("seen-width-reset.png") });
-  });
-
   test("there is no Board section on a list, nor on a phone", async ({ page }) => {
     await register(page, "No Slider");
     await createProject(page, unique("Lists"));

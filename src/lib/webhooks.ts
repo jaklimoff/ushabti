@@ -413,7 +413,7 @@ async function claimDue(at: Date, taken: Set<string>): Promise<DueRow[]> {
     )
     .orderBy(asc(webhookDeliveries.nextTryAt))
     .limit(BATCH)
-    .for("update", { of: webhookDeliveries, skipLocked: true });
+    .for("no key update", { of: webhookDeliveries, skipLocked: true });
 
   return db
     .update(webhookDeliveries)
