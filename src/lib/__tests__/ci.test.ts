@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -5,8 +6,10 @@ import { describe, expect, it } from "vitest";
  * The end to end shards run inside the Playwright image, which carries the
  * browser of one Playwright release. A package one release ahead looks for a
  * browser the image does not hold, and every spec fails with a missing path
- * that names neither version. The gate runs this file before any shard starts,
- * so a bump that forgets the tag stops here, with both numbers in one line.
+ * that names neither version. The gate runs this file alone, and the shards
+ * wait for the gate, so a bump that forgets the tag stops here before a shard
+ * starts, with both numbers in one line. The job `unit` runs it again with
+ * every other unit test.
  */
 const workflow = readFileSync(
   new URL("../../../.github/workflows/ci.yml", import.meta.url),
@@ -46,9 +49,28 @@ describe(".github/workflows/ci.yml", () => {
     }
   });
 
-  it("runs the unit tests in the same image, because the component tests need its browser", () => {
-    const tag = job("gate").match(/mcr\.microsoft\.com\/playwright:v([\d.]+)-noble/)?.[1];
-    expect(tag).toBe(installed);
+  it("runs the unit tests and the build in the same image, because the component tests need its browser", () => {
+    for (const name of ["unit", "gate"]) {
+      const tag = job(name).match(/mcr\.microsoft\.com\/playwright:v([\d.]+)-noble/)?.[1];
+      if (tag !== installed) {
+        throw new Error(
+          `ci.yml runs the job ${name} in the Playwright ${tag ?? "(no)"} image, but @playwright/test is ${installed}. Change the image tag to v${installed}-noble.`,
+        );
+      }
+    }
+  });
+
+  it("checks the image tag in the gate, before any shard starts", () => {
+    expect(job("gate")).toContain("run: npm test -- src/lib/__tests__/ci.test.ts\n");
+  });
+
+  it("runs the unit tests beside the gate, with the whole history and a trusted checkout", () => {
+    const unit = job("unit");
+    expect(unit).not.toMatch(/\n {4}needs:/);
+    expect(unit).toContain("run: npm test\n");
+    expect(unit).toMatch(/fetch-depth: 0\n/);
+    expect(unit).toContain('git config --global --add safe.directory "$GITHUB_WORKSPACE"');
+    expect(job("gate")).not.toMatch(/\n {4}needs:/);
   });
 
   it("installs no browser and no system package", () => {
@@ -74,26 +96,58 @@ describe(".github/workflows/ci.yml", () => {
     expect(job("e2e")).toContain("name: playwright-results-${{ matrix.shard }}");
   });
 
-  it("checks format, lint, types and unit tests once, in the gate", () => {
-    for (const step of [
-      "format:check",
-      "npm run lint",
-      "npm run typecheck",
-      "npm test",
-      "npm run build",
-    ]) {
+  it("checks format, lint, types and the build once, in the gate, and the unit tests once, in unit", () => {
+    for (const step of ["format:check", "npm run lint", "npm run typecheck", "npm run build"]) {
       expect(job("gate")).toContain(step);
+      expect(job("unit")).not.toContain(step);
       expect(job("e2e")).not.toContain(step);
     }
+    expect(job("gate")).not.toContain("run: npm test\n");
+    expect(job("e2e")).not.toContain("npm test");
   });
 
   it("ends with one job named test that passes only when every other job passed", () => {
     const test = job("test");
-    expect(test).toContain("needs: [gate, e2e, changes, docs]");
+    expect(test).toContain("needs: [gate, unit, e2e, changes, docs]");
     expect(test).toContain("if: always()");
     expect(test).toContain('"${{ needs.gate.result }}" = success');
+    expect(test).toContain('"${{ needs.unit.result }}" = success');
+    expect(test).toContain("the unit tests ended ${{ needs.unit.result }}");
     expect(test).toContain('"${{ needs.e2e.result }}" = success');
     expect(test).toContain('[ "$docs" = ok ]');
+  });
+
+  describe("the script of the job test", () => {
+    const script = job("test")
+      .slice(job("test").indexOf("run: |\n") + "run: |\n".length)
+      .replace(/^ {10}/gm, "");
+
+    /** Runs the script with these results, as GitHub fills in the expressions. */
+    function run(results: Record<string, string>): { ok: boolean; said: string } {
+      const filled = script.replace(
+        /\$\{\{ needs\.(\w+)\.(result|outputs\.docs) \}\}/g,
+        (_, need, what) =>
+          what === "result" ? (results[need] ?? "success") : (results.docsOutput ?? "false"),
+      );
+      try {
+        return { ok: true, said: execFileSync("sh", ["-c", filled], { encoding: "utf8" }) };
+      } catch (error) {
+        return { ok: false, said: String((error as { stdout: string }).stdout) };
+      }
+    }
+
+    it("passes when every job passed", () => {
+      expect(run({ docs: "skipped" }).ok).toBe(true);
+    });
+
+    it.each(["failure", "cancelled", "skipped"])(
+      "fails when unit ended %s, and says so",
+      (result) => {
+        const answer = run({ docs: "skipped", unit: result });
+        expect(answer.ok).toBe(false);
+        expect(answer.said).toContain(`the unit tests ended ${result}`);
+      },
+    );
   });
 
   it("builds the docs site in CI, with the build the Docs workflow publishes from", () => {

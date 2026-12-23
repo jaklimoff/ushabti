@@ -21,14 +21,18 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
-  # Everything that is not a browser, once. The shards wait for it, so a tree
-  # that fails a check never starts the end to end tests. The build needs no
-  # database: `src/db/url.ts` lets `next build` load with none.
+  # Format, lint, types and the build, once. The shards wait for this job
+  # only, so a tree that fails one of these never starts the end to end tests.
+  # The unit tests run beside it in `unit`, which nothing waits for but
+  # `test`: the shards do not need them, and waiting cost five minutes. A
+  # shard may run on a tree whose unit tests fail (the owner, 2026-12-22).
+  # The build needs no database: `src/db/url.ts` lets `next build` load with
+  # none.
   gate:
     runs-on: ubuntu-latest
 
-    # `npm test` draws components in Chromium, so the gate runs in the image
-    # the shards use, which carries the browser.
+    # The image the shards run the build in, so the build is made where it
+    # runs.
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble
 
@@ -60,10 +64,12 @@ jobs:
       - name: Types
         run: npm run typecheck
 
-      # `src/lib/__tests__/ci.test.ts` is here too. It fails, with both version
-      # numbers, when the image tag below differs from `@playwright/test`.
-      - name: Unit tests
-        run: npm test
+      # This one unit test file is the shards' too. It fails, with both
+      # version numbers, when an image tag differs from `@playwright/test`,
+      # so a bump that forgets the tag stops before a shard starts. `unit`
+      # runs it again with the rest.
+      - name: The Playwright image matches the installed version
+        run: npm test -- src/lib/__tests__/ci.test.ts
 
       # Playwright serves this build to the end to end tests, so they exercise
       # what the image ships.
@@ -82,6 +88,38 @@ jobs:
           path: build.tar
           retention-days: 1
 
+  # Every unit test, beside the gate. `.setmaat/release/unit.sh` reads its
+  # image from this job, so a release runs the unit tests where CI does.
+  unit:
+    runs-on: ubuntu-latest
+
+    # `npm test` draws components in Chromium, so it runs in the image the
+    # shards use, which carries the browser.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+
+    steps:
+      # The whole history: the GitHub step's tests read the board.mjs that
+      # `examples/github/ushabti-links.yml` pins with `git show`.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The container runs as root and the checkout belongs to the runner, so
+      # git refuses the tests that call it until the folder is trusted.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
   # A spec makes its own people and projects, so files run side by side: two
   # workers in each of three shards, a runner having four cores to share with
   # the server and Postgres. A file still runs in order, and the mail specs,
@@ -94,7 +132,7 @@ jobs:
     # The image carries the browser and every library it links against, so
     # there is no apt step: the Ubuntu mirror once held a run for 9 minutes.
     # The tag must be the installed `@playwright/test`, or the browser is not
-    # the one it looks for. The gate's unit tests check that.
+    # the one it looks for. The gate's run of ci.test.ts checks that.
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble
 
@@ -231,11 +269,11 @@ jobs:
   # The `main` ruleset requires one check named `test`. This is it, so the
   # ruleset did not change when the work split into jobs. `always()` makes it
   # run after a failure too; anything but success from every job fails it,
-  # which counts a cancelled or skipped shard as a failure. The docs build is
-  # the one job that may be skipped, and only when `changes` said the pull
-  # request does not touch the site.
+  # which counts a cancelled or skipped shard or unit run as a failure. The
+  # docs build is the one job that may be skipped, and only when `changes`
+  # said the pull request does not touch the site.
   test:
-    needs: [gate, e2e, changes, docs]
+    needs: [gate, unit, e2e, changes, docs]
     if: always()
     runs-on: ubuntu-latest
 
@@ -248,8 +286,8 @@ jobs:
           elif [ "${{ needs.changes.result }}" = success ] && [ "${{ needs.changes.outputs.docs }}" = false ] && [ "${{ needs.docs.result }}" = skipped ]; then
             docs=ok
           fi
-          if [ "${{ needs.gate.result }}" = success ] && [ "${{ needs.e2e.result }}" = success ] && [ "$docs" = ok ]; then
+          if [ "${{ needs.gate.result }}" = success ] && [ "${{ needs.unit.result }}" = success ] && [ "${{ needs.e2e.result }}" = success ] && [ "$docs" = ok ]; then
             exit 0
           fi
-          echo "The gate ended ${{ needs.gate.result }}, the end to end shards ended ${{ needs.e2e.result }}, and the docs build ended ${{ needs.docs.result }}."
+          echo "The gate ended ${{ needs.gate.result }}, the unit tests ended ${{ needs.unit.result }}, the end to end shards ended ${{ needs.e2e.result }}, and the docs build ended ${{ needs.docs.result }}."
           exit 1

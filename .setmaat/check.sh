@@ -4,7 +4,7 @@
 #
 # - format, lint and types, with Prettier's and ESLint's caches kept between
 #   rounds in node_modules/.cache, which git ignores;
-# - in the gate's Playwright image, through .setmaat/release/unit.sh, never on
+# - in the unit job's Playwright image, through .setmaat/release/unit.sh, never on
 #   this Mac (USH-691): the unit tests the change reaches (vitest --changed
 #   against the merge base with main) and every test file that names a changed
 #   file by its path, as float-tokens.test.ts names board.module.css; all of
@@ -50,7 +50,7 @@ run nice -n 10 npm run typecheck
 
 # No unit test reaches the dev database: npm test passed with
 # DATABASE_URL=postgres://invalid on 2026-10-12 (USH-315). The tests run in
-# the gate's image through unit.sh, never on this Mac: a browser test can pass
+# the unit job's image through unit.sh, never on this Mac: a browser test can pass
 # here and fail on Linux, where the fallback font draws another height (v0.82.0).
 if printf "%s\n" "$changed" | grep -qE '^(vitest\.config\.ts|src/test/|package(-lock)?\.json$)'; then
   echo "check: the unit tests' setup changed, so every unit test, in CI's image"
