@@ -125,6 +125,59 @@ describe("the limiter", () => {
   });
 });
 
+describe("a try held while a password is checked", () => {
+  const key = "login:ip:10.0.0.9";
+
+  it("counts against the cap, so a burst holds no more tries than the cap", () => {
+    const limiter = createLimiter();
+    const taken = Array.from({ length: 200 }, () => limiter.take([key], T0));
+    expect(taken.filter((t) => "held" in t)).toHaveLength(TRIES);
+    expect(taken.filter((t) => "busy" in t)).toHaveLength(200 - TRIES);
+  });
+
+  it("becomes a failure when wrong, and the cap then refuses", async () => {
+    const limiter = createLimiter();
+    const held = Array.from({ length: TRIES }, () => limiter.take([key], T0));
+    const waiting = limiter.take([key], T0);
+    if (!("busy" in waiting)) throw new Error("expected a wait");
+    for (const t of held) if ("held" in t) t.held.failed(T0);
+    await waiting.busy;
+    expect(limiter.take([key], T0)).toEqual({ refusedMs: WINDOW_MS });
+  });
+
+  it("is given back when right, so a wait gets its turn", async () => {
+    const limiter = createLimiter();
+    const held = Array.from({ length: TRIES }, () => limiter.take([key], T0));
+    const waiting = limiter.take([key], T0);
+    if (!("busy" in waiting)) throw new Error("expected a wait");
+    const first = held[0];
+    if ("held" in first) first.held.passed();
+    await waiting.busy;
+    expect("held" in limiter.take([key], T0)).toBe(true);
+    expect(limiter.size()).toBe(0);
+  });
+
+  it("ends once: a pass after a failure gives nothing back twice", () => {
+    const limiter = createLimiter();
+    const taken = limiter.take([key], T0);
+    if (!("held" in taken)) throw new Error("expected a try");
+    taken.held.failed(T0);
+    taken.held.passed();
+    for (let i = 0; i < TRIES - 1; i += 1) expect("held" in limiter.take([key], T0)).toBe(true);
+    expect("busy" in limiter.take([key], T0)).toBe(true);
+  });
+
+  it("holds every key or none", () => {
+    const limiter = createLimiter();
+    const other = "login:email:ada@example.com";
+    fail(limiter, key, TRIES, T0);
+    expect("refusedMs" in limiter.take([other, key], T0)).toBe(true);
+    for (let i = 0; i < LOGIN_EMAIL_TRIES; i += 1) {
+      expect("held" in limiter.take([other], T0)).toBe(true);
+    }
+  });
+});
+
 describe("the cap of sign-in by email", () => {
   const email = loginByEmail("ada@example.com");
 

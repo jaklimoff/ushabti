@@ -26,6 +26,7 @@ vi.mock("@/db", () => {
     where: () => chain,
     limit: async () => rows.current,
     set: () => chain,
+    returning: async () => [{ id: "u-1" }],
     then: (done: (v: unknown) => unknown) => Promise.resolve(undefined).then(done),
   };
   return {
@@ -60,6 +61,7 @@ vi.mock("@/lib/auth", async () => {
     requireUser: async () => ({ id: "u-1", kind: "human" }),
     currentSessionId: async () => "s-1",
     createSession: async () => {},
+    createSessionFor: async () => {},
     verifyPassword: async (password: string, stored: string) => {
       verified.push(stored);
       return real.verifyPassword(password, stored);
@@ -205,6 +207,37 @@ describe("sign-in", () => {
     expect(res.status).toBe(400);
     expect(limiter.size()).toBe(before);
     expect(verified).toEqual([]);
+  });
+});
+
+describe("a burst of sign-ins from one address", () => {
+  it("checks at most ten of 200 wrong passwords sent at once", async () => {
+    rows.current = [
+      { id: "u-2", email: "burst@example.com", passwordHash: await hashPassword("right one") },
+    ];
+    verified.length = 0;
+    const from = "203.0.113.70";
+    const answers = await Promise.all(
+      Array.from({ length: 200 }, () =>
+        call(login.POST, post({ email: "burst@example.com", password: "a guess" }, from)),
+      ),
+    );
+    expect(verified.length).toBeLessThanOrEqual(10);
+    expect(answers.filter((res) => res.status === 401)).toHaveLength(verified.length);
+    expect(answers.filter((res) => res.status === 429)).toHaveLength(200 - verified.length);
+  });
+
+  it("lets 20 right sign-ins sent at once all through", async () => {
+    rows.current = [
+      { id: "u-3", email: "team@example.com", passwordHash: await hashPassword("right one") },
+    ];
+    const from = "203.0.113.71";
+    const answers = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        call(login.POST, post({ email: "team@example.com", password: "right one" }, from)),
+      ),
+    );
+    expect(answers.map((res) => res.status)).toEqual(Array(20).fill(200));
   });
 });
 

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { db } from "@/db";
-import { personalTokens, users } from "@/db/schema";
+import { personalTokens, sessions, users } from "@/db/schema";
 import { hashToken, mintToken, PERSONAL_PREFIX } from "./agents";
 import { HttpError } from "./auth";
 import { isId, notAnId } from "./ids";
@@ -122,13 +122,28 @@ export async function makePersonalToken(
   userId: string,
   name: string,
   days: number | null,
+  sessionId: string,
 ): Promise<{ token: PersonalTokenDTO; secret: string }> {
   const minted = mintToken(PERSONAL_PREFIX);
   const expiresAt = days === null ? null : new Date(Date.now() + days * 86_400_000);
-  const [row] = await db
-    .insert(personalTokens)
-    .values({ userId, name, hash: minted.hash, prefix: minted.prefix, expiresAt })
-    .returning();
+  /* The session that asked is locked while the token is written. A change of
+     password deletes every session before it revokes every token, so it
+     either commits first and this finds no session, or waits for this commit
+     and then revokes the new token with the rest. */
+  const row = await db.transaction(async (tx) => {
+    const [held] = await tx
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)))
+      .for("share");
+    if (!held) return null;
+    const [made] = await tx
+      .insert(personalTokens)
+      .values({ userId, name, hash: minted.hash, prefix: minted.prefix, expiresAt })
+      .returning();
+    return made;
+  });
+  if (!row) throw new HttpError(401, "Sign in first.");
   return { token: toDTO(row), secret: minted.token };
 }
 

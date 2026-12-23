@@ -54,7 +54,9 @@ describe("a delivery connects to the address that was checked", () => {
     const tried = postWebhook(`http://hooks.example.test:${box.port}/`, { ...send, resolve });
 
     await expect(tried).rejects.toBeInstanceOf(PrivateAddressError);
-    await expect(tried).rejects.toThrow(/hooks\.example\.test \(10\.0\.0\.5\)/);
+    await expect(tried).rejects.toThrow(/hooks\.example\.test resolves to a private address/);
+    // The sentence is shown to any admin of the project, so it names no address.
+    await expect(tried).rejects.not.toThrow(/10\.0\.0\.5/);
     expect(box.hits).toEqual([]);
   });
 
@@ -89,7 +91,7 @@ describe("a delivery connects to the address that was checked", () => {
         resolve,
         isPrivate: loopbackIsPublic,
       }),
-    ).rejects.toThrow(/rebind\.example\.test \(10\.0\.0\.5\)/);
+    ).rejects.toThrow(/rebind\.example\.test resolves to a private address/);
     expect(resolve.calls).toBe(2);
     expect(box.hits).toEqual([]);
   });
