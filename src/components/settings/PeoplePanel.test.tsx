@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { AgentDTO, BoardData } from "@/lib/types";
 import { newProject, renderWithBoard, withPerson, type Answer, type Sent } from "@/test/board";
+import { SidebarProvider } from "@/components/ui/SidebarProvider";
 import { PeoplePanel } from "./PeoplePanel";
 
 /*
@@ -403,6 +404,81 @@ describe("Agents in Settings -> People", () => {
     const archive = page.getByRole("checkbox", { name: "Keeper may archive tasks" });
     await expect.element(archive).not.toBeChecked();
     await expect.element(archive).toBeDisabled();
+  });
+});
+
+/*
+ * Listening is a lease of a minute that the stream keeps touching, and it
+ * runs out with nothing ringing, so the page looks again on its own. The
+ * clock is moved by hand; the look is the sidebar's, a second here.
+ */
+describe("Whether an agent listens, while People is open", () => {
+  const LOOK = 1000;
+
+  function hearing(name: string): AgentDTO {
+    const one = agent(name);
+    one.tokens = [
+      {
+        id: uuid(),
+        name: "Laptop",
+        prefix: "ush_abcdef",
+        createdAt: new Date().toISOString(),
+        lastUsedAt: new Date().toISOString(),
+        listeningAt: new Date().toISOString(),
+      },
+    ];
+    return one;
+  }
+
+  async function drawLive(agents: AgentDTO[]) {
+    return renderWithBoard(
+      <PeoplePanel mail={false} />,
+      newProject(),
+      ({ method, path }) =>
+        method === "GET" && /\/agents$/.test(path) ? { body: { agents } } : undefined,
+      {
+        around: (board) => (
+          <SidebarProvider projects={[]} lists={[]} folded look={LOOK}>
+            {board}
+          </SidebarProvider>
+        ),
+      },
+    );
+  }
+
+  const head = (name: string) => box(name).getByRole("button", { expanded: false });
+
+  test("an agent that holds the stream still reads as listening two minutes after People opened", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const worker = hearing("Worker");
+      const drawn = await drawLive([worker]);
+      await expect.element(head("Worker")).toMatchTextContent("Listening");
+      const asked = drawn.sent("GET", /\/agents$/).length;
+
+      /* Two minutes on, the stream has touched the lease all along. */
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      worker.tokens[0].listeningAt = new Date().toISOString();
+      await expect
+        .poll(() => drawn.sent("GET", /\/agents$/).length, { timeout: 3 * LOOK })
+        .toBeGreaterThan(asked);
+      await expect.element(head("Worker")).toMatchTextContent("Listening");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("an agent that stops reads as silent within a look, and one that starts as listening", async () => {
+    const worker = hearing("Worker");
+    const idle = agent("Idle");
+    await drawLive([worker, idle]);
+    await expect.element(head("Worker")).toMatchTextContent("Listening");
+    await expect.element(head("Idle")).toMatchTextContent("Silent");
+
+    worker.tokens[0].listeningAt = null;
+    idle.tokens = hearing("Idle").tokens;
+    await expect.element(head("Worker"), { timeout: 3 * LOOK }).toMatchTextContent("Silent");
+    await expect.element(head("Idle"), { timeout: 3 * LOOK }).toMatchTextContent("Listening");
   });
 });
 

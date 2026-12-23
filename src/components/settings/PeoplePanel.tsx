@@ -40,6 +40,7 @@ import {
   TextArea,
 } from "@/components/ui/Form";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
+import { useRingReader } from "@/components/ui/SidebarProvider";
 import { useSavedBox } from "@/components/ui/useSavedBox";
 import {
   againFrom,
@@ -86,32 +87,45 @@ export function PeoplePanel({
   const [failed, setFailed] = useState(false);
   const projectId = data.project.id;
 
+  /* Of two reads only the newer lands, so a slow first read cannot put
+     back a list a token tick already read again. */
+  const asked = useRef(0);
   const loadAgents = useCallback(async () => {
+    const ask = ++asked.current;
     try {
       const res = await api.get<{ agents: AgentDTO[] }>(`/api/projects/${projectId}/agents`);
+      if (ask !== asked.current) return;
       setAgents(res.agents);
       setFailed(false);
     } catch {
-      setFailed(true);
+      if (ask === asked.current) setFailed(true);
     }
   }, [projectId]);
 
   // The agent list is not part of the board, so it is fetched rather than
   // rendered on the server: the token tick has to be able to ask again.
   useEffect(() => {
-    let alive = true;
+    const ask = ++asked.current;
     void api
       .get<{ agents: AgentDTO[] }>(`/api/projects/${projectId}/agents`)
       .then((res) => {
-        if (!alive) return;
+        if (ask !== asked.current) return;
         setAgents(res.agents);
         setFailed(false);
       })
-      .catch(() => alive && setFailed(true));
+      .catch(() => ask === asked.current && setFailed(true));
     return () => {
-      alive = false;
+      asked.current += 1;
     };
   }, [projectId]);
+
+  /* Listening is a lease the stream keeps touching, and it runs out with
+     nothing ringing, so the list is read again on a ring and on a look,
+     the one Home takes while an agent works. A hidden tab reads nothing. */
+  useRingReader(
+    useCallback(() => void loadAgents(), [loadAgents]),
+    { working: true },
+  );
 
   return (
     <>
