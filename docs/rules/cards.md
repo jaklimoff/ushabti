@@ -116,6 +116,17 @@ AGENTS.md keeps the first sentence of each and the files it governs.
   every task has both. They are not fields on a task and must never become
   any: nothing writes them, and the words are fixed. All but `_title` and
   `_desc` move in the one order, by a rank on the project, never on a task.
+- **A card and a row hold no Suspense boundary.** What a card or a row draws
+  is there in the same render: `OptionIcon` draws from a static import of
+  `ICON_OF`, with no `lazy` and no fallback. While a page the server drew
+  hydrates, each card and row registers with dnd-kit; a boundary inside one
+  that is not hydrated yet makes React hydrate that boundary alone and start
+  the render again, and each start repeats every registration. With one round
+  each icon, a board of 500 tasks opened by its address took 517 commits and a
+  list 1,014, and stayed frozen for seconds after it looked ready; without it,
+  13 and 14. A part that may come late comes round a whole canvas or a panel,
+  once, never round something a card or a row draws many times.
+  `e2e/long-columns.spec.ts` counts the commits.
 - **The board has one tab stop.** The cursor is a card, and that card is the
   only card `Tab` can reach; `BoardCanvas` holds which one and `TaskCard` sets
   `tabIndex` after dnd-kit's own attributes, which hand every card a stop. Give

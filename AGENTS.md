@@ -80,6 +80,9 @@ the full rule before you touch those files.
   `src/app/api/projects/[projectId]/look/`.
 - **Nine rows of the card view are not properties.** Files:
   `src/lib/card-view.ts`, `src/lib/queries/links.ts`.
+- **A card and a row hold no Suspense boundary.** Files:
+  `src/components/board/OptionIcon.tsx`, `src/components/board/TaskCard.tsx`,
+  `src/components/board/TaskRow.tsx`, `src/components/board/Chip.tsx`.
 - **The board has one tab stop.** Files: `src/components/board/BoardCanvas.tsx`,
   `src/components/board/TaskCard.tsx`.
 - **Nothing on this board may be picked by the distance between corners.**

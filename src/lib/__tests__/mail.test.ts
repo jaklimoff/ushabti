@@ -119,7 +119,9 @@ describe("sendMail", () => {
       // The send the race left behind rejects a moment later; the race
       // itself listens to it, so nothing goes unheard.
       await new Promise((done) => setTimeout(done, 200));
-      expect(errors.mock.calls.join(" ")).toContain("took too long");
+      /* nodemailer's greeting timeout and the whole send's limit are the
+         same 300 ms, so under load either may fire first: both are logged. */
+      expect(errors.mock.calls.join(" ")).toMatch(/took too long|Greeting never received/);
       expect(unheard).toEqual([]);
     } finally {
       process.off("unhandledRejection", hear);

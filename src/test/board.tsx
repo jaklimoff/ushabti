@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { BoardProvider } from "@/components/board/store";
-import { loadIcons } from "@/components/board/OptionIcon";
 import {
   loadFilterPanels,
   loadPickBar,
@@ -450,14 +449,7 @@ export async function renderWithBoard(
      once. Forgetting it makes the next press read the chunk again, as a
      first load does; the browser's own cache of the module stays. */
   if (cold) for (const part of COLD_PARTS) delete loaded[part];
-  else
-    await Promise.all([
-      loadTaskPanel(),
-      loadSearchPalette(),
-      loadPickBar(),
-      loadFilterPanels(),
-      loadIcons(),
-    ]);
+  else await Promise.all([loadTaskPanel(), loadSearchPalette(), loadPickBar(), loadFilterPanels()]);
 
   const screen = await render(
     around(

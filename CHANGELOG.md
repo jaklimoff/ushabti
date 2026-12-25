@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- A big board or list opened from a link answers the first click as soon as it is drawn. A board of 500 tasks whose options wear icons used to stay frozen for a second or more after it looked ready, and a list of 1,000 for half a minute. The icons now come with the board's first load.
+
 ## 0.86.0 — 2026-12-23
 
 - The public changelog, Account, the project list and the list forms open faster on a slow connection: they no longer load the board's code. The public changelog loads about half the code it did. The browser gets the version and nothing else of `package.json`.
