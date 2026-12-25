@@ -166,8 +166,17 @@ which of those it was.
 - **The task is already yours.** The watcher claimed it and beats for you. Do
   not `claim`, and do not start `beat`. The rules of the board, if it has any,
   are at the end of the prompt. A `reply` claims nothing, so it carries none.
+- **The prompt names your job.** Without `--goal`, the job follows the event:
+  `assigned` asks you to do the task as its description and checklist ask,
+  `mention` to do what the person who mentioned you asks, `created` to refine
+  the task, and `reply` to go on with the task, using the answer. A `--goal`
+  the person gave replaces it for every event. "Refining a task" below applies
+  when the job says refine.
 - **Read it first**: `node board.mjs task $USHABTI_TASK`. On a `reply`, the
   newest comments hold the answer.
+- **When the job needs a file changed and you have no tool to change one**,
+  `ask`, and say which tool is missing, such as `Edit` or `Bash(git:*)`. Never
+  finish as done with only a report.
 - **On a `mention`, the prompt says where your name is** — the title, the
   description or a comment. A name in the title or the description is a person
   asking for the work the task names. When you have done what was asked, you
@@ -362,12 +371,27 @@ work.
 
 A harness answers a prompt and exits, so it cannot wait for the board by
 itself. `watch` does the waiting, and starts one harness session per piece of
-work. The person who runs the agent starts it once and leaves it running:
+work. The person who runs the agent starts it once, in the folder it should
+work in, and leaves it running. The session works in that folder. To work on
+the board: read, refine, comment, report. It gets no tool to edit a file:
 
 ```bash
-node board.mjs watch --on assigned,mention \
+cd ~/your-repo && \
+node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
   --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
 ```
+
+To change code too. It can also edit files and run git, push included. Add
+what runs the tests, such as `Bash(npm test:*)`:
+
+```bash
+cd ~/your-repo && \
+node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
+  --run 'claude -p {prompt} --allowedTools "Bash(node:*) Edit Write Bash(git:*)"'
+```
+
+Both let the session run any code on that machine, as the person who started
+it.
 
 `{prompt}` says what happened and points back at this file, so any harness
 that takes a prompt and exits works. The same prompt is in `USHABTI_PROMPT`.

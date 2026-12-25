@@ -1,0 +1,182 @@
+import { spawn } from "node:child_process";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+/**
+ * With no --goal the watcher gives each wake the job its event asks for: an
+ * assigned task is done, a mention is answered, only a created task is
+ * refined. The run on the board carries the same words as the prompt.
+ */
+const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
+
+const JOBS = {
+  assigned: "do the task as its description and checklist ask",
+  mention: "do what the person who mentioned you asks",
+  created:
+    "refine the task so that a developer or an agent can start it, and give it a title that says what it is",
+  reply: "go on with the task, using the answer",
+} as const;
+type Event = keyof typeof JOBS;
+
+const FIRST: Record<Event, string> = {
+  assigned: "Task T-1 on the Ushabti board was just assigned to you.",
+  mention: "A person mentioned you in the title of task T-1 on the Ushabti board.",
+  created: "A person just created task T-1 on the Ushabti board.",
+  reply: "A person answered the question you asked on task T-1 on the Ushabti board.",
+};
+
+const ME = {
+  agent: { id: "a1", name: "Scribe" },
+  project: { id: "p1", name: "Demo", key: "T" },
+};
+const BOARD = {
+  project: { id: "p1", name: "Demo", key: "T" },
+  tasks: [{ id: "t1", key: "T-1", values: {} }],
+  properties: [],
+  runs: [],
+  archived: [],
+};
+const HUMAN = { id: "u1", kind: "human" };
+
+/** The one feed line that wakes the watcher for each event. */
+function lineFor(event: Event) {
+  const base = { id: "e1", taskId: "t1", taskKey: "T-1", actor: HUMAN };
+  const at = "2026-01-01T00:00:01.000Z";
+  if (event === "reply")
+    return { ...base, kind: "comment", data: { commentId: "c2" }, createdAt: at };
+  const title = event === "mention" ? "@Scribe fix the footer" : "Fix the footer";
+  const assigneeIds = event === "assigned" ? ["a1"] : [];
+  return { ...base, kind: "created", data: { title, assigneeIds }, createdAt: at };
+}
+
+/** A task whose run waits on the agent's question, and a person's answer. */
+const WAITING_TASK = {
+  id: "t1",
+  key: "T-1",
+  title: "Fix the footer",
+  description: "",
+  run: {
+    id: "r1",
+    agent: { id: "a1", name: "Scribe" },
+    status: "waiting",
+    updatedAt: "2026-01-01T00:00:00.500Z",
+  },
+  comments: [
+    {
+      id: "c1",
+      author: { id: "a1", kind: "agent" },
+      body: "Which footer?",
+      createdAt: "2026-01-01T00:00:00.400Z",
+    },
+    { id: "c2", author: HUMAN, body: "The blue one.", createdAt: "2026-01-01T00:00:01.000Z" },
+  ],
+};
+
+let server: Server | null = null;
+
+afterEach(() => {
+  server?.closeAllConnections();
+  server?.close();
+  server = null;
+});
+
+/** A board that wakes the watcher once for `event`, and keeps each run write. */
+async function fakeBoard(event: Event, writes: { method: string; body: unknown }[]) {
+  server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    let raw = "";
+    req.on("data", (chunk) => (raw += chunk));
+    req.on("end", () => {
+      const url = req.url ?? "";
+      if (url === "/api/projects/p1/stream") {
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        res.write("event: ready\ndata: {}\n\n");
+        return;
+      }
+      const writesRun = url === "/api/tasks/t1/run" || url === "/api/runs/r1";
+      if (writesRun && req.method !== "GET")
+        writes.push({ method: req.method ?? "", body: raw ? JSON.parse(raw) : null });
+      let body: unknown = {};
+      if (url === "/api/agent/me") body = ME;
+      else if (url === "/api/projects/p1/board") body = BOARD;
+      else if (url === "/api/projects/p1/activity") body = { now: "2026-01-01T00:00:00.000Z" };
+      else if (url.startsWith("/api/projects/p1/activity?")) body = { entries: [lineFor(event)] };
+      else if (url === "/api/projects/p1/agent-rules") body = { rules: null };
+      else if (url === "/api/tasks/t1") body = { task: WAITING_TASK };
+      else if (url === "/api/tasks/t1/run") body = { run: { id: "r1" }, rules: null };
+      else if (url === "/api/runs/r1") body = { run: { id: "r1", status: "done", endedAt: "x" } };
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(body));
+    });
+  });
+  await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
+  const { port } = server.address() as AddressInfo;
+  return `http://127.0.0.1:${port}`;
+}
+
+function watch(url: string, args: string[]) {
+  return new Promise<{ code: number | null; out: string; err: string }>((done) => {
+    const child = spawn(
+      process.execPath,
+      [BOARD_MJS, "watch", "--once", "--run", "printf '%s\\n' {prompt}", ...args],
+      { env: { ...process.env, USHABTI_URL: url, USHABTI_TOKEN: "ush_test" } },
+    );
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (chunk) => (out += chunk));
+    child.stderr.on("data", (chunk) => (err += chunk));
+    child.on("close", (code) => done({ code, out, err }));
+  });
+}
+
+/** What the run on the board was told its goal is, by the claim or the wake. */
+const goalsOf = (writes: { method: string; body: unknown }[]) =>
+  writes
+    .map((w) => (w.body as { goal?: string } | null)?.goal)
+    .filter((goal): goal is string => typeof goal === "string");
+
+/** The trigger that hears each event; a reply is heard whatever --on says. */
+const ON: Record<Event, string> = {
+  assigned: "assigned",
+  mention: "mention",
+  created: "created",
+  reply: "mention",
+};
+
+describe("the job of a wake with no --goal", () => {
+  for (const event of Object.keys(JOBS) as Event[]) {
+    it(`${event}: the prompt and the run hold its own job`, async () => {
+      const writes: { method: string; body: unknown }[] = [];
+      const url = await fakeBoard(event, writes);
+      const result = await watch(url, ["--on", ON[event]]);
+      expect(result.code).toBe(0);
+      expect(result.out).toContain(`[T-1] ${FIRST[event]}`);
+      expect(result.out).toContain(`Your job: ${JOBS[event]}. Read `);
+      for (const other of Object.keys(JOBS) as Event[]) {
+        if (other !== event) expect(result.out).not.toContain(JOBS[other]);
+      }
+      expect(goalsOf(writes)).toEqual([JOBS[event]]);
+    }, 20_000);
+  }
+});
+
+describe("a --goal that is given", () => {
+  for (const event of Object.keys(JOBS) as Event[]) {
+    it(`${event}: wins in the prompt and on the run`, async () => {
+      const writes: { method: string; body: unknown }[] = [];
+      const url = await fakeBoard(event, writes);
+      const result = await watch(url, ["--on", ON[event], "--goal", "write the release notes"]);
+      expect(result.code).toBe(0);
+      expect(result.out).toContain("Your job: write the release notes. Read ");
+      for (const job of Object.values(JOBS)) expect(result.out).not.toContain(job);
+      expect(goalsOf(writes)).toEqual(["write the release notes"]);
+    }, 20_000);
+  }
+});
+
+describe("the jobs", () => {
+  it("each stays under the 200 characters a run's goal keeps", () => {
+    for (const job of Object.values(JOBS)) expect(job.length).toBeLessThan(200);
+  });
+});

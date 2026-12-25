@@ -2261,6 +2261,16 @@ const PROMPTS = {
     `Read the newest comments before anything else.`,
 };
 
+/* What each wake asks for when --goal names nothing. Every key of PROMPTS has
+   one, and each stays under the 200 characters the run's goal keeps. */
+const JOBS = {
+  created:
+    "refine the task so that a developer or an agent can start it, and give it a title that says what it is",
+  assigned: "do the task as its description and checklist ask",
+  mention: "do what the person who mentioned you asks",
+  reply: "go on with the task, using the answer",
+};
+
 /**
  * The project's rules for its agents, as the claim or `rules` answered them,
  * or "" when the project wrote none. A run reads them once, with its claim.
@@ -2344,10 +2354,9 @@ commands.watch = async function watch() {
   for (const t of triggers) {
     if (!TRIGGERS.includes(t)) fail(`--on takes ${TRIGGERS.join(", ")}. "${t}" is not one.`);
   }
-  const goal = String(
-    flags.goal ??
-      "refine the task so that a developer or an agent can start it, and give it a title that says what it is",
-  );
+  /** The job of one wake: --goal for every event, or the event's own. */
+  const jobFor = (event) => String(flags.goal ?? JOBS[event]);
+  const runGoal = (job) => (job.length > 200 ? `${job.slice(0, 197)}…` : job);
   const jobs = Math.max(1, Math.floor(numberFlag("jobs", 1)));
   const timeout = Math.max(1, numberFlag("timeout", 30)) * 60_000;
   const once = flags.once === "true";
@@ -2643,7 +2652,7 @@ commands.watch = async function watch() {
   };
 
   /** @returns {Promise<Claimed>} */
-  const claim = (taskId, key) =>
+  const claim = (taskId, key, event) =>
     opened(
       (async () => {
         const claimed = await persist(
@@ -2651,7 +2660,7 @@ commands.watch = async function watch() {
           "claim it",
           () =>
             request("POST", `/api/tasks/${taskId}/run`, {
-              goal: goal.length > 200 ? `${goal.slice(0, 197)}…` : goal,
+              goal: runGoal(jobFor(event)),
               step: "Starting",
             }),
           // A claim whose answer was lost and that landed: the open run is this agent's.
@@ -2676,7 +2685,11 @@ commands.watch = async function watch() {
     opened(
       (async () => {
         await persist(key, "say it reads the answer", () =>
-          request("PATCH", `/api/runs/${runId}`, { status: "running", step: "Reading the answer" }),
+          request("PATCH", `/api/runs/${runId}`, {
+            status: "running",
+            step: "Reading the answer",
+            goal: runGoal(jobFor("reply")),
+          }),
         );
         if (stopping) {
           await letGo(runId);
@@ -2695,7 +2708,7 @@ commands.watch = async function watch() {
         // The view's pass claimed it already, at the moment it read the view.
         runId = job.runId;
       } else {
-        const { run, rules } = await claim(job.taskId, job.key);
+        const { run, rules } = await claim(job.taskId, job.key, job.event);
         runId = run.id;
         job.rules = rules;
       }
@@ -2709,7 +2722,7 @@ commands.watch = async function watch() {
     job.runId = runId;
     finishedOne = true;
 
-    const prompt = promptFor(job.event, job.key, goal, job.place, job.rules);
+    const prompt = promptFor(job.event, job.key, jobFor(job.event), job.place, job.rules);
     const command = fillCommand(template, {
       key: job.key,
       id: job.taskId,
@@ -3094,7 +3107,7 @@ commands.watch = async function watch() {
       /** @type {Claimed} */
       let claimed;
       try {
-        claimed = await claim(id, row.key);
+        claimed = await claim(id, row.key, "assigned");
       } catch (err) {
         say(`${row.key}: left alone (${err.message})`);
         refused.set(id, { at: Date.now(), conflict: err.status === 409, sawRun: false });

@@ -212,6 +212,73 @@ describe("Agents in Settings -> People", () => {
     );
   });
 
+  /* The last step offers a command that only works on the board and one that
+     changes files too, each under the line that says what it allows. */
+  for (const [width, gated] of [
+    [1280, false],
+    [390, false],
+    [1280, true],
+  ] as const) {
+    test(`the last step of Connect at ${width}px${gated ? " behind a gateway" : ""} shows both watch commands`, async () => {
+      await page.viewport(width, 844);
+      try {
+        await draw([agent("Builder")], newProject(), gated ? ["X-Gate-Id"] : undefined);
+        await unfold("Builder");
+        await box("Builder").getByRole("button", { name: "Connect" }).click();
+        await box("Builder").getByRole("button", { name: "Make token" }).click();
+        const secret = page.getByTestId("agent-secret");
+        await expect.poll(() => secret.element().textContent).toMatch(/ush_/);
+        expect(secret.element().querySelector("code")?.textContent).toMatch(/^ush_/);
+
+        const text = secret.element().textContent ?? "";
+        const step =
+          "Start it in the folder it should work in, and leave it running. A task assigned to " +
+          "Builder then starts it by itself. Take one of these two:";
+        expect(text).toContain(`${gated ? 5 : 4}${step}`);
+        const lines = [
+          step,
+          "To work on the board: read, refine, comment, report. It gets no tool to edit a file, so a task like “Fix the footer” ends with a report and no change.",
+          "cd ~/your-repo && \\\nnode ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \\\n  --run 'claude -p {prompt} --allowedTools \"Bash(node:*)\"'",
+          "To change code too. It can also edit files and run git, push included. Add what runs your tests, such as Bash(npm test:*).",
+          '--allowedTools "Bash(node:*) Edit Write Bash(git:*)"',
+          "Builder acts on what any member writes, and both commands let it run any code on the machine you start it on, as you. Read what the agent will obey before you start one.",
+        ].map((line) => text.indexOf(line));
+        expect(lines.every((at) => at >= 0)).toBe(true);
+        expect([...lines].sort((a, b) => a - b)).toEqual(lines);
+
+        // The two lines above the commands read as the line under them.
+        const obeys = page.getByTestId("agent-obeys").element();
+        const above = [...secret.element().querySelectorAll("p")].filter((p) => p !== obeys);
+        expect(above).toHaveLength(2);
+        for (const p of above) expect(p.className).toBe(obeys.className);
+
+        // Both copy buttons are reached with Tab, in the order they are read.
+        const plain = secret.getByRole("button", { name: "Copy the watch command", exact: true });
+        const edits = secret.getByRole("button", {
+          name: "Copy the watch command that changes files",
+        });
+        await expect.element(plain).toBeVisible();
+        (plain.element() as HTMLElement).focus();
+        await userEvent.tab();
+        await expect.element(edits).toHaveFocus();
+        await userEvent.tab();
+        await expect
+          .element(secret.getByRole("link", { name: "what the agent will obey" }))
+          .toHaveFocus();
+        await expect
+          .element(secret.getByRole("link", { name: "what the agent will obey" }))
+          .toHaveAttribute("href", "https://ushabti.dev/agents/connect/#what-the-agent-will-obey");
+
+        // Nothing in the step makes the page scroll sideways.
+        const page_ = document.documentElement;
+        expect(page_.scrollWidth - page_.clientWidth).toBeLessThanOrEqual(0);
+        await seen(obeys.parentElement!);
+      } finally {
+        await page.viewport(1440, 900);
+      }
+    });
+  }
+
   // Was e2e/agents.spec.ts, the whole test.
   test("an agent's tokens can be told apart, and revoking one says what is left", async () => {
     const { sent } = await draw([agent("Twin")]);

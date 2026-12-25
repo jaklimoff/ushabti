@@ -122,11 +122,12 @@ report:
   link, and they can already change the task's text.
 - **Every member of a project sees everything in it.** There are no per-field or
   per-task permissions.
-- **A woken agent obeys what members write.** `board.mjs watch` hands the
-  agent a prompt made of a task's title, description and comments, and any
-  member writes those, so a member can steer the agent. The command the
-  Connect panel shows allows `Bash(node:*)`, which is code execution on the
-  watcher's machine. `--allowedTools` is the operator's limit on the harness,
+- **A woken agent obeys what members write.** `board.mjs watch` tells the
+  agent the task, its job and the board's rules, and the agent reads the
+  task's title, description and comments itself. Any member writes those, so
+  a member can steer the agent. The Connect panel shows two commands. Both
+  allow `Bash(node:*)`, which is code execution on the watcher's machine, and
+  the second also allows editing files and running git. `--allowedTools` is the operator's limit on the harness,
   not a promise that a prompt cannot go around it, and the server cannot
   reach the machine to guard it. Run the watcher in a container or a
   throwaway account, and add only members you trust. See

@@ -64,6 +64,7 @@ import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { TokenRow } from "@/components/ui/TokenRow";
 import { headerFileLines } from "@/lib/gateway";
 import type { AgentDTO, InviteDTO, MemberDTO } from "@/lib/types";
+import { BOARD_TOOLS, EDIT_TOOLS, watchCommand } from "@/lib/watch-command";
 import { PageHead } from "./SettingsShell";
 import styles from "./settings.module.css";
 import { errorText } from "@/lib/error-text";
@@ -1387,8 +1388,8 @@ function Connect({
     ? "node ~/.claude/skills/ushabti/board.mjs me"
     : `curl -s $USHABTI_URL/api/agent/me -H "Authorization: Bearer $USHABTI_TOKEN"`;
   const step = gated ? 1 : 0;
-  const watch = `node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \\
-  --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'`;
+  const watch = watchCommand(BOARD_TOOLS);
+  const edits = watchCommand(EDIT_TOOLS);
 
   return (
     <div className={styles.connect} data-testid="agent-secret">
@@ -1426,11 +1427,24 @@ function Connect({
         <CopyField value={check} label="the check command" />
         <span className={styles.connectSay}>
           <span className={styles.connectNum}>{4 + step}</span>
-          Keep it listening, so a task assigned to {agentName} starts it by itself.
+          <span>
+            Start it in the folder it should work in, and leave it running. A task assigned to{" "}
+            {agentName} then starts it by itself. Take one of these two:
+          </span>
         </span>
+        <p className={styles.connectObey}>
+          To work on the board: read, refine, comment, report. It gets no tool to edit a file, so a
+          task like “Fix the footer” ends with a report and no change.
+        </p>
         <CopyField value={watch} label="the watch command" />
+        <p className={styles.connectObey}>
+          To change code too. It can also edit files and run git, push included. Add what runs your
+          tests, such as Bash(npm test:*).
+        </p>
+        <CopyField value={edits} label="the watch command that changes files" />
         <p className={styles.connectObey} data-testid="agent-obeys">
-          {agentName} acts on what any member writes, and this command lets it run code. Read{" "}
+          {agentName} acts on what any member writes, and both commands let it run any code on the
+          machine you start it on, as you. Read{" "}
           <a
             href="https://ushabti.dev/agents/connect/#what-the-agent-will-obey"
             target="_blank"
@@ -1438,7 +1452,7 @@ function Connect({
           >
             what the agent will obey
           </a>{" "}
-          before you start it.
+          before you start one.
         </p>
       </div>
 

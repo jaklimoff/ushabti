@@ -245,12 +245,20 @@ What it does for each one:
 | Flag        | Default              | What it does |
 | ----------- | -------------------- | ------------ |
 | `--on`      | `assigned,mention`   | What wakes it |
-| `--goal`    | refine and retitle   | The job, in the prompt and on the run |
+| `--goal`    | one for each event   | The job, in the prompt and on the run. With none, `assigned` does the task as its description and checklist ask, `mention` does what the person who mentioned it asks, `created` refines the task and gives it a title, and `reply` goes on with the task, using the answer. A `--goal` replaces each of them |
 | `--jobs`    | `1`                  | How many harness sessions run at once |
 | `--timeout` | `30`                 | Minutes before a session is stopped as failed |
 | `--state`   | none                 | A file that keeps the cursor across restarts |
 | `--once`    | off                  | Exit after the first piece of work |
 | `--view`    | none                 | Take only the tasks this view shows |
+
+An agent that only refines, and never does the work, keeps the old job for every wake:
+
+```bash
+node board.mjs watch --on assigned,mention \
+  --goal "refine the task so that a developer or an agent can start it" \
+  --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
+```
 
 Without `--state`, a watcher that restarts begins at the server's clock and misses what happened
 while it was down. Give it a file when it runs under launchd, systemd or a container that restarts
