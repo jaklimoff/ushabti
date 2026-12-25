@@ -412,8 +412,6 @@ the full rule before you touch those files.
 - **Write short plain sentences**, in the interface, in comments and in commit
   messages. Comments say why, never what.
 
-<!-- BEGIN:nextjs-agent-rules -->
-
 The full text of these rules is in [docs/rules/interface.md](docs/rules/interface.md).
 Each line below gives a rule's first sentence and the files it governs. Read
 the full rule before you touch those files.
@@ -455,10 +453,6 @@ can read them in one place.
 ## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
 
 <!-- BEGIN:nextjs-agent-upgrade -->
 

@@ -36,6 +36,11 @@ const nextConfig = {
   // Unset or empty leaves the key off, so the default stands.
   ...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),
   reactStrictMode: true,
+  // `next dev` rewrites everything between its `nextjs-agent-rules` markers in
+  // AGENTS.md on each start, and our own rules had grown inside them: a start
+  // deleted them and left the checkout dirty, so the loop could not land a
+  // task. Off, it removes the markers' block, and AGENTS.md carries none.
+  agentRules: false,
   env: { USHABTI_VERSION: version },
   // The image runs `.next/standalone/server.js`. Next traces which files the
   // server really touches and copies them, so the runner stage installs no
