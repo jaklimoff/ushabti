@@ -21,6 +21,7 @@ the line names.
 - [Files](#files): the sweep of an archived task's files.
 - [Roles](#roles): what an admin, a member and an agent may do.
 - [Interface and style](#interface-and-style): saving, the panel's history, folds, labels and words.
+- [Board writes with no yes](#board-writes-with-no-yes): what the owner's own session may write to the board without asking, and what still needs a yes.
 
 ## Schema, the build and who may call
 
@@ -426,6 +427,30 @@ the full rule before you touch those files.
 - **The sidebar's fold is the one browser preference the server reads.** Files:
   `src/lib/sidebar.ts`, `src/app/(app)/layout.tsx`,
   `src/components/ui/Sidebar.tsx`.
+
+## Board writes with no yes
+
+This is for the owner's own session: the coordinator and the refinement. Those
+skills ask for a yes before each write to the board, unless this page names
+the kind. These kinds need no yes:
+
+- Make a task for work that the owner asked for, or for a fault that the
+  session verified itself.
+- Refine a task of size XS, S or M that has no open product question.
+- Move that refined task to Ready.
+- Close an escalation when its cause is solved.
+
+These still need a yes, every time:
+
+- How the product behaves or looks.
+- Money.
+- A message to a person outside the project.
+- A delete that cannot be undone.
+- A release.
+- A task that is larger than M.
+
+At its end, the session lists every write it made with no yes, so the owner
+can read them in one place.
 
 ## This is NOT the Next.js you know
 

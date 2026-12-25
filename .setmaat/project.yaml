@@ -96,6 +96,10 @@ programs:
       after: sh .setmaat/release/ship.sh
       # For each command: the whole suite is long, and the deploy waits up to 45 min.
       timeout: 90m
+      # A failed check files its task refined and in Ready, so the loop builds
+      # the fix with no hand from the owner (SET-705). The owner still presses
+      # Release afterwards.
+      check_task: ready
   # The PO desk: it writes the board for its role po, which calls it with
   # `setmaat po` (SET-436). It files an unrefined backlog task with the prefix
   # [po], or comments on a task.
