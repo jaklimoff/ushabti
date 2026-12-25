@@ -2,49 +2,21 @@
 
 import { MentionText } from "./MentionText";
 import { forwardRef, memo, useMemo } from "react";
-import type { AgentRunDTO, StoppedRunDTO, TaskDTO } from "@/lib/types";
-import { buildCard, type CardChip, type CardItem, type TaskName } from "@/lib/card-view";
+import type { AgentRunDTO, StoppedRunDTO } from "@/lib/types";
+import { buildCard, type CardChip, type CardItem } from "@/lib/card-view";
 import { stoppedAt } from "@/lib/run-state";
 import { Avatar } from "@/components/ui/Avatar";
 import { Chip } from "./Chip";
 import { RunRow, useRunNow } from "./RunRow";
 import { useCardLook } from "./store";
+import { PickCheck, pressProps, useParentName, type TaskFaceProps } from "./taskPress";
 import styles from "./board.module.css";
 
-type Props = {
-  task: TaskDTO;
-  selected?: boolean;
-  /** This card carries the board cursor, so it is the board's tab stop. */
-  cursor?: boolean;
-  ghost?: boolean;
-  overlay?: boolean;
+type Props = TaskFaceProps & {
   /** The task reached the board a moment ago, so the card rises into place. */
   arrived?: boolean;
-  /** This card is one of the picked ones. */
-  picked?: boolean;
-  /** The task's open run, which the strip draws. */
-  run?: AgentRunDTO | null;
   /** The run the board closed for silence, when there is no open one. */
   stopped?: StoppedRunDTO | null;
-  onOpen?: () => void;
-  /**
-   * The key and the title of the task this one is a part of, read from the
-   * board's tasks. Two strings rather than an object, so they hold still
-   * while the parent does and a rename draws only its parts again.
-   */
-  parentKey?: string | null;
-  parentTitle?: string | null;
-  /** Opens a task by id: the parent the line under the title names. */
-  onOpenTask?: (taskId: string) => void;
-  /**
-   * Picks this card, or puts it back: the check in the corner, and a
-   * Shift-click anywhere on the card. The event says which, because a range
-   * is only a range when Shift is down. Absent on the drag overlay, which is
-   * a picture of a card rather than one.
-   */
-  onPick?: (event: React.MouseEvent) => void;
-  style?: React.CSSProperties;
-  dragProps?: Record<string, unknown>;
   /**
    * The rows to draw, when they are not the open view's: the settings preview
    * draws the card view it is editing, which may belong to another view.
@@ -97,14 +69,7 @@ function TaskCardDrawn(
      board while anything is picked, so the way out of a pick is where the way
      in was, on every card at once. */
 
-  const parentId = task.parentId;
-  const parent = useMemo<TaskName | null>(
-    () =>
-      parentId && parentKey !== null && parentTitle !== null
-        ? { id: parentId, key: parentKey, title: parentTitle }
-        : null,
-    [parentId, parentKey, parentTitle],
-  );
+  const parent = useParentName(task.parentId, parentKey, parentTitle);
 
   const slots = useMemo(
     () => buildCard(cardItems, task, members, former, timeZone, keys, parent),
@@ -133,11 +98,6 @@ function TaskCardDrawn(
     .filter(Boolean)
     .join(" ");
 
-  // dnd-kit puts its keyboard handler in dragProps. Ours has to run after it,
-  // and only when the drag sensor did not already claim the key.
-  const dragKeyDown = dragProps?.onKeyDown as
-    ((event: React.KeyboardEvent<HTMLDivElement>) => void) | undefined;
-
   return (
     <div
       ref={ref}
@@ -146,67 +106,14 @@ function TaskCardDrawn(
       style={style}
       data-task-id={task.id}
       data-picked={mine ? "true" : undefined}
-      /* A plain click still opens the task. Shift is what says "and this one
-         too", so it never opens anything. */
-      onClick={(event: React.MouseEvent) => {
-        if (event.shiftKey && onPick) return onPick(event);
-        onOpen?.();
-      }}
-      /* A Shift-mousedown means "and the ones in between", never "select the
-         words in between", so the browser's own text selection is stopped
-         before it starts. Without it a range leaves the table striped blue
-         from the heading down. */
-      onMouseDown={(event: React.MouseEvent) => {
-        if (event.shiftKey) event.preventDefault();
-      }}
-      {...dragProps}
-      /* The card holds the check and the parent's chip, and the children of a
-         button are only pictures to a screen reader, so the card is a group
-         named for its task. It keeps the drag, the focus and the click; the
-         title is the button a reader presses to open it. */
-      role="group"
+      {...pressProps({ onOpen, onPick, dragProps, tabStop: !!cursor && !overlay })}
       aria-label={`${task.key} ${task.title}`}
-      /* dnd-kit hands every card a tab stop. The board keeps one, so Tab
-         reaches the cursor in one press and the arrow keys move it. */
-      tabIndex={cursor && !overlay ? 0 : -1}
-      onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
-        dragKeyDown?.(event);
-        if (event.key === "Enter" && !event.defaultPrevented && onOpen) {
-          event.preventDefault();
-          onOpen();
-        }
-      }}
     >
       {onPick && !overlay && (
         /* It sits over the corner rather than in the strip: a place of its own
            would move every chip on the card the moment a pointer arrived, and
            the card is supposed to hold still. */
-        <button
-          className={styles.cardPick}
-          data-testid="card-pick"
-          /* The button is where it is pressed; the box inside it is what is
-             drawn. Where there is no hover the button is a 24 px square and
-             the box is the same check it always was. */
-          data-on={picking ? "true" : undefined}
-          aria-pressed={mine}
-          aria-label={mine ? `Deselect ${task.key}` : `Select ${task.key}`}
-          /* The board has one tab stop, which is the card carrying the cursor.
-             Forty checks would give it forty-one. `x` is the keyboard way in,
-             exactly as the grip in settings is the keyboard way to drag. */
-          tabIndex={-1}
-          /* The card is the drag handle and this button sits on top of it. */
-          onPointerDown={(event) => event.stopPropagation()}
-          /* The press must not move the focus off the cursor card. */
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={(event) => {
-            event.stopPropagation();
-            onPick(event);
-          }}
-        >
-          <span className={styles.cardPickBox} data-testid="card-pick-box" aria-hidden>
-            {mine ? "✓" : ""}
-          </span>
-        </button>
+        <PickCheck kind="card" taskKey={task.key} picked={mine} picking={picking} onPick={onPick} />
       )}
 
       {slots.edge && (

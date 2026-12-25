@@ -22,6 +22,8 @@ const fake = vi.hoisted(() => ({
   removed: [] as string[],
   /** The commit, the bucket and the ring, in the order they happened. */
   steps: [] as string[],
+  /** A bucket that answers only when this settles. */
+  slow: null as null | Promise<void>,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -91,6 +93,10 @@ vi.mock("@/lib/storage", async (importOriginal) => {
     removeObject: async (key: string) => {
       fake.removed.push(key);
       fake.steps.push("remove");
+      if (fake.slow) {
+        await fake.slow;
+        fake.steps.push("bucket answered");
+      }
     },
   };
 });
@@ -171,6 +177,7 @@ const PNG = new Uint8Array([
 
 beforeEach(() => {
   stub(S3);
+  fake.slow = null;
   fake.actor = MEMBER;
   fake.members = new Map([
     [
@@ -301,6 +308,16 @@ describe("POST /api/attachments/{id}/ready", () => {
     expect(fake.rows.get(ID)!.readyAt).toBeNull();
   });
 
+  it("refuses with 400 a PNG claiming a width of 4000000000", async () => {
+    seed();
+    fake.head = { size: 33, mime: "image/png" };
+    const huge = PNG.slice();
+    new DataView(huge.buffer).setUint32(16, 4_000_000_000);
+    fake.bytes = huge;
+    expect((await ready()).status).toBe(400);
+    expect(fake.rows.get(ID)!.readyAt).toBeNull();
+  });
+
   it("is the uploader's to say", async () => {
     seed();
     fake.head = { size: 33, mime: "image/png" };
@@ -375,6 +392,18 @@ describe("DELETE /api/attachments/{id}", () => {
     ]);
     // The bucket is called only once the row and its line have committed.
     expect(fake.steps).toEqual(["commit", "remove", "ring"]);
+  });
+
+  it("rings the board before a slow bucket answers", async () => {
+    seed({ readyAt: new Date() });
+    let answer = () => {};
+    fake.slow = new Promise<void>((done) => (answer = done));
+    expect((await remove()).status).toBe(200);
+    expect(fake.steps).toEqual(["commit", "remove", "ring"]);
+    answer();
+    await fake.slow;
+    await Promise.resolve();
+    expect(fake.steps.at(-1)).toBe("bucket answered");
   });
 
   it("lets an admin remove anybody's, and refuses another member", async () => {

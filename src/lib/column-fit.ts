@@ -1,6 +1,6 @@
 /**
  * The arithmetic of dragging a list's column wider or narrower. Pure, so it is
- * tested without a browser; `ListCanvas` measures the row, runs `dragColumns`
+ * tested without a browser; `useListHead` measures the row, runs `dragColumns`
  * and draws what comes back.
  *
  * The row keeps its width while an edge is dragged. A column that grows takes

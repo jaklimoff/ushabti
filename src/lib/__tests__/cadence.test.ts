@@ -40,6 +40,9 @@ describe("the next name", () => {
     expect(nextSprintName("Sprint 14")).toBe("Sprint 15");
     expect(nextSprintName("Sprint 9")).toBe("Sprint 10");
     expect(nextSprintName("2026.4")).toBe("2026.5");
+    expect(nextSprintName("Sprint 01")).toBe("Sprint 02");
+    expect(nextSprintName("Sprint 09")).toBe("Sprint 10");
+    expect(nextSprintName("Sprint 099")).toBe("Sprint 100");
   });
 
   it("stays within the 40 characters an option name may have", () => {
@@ -47,6 +50,16 @@ describe("the next name", () => {
     expect(nextSprintName(long)).toBe("A".repeat(38) + "10");
     expect(nextSprintName("B".repeat(40))).toBe("B".repeat(39) + "2");
     expect(nextSprintName(long)).toHaveLength(40);
+  });
+
+  it("counts a number of any length that fits the name up by exactly one", () => {
+    expect(nextSprintName("Sprint 10000000000000000")).toBe("Sprint 10000000000000001");
+    expect(nextSprintName("Sprint 9007199254740993")).toBe("Sprint 9007199254740994");
+    expect(nextSprintName("9".repeat(39))).toBe("1" + "0".repeat(39));
+  });
+
+  it("is null when the number alone no longer fits a name", () => {
+    expect(nextSprintName("9".repeat(40))).toBeNull();
   });
 
   it("gets a 2 when the name has no trailing number", () => {
@@ -145,6 +158,28 @@ describe("the sprint a ship makes", () => {
       open("Sprint 14", "2026-10-05", "2026-10-18"),
     ];
     expect(sprintAfter(options, "Sprint 14", cadence, "2026-10-18")?.name).toBe("Sprint 16");
+  });
+
+  it("follows a sprint with a huge number in its name", () => {
+    const options = [open("Sprint 10000000000000000", "2026-10-05", "2026-10-18")];
+    expect(sprintAfter(options, "Sprint 10000000000000000", cadence, "2026-10-18")?.name).toBe(
+      "Sprint 10000000000000001",
+    );
+  });
+
+  it("makes nothing when no next name can be made", () => {
+    const options = [open("9".repeat(40), "2026-10-05", "2026-10-18")];
+    expect(sprintAfter(options, "9".repeat(40), cadence, "2026-10-18")).toBeNull();
+  });
+
+  it("makes nothing, and stops looking, when every next name runs out", () => {
+    const top = "9".repeat(39);
+    const options = [
+      open(`${top}8`, "2026-09-01", "2026-09-02"),
+      open(`${top}9`, "2026-09-03", "2026-09-04"),
+      open(`${top}7`, "2026-10-05", "2026-10-18"),
+    ];
+    expect(sprintAfter(options, `${top}7`, cadence, "2026-10-18")).toBeNull();
   });
 
   it("starts today, and lasts the length, when the ship comes 20 days after the target", () => {

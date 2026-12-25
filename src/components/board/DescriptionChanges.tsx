@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import type { DescriptionVersionDTO } from "@/lib/description-versions";
 import {
@@ -28,7 +28,7 @@ export function useVersions(taskId: string) {
     taskId: string;
     seen: Record<string, DescriptionVersionDTO>;
   }>({ taskId, seen: {} });
-  const seen = kept.taskId === taskId ? kept.seen : {};
+  const seen = kept.taskId === taskId ? kept.seen : noneSeen;
   /* The task the panel is on now, read when an answer lands. */
   const open = useRef(taskId);
   useEffect(() => {
@@ -48,8 +48,11 @@ export function useVersions(taskId: string) {
     },
     [taskId],
   );
-  return { seen, read };
+  /* The activity feed is memo, so the answer holds still while nothing was read. */
+  return useMemo(() => ({ seen, read }), [seen, read]);
 }
+
+const noneSeen: Record<string, DescriptionVersionDTO> = {};
 
 export type Versions = ReturnType<typeof useVersions>;
 

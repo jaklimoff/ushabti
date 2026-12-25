@@ -554,6 +554,12 @@ export const attachments = pgTable(
   (t) => [
     index("attachments_task_idx").on(t.taskId),
     index("attachments_project_idx").on(t.projectId),
+    /* Every board read and task read sweeps the uploads nobody confirmed.
+       Nearly every file is ready, so the sweep reads only the few that are
+       not, and not every file the project ever had. */
+    index("attachments_unready_idx")
+      .on(t.projectId, t.createdAt)
+      .where(sql`${t.readyAt} is null`),
   ],
 );
 
@@ -823,6 +829,16 @@ export const agentRuns = pgTable(
       .on(t.askedAt)
       .where(sql`${t.endedAt} is null and ${t.status} = 'waiting' and ${t.askMailedAt} is null`),
     index("agent_runs_project_idx").on(t.projectId),
+    /* The lease look, the board's open runs, the parts' open runs and the
+       open-run counts of Home and the sidebar ask a project for its open
+       runs on every read. A project's history is nearly all closed runs. */
+    index("agent_runs_open_project_idx")
+      .on(t.projectId)
+      .where(sql`${t.endedAt} is null`),
+    // The board's stopped-run read starts from a project's lost runs.
+    index("agent_runs_lost_project_idx")
+      .on(t.projectId)
+      .where(sql`${t.status} = 'lost'`),
     // One task holds one open run. A second start has to wait or take over.
     uniqueIndex("agent_runs_open_task_key")
       .on(t.taskId)
@@ -856,9 +872,11 @@ export const agentRunLog = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    // The tail of one run's log, and the newest line of twenty runs at once,
-    // both read this table by run and newest first. Without the second column
-    // the newest line of a busy run is a sort of everything that run ever said.
+    // The tail of one run's log, and the newest line of each open run, both
+    // read this table by run and newest first: the newest line is a lateral
+    // `limit 1` per run, so it touches about one row of each. Without the
+    // second column the newest line of a busy run is a sort of everything that
+    // run ever said.
     index("agent_run_log_run_time_idx").on(t.runId, desc(t.createdAt)),
   ],
 );

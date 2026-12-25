@@ -3,25 +3,19 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addTask, card, createProject, gotoSettings, hydrated, register, unique } from "./helpers";
+import {
+  addTask,
+  card,
+  createProject,
+  gotoSettings,
+  hydrated,
+  register,
+  unique,
+  connectAgent,
+} from "./helpers";
 
 // Playwright runs from the repository root, locally and on CI.
 const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
-
-/** Makes an agent in Settings -> People and reads its token off the page. */
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: name });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  return token;
-}
 
 function boardUrl(): string {
   const base = test.info().project.use.baseURL;

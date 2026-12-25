@@ -1,3 +1,4 @@
+import { optionOf, taskOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import { cardItems, readCardView, type CardItem } from "../card-view";
 import { buildColumns } from "../board";
@@ -21,39 +22,9 @@ const PRIORITY: PropertyDTO = {
   position: "V",
   config: {},
   options: [
-    {
-      id: "o-urgent",
-      name: "Urgent",
-      color: "#e0574d",
-      icon: null,
-      position: "V",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-    {
-      id: "o-high",
-      name: "High",
-      color: "#d1913a",
-      icon: null,
-      position: "k",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-    {
-      id: "o-low",
-      name: "Low",
-      color: "#8b8f98",
-      icon: null,
-      position: "s",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
+    optionOf({ id: "o-urgent", name: "Urgent", color: "#e0574d", position: "V" }),
+    optionOf({ id: "o-high", name: "High", color: "#d1913a", position: "k" }),
+    optionOf({ id: "o-low", name: "Low", color: "#8b8f98", position: "s" }),
   ],
 };
 
@@ -64,28 +35,8 @@ const LABELS: PropertyDTO = {
   position: "k",
   config: {},
   options: [
-    {
-      id: "o-bug",
-      name: "bug",
-      color: "#e0574d",
-      icon: null,
-      position: "V",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-    {
-      id: "o-docs",
-      name: "docs",
-      color: "#7a8a2f",
-      icon: null,
-      position: "k",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
+    optionOf({ id: "o-bug", name: "bug", color: "#e0574d", position: "V" }),
+    optionOf({ id: "o-docs", name: "docs", color: "#7a8a2f", position: "k" }),
   ],
 };
 
@@ -149,25 +100,7 @@ const SAVED = {
 const ITEMS = cardItems(readCardView(SAVED, PROPERTIES, null), PROPERTIES);
 
 function task(id: string, values: TaskDTO["values"] = {}, over: Partial<TaskDTO> = {}): TaskDTO {
-  return {
-    id,
-    number: Number(id.replace(/\D/g, "")) || 1,
-    key: `USH-${id}`,
-    title: id,
-    description: "",
-    position: id,
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    archivedAt: null,
-    values,
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
-    ...over,
-  };
+  return taskOf({ id, number: Number(id.replace(/\D/g, "")) || 1, position: id, values, ...over });
 }
 
 function order(tasks: TaskDTO[], columnId: string, direction: "asc" | "desc"): string[] {
@@ -464,28 +397,8 @@ describe("what a sort does to a board", () => {
     position: "A",
     config: {},
     options: [
-      {
-        id: "o-todo",
-        name: "Todo",
-        color: "#d1913a",
-        icon: null,
-        position: "V",
-        startAt: null,
-        targetAt: null,
-        shippedAt: null,
-        note: null,
-      },
-      {
-        id: "o-doing",
-        name: "Doing",
-        color: "#3fb0c8",
-        icon: null,
-        position: "k",
-        startAt: null,
-        targetAt: null,
-        shippedAt: null,
-        note: null,
-      },
+      optionOf({ id: "o-todo", name: "Todo", color: "#d1913a", position: "V" }),
+      optionOf({ id: "o-doing", name: "Doing", color: "#3fb0c8", position: "k" }),
     ],
   };
 

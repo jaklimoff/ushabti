@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   addListView,
   backdateRun,
@@ -8,6 +8,8 @@ import {
   listRow,
   register,
   unique,
+  connectAgent,
+  agentApi,
 } from "./helpers";
 
 type Board = {
@@ -32,24 +34,6 @@ async function project(page: Page, name = "Look Person") {
     expect(res.status()).toBe(201);
   };
   return { projectId, read, board, option, task };
-}
-
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  const made = await page.request.post(`/api/projects/${projectId}/agents`, { data: { name } });
-  const { agent } = (await made.json()) as { agent: { id: string } };
-  const minted = await page.request.post(`/api/projects/${projectId}/agents/${agent.id}/tokens`, {
-    data: {},
-  });
-  return ((await minted.json()) as { secret: string }).secret;
-}
-
-function agentApi(request: APIRequestContext, token: string) {
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-  return {
-    get: (url: string) => request.get(url, { headers }),
-    post: (url: string, data: unknown = {}) => request.post(url, { headers, data }),
-    patch: (url: string, data: unknown = {}) => request.patch(url, { headers, data }),
-  };
 }
 
 test.describe("The board reads cleanly", () => {

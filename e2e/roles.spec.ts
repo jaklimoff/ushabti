@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addMember, createProject, gotoSettings, register, unique } from "./helpers";
+import { addMember, createProject, gotoSettings, register, unique, connectAgent } from "./helpers";
 
 /* What an admin and an agent may do is `people-route.test.ts`; the question
    before a hand-over is `ProjectPanel.test.tsx`. */
@@ -29,18 +29,7 @@ test.describe("Roles", () => {
       await addMember(page, projectId, memberPage, member.email);
       await gotoSettings(page, projectId, "people");
       await expect(page.getByText("Bob Member")).toBeVisible();
-      await page.getByLabel("Name of the new agent").fill("Helper");
-      await page.getByRole("button", { name: "Add agent" }).click();
-      await page
-        .getByTestId("agent-box")
-        .filter({ hasText: "Helper" })
-        .getByRole("button", { name: "Connect" })
-        .click();
-      await page.getByRole("button", { name: "Make token" }).click();
-      const token = (
-        (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-      ).trim();
-      expect(token).toMatch(/^ush_/);
+      const token = await connectAgent(page, projectId, "Helper");
 
       /* ---- an agent adds a property, as a member may ------------------- */
 
@@ -84,7 +73,7 @@ test.describe("Roles", () => {
       await gotoSettings(memberPage, projectId, "properties");
       await expect(memberPage.getByRole("button", { name: "Add property" })).toBeVisible();
       // The old Types page sends a bookmark to the property that holds them.
-      await memberPage.goto(`/p/${projectId}/settings/types`);
+      await gotoSettings(memberPage, projectId, "types");
       await expect(memberPage).toHaveURL(
         new RegExp(`/p/${projectId}/settings/properties#prop-${type.id}$`),
       );

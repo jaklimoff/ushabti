@@ -12,9 +12,18 @@ import { attachmentIdOf, fileHtml, lookOf, type FileFacts } from "./uploads";
 import { imageTagsIn } from "./image-size";
 import { keyLinksIn, type TaskLinks } from "./task-keys";
 import { faceOf, LEFT_TIP, type MentionChip } from "./mention-chips";
+import { keyChipHtml, type KeyFacts } from "./key-chips";
+import { escapeHtml } from "./escape-html";
 
 /** A key that names a task, as the markdown carries it until it is drawn. */
-type TaskKeyToken = { type: "taskKey"; raw: string; text: string; key: string; href: string };
+type TaskKeyToken = {
+  type: "taskKey";
+  raw: string;
+  text: string;
+  key: string;
+  href: string;
+  facts?: KeyFacts;
+};
 
 /** A member the text names, as the markdown carries it until it is drawn. */
 type MentionToken = { type: "mention"; raw: string; text: string; chip: MentionChip };
@@ -22,17 +31,30 @@ type MentionToken = { type: "mention"; raw: string; text: string; chip: MentionC
 /** Who a text names, asked of the page: `mentionChips()` with its people. */
 export type MentionsIn = (text: string) => MentionChip[];
 
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
 /**
  * A GFM task box, drawn as a span because the sanitiser lets no `<input>`
  * through: a form control in a description is the first half of a fake form
  * drawn over the app.
  */
 export function taskBox({ checked }: { checked: boolean }): string {
-  return `<span data-task-box role="checkbox" aria-checked="${checked ? "true" : "false"}" aria-disabled="true"></span> `;
+  return `<span${mine()} data-task-box role="checkbox" aria-checked="${checked ? "true" : "false"}" aria-disabled="true"></span> `;
 }
+
+/*
+ * The sanitiser drops every `data-*` attribute somebody wrote, because one
+ * can fake a task link or a mention chip. It keeps the renderer's own by this
+ * mark: a secret the caller makes for one render, which no text can guess,
+ * and which the sanitiser takes off again. A render is synchronous, so the
+ * mark of one cannot reach another.
+ *
+ * The mark is always the first attribute, and the sanitiser keeps it only
+ * there. A tag left open in text that marked passes raw, inside a `<kbd>` or
+ * across a block, can swallow a tag drawn after it, and the swallowed tag's
+ * attributes then join the open one. The open tag's own attributes come
+ * first, so the mark is never first on a tag somebody wrote.
+ */
+let own = "";
+const mine = () => (own ? ` data-own="${own}"` : "");
 
 const markdown = new Marked(
   { gfm: true, breaks: true },
@@ -41,8 +63,10 @@ const markdown = new Marked(
       {
         name: "taskKey",
         renderer(token) {
-          const { text, key, href } = token as unknown as TaskKeyToken;
-          return `<a href="${escapeHtml(href)}" data-task-key="${escapeHtml(key)}">${escapeHtml(text)}</a>`;
+          const { text, key, href, facts } = token as unknown as TaskKeyToken;
+          // A key the board can say more about reads as a chip with its title.
+          if (facts) return keyChipHtml({ key, written: text, href }, facts, mine());
+          return `<a${mine()} href="${escapeHtml(href)}" data-task-key="${escapeHtml(key)}">${escapeHtml(text)}</a>`;
         },
       },
       {
@@ -53,9 +77,9 @@ const markdown = new Marked(
           const { chip } = token as unknown as MentionToken;
           const tip = chip.tone === "former" ? LEFT_TIP : chip.name;
           return (
-            `<span data-mention="${escapeHtml(chip.id)}" data-tone="${chip.tone}"` +
+            `<span${mine()} data-mention="${escapeHtml(chip.id)}" data-tone="${chip.tone}"` +
             ` data-written="${escapeHtml(chip.written)}" title="${escapeHtml(tip)}">` +
-            `<span data-mention-face="" aria-hidden="true">${escapeHtml(faceOf(chip))}</span>` +
+            `<span${mine()} data-mention-face="" aria-hidden="true">${escapeHtml(faceOf(chip))}</span>` +
             `${escapeHtml(chip.name)}</span>`
           );
         },
@@ -80,8 +104,26 @@ const CLOSES = /^<\/(a|code|pre)\s*>/i;
  *
  * `files` is the task's own file list. A file the markdown names is drawn by
  * its mime from there, never by its address; see `uploads.ts`.
+ *
+ * `mark` is the secret the sanitiser keeps the renderer's own `data-*`
+ * attributes by; with none, they carry no mark.
  */
 export function renderMarkdown(
+  text: string,
+  links?: TaskLinks | null,
+  files?: Iterable<FileFacts> | null,
+  mentions?: MentionsIn | null,
+  mark = "",
+): string {
+  own = mark;
+  try {
+    return render(text, links, files, mentions);
+  } finally {
+    own = "";
+  }
+}
+
+function render(
   text: string,
   links?: TaskLinks | null,
   files?: Iterable<FileFacts> | null,
@@ -153,7 +195,7 @@ function drawFiles(tokens: Token[], files: Iterable<FileFacts>) {
     if (token.type !== "image") return;
     const id = attachmentIdOf((token as Tokens.Image).href);
     const file = id ? byId.get(id.toLowerCase()) : undefined;
-    const html = file ? fileHtml(file) : null;
+    const html = file ? fileHtml(file, mine()) : null;
     if (html === null) return;
     const drawn: Tokens.HTML = {
       type: "html",
@@ -175,7 +217,10 @@ function quietRemovedTags(token: Tokens.HTML, byId: Map<string, FileFacts>) {
     const id = attachmentIdOf(tag.src);
     const file = id ? byId.get(id.toLowerCase()) : undefined;
     if (!file || lookOf(file).kind !== "removed") continue;
-    text = text.slice(0, tag.index) + fileHtml(file)! + text.slice(tag.index + tag.written.length);
+    text =
+      text.slice(0, tag.index) +
+      fileHtml(file, mine())! +
+      text.slice(tag.index + tag.written.length);
   }
   token.text = text;
 }
@@ -191,8 +236,8 @@ function split(
      in the order they stand. */
   const found: Array<TaskKeyToken | MentionToken> = [];
   const at = new Map<object, number>();
-  for (const { index, written, key, href } of links ? keyLinksIn(text, links, known) : []) {
-    const token: TaskKeyToken = { type: "taskKey", raw: written, text: written, key, href };
+  for (const { index, written, key, href, facts } of links ? keyLinksIn(text, links, known) : []) {
+    const token: TaskKeyToken = { type: "taskKey", raw: written, text: written, key, href, facts };
     at.set(token, index);
     found.push(token);
   }

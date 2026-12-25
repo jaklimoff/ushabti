@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { Client } from "pg";
 import type { SmtpReceiver } from "../src/lib/__tests__/smtp";
 
@@ -76,6 +76,23 @@ export async function gotoSettings(
     | "project" = "properties",
 ) {
   await page.goto(`/p/${projectId}/settings/${section}`);
+  await settled(page);
+}
+
+/** A reload of a Settings page, with the same wait as `gotoSettings`. */
+export async function reloadSettings(page: Page) {
+  await page.reload();
+  await settled(page);
+}
+
+/**
+ * Waits until React has put every streamed part of the page in its place.
+ * For a moment after the load it holds the server's copy of a part in a
+ * `<div hidden id="S:1">` beside the live one, so a locator finds two boxes
+ * where a person sees one. React reveals them in a batch, after `load`.
+ */
+export async function settled(page: Page) {
+  await expect(page.locator('div[hidden][id^="S:"]')).toHaveCount(0);
 }
 
 /**
@@ -219,14 +236,6 @@ export async function listOrder(page: Page): Promise<string[]> {
   return page.getByTestId("list-row").getByTestId("list-row-title").allInnerTexts();
 }
 
-export async function addListTask(page: Page, title: string) {
-  await page.getByTestId("list-add").click();
-  const input = page.getByPlaceholder("What needs doing?");
-  await input.fill(title);
-  await input.press("Enter");
-  await expect(listRow(page, title).first()).toBeVisible();
-}
-
 /**
  * dnd-kit listens to pointer events and needs real movement, so the drag runs
  * as a sequence of small steps rather than one jump.
@@ -258,14 +267,17 @@ export async function dragCard(
       from.x + ((target.x - from.x) * i) / steps,
       from.y + ((target.y - from.y) * i) / steps,
     );
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- the pointer moves at a hand's pace, so the drag sees each step
     if (i % 6 === 0) await page.waitForTimeout(24);
   }
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- a drag has an animation, and nothing says the card stopped
   await page.waitForTimeout(140);
 
   // The board updates the moment the card is dropped, so a test that reloads
   // straight afterwards can outrun the write. Wait for the server to answer.
   if (wrote) await settles(page, wrote, () => page.mouse.up());
   else await page.mouse.up();
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- a drag has an animation, and nothing says the card stopped
   await page.waitForTimeout(220);
 }
 
@@ -289,18 +301,59 @@ export async function sortBoard(page: Page, columnName: string) {
 
 /** The titles of one column's cards, top to bottom. */
 export async function columnOrder(page: Page, columnName: string): Promise<string[]> {
-  return column(page, columnName).getByTestId("card-title").allInnerTexts();
+  /* By the words in the page and not by what is drawn: a card off screen is
+     skipped in layout (USH-655), and `innerText` reads a skipped card as
+     empty. */
+  const titles = await column(page, columnName).getByTestId("card-title").allTextContents();
+  return titles.map((t) => t.trim());
 }
 
-/** Runs `action` and waits for the matching request to come back. */
-export async function settles(page: Page, url: RegExp, action: () => Promise<void>) {
+/**
+ * Runs `action` and waits for the write it starts to come back ok.
+ *
+ * A write that never comes, or that answers an error, fails the test here:
+ * a broken drag or save must not let the spec go on to check that nothing
+ * moved. A caller that means to be refused passes `{ refused: true }` and says
+ * why beside the call. A caller that means no write at all does not call this;
+ * it proves the quiet with `holdsStill`.
+ */
+export async function settles(
+  page: Page,
+  url: RegExp,
+  action: () => Promise<void>,
+  { refused = false }: { refused?: boolean } = {},
+) {
+  const timeout = 15_000;
   const response = page
     .waitForResponse((r) => url.test(new URL(r.url()).pathname) && r.request().method() !== "GET", {
-      timeout: 15_000,
+      timeout,
     })
-    .catch(() => null);
-  await action();
-  await response;
+    .catch(() => {
+      throw new Error(`No write to ${url} came back within ${timeout / 1000} s`);
+    });
+  const [answer] = await Promise.all([response, action()]);
+  const said = `${answer.request().method()} ${new URL(answer.url()).pathname} answered ${answer.status()}`;
+  if (refused) expect(answer.ok(), `${said}, and it should have been refused`).toBe(false);
+  else expect(answer.ok(), said).toBe(true);
+}
+
+/**
+ * Proves that something does not happen: reads `read` again and again for
+ * `ms` and fails the moment it differs from the first reading.
+ *
+ * An absence has no event to wait for, so this is the one honest fixed wait:
+ * a board that must not move is watched for a window, never slept through.
+ * It hands back the reading, which held the whole time.
+ */
+export async function holdsStill<T>(page: Page, read: () => Promise<T>, ms = 1_000): Promise<T> {
+  const first = await read();
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- an absence has no event; this is the one window that watches for it
+    await page.waitForTimeout(100);
+    expect((await read()) as unknown, "it should not have changed").toEqual(first);
+  }
+  return first;
 }
 
 export async function centreOf(page: Page, columnName: string) {
@@ -446,10 +499,13 @@ export async function dragOnto(page: Page, handle: Locator, target: Locator, wro
       start.x + ((end.x - start.x) * i) / steps,
       start.y + ((end.y - start.y) * i) / steps,
     );
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- the pointer moves at a hand's pace, so the drag sees each step
     if (i % 5 === 0) await page.waitForTimeout(24);
   }
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- a drag has an animation, and nothing says the card stopped
   await page.waitForTimeout(140);
   await settles(page, wrote, () => page.mouse.up());
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- a drag has an animation, and nothing says the card stopped
   await page.waitForTimeout(220);
 }
 
@@ -657,4 +713,51 @@ export async function animationsEnd(target: Page | Locator) {
     ).then(() => undefined);
   if ("goto" in target) await target.evaluate(under, null);
   else await target.evaluate(under);
+}
+
+/**
+ * Makes an agent on the project and a token for it, through the API, as the
+ * person `page` is signed in as. Only agents.spec.ts walks the screen for it.
+ */
+export async function makeAgent(
+  page: Page,
+  projectId: string,
+  name: string,
+): Promise<{ id: string; token: string }> {
+  const made = await page.request.post(`/api/projects/${projectId}/agents`, { data: { name } });
+  expect(made.ok()).toBeTruthy();
+  const { agent } = (await made.json()) as { agent: { id: string } };
+  const minted = await page.request.post(`/api/projects/${projectId}/agents/${agent.id}/tokens`, {
+    data: {},
+  });
+  expect(minted.ok()).toBeTruthy();
+  const { secret } = (await minted.json()) as { secret: string };
+  expect(secret).toMatch(/^ush_/);
+  return { id: agent.id, token: secret };
+}
+
+/** The token of a new agent on the project. */
+export async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
+  return (await makeAgent(page, projectId, name)).token;
+}
+
+/**
+ * The calls an agent makes with its token. The limiter counts a bad token per
+ * address, the address is what `x-forwarded-for` says, so each token takes an
+ * address of its own and a few runs in a row never meet the limit.
+ */
+export function agentApi(request: APIRequestContext, token: string) {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+    "x-forwarded-for": unique("198.51.100"),
+  };
+  return {
+    headers,
+    get: (path: string) => request.get(path, { headers }),
+    post: (path: string, data: unknown = {}) => request.post(path, { headers, data }),
+    patch: (path: string, data: unknown = {}) => request.patch(path, { headers, data }),
+    put: (path: string, data: unknown = {}) => request.put(path, { headers, data }),
+    del: (path: string) => request.delete(path, { headers }),
+  };
 }

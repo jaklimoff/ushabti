@@ -1,4 +1,6 @@
+import { shareEqual } from "./share";
 import type { MemberDTO } from "./types";
+import { namesSaid } from "./names-said";
 
 /*
  * An agent is listening while it holds the project stream open. That is the
@@ -82,20 +84,6 @@ export function expirePresence(room: Room, now: number = Date.now()): Room {
   return Object.fromEntries(kept);
 }
 
-/**
- * The people on one task other than me, once each, in the order they came.
- * Two tabs of one person are one face, and my own tabs are never a face: I
- * know I am here.
- */
-export function peopleOn(
-  room: Room,
-  taskId: string,
-  meId: string,
-  now: number = Date.now(),
-): string[] {
-  return whoIsOn(room, taskId, undefined, meId, now);
-}
-
 /*
  * A tab that is typing in a box says which one: `"title"`, `"description"`,
  * or `checklistField(item)` for one checklist item. The others draw a line of
@@ -110,47 +98,58 @@ export function checklistField(itemId: string): string {
 }
 
 /**
- * The people other than me who are typing in one field of one task, once
- * each, in the order they came to the task. My own other tabs are never on
- * it: I know where I type.
- */
-export function editorsOf(
-  room: Room,
-  taskId: string,
-  field: string,
-  meId: string,
-  now: number = Date.now(),
-): string[] {
-  return whoIsOn(room, taskId, field, meId, now);
-}
-
-/**
  * The sign on a field: "Anna is editing the title", "Anna and Ben are editing
  * the title". Null when nobody is, so the line takes no room.
  */
 export function editingSaid(names: string[], what: string): string | null {
   if (names.length === 0) return null;
-  const who =
-    names.length === 1
-      ? names[0]
-      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-  return `${who} ${names.length === 1 ? "is" : "are"} editing ${what}`;
+  return `${namesSaid(names)} ${names.length === 1 ? "is" : "are"} editing ${what}`;
 }
 
-function whoIsOn(
+/** One other tab on one task, without the moment it was last heard. */
+export type Seat = { clientId: string; userId: string; field: string | null; since: number };
+
+/**
+ * The other tabs on one task that are still within the lease, in client id
+ * order. A tab says where it is every 25 seconds, and that moves only its
+ * `heardAt`, so this leaves it out: two readings of a room where nobody on
+ * the task moved are equal by `sameSeats`, and a panel holds still.
+ */
+export function seatsOn(
   room: Room,
   taskId: string,
-  field: string | undefined,
   meId: string,
-  now: number,
-): string[] {
-  const first = new Map<string, number>();
+  now: number = Date.now(),
+): Seat[] {
+  const out: Seat[] = [];
   for (const e of Object.values(room)) {
     if (e.taskId !== taskId || e.userId === meId) continue;
-    if (field !== undefined && e.field !== field) continue;
     if (now - e.heardAt >= LISTEN_LEASE_MS) continue;
-    const at = first.get(e.userId);
-    if (at === undefined || e.since < at) first.set(e.userId, e.since);
+    out.push({ clientId: e.clientId, userId: e.userId, field: e.field, since: e.since });
+  }
+  return out.sort((a, b) => (a.clientId < b.clientId ? -1 : a.clientId > b.clientId ? 1 : 0));
+}
+
+export function sameSeats(a: readonly Seat[], b: readonly Seat[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (s, i) =>
+        s.clientId === b[i].clientId &&
+        s.userId === b[i].userId &&
+        s.field === b[i].field &&
+        s.since === b[i].since,
+    )
+  );
+}
+
+/** The people in the seats, once each, in the order they came; in one field when named. */
+export function whoSits(seats: readonly Seat[], field?: string): string[] {
+  const first = new Map<string, number>();
+  for (const s of seats) {
+    if (field !== undefined && s.field !== field) continue;
+    const at = first.get(s.userId);
+    if (at === undefined || s.since < at) first.set(s.userId, s.since);
   }
   return [...first.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
 }
@@ -162,4 +161,15 @@ function whoIsOn(
  */
 export function readClientId(value: unknown): string | null {
   return typeof value === "string" && /^[A-Za-z0-9-]{1,64}$/.test(value) ? value : null;
+}
+
+/**
+ * The members with the lease taken off, as `before` wherever nothing else of
+ * them changed. The stream moves an agent's lease every ping, so a board read
+ * brings a new member for nothing a card draws. The cards, the rows and the
+ * panel read this; the listening sign and the mention list read the lease.
+ */
+export function withoutLease(before: MemberDTO[] | null, fresh: readonly MemberDTO[]): MemberDTO[] {
+  const out = fresh.map((m) => (m.listeningAt === null ? m : { ...m, listeningAt: null }));
+  return before ? shareEqual(before, out) : out;
 }

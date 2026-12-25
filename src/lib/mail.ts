@@ -56,10 +56,6 @@ export function needsTls(url: string): boolean {
   return !(host === "localhost" || host === "[::1]" || /^127\./.test(host));
 }
 
-export function mailIsOn(env: Env = process.env): boolean {
-  return mailConfig(env).on;
-}
-
 export type Mail = { to: string; subject: string; text: string };
 
 /**

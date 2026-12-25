@@ -7,6 +7,8 @@ import {
   MAX_OPTION_NAME,
   MAX_TITLE,
 } from "../limits";
+import { cutText } from "../cut-text";
+import { namesSaid } from "../names-said";
 
 /**
  * What an import will do, worked out before anything is written.
@@ -148,6 +150,8 @@ export type Plan = {
   people: { matched: string[]; named: string[] };
   /** Cards that carried more than one member. Only the first one comes. */
   extraMembers: number;
+  /** Titles, descriptions, checklist items and comments longer than a task holds. */
+  cut: number;
   dropped: Dropped;
   /** Said before anything else on the preview, or null. */
   warning: string | null;
@@ -232,12 +236,7 @@ export function dueDate(raw: string | null): string | null {
 
 /** One comment of the source, written as the importer with its author named. */
 export function commentBody(source: Source, author: string, body: string): string {
-  return `${source.wrote(author)}\n\n${body}`.slice(0, MAX_COMMENT);
-}
-
-/** A card with nothing in the name box is still a card. */
-function titleOf(source: Source, card: SourceCard): string {
-  return (card.name || source.untitled).slice(0, MAX_TITLE);
+  return cutText(`${source.wrote(author)}\n\n${body}`, MAX_COMMENT);
 }
 
 /**
@@ -346,6 +345,13 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
   const matched = new Set<string>();
   const named = new Set<string>();
   let extraMembers = 0;
+  /* Every text longer than the routes take is cut where they cut, and the
+     preview says how many, so nobody finds a short description later. */
+  let cut = 0;
+  const fit = (text: string, max: number) => {
+    if (text.length > max) cut += 1;
+    return cutText(text, max);
+  };
 
   const tasks: PlanTask[] = coming.map((card) => {
     const first = card.memberIds[0];
@@ -355,15 +361,21 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
     if (who) (assigneeId ? matched : named).add(who);
 
     /* A person we cannot match is not made and not lost: their name goes on
-       the last line of the description, where a reader will find it. */
-    const description = (
-      who && !assigneeId ? `${card.desc}\n\n${board.source.assigned(who)}`.trim() : card.desc
-    ).slice(0, MAX_DESCRIPTION);
+       the last line of the description, where a reader will find it. So a
+       long description is cut before that line, never through it. */
+    const assigned = who && !assigneeId ? board.source.assigned(who) : null;
+    const description = assigned
+      ? cutText(
+          `${fit(card.desc, Math.max(0, MAX_DESCRIPTION - assigned.length - 2))}\n\n${assigned}`.trim(),
+          MAX_DESCRIPTION,
+        )
+      : fit(card.desc, MAX_DESCRIPTION);
 
     return {
       sourceId: card.id,
       sourceKey: card.shortLink,
-      title: titleOf(board.source, card),
+      /* A card with nothing in the name box is still a card. */
+      title: fit(card.name || board.source.untitled, MAX_TITLE),
       description,
       listId: card.listId,
       labelIds: card.labelIds,
@@ -374,9 +386,12 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
       /* Cut where the routes cut, so no item is one the panel refuses to save. */
       checklist: card.checklist.map((item) => ({
         ...item,
-        text: item.text.slice(0, MAX_CHECKLIST_ITEM),
+        text: fit(item.text, MAX_CHECKLIST_ITEM),
       })),
-      comments: card.comments.map((c) => ({ body: commentBody(board.source, c.author, c.text) })),
+      comments: card.comments.map((c) => {
+        if (`${board.source.wrote(c.author)}\n\n${c.text}`.length > MAX_COMMENT) cut += 1;
+        return { body: commentBody(board.source, c.author, c.text) };
+      }),
       selects: card.selects,
       parent: parents.of.get(card.id) ?? null,
     };
@@ -391,7 +406,7 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
     cards: number,
   ): PlanOption => {
     /* Cut before the match, so a long name finds the option it was cut to. */
-    const name = of.name.slice(0, MAX_OPTION_NAME);
+    const name = cutText(of.name, MAX_OPTION_NAME);
     const at = landing(property, shape, name, asked, of.id);
     return { sourceId: of.id, name, cards, ...at, making: at.optionId === null };
   };
@@ -452,6 +467,7 @@ export function planImport(board: SourceBoard, shape: ProjectShape, ask: Mapping
     archived: { inFile: board.cards.filter((c) => c.closed).length, coming: archived },
     people: { matched: [...matched], named: [...named] },
     extraMembers,
+    cut,
     dropped: board.dropped,
     warning: board.warning,
   };
@@ -494,13 +510,19 @@ export function droppedSaid(plan: Plan): string[] {
       deeper > 0 ? `${deeper} would be a second level` : "",
       behind > 0 ? `${behind} ${behind === 1 ? "has its" : "have their"} parent stay behind` : "",
     ].filter(Boolean);
-    const joined = why.length > 1 ? `${why.slice(0, -1).join(", ")} and ${why.at(-1)}` : why[0];
-    said.push(`${loose} ${loose === 1 ? "part comes" : "parts come"} without a parent: ${joined}.`);
+    said.push(
+      `${loose} ${loose === 1 ? "part comes" : "parts come"} without a parent: ${namesSaid(why)}.`,
+    );
   }
   line(
     plan.extraMembers,
     "card names a second person; only the first one comes.",
     "cards name a second person; only the first one comes.",
+  );
+  line(
+    plan.cut,
+    "text is longer than a task holds, and is cut to fit.",
+    "texts are longer than a task holds, and are cut to fit.",
   );
   if (!plan.archived.coming && plan.archived.inFile > 0) {
     said.push(

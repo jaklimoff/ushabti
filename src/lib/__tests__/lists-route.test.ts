@@ -2,45 +2,19 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-/* Every statement counted, so a test can say Home's cost does not grow with
-   the projects its lists read. */
-const statements = vi.hoisted(() => ({ count: 0 }));
-vi.mock("@/db", async () => {
-  const real = await import("@/test/db");
-  const counted = new Set(["select", "selectDistinct", "update", "insert", "delete", "execute"]);
-  const db = new Proxy(real.db, {
-    get(target, key) {
-      const value = Reflect.get(target, key);
-      if (typeof key !== "string" || !counted.has(key) || typeof value !== "function") return value;
-      return (...args: unknown[]) => {
-        statements.count += 1;
-        return value(...args);
-      };
-    },
-  });
-  return { ...real, db };
-});
+vi.mock("@/db", () => import("./counted-db"));
 vi.mock("next/headers", () => import("@/test/headers"));
-/* A whole board reads its runs through `loadOpenRuns` and nothing else does,
-   so a call here is a board read. */
-const boards = vi.hoisted(() => ({ count: 0 }));
-vi.mock("@/lib/runs", async (original) => {
-  const real = await original<typeof import("@/lib/runs")>();
-  return {
-    ...real,
-    loadOpenRuns: (projectId: string) => {
-      boards.count += 1;
-      return real.loadOpenRuns(projectId);
-    },
-  };
-});
+vi.mock("@/lib/runs", async (original) =>
+  (await import("./counted-db")).countBoards(await original<typeof import("@/lib/runs")>()),
+);
 
 const { db } = await import("@/db");
 const { listSources, projectMembers, tasks } = await import("@/db/schema");
+const { top: statements, boards } = await import("./counted-db");
 const { agent, api, board, join, ok, person, project, task } = await import("@/test/route");
-const { listProjects } = await import("@/lib/queries");
-const { boardsFor, boardsOnce, listSummaries, listsOf, sourcesOf } =
-  await import("@/lib/lists-load");
+const { listProjects, loadBoard } = await import("@/lib/queries");
+const { boardsFor, listsOf, sourcesOf } = await import("@/lib/lists-load");
+const { loadHome } = await import("@/lib/home-load");
 const { listGroups, summaryOf } = await import("@/lib/lists");
 const { AGENT_WAITING_KEY, BLOCKED_KEY, PARENT_KEY } = await import("@/lib/filters");
 
@@ -244,6 +218,7 @@ describe("A list", () => {
       await bot.api.del(`/api/lists/${list.id}`),
     ]) {
       expect(res.status).toBe(403);
+      expect((await res.json()).error).toBe("Only a person can do this.");
     }
   });
 
@@ -488,13 +463,18 @@ describe("A list's preview", () => {
 });
 
 describe("A list on Home", () => {
-  /* What the list page reads, from whole boards: what Home drew before it
-     read a light one. */
-  async function fromWholeBoards(who: Awaited<ReturnType<typeof person>>) {
+  type Who = Awaited<ReturnType<typeof person>>;
+
+  /* What the list pages read from whole boards, before they read the light
+     one Home reads. */
+  async function fromWholeBoards(who: Who) {
     const projects = await listProjects(who.id);
     const rows = await listsOf(who.id);
     const sources = await sourcesOf(rows.map((l) => l.id));
-    const read = await boardsFor(sources, projects, boardsOnce(who.id));
+    const named = new Set(sources.map((s) => s.projectId));
+    const read = await Promise.all(
+      projects.filter((p) => named.has(p.id)).map((p) => loadBoard(p.id, p.role, who.id)),
+    );
     return rows.map((list) =>
       summaryOf(
         list,
@@ -504,6 +484,18 @@ describe("A list on Home", () => {
           who.id,
         ),
       ),
+    );
+  }
+
+  /* What a list's page and its route read now: the light boards of `listBoards`. */
+  async function asTheListPageReads(who: Who) {
+    const projects = await listProjects(who.id);
+    const rows = await listsOf(who.id);
+    return Promise.all(
+      rows.map(async (list) => {
+        const sources = await sourcesOf([list.id]);
+        return summaryOf(list, listGroups(sources, await boardsFor(sources, projects), who.id));
+      }),
     );
   }
 
@@ -563,8 +555,10 @@ describe("A list on Home", () => {
       );
     }
 
-    const home = await listSummaries(me.id, await listProjects(me.id));
-    expect(home).toEqual(await fromWholeBoards(me));
+    const whole = await fromWholeBoards(me);
+    expect(await asTheListPageReads(me)).toEqual(whole);
+    const home = (await loadHome(me.id, await listProjects(me.id))).lists;
+    expect(home).toEqual(whole);
     const chips = home.flatMap((l) => l.rows.map((r) => r.chip?.text));
     expect(chips).toContain(`Parent is ${epic.key}`);
     expect(chips).toContain("Left The Board (left)");
@@ -591,10 +585,10 @@ describe("A list on Home", () => {
     await seed(many, 5);
 
     const cost = async (who: typeof few) => {
-      const projects = await listProjects(who.id);
+      await listProjects(who.id);
       statements.count = 0;
       boards.count = 0;
-      const lists = await listSummaries(who.id, projects);
+      const lists = await asTheListPageReads(who);
       return { lists, statements: statements.count, boards: boards.count };
     };
     const one = await cost(few);

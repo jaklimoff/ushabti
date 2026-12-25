@@ -21,7 +21,6 @@ import {
   runIsStill,
   runLine,
   SILENT_AFTER_MS,
-  stepStates,
 } from "../run-state";
 
 describe("run state", () => {
@@ -146,18 +145,6 @@ describe("a report that says how long the next one takes", () => {
 });
 
 describe("the plan", () => {
-  it("marks everything before the current step done", () => {
-    expect(stepStates(5, 2)).toEqual(["done", "done", "active", "todo", "todo"]);
-  });
-
-  it("has nothing done on the first step", () => {
-    expect(stepStates(3, 0)).toEqual(["active", "todo", "todo"]);
-  });
-
-  it("has nothing active once the index passes the end", () => {
-    expect(stepStates(2, 2)).toEqual(["done", "done"]);
-  });
-
   it("reports progress between zero and one", () => {
     expect(progressOf({ stepsTotal: 4, stepsDone: 1 })).toBe(0.25);
     expect(progressOf({ stepsTotal: 0, stepsDone: 0 })).toBe(0);

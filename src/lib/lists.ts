@@ -12,7 +12,7 @@ import {
   waitingTasks,
   type TaskName,
 } from "./filters";
-import { heardFrom } from "./pulse";
+import { heardFrom } from "./agents-at-work";
 import { isWaiting } from "./run-state";
 import type {
   AgentRunRowDTO,
@@ -23,6 +23,17 @@ import type {
   TaskDTO,
   ViewFilters,
 } from "./types";
+import { cutText } from "./cut-text";
+import { EVERY_TASK, NAME_MAX } from "./list-words";
+
+export {
+  EVERY_TASK,
+  LAST_SOURCE,
+  NAME_MAX,
+  SOURCE_TWICE,
+  SOURCES_FULL,
+  SOURCES_MAX,
+} from "./list-words";
 
 /**
  * A list: one person's tasks from several projects, picked by rules.
@@ -83,9 +94,6 @@ export type ListGroup = {
   rules: string[];
   rows: ListRow[];
 };
-
-/** Said for a source with no rules: it brings every task of its project. */
-export const EVERY_TASK = "Every task";
 
 /** The rules of one source, read against its project as the board reads a view. */
 export function sourceRules(raw: unknown, board: SourceBoard): ViewFilters {
@@ -263,27 +271,12 @@ export function summaryOf(list: { id: string; name: string }, groups: ListGroup[
   };
 }
 
-/** Why the last project of a list cannot leave it. The route and the button say the same. */
-export const LAST_SOURCE = "A list needs a project. Delete the list to remove it.";
-
-/* Enough for every project a person works in at once, and no runaway: each one is a read. */
-export const SOURCES_MAX = 20;
-
-/** Why a list takes no more projects. The routes and the editor say the same. */
-export const SOURCES_FULL = `A list reads ${SOURCES_MAX} projects at most.`;
-
-/** Why a project cannot join a list twice. Both routes say the same. */
-export const SOURCE_TWICE = "A project is on the list twice.";
-
-/** The longest name a list takes. The route and the name box say the same. */
-export const NAME_MAX = 80;
-
 /**
  * The name of a list nobody named: its projects, in the order they were
  * picked. It is cut rather than refused, since nobody typed it.
  */
 export function namedAfter(projects: string[]): string {
-  return projects.join(" · ").slice(0, NAME_MAX).trim();
+  return cutText(projects.join(" · "), NAME_MAX).trim();
 }
 
 /**

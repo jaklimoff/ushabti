@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { AgentDTO, BoardData } from "@/lib/types";
 import { newProject, renderWithBoard, withPerson, type Answer, type Sent } from "@/test/board";
+import { SidebarProvider } from "@/components/ui/SidebarProvider";
 import { PeoplePanel } from "./PeoplePanel";
 
 /*
@@ -406,6 +407,81 @@ describe("Agents in Settings -> People", () => {
   });
 });
 
+/*
+ * Listening is a lease of a minute that the stream keeps touching, and it
+ * runs out with nothing ringing, so the page looks again on its own. The
+ * clock is moved by hand; the look is the sidebar's, a second here.
+ */
+describe("Whether an agent listens, while People is open", () => {
+  const LOOK = 1000;
+
+  function hearing(name: string): AgentDTO {
+    const one = agent(name);
+    one.tokens = [
+      {
+        id: uuid(),
+        name: "Laptop",
+        prefix: "ush_abcdef",
+        createdAt: new Date().toISOString(),
+        lastUsedAt: new Date().toISOString(),
+        listeningAt: new Date().toISOString(),
+      },
+    ];
+    return one;
+  }
+
+  async function drawLive(agents: AgentDTO[]) {
+    return renderWithBoard(
+      <PeoplePanel mail={false} />,
+      newProject(),
+      ({ method, path }) =>
+        method === "GET" && /\/agents$/.test(path) ? { body: { agents } } : undefined,
+      {
+        around: (board) => (
+          <SidebarProvider projects={[]} lists={[]} folded look={LOOK}>
+            {board}
+          </SidebarProvider>
+        ),
+      },
+    );
+  }
+
+  const head = (name: string) => box(name).getByRole("button", { expanded: false });
+
+  test("an agent that holds the stream still reads as listening two minutes after People opened", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const worker = hearing("Worker");
+      const drawn = await drawLive([worker]);
+      await expect.element(head("Worker")).toMatchTextContent("Listening");
+      const asked = drawn.sent("GET", /\/agents$/).length;
+
+      /* Two minutes on, the stream has touched the lease all along. */
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      worker.tokens[0].listeningAt = new Date().toISOString();
+      await expect
+        .poll(() => drawn.sent("GET", /\/agents$/).length, { timeout: 3 * LOOK })
+        .toBeGreaterThan(asked);
+      await expect.element(head("Worker")).toMatchTextContent("Listening");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("an agent that stops reads as silent within a look, and one that starts as listening", async () => {
+    const worker = hearing("Worker");
+    const idle = agent("Idle");
+    await drawLive([worker, idle]);
+    await expect.element(head("Worker")).toMatchTextContent("Listening");
+    await expect.element(head("Idle")).toMatchTextContent("Silent");
+
+    worker.tokens[0].listeningAt = null;
+    idle.tokens = hearing("Idle").tokens;
+    await expect.element(head("Worker"), { timeout: 3 * LOOK }).toMatchTextContent("Silent");
+    await expect.element(head("Idle"), { timeout: 3 * LOOK }).toMatchTextContent("Listening");
+  });
+});
+
 describe("Members in Settings -> People", () => {
   /* The hand-over is the danger zone's now, in `ProjectPanel.test.tsx`. */
   test("the role select offers no Owner, and the page holds still at phone width", async () => {
@@ -439,7 +515,13 @@ describe("The members table", () => {
     const data = newProject();
     withPerson(data, "Nia Next");
     data.invites = [
-      { email: "new@example.com", createdAt: new Date().toISOString(), live: true, role: "admin" },
+      {
+        email: "new@example.com",
+        createdAt: new Date().toISOString(),
+        live: true,
+        role: "admin",
+        invitedBy: "u1",
+      },
     ];
     await renderWithBoard(<PeoplePanel mail={false} />, data, ({ path }) =>
       path.endsWith("/agents") ? { body: { agents: [] } } : undefined,
@@ -535,6 +617,41 @@ describe("A reset link on a member row", () => {
   });
 });
 
+describe("The question before a removal", () => {
+  test("names the open invites the person sent, and nothing when there are none", async () => {
+    const data = newProject();
+    const ada = withPerson(data, "Ada Admin", "admin");
+    withPerson(data, "Mo Member");
+    const sent = (email: string, by: string, live = true) => ({
+      email,
+      createdAt: new Date().toISOString(),
+      live,
+      role: "member" as const,
+      invitedBy: by,
+    });
+    data.invites = [
+      sent("one@example.com", ada.id),
+      sent("two@example.com", ada.id),
+      sent("old@example.com", ada.id, false),
+      sent("mine@example.com", data.members[0].id),
+    ];
+    await renderWithBoard(<PeoplePanel mail={false} />, data, ({ path }) =>
+      path.endsWith("/agents") ? { body: { agents: [] } } : undefined,
+    );
+    await page.getByRole("button", { name: "Remove Ada Admin" }).click();
+    await expect
+      .element(page.getByText(/^Remove Ada Admin\?/))
+      .toHaveTextContent(
+        "Remove Ada Admin? They lose the board; their tasks and comments stay. The 2 invites they sent stop working.",
+      );
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Remove Mo Member" }).click();
+    await expect
+      .element(page.getByText(/^Remove Mo Member\?/))
+      .toHaveTextContent("Remove Mo Member? They lose the board; their tasks and comments stay.");
+  });
+});
+
 describe("A member row on a phone", () => {
   test("at 390px every member row keeps its role and its remove button on screen", async () => {
     const data = newProject();
@@ -627,7 +744,7 @@ describe("Rules for every agent", () => {
 
     (box().element() as HTMLTextAreaElement).blur();
     await expect.poll(() => patches().length).toBe(1);
-    expect(patches()[0].body).toEqual({ agentRules: rules });
+    expect(patches()[0].body).toEqual({ agentRules: rules, baseAgentRules: "" });
 
     // One change, one write: a focus and a blur that changed nothing send none.
     (box().element() as HTMLTextAreaElement).focus();
@@ -655,10 +772,94 @@ describe("Rules for every agent", () => {
     // The box still has the focus. A closed tab raises pagehide and no blur.
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
     await expect.poll(() => patches().length).toBe(1);
-    expect(patches()[0].body).toEqual({ agentRules: "Done means merged." });
+    expect(patches()[0].body).toEqual({ agentRules: "Done means merged.", baseAgentRules: "" });
     // Only a keepalive request outlives the page that sent it.
     const leave = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PATCH");
     expect(leave?.[1]?.keepalive).toBe(true);
+  });
+
+  /* The server as two tabs share it: a save from an old base is refused with
+     the rules saved now, as the route answers. */
+  function sharedRoute(data: BoardData) {
+    const agents = agentsRoute([]);
+    const server = { rules: data.project.agentRules ?? "" };
+    const answer: Answer = (sent) => {
+      if (sent.method === "PATCH" && PROJECT.test(sent.path)) {
+        const body = sent.body as { agentRules: string; baseAgentRules?: string };
+        if (body.baseAgentRules !== undefined && body.baseAgentRules !== server.rules)
+          return { status: 409, body: { error: "Changed.", current: server.rules } };
+        server.rules = body.agentRules;
+        return { body: { ok: true } };
+      }
+      if (sent.method === "GET" && sent.path.endsWith("/board"))
+        return { body: { ...data, project: { ...data.project, agentRules: server.rules } } };
+      return agents(sent);
+    };
+    return { server, answer };
+  }
+
+  test("rules changed in another tab show at once in an untouched box, and write nothing", async () => {
+    const data = newProject();
+    data.project.agentRules = "Old rules.";
+    const { server, answer } = sharedRoute(data);
+    const { ring, sent } = await renderWithBoard(<PeoplePanel mail={false} />, data, answer);
+    const patches = () => sent("PATCH", PROJECT);
+    await expect.element(box()).toHaveValue("Old rules.");
+
+    server.rules = "A rule another admin added.";
+    ring();
+    await expect.element(box()).toHaveValue("A rule another admin added.");
+
+    // Walking through the box, and closing the tab on it, put nothing back.
+    (box().element() as HTMLTextAreaElement).focus();
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    (box().element() as HTMLTextAreaElement).blur();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(patches()).toHaveLength(0);
+    expect(server.rules).toBe("A rule another admin added.");
+  });
+
+  test("rules saved from an old base are refused, and both texts are on screen", async () => {
+    const data = newProject();
+    data.project.agentRules = "Old rules.";
+    const { server, answer } = sharedRoute(data);
+    const { sent } = await renderWithBoard(<PeoplePanel mail={false} />, data, answer);
+    const patches = () => sent("PATCH", PROJECT);
+
+    await box().fill("Old rules. Mine.");
+    // Another admin saves first, and this tab has not heard yet.
+    server.rules = "Theirs.";
+    (box().element() as HTMLTextAreaElement).blur();
+
+    await expect.element(page.getByTestId("changed-theirs")).toHaveTextContent("Theirs.");
+    await expect.element(page.getByTestId("changed-mine")).toHaveTextContent("Old rules. Mine.");
+    expect(patches()[0].body).toEqual({
+      agentRules: "Old rules. Mine.",
+      baseAgentRules: "Old rules.",
+    });
+    expect(server.rules).toBe("Theirs.");
+
+    // Keep mine sends again, on the rules saved now.
+    await page.getByRole("button", { name: "Keep mine" }).click();
+    await expect.poll(() => server.rules).toBe("Old rules. Mine.");
+    expect(patches()[1].body).toEqual({
+      agentRules: "Old rules. Mine.",
+      baseAgentRules: "Theirs.",
+    });
+    await expect.element(box()).toHaveValue("Old rules. Mine.");
+  });
+
+  test("Take theirs leaves the saved rules in the box", async () => {
+    const data = newProject();
+    data.project.agentRules = "Old rules.";
+    const { server, answer } = sharedRoute(data);
+    await renderWithBoard(<PeoplePanel mail={false} />, data, answer);
+    await box().fill("Mine.");
+    server.rules = "Theirs.";
+    (box().element() as HTMLTextAreaElement).blur();
+    await page.getByRole("button", { name: "Take theirs" }).click();
+    await expect.element(box()).toHaveValue("Theirs.");
+    expect(server.rules).toBe("Theirs.");
   });
 
   test("a member reads them and cannot change them", async () => {

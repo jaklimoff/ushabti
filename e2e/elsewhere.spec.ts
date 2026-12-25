@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { createProject, gotoSettings, inDatabase, register, unique } from "./helpers";
+import { createProject, holdsStill, inDatabase, register, unique, connectAgent } from "./helpers";
 
 /*
  * A person's project stream also rings `elsewhere` when another of their
@@ -72,20 +72,6 @@ function rings(heard: Heard, projectId: string) {
   ).length;
 }
 
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: name });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  return token;
-}
-
 test.describe("A person's project stream rings elsewhere", () => {
   test("another project's change rings with only its id, and the board does not read itself", async ({
     page,
@@ -93,16 +79,17 @@ test.describe("A person's project stream rings elsewhere", () => {
     await register(page, "Elsewhere Watcher");
     const here = await createProject(page, unique("Here"));
     const there = await createProject(page, unique("There"));
+    const board = `/api/projects/${here}/board`;
+    /* The board's own read on `ready` comes and goes before the count. */
+    const firstRead = page.waitForResponse((r) => new URL(r.url()).pathname === board);
     await page.goto(`/p/${here}`);
+    await firstRead;
 
     let reads = 0;
     page.on("request", (req) => {
-      if (new URL(req.url()).pathname === `/api/projects/${here}/board`) reads += 1;
+      if (new URL(req.url()).pathname === board) reads += 1;
     });
     const stream = await listen(testInfo, `/api/projects/${here}/stream`, await cookieOf(page));
-    /* The board's own read on `ready` comes and goes before the count. */
-    await page.waitForTimeout(1500);
-    reads = 0;
 
     await makeTask(page, there, "Made elsewhere");
     await expect.poll(() => rings(stream.heard, there)).toBeGreaterThan(0);
@@ -111,8 +98,7 @@ test.describe("A person's project stream rings elsewhere", () => {
     // This project's own change is a change, never elsewhere.
     expect(rings(stream.heard, here)).toBe(0);
 
-    await page.waitForTimeout(1500);
-    expect(reads).toBe(0);
+    expect(await holdsStill(page, () => Promise.resolve(reads), 1500)).toBe(0);
     await page.screenshot({ path: testInfo.outputPath("seen-elsewhere-board.png") });
     stream.stop();
   });
@@ -153,8 +139,9 @@ test.describe("A person's project stream rings elsewhere", () => {
     // The leave rings once too, at the next ping, and then nothing.
     await expect.poll(() => rings(stream.heard, theirs), { timeout: PING + 10_000 }).toBe(3);
     await makeTask(ownerPage, theirs, "Not seen any more");
-    await page.waitForTimeout(2000);
-    expect(rings(stream.heard, theirs)).toBe(3);
+    expect(await holdsStill(page, () => Promise.resolve(rings(stream.heard, theirs)), 2000)).toBe(
+      3,
+    );
 
     stream.stop();
     await owner.close();
@@ -187,8 +174,9 @@ test.describe("A person's project stream rings elsewhere", () => {
         ),
       )
       .toBe(true);
-    await page.waitForTimeout(1500);
-    expect(stream.heard.filter((h) => h.event === "elsewhere")).toEqual([]);
+    const elsewhere = () =>
+      Promise.resolve(stream.heard.filter((h) => h.event === "elsewhere").length);
+    expect(await holdsStill(page, elsewhere, 1500)).toBe(0);
     stream.stop();
   });
 });

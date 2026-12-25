@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api } from "@/lib/client";
 import { Button } from "@/components/ui/Button";
 import styles from "./AuthForm.module.css";
+import { errorText } from "@/lib/error-text";
 
 /**
  * The invite page for somebody signed in as the invited email. Joining is a
@@ -25,7 +26,7 @@ export function JoinInvite({ token, project }: { token: string; project: string 
       router.replace(`/p/${answer.joined}`);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(errorText(err, "Something went wrong."));
       setBusy(false);
     }
   }

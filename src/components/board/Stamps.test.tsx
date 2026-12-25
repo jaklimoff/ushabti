@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { CardEditor } from "@/components/settings/CardViewPanel";
@@ -17,7 +18,6 @@ import { BoardShell } from "./BoardApp";
  * `changed-route.test.ts`; here the fake moves it as the comment route does.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 /* The page draws a card of its own as a preview, so a card is the board's. */
 const card = (title: string) =>
   byTestId("board-canvas").getByTestId("card").filter({ hasText: title });

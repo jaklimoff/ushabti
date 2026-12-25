@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { backdateRun, createProject, gotoSettings, register, unique } from "./helpers";
+import { backdateRun, createProject, holdsStill, register, unique, connectAgent } from "./helpers";
 
 /*
  * Home follows every project without a reload: one stream for all of them,
@@ -13,20 +13,6 @@ import { backdateRun, createProject, gotoSettings, register, unique } from "./he
  * gives the server it starts.
  */
 const LOOK = Number(process.env.USHABTI_SILENCE_CHECK_MS) || 30_000;
-
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: name });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  return token;
-}
 
 async function makeTask(page: Page, projectId: string, title: string): Promise<string> {
   const made = await page.request.post(`/api/projects/${projectId}/tasks`, { data: { title } });
@@ -60,9 +46,12 @@ test.describe("Home follows every project live", () => {
     const token = await connectAgent(page, second, "Worker");
 
     const streams: string[] = [];
+    /* Home's refresh draws the sidebar too, so the sidebar reads nothing of its own. */
+    const sidebarReads: string[] = [];
     page.on("request", (req) => {
       const url = new URL(req.url());
       if (url.pathname.endsWith("/stream")) streams.push(url.pathname);
+      if (url.pathname === "/api/home/projects") sidebarReads.push(url.pathname);
     });
     const reads = countReads(page);
 
@@ -73,8 +62,10 @@ test.describe("Home follows every project live", () => {
     ).toBeVisible();
     /* The read on `ready` comes and goes before the test starts counting. */
     await expect.poll(() => reads.count).toBe(1);
-    await page.waitForTimeout(1000);
+    await holdsStill(page, () => Promise.resolve(reads.count));
     reads.count = 0;
+    /* The sidebar reads once on the way in, as on every page. */
+    sidebarReads.length = 0;
 
     const card = page.locator(`[data-testid="project-card"] > a[href="/p/${second}"]`);
     await expect(card.getByTestId("project-agents")).toHaveCount(0);
@@ -89,9 +80,9 @@ test.describe("Home follows every project live", () => {
     expect(started.ok()).toBeTruthy();
 
     await expect(card.getByTestId("project-agents")).toHaveText("Worker working");
-    await page.waitForTimeout(1500);
-    expect(reads.count).toBe(1);
+    expect(await holdsStill(page, () => Promise.resolve(reads.count), 1500)).toBe(1);
     expect(streams).toEqual(["/api/home/stream"]);
+    expect(sidebarReads).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath("seen-home-live.png") });
   });
 
@@ -117,7 +108,7 @@ test.describe("Home follows every project live", () => {
     /* The read on `ready` is over before the run goes quiet, so only Home's
        own look can find it. */
     await expect.poll(() => reads.count).toBe(1);
-    await page.waitForTimeout(1000);
+    await holdsStill(page, () => Promise.resolve(reads.count));
 
     /* Past the six minutes that make a run silent, written straight to the
        table, so nothing rings. */

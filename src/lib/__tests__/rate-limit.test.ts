@@ -3,6 +3,7 @@ import {
   addressOf,
   createLimiter,
   loginByAddress,
+  LOGIN_EMAIL_TRIES,
   loginByEmail,
   MAX_KEYS,
   passwordByAddress,
@@ -13,6 +14,7 @@ import {
   SWEEP_MS,
   tokenByAddress,
   TRIES,
+  triesOf,
   tooManyMessage,
   WINDOW_MS,
 } from "../rate-limit";
@@ -38,9 +40,9 @@ describe("the limiter", () => {
 
   it("counts each key on its own", () => {
     const limiter = createLimiter();
-    fail(limiter, "login:email:ada@example.com", TRIES, T0);
-    expect(limiter.limited("login:email:ada@example.com", T0)).toBe(true);
-    expect(limiter.limited("login:email:grace@example.com", T0)).toBe(false);
+    fail(limiter, "signup:ip:10.0.0.9", TRIES, T0);
+    expect(limiter.limited("signup:ip:10.0.0.9", T0)).toBe(true);
+    expect(limiter.limited("signup:ip:10.0.0.8", T0)).toBe(false);
     expect(limiter.limited("login:ip:10.0.0.1", T0)).toBe(false);
   });
 
@@ -123,6 +125,100 @@ describe("the limiter", () => {
   });
 });
 
+describe("a try held while a password is checked", () => {
+  const key = "login:ip:10.0.0.9";
+
+  it("counts against the cap, so a burst holds no more tries than the cap", () => {
+    const limiter = createLimiter();
+    const taken = Array.from({ length: 200 }, () => limiter.take([key], T0));
+    expect(taken.filter((t) => "held" in t)).toHaveLength(TRIES);
+    expect(taken.filter((t) => "busy" in t)).toHaveLength(200 - TRIES);
+  });
+
+  it("becomes a failure when wrong, and the cap then refuses", async () => {
+    const limiter = createLimiter();
+    const held = Array.from({ length: TRIES }, () => limiter.take([key], T0));
+    const waiting = limiter.take([key], T0);
+    if (!("busy" in waiting)) throw new Error("expected a wait");
+    for (const t of held) if ("held" in t) t.held.failed(T0);
+    await waiting.busy;
+    expect(limiter.take([key], T0)).toEqual({ refusedMs: WINDOW_MS });
+  });
+
+  it("is given back when right, so a wait gets its turn", async () => {
+    const limiter = createLimiter();
+    const held = Array.from({ length: TRIES }, () => limiter.take([key], T0));
+    const waiting = limiter.take([key], T0);
+    if (!("busy" in waiting)) throw new Error("expected a wait");
+    const first = held[0];
+    if ("held" in first) first.held.passed();
+    await waiting.busy;
+    expect("held" in limiter.take([key], T0)).toBe(true);
+    expect(limiter.size()).toBe(0);
+  });
+
+  it("ends once: a pass after a failure gives nothing back twice", () => {
+    const limiter = createLimiter();
+    const taken = limiter.take([key], T0);
+    if (!("held" in taken)) throw new Error("expected a try");
+    taken.held.failed(T0);
+    taken.held.passed();
+    for (let i = 0; i < TRIES - 1; i += 1) expect("held" in limiter.take([key], T0)).toBe(true);
+    expect("busy" in limiter.take([key], T0)).toBe(true);
+  });
+
+  it("holds every key or none", () => {
+    const limiter = createLimiter();
+    const other = "login:email:ada@example.com";
+    fail(limiter, key, TRIES, T0);
+    expect("refusedMs" in limiter.take([other, key], T0)).toBe(true);
+    for (let i = 0; i < LOGIN_EMAIL_TRIES; i += 1) {
+      expect("held" in limiter.take([other], T0)).toBe(true);
+    }
+  });
+});
+
+describe("the cap of sign-in by email", () => {
+  const email = loginByEmail("ada@example.com");
+
+  it("is three addresses' worth, and every other key keeps ten", () => {
+    expect(LOGIN_EMAIL_TRIES).toBe(30);
+    expect(triesOf(email)).toBe(LOGIN_EMAIL_TRIES);
+    for (const key of [
+      loginByAddress("10.0.0.1"),
+      signupByAddress("10.0.0.1"),
+      tokenByAddress("10.0.0.1"),
+      resetByAddress("10.0.0.1"),
+      passwordByUser("u1"),
+      passwordByAddress("10.0.0.1"),
+    ])
+      expect(triesOf(key)).toBe(TRIES);
+  });
+
+  it("is not spent by one or two addresses' worth of failures", () => {
+    const limiter = createLimiter();
+    fail(limiter, email, 2 * TRIES, T0);
+    expect(limiter.limited(email, T0)).toBe(false);
+    expect(limiter.waitMs(email, T0)).toBe(0);
+  });
+
+  it("refuses the try after thirty, and waits for the oldest of them", () => {
+    const limiter = createLimiter();
+    fail(limiter, email, LOGIN_EMAIL_TRIES - 1, T0);
+    expect(limiter.limited(email, T0 + MINUTE)).toBe(false);
+    limiter.hit(email, T0 + MINUTE);
+    expect(limiter.limited(email, T0 + MINUTE)).toBe(true);
+    expect(limiter.waitMs(email, T0 + MINUTE)).toBe(WINDOW_MS - MINUTE);
+  });
+
+  it("keeps thirty in its row when it is hammered, not ten", () => {
+    const limiter = createLimiter();
+    fail(limiter, email, LOGIN_EMAIL_TRIES * 2, T0);
+    expect(limiter.limited(email, T0)).toBe(true);
+    expect(limiter.waitMs(email, T0)).toBe(WINDOW_MS);
+  });
+});
+
 describe("what the caller is told", () => {
   it("rounds the wait up to whole minutes and says one of them properly", () => {
     expect(tooManyMessage(10 * MINUTE)).toBe("Too many tries. Wait 10 minutes and try again.");
@@ -163,9 +259,39 @@ describe("the keys", () => {
 describe("the address", () => {
   const headers = (value: string | null) => ({ get: () => value });
 
-  it("takes the client, which is the first value", () => {
-    expect(addressOf(headers("203.0.113.7, 70.41.3.18, 150.172.238.178"))).toBe("203.0.113.7");
+  it("takes the one value a proxy that replaces the header wrote", () => {
     expect(addressOf(headers("203.0.113.7"))).toBe("203.0.113.7");
+    expect(addressOf(headers("203.0.113.7"), 1)).toBe("203.0.113.7");
+  });
+
+  it("takes the value our proxy appended, never the one the caller made up", () => {
+    // nginx with $proxy_add_x_forwarded_for keeps the caller's header in front.
+    expect(addressOf(headers("198.51.100.1, 203.0.113.7"))).toBe("203.0.113.7");
+    expect(addressOf(headers("198.51.100.2, 203.0.113.7"))).toBe("203.0.113.7");
+    expect(addressOf(headers("10.0.0.1, 198.51.100.1, 203.0.113.7"))).toBe("203.0.113.7");
+    expect(addressOf(headers("198.51.100.1,, 203.0.113.7"))).toBe("203.0.113.7");
+  });
+
+  it("gives a made-up first address no fresh ten tries behind an appending proxy", () => {
+    const limits = createLimiter();
+    for (let i = 0; i < TRIES; i++) {
+      const key = loginByAddress(addressOf(headers(`198.51.100.${i}, 203.0.113.7`)));
+      limits.hit(key, T0);
+    }
+    const fresh = loginByAddress(addressOf(headers("198.51.100.99, 203.0.113.7")));
+    expect(limits.limited(fresh, T0)).toBe(true);
+  });
+
+  it("counts one place further left for each proxy more", () => {
+    // The caller, the outer proxy, the inner proxy: the inner one wrote the last value.
+    expect(addressOf(headers("198.51.100.1, 203.0.113.7, 10.0.0.2"), 2)).toBe("203.0.113.7");
+    expect(addressOf(headers("203.0.113.7, 10.0.0.2"), 2)).toBe("203.0.113.7");
+    expect(addressOf(headers("198.51.100.1, 203.0.113.7, 10.0.0.2"), 3)).toBe("198.51.100.1");
+  });
+
+  it("takes the first value when the header is shorter than the proxies", () => {
+    expect(addressOf(headers("203.0.113.7"), 2)).toBe("203.0.113.7");
+    expect(addressOf(headers("203.0.113.7, 10.0.0.2"), 3)).toBe("203.0.113.7");
   });
 
   it("answers something rather than nothing when the header is missing", () => {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addTask, card, createProject, gotoSettings, register, unique } from "./helpers";
+import { addTask, card, createProject, settled, register, unique, connectAgent } from "./helpers";
 
 /*
  * The sidebar names every project of the person on every signed-in page, says
@@ -12,20 +12,6 @@ import { addTask, card, createProject, gotoSettings, register, unique } from "./
 const sidebar = (page: Page) => page.getByTestId("sidebar");
 const square = (page: Page, projectId: string) =>
   page.getByTestId("sidebar-project").and(page.locator(`[href="/p/${projectId}"]`));
-
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: name });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  return token;
-}
 
 async function makeTask(page: Page, projectId: string, title: string): Promise<string> {
   const made = await page.request.post(`/api/projects/${projectId}/tasks`, { data: { title } });
@@ -84,6 +70,7 @@ test.describe("The sidebar", () => {
       `/lists/${listId}`,
     ]) {
       await page.goto(path);
+      await settled(page);
       await expect(sidebar(page), path).toBeVisible();
       /* It sits on the left, the page beside it. */
       expect((await sidebar(page).boundingBox())?.x, path).toBe(0);
@@ -96,6 +83,7 @@ test.describe("The sidebar", () => {
       `/p/${open}/changelog`,
     ]) {
       await page.goto(path);
+      await settled(page);
       await expect(page.getByTestId("project-switcher")).toHaveCount(0);
       await expect(page.getByTestId("project-crumb")).toBeVisible();
       expect(

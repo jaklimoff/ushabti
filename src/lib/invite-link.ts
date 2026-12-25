@@ -30,3 +30,15 @@ export function inviteIsLive(invite: StoredInvite, now: Date): boolean {
  * was never real. It never says whether an account exists.
  */
 export const INVITE_IS_DEAD = `This invite does not work any more. An invite works once, for ${INVITE_DAYS} days. Ask the person who invited you for a new invite.`;
+
+/**
+ * The sentence a removal or a leave adds about the open invites that person
+ * sent, which end with it. Nothing when there are none.
+ */
+export function invitesEndSaid(count: number, self: boolean): string {
+  if (count <= 0) return "";
+  const who = self ? "you" : "they";
+  return count === 1
+    ? ` The invite ${who} sent stops working.`
+    : ` The ${count} invites ${who} sent stop working.`;
+}

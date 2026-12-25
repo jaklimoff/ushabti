@@ -21,6 +21,7 @@ import {
   type Retention,
 } from "@/lib/file-retention";
 import styles from "./settings.module.css";
+import { errorText } from "@/lib/error-text";
 
 const CHOICES = [
   { value: "keep", label: "Keep" },
@@ -65,7 +66,7 @@ export function FileRetentionRows({ canEdit }: { canEdit: boolean }) {
       await refresh();
       router.refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
     }
   }
 
@@ -157,7 +158,7 @@ function RetentionRow({
       setTyped(false);
       if (typeof rule === "number") setDays(String(rule));
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not count the files.");
+      notify(errorText(err, "Could not count the files."));
     } finally {
       setPicking(false);
     }
@@ -217,7 +218,7 @@ function RetentionRow({
                   setDays(String(owed ?? saved));
                   if (owed !== null) {
                     void propose(owed).catch((err: unknown) =>
-                      notify(err instanceof Error ? err.message : "Could not count the files."),
+                      notify(errorText(err, "Could not count the files.")),
                     );
                   }
                 }}

@@ -19,6 +19,7 @@ import {
 } from "@codemirror/state";
 import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from "@codemirror/view";
 // Types only: the rules they name are handed in, so this chunk imports none of them.
+import type { KeyFacts } from "./key-chips";
 import type { MentionChip } from "./mention-chips";
 import type { KeyLink } from "./task-keys";
 import type { FileLook } from "./uploads";
@@ -59,6 +60,8 @@ export type Piece =
   /** A file the board took away: one quiet line, and nothing to open. */
   | { kind: "removed"; from: number; to: number; words: string }
   | { kind: "key"; from: number; to: number; key: string; href: string }
+  /** A key the board can say more about, away from the caret: its chip. */
+  | { kind: "chip"; from: number; to: number; key: string; written: string; facts: KeyFacts }
   | { kind: "mention"; from: number; to: number; chip: MentionChip }
   | { kind: "task"; from: number; to: number; done: boolean }
   | { kind: "open"; from: number; to: number; target: Target };
@@ -96,6 +99,8 @@ export type PreviewContext = {
   mentionsIn?: (text: string) => MentionChip[];
   /** A chip as the page draws it. */
   drawMention?: (chip: MentionChip) => HTMLElement;
+  /** A key's chip as the page draws it. */
+  drawKey?: (key: string, written: string, facts: KeyFacts) => HTMLElement;
   /** An image of this board wears a corner that sizes it: the description's box only. */
   sizes?: boolean;
 };
@@ -274,7 +279,7 @@ export function pieces(state: EditorState): Piece[] {
         if (marks.length >= 2) {
           out.push({ kind: "hide", from: marks[0].from, to: marks[0].to });
           out.push({ kind: "hide", from: marks[1].from, to });
-          const url = node.node.getChild("URL");
+          const url = addressOf(node.node);
           const href = url ? doc.sliceString(url.from, url.to).replace(/^<(.*)>$/, "$1") : "";
           if (href && marks[1].from > marks[0].to)
             out.push({ kind: "open", from: marks[0].to, to: marks[1].from, target: { href } });
@@ -283,7 +288,7 @@ export function pieces(state: EditorState): Piece[] {
         return;
       }
       if (name === "Image") {
-        const url = node.node.getChild("URL");
+        const url = addressOf(node.node);
         const src = url ? doc.sliceString(url.from, url.to) : "";
         const look = quiet(from, to) ? context.fileAt(src) : null;
         if (look?.kind === "image") {
@@ -358,11 +363,15 @@ export function pieces(state: EditorState): Piece[] {
     out.push({ kind: "line", at: doc.line(n).from, style });
   }
   // A key in code or in a link stays words, as `renderMarkdown()` leaves it.
-  for (const { index: from, written, key, href } of context.keysIn(doc.toString())) {
+  /* A key is a chip with its title away from the caret. The caret's line
+     shows the key as the link it is, so it can be typed into. */
+  for (const { index: from, written, key, href, facts } of context.keysIn(doc.toString())) {
     const to = from + written.length;
     if (noKeys.some(([a, b]) => from < b && to > a)) continue;
-    out.push({ kind: "key", from, to, key, href });
-    if (quiet(from, to)) out.push({ kind: "open", from, to, target: { key } });
+    const away = quiet(from, to);
+    if (away && facts) out.push({ kind: "chip", from, to, key, written, facts });
+    else out.push({ kind: "key", from, to, key, href });
+    if (away) out.push({ kind: "open", from, to, target: { key } });
   }
   /* A name is a chip on every line, the caret's too, because a chip is how
      the box says the name is whole. In code it stays code, as on the page. */
@@ -387,11 +396,56 @@ function bareHref(written: string): string {
  * the caret's line, where a link is its source.
  */
 export function openAt(state: EditorState, pos: number): Target | null {
+  return linkAt(state, pos)?.target ?? null;
+}
+
+/** A link as it is drawn, and where Edit puts the caret to change it. */
+export type DrawnLink = { from: number; to: number; target: Target; end: number };
+
+/**
+ * The drawn link at `pos`. Its `end` is the end of the address of a
+ * `[words](url)` or a file, and the end of a key or a bare address, so the
+ * next key typed goes into what the link points at.
+ */
+export function linkAt(state: EditorState, pos: number): DrawnLink | null {
   const all = pieces(state);
   const hit = (p: { from: number; to: number }) => p.from <= pos && pos < p.to;
-  for (const p of all) if (p.kind === "open" && hit(p)) return p.target;
-  for (const p of all) if (p.kind === "download" && hit(p)) return { href: p.src };
+  for (const p of all)
+    if (p.kind === "open" && hit(p))
+      return { from: p.from, to: p.to, target: p.target, end: addressEnd(state, "Link", p) };
+  for (const p of all)
+    if (p.kind === "download" && hit(p))
+      return {
+        from: p.from,
+        to: p.to,
+        target: { href: p.src },
+        end: addressEnd(state, "Image", p),
+      };
   return null;
+}
+
+/* The words of "[words](url)" start one past the Link, and a file is the
+   whole Image. A key and a bare address are their own address. */
+type SyntaxNode = ReturnType<typeof syntaxTree>["topNode"];
+
+/**
+ * The address of a link or an image: the URL behind its "](". The words may
+ * hold a URL of their own, as "18.28.14@2x.png" in a screenshot's name reads
+ * as mail, and that one is no address.
+ */
+function addressOf(node: SyntaxNode): SyntaxNode | null {
+  const close = node.getChildren("LinkMark")[1];
+  if (!close) return null;
+  return node.getChildren("URL").find((url) => url.from >= close.to) ?? null;
+}
+
+function addressEnd(state: EditorState, name: string, p: { from: number; to: number }): number {
+  const start = name === "Link" ? p.from - 1 : p.from;
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(p.from, 1); n; n = n.parent) {
+    if (n.name !== name || n.from !== start) continue;
+    return addressOf(n)?.to ?? n.to;
+  }
+  return p.to;
 }
 
 class ImageWidget extends WidgetType {
@@ -680,6 +734,38 @@ class MentionWidget extends WidgetType {
   }
 }
 
+class KeyWidget extends WidgetType {
+  constructor(
+    readonly key: string,
+    readonly written: string,
+    readonly facts: KeyFacts,
+    readonly draw: PreviewContext["drawKey"],
+  ) {
+    super();
+  }
+  eq(other: KeyWidget) {
+    const a = this.facts;
+    const b = other.facts;
+    return (
+      other.key === this.key &&
+      other.written === this.written &&
+      a.title === b.title &&
+      a.state === b.state &&
+      a.accent === b.accent
+    );
+  }
+  toDOM() {
+    const el = this.draw?.(this.key, this.written, this.facts) ?? document.createElement("span");
+    if (!this.draw) el.textContent = this.written;
+    // A press opens the task and a rest brings the bubble, as on a link.
+    el.setAttribute("data-lp-open", "");
+    return el;
+  }
+  ignoreEvent() {
+    return false;
+  }
+}
+
 class TaskWidget extends WidgetType {
   constructor(
     readonly at: number,
@@ -752,17 +838,24 @@ function decoration(p: Piece): { from: number; to: number; deco: Decoration } {
       return { ...p, deco: Decoration.replace({ widget: new TaskWidget(p.from, p.done) }) };
     case "mention":
       return { ...p, deco: Decoration.replace({ widget: new MentionWidget(p.chip, drawing) }) };
+    case "chip":
+      return {
+        ...p,
+        deco: Decoration.replace({ widget: new KeyWidget(p.key, p.written, p.facts, drawingKey) }),
+      };
   }
 }
 
 /* The page's drawing of a chip, and whether an image sizes, read while one
    pass decorates. */
 let drawing: ((chip: MentionChip) => HTMLElement) | undefined;
+let drawingKey: PreviewContext["drawKey"];
 let sizing: boolean | undefined;
 
 function decorate(state: EditorState): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   drawing = state.facet(previewContext).drawMention;
+  drawingKey = state.facet(previewContext).drawKey;
   sizing = state.facet(previewContext).sizes;
   const all = pieces(state).map(decoration);
   /* The builder wants them in order, and a line before a mark at one place. */
@@ -853,6 +946,19 @@ function openOutside(href: string) {
   window.open(url.href, "_blank", "noopener,noreferrer");
 }
 
+/** Opens what a drawn link names: a task in the panel, or an address outside. */
+export function openTarget(view: EditorView, target: Target) {
+  if ("key" in target) {
+    /* Another task takes this panel, so the box first lets go and saves
+       what it owes on its own task; the press kept the focus. The task
+       opens on the next turn, once the closed box is drawn: in the same
+       render the old box stayed on the new task's panel. */
+    const { openKey } = view.state.facet(previewContext);
+    if (view.hasFocus) view.contentDOM.blur();
+    setTimeout(() => openKey(target.key));
+  } else openOutside(target.href);
+}
+
 /* The open a press is waiting on, until a second press makes it a double click. */
 const pending = new WeakMap<EditorView, ReturnType<typeof setTimeout>>();
 
@@ -903,15 +1009,7 @@ function press(e: MouseEvent, view: EditorView): boolean {
       view,
       setTimeout(() => {
         pending.delete(view);
-        if ("key" in target) {
-          /* Another task takes this panel, so the box first lets go and
-             saves what it owes on its own task; the press kept the focus.
-             The task opens on the next turn, once the closed box is drawn:
-             in the same render the old box stayed on the new task's panel. */
-          const { openKey } = view.state.facet(previewContext);
-          if (view.hasFocus) view.contentDOM.blur();
-          setTimeout(() => openKey(target.key));
-        } else openOutside(target.href);
+        openTarget(view, target);
       }, DOUBLE_CLICK_MS),
     );
   };

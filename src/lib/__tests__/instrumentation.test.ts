@@ -3,6 +3,13 @@ import { CreateBucketCommand, S3Client } from "@aws-sdk/client-s3";
 import { onRequestError, register } from "@/instrumentation";
 
 vi.mock("server-only", () => ({}));
+const looks = vi.hoisted(() => ({ started: 0 }));
+vi.mock("@/lib/due-look", () => ({
+  startDueLook: () => {
+    looks.started += 1;
+    return () => {};
+  },
+}));
 
 /** The server's one word about mail, said once as it starts. */
 describe("register", () => {
@@ -17,6 +24,7 @@ describe("register", () => {
     vi.stubEnv("MAIL_FROM", env.MAIL_FROM ?? "");
     vi.stubEnv("USHABTI_URL", env.USHABTI_URL ?? "");
     vi.stubEnv("USHABTI_GATEWAY_HEADERS", env.USHABTI_GATEWAY_HEADERS ?? "");
+    vi.stubEnv("USHABTI_TRUSTED_PROXIES", env.USHABTI_TRUSTED_PROXIES ?? "");
     for (const name of ["S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY"]) {
       vi.stubEnv(name, env[name] ?? "");
     }
@@ -55,6 +63,22 @@ describe("register", () => {
     expect(line).not.toContain("s3cr3t");
   });
 
+  it("logs one line when the proxy count is not a whole number of 1 or more", async () => {
+    const { warn, done } = start({ USHABTI_TRUSTED_PROXIES: "two" });
+    await done;
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({
+      level: "warn",
+      at: "proxies",
+    });
+  });
+
+  it("says nothing about a good proxy count", async () => {
+    const { warn, done } = start({ USHABTI_TRUSTED_PROXIES: "2" });
+    await done;
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("says nothing with neither, and nothing with both", async () => {
     const off = start({});
     await off.done;
@@ -72,8 +96,11 @@ describe("register", () => {
 
   it("makes the bucket when attachments are on, and not when they are off", async () => {
     const send = vi.spyOn(S3Client.prototype, "send").mockResolvedValue({} as never);
+    const looked = looks.started;
     const off = start({});
     await off.done;
+    // Due emails and retries are looked for with attachments off too.
+    expect(looks.started).toBe(looked + 1);
     await vi.waitFor(() => expect(send).not.toHaveBeenCalled());
 
     const on = start({ S3_BUCKET: "ushabti", S3_ACCESS_KEY: "k", S3_SECRET_KEY: "s" });
@@ -127,5 +154,23 @@ describe("onRequestError", () => {
       digest: "123",
       error: "boom",
     });
+  });
+
+  it("logs a reset page's path without its token or its query", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await onRequestError(
+      new Error("boom"),
+      { path: "/reset/ushr_s3cr3tt0ken?t=ushr_s3cr3tt0ken", method: "GET", headers: {} },
+      {
+        routerKind: "App Router",
+        routePath: "/reset/[token]",
+        routeType: "render",
+        renderSource: "react-server-components",
+        revalidateReason: undefined,
+      },
+    );
+    const line = error.mock.calls[0][0] as string;
+    expect(JSON.parse(line)).toMatchObject({ path: "/reset/…", route: "/reset/[token]" });
+    expect(line).not.toContain("ushr_s3cr3tt0ken");
   });
 });

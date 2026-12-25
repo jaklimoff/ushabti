@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -176,7 +177,7 @@ export function useMentions(
     }
     /* ⌘ or Ctrl + Enter belongs to the box: it sends the note and saves the
        description. Only a plain Enter picks a name. */
-    if ((event.key === "Enter" || event.key === "Tab") && !event.metaKey && !event.ctrlKey) {
+    if ((isEnter(event) || event.key === "Tab") && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
       pick(found[highlighted]);
       return true;

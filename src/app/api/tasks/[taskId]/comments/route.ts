@@ -1,19 +1,17 @@
 import { db } from "@/db";
 import { comments } from "@/db/schema";
-import { HttpError } from "@/lib/auth";
-import { body, broadcast, clientIdOf, guard, json, route, str } from "@/lib/api";
+import { body, broadcast, clientIdOf, json, route, str } from "@/lib/api";
 import { logActivityIn } from "@/lib/activity";
-import { taskProjectId, touchTasks } from "@/lib/queries";
+import { touchTasks } from "@/lib/queries";
 import { viaFor } from "@/lib/via";
 import { MAX_COMMENT } from "@/lib/limits";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
 export const POST = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openTask(taskId);
 
   const input = await body<{ body?: string }>(req);
   const text = str(input.body, "Comment", { max: MAX_COMMENT });

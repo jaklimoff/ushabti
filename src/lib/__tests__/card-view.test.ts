@@ -1,3 +1,4 @@
+import { optionOf, taskOf } from "@/test/dto";
 import type { RowRanks } from "../row-order";
 import { describe, expect, it } from "vitest";
 import {
@@ -20,6 +21,7 @@ import {
   sampleParent,
   setCardMode,
   setCardPlace,
+  keepKeys,
   taskKeys,
   viewOf,
 } from "../card-view";
@@ -34,28 +36,8 @@ const STATUS: PropertyDTO = {
   position: "V",
   config: {},
   options: [
-    {
-      id: "o-todo",
-      name: "Todo",
-      color: "#9aa0aa",
-      icon: null,
-      position: "V",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-    {
-      id: "o-done",
-      name: "Done",
-      color: "#4f8a5b",
-      icon: null,
-      position: "k",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
+    optionOf({ id: "o-todo", name: "Todo", color: "#9aa0aa", position: "V" }),
+    optionOf({ id: "o-done", name: "Done", color: "#4f8a5b", position: "k" }),
   ],
 };
 
@@ -65,19 +47,7 @@ const PRIORITY: PropertyDTO = {
   type: "select",
   position: "k",
   config: {},
-  options: [
-    {
-      id: "o-urgent",
-      name: "Urgent",
-      color: "#e0574d",
-      icon: null,
-      position: "V",
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    },
-  ],
+  options: [optionOf({ id: "o-urgent", name: "Urgent", color: "#e0574d", position: "V" })],
 };
 
 const ASSIGNEE: PropertyDTO = {
@@ -112,25 +82,16 @@ const ADA: MemberDTO = {
 };
 
 function task(values: TaskDTO["values"] = {}, over: Partial<TaskDTO> = {}): TaskDTO {
-  return {
+  return taskOf({
     id: "t1",
-    number: 1,
     key: "USH-1",
     title: "Something to do",
     description: "The long version of it.",
-    position: "V",
     createdAt: "2026-08-01T00:00:00.000Z",
     updatedAt: "2026-08-01T00:00:00.000Z",
-    archivedAt: null,
     values,
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
     ...over,
-  };
+  });
 }
 
 /** The whole card, resolved and joined to its properties. */
@@ -576,28 +537,8 @@ describe("drawing a card", () => {
       position: "z",
       config: {},
       options: [
-        {
-          id: "l-bug",
-          name: "bug",
-          color: "#e0574d",
-          icon: null,
-          position: "V",
-          startAt: null,
-          targetAt: null,
-          shippedAt: null,
-          note: null,
-        },
-        {
-          id: "l-ux",
-          name: "ux",
-          color: "#c2557a",
-          icon: null,
-          position: "k",
-          startAt: null,
-          targetAt: null,
-          shippedAt: null,
-          note: null,
-        },
+        optionOf({ id: "l-bug", name: "bug", color: "#e0574d", position: "V" }),
+        optionOf({ id: "l-ux", name: "ux", color: "#c2557a", position: "k" }),
       ],
     };
     const list = cardItems(
@@ -764,6 +705,45 @@ describe("the colour a panel takes from a card", () => {
     expect(cardAccent(plain, task(), [ADA])).toBeNull();
   });
 
+  it("takes the first colour the card draws, a square before a face in its place", () => {
+    // Assignee comes first in Settings, but a square opens its place.
+    const faceFirst = [STATUS, { ...ASSIGNEE, position: "0" }, PRIORITY];
+    const card = cardItems(
+      readCardView(
+        {
+          rows: {
+            "p-who": { place: "headerL", mode: "avatar" },
+            "p-prio": { place: "headerL", mode: "colour" },
+            _title: { place: "title", mode: "fixed" },
+          },
+        },
+        faceFirst,
+        "p-status",
+      ),
+      faceFirst,
+    );
+    const both = task({ "p-prio": "o-urgent", "p-who": "m-ada" });
+    expect(buildCard(card, both, [ADA]).headerL.map((c) => c.item)).toEqual([
+      "p-prio",
+      "_key",
+      "p-who",
+    ]);
+    expect(cardStripe(card, both, [ADA])).toEqual({ color: "#e0574d", word: "Urgent" });
+  });
+
+  it("reads the places as the card is read: the head before the foot", () => {
+    const card = items({
+      rows: {
+        "p-prio": { place: "footerL", mode: "colour" },
+        "p-who": { place: "headerL", mode: "avatar" },
+        _title: { place: "title", mode: "fixed" },
+      },
+    });
+    expect(cardAccent(card, task({ "p-prio": "o-urgent", "p-who": "m-ada" }), [ADA])).toBe(
+      "#6d5bd0",
+    );
+  });
+
   it("takes no colour from a row that reads as words", () => {
     const words = items({
       rows: {
@@ -772,6 +752,45 @@ describe("the colour a panel takes from a card", () => {
       },
     });
     expect(cardAccent(words, task({ "p-prio": "o-urgent" }), [])).toBeNull();
+  });
+});
+
+describe("a long Text value", () => {
+  const NOTE: PropertyDTO = {
+    id: "p-note",
+    name: "Note",
+    type: "text",
+    position: "w",
+    config: {},
+    options: [],
+  };
+  const withNote = [...PROPERTIES, NOTE];
+  const card = cardItems(
+    readCardView(
+      {
+        rows: {
+          "p-note": { place: "footerL", mode: "text" },
+          _title: { place: "title", mode: "fixed" },
+        },
+      },
+      withNote,
+      "p-status",
+    ),
+    withNote,
+  );
+  const chipOf = (value: string) =>
+    buildCard(card, task({ "p-note": value }), []).footerL.find((c) => c.item === "p-note")!;
+
+  it("is cut with a mark, and its tooltip holds all of it", () => {
+    const long = "The import reads every sub-issue and keeps its order on the board";
+    const chip = chipOf(long);
+    expect(chip.text).toBe(`${long.slice(0, 40).trimEnd()}…`);
+    expect(chip.tip).toBe(`Note · ${long}`);
+  });
+
+  it("is drawn whole when it fits", () => {
+    expect(chipOf("Short").text).toBe("Short");
+    expect(chipOf("x".repeat(40)).text).toBe("x".repeat(40));
   });
 });
 
@@ -1449,5 +1468,56 @@ describe("buildPane", () => {
     const pane = buildPane(items, task(values), [ADA]);
     expect(pane.lines).toHaveLength(PANE_LINES);
     expect(pane.more).toBe(3);
+  });
+});
+
+describe("keepKeys", () => {
+  const DUP: PropertyDTO = {
+    id: "p-dup",
+    name: "Duplicate of",
+    type: "relation",
+    position: "z",
+    config: {},
+    options: [],
+  };
+  const WITH = [...PROPERTIES, DUP];
+  const A = { id: "a", key: "SHOP-1" };
+  const B = { id: "b", key: "SHOP-2" };
+  const C = { id: "c", key: "SHOP-3" };
+  const on = (values: TaskDTO["values"] = {}) => ({ values });
+
+  it("keeps the lookup when a task is made that no Tasks value names", () => {
+    expect(keepKeys(taskKeys([A, B]), taskKeys([A, B, C]), [on(), on(), on()], WITH)).toBe(true);
+  });
+
+  it("keeps it when a task is deleted that no Tasks value names", () => {
+    expect(
+      keepKeys(taskKeys([A, B, C]), taskKeys([A, B]), [on(), on({ "p-dup": ["a"] })], WITH),
+    ).toBe(true);
+  });
+
+  it("lets it go once a Tasks value names a task made since", () => {
+    expect(keepKeys(taskKeys([A, B]), taskKeys([A, B, C]), [on({ "p-dup": ["c"] })], WITH)).toBe(
+      false,
+    );
+  });
+
+  it("lets it go when a Tasks value still names a task deleted since", () => {
+    expect(keepKeys(taskKeys([A, B, C]), taskKeys([A, B]), [on({ "p-dup": ["c"] })], WITH)).toBe(
+      false,
+    );
+  });
+
+  it("does not read a value of a property that is not a Tasks one", () => {
+    expect(keepKeys(taskKeys([A]), taskKeys([A, C]), [on({ "p-other": ["c"] })], WITH)).toBe(true);
+  });
+
+  it("lets it go when a key changes, as under a renamed project key", () => {
+    const renamed = taskKeys([
+      { id: "a", key: "MART-1" },
+      { id: "b", key: "MART-2" },
+    ]);
+    expect(keepKeys(taskKeys([A, B]), renamed, [on(), on()], WITH)).toBe(false);
+    expect(keepKeys(taskKeys([A, B]), renamed, [on(), on()], PROPERTIES)).toBe(false);
   });
 });

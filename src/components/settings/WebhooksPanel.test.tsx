@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import type { WebhookDTO } from "@/lib/types";
@@ -76,7 +77,6 @@ async function draw() {
   );
 }
 
-const byTestId = (id: string) => page.getByTestId(id);
 const urlBox = () => page.getByLabelText("URL of the new webhook");
 const add = () => page.getByRole("button", { name: "Add webhook" });
 
@@ -148,6 +148,49 @@ describe("Webhooks", () => {
     expect(sent("PATCH", HOOK)[2].body).toEqual({ kinds: [] });
     await expect.element(every).toHaveAttribute("aria-pressed", "true");
     expect(rings.getByRole("button", { name: "Comment" }).elements()).toHaveLength(0);
+  });
+
+  /* The second press lands while the first is still out: it builds on it,
+     and goes after it, so both kinds are kept. */
+  test("two kinds pressed quickly are both saved", async () => {
+    const data = newProject();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { sent } = await renderWithBoard(
+      <SettingsShell initial={data} user={ME} version="test">
+        <WebhooksPanel />
+      </SettingsShell>,
+      data,
+      hooksWithKinds(),
+      { hold: ({ method, path }) => (method === "PATCH" && HOOK.test(path) ? held : undefined) },
+    );
+    await urlBox().fill("https://example.com/hook");
+    await add().click();
+    const rings = page.getByRole("group", { name: "What rings this webhook" });
+    await rings.getByRole("button", { name: "Only these…" }).click();
+    await rings.getByRole("button", { name: "Comment" }).click();
+    await rings.getByRole("button", { name: "Agent run" }).click();
+    await expect
+      .element(rings.getByRole("button", { name: "Agent run" }))
+      .toHaveAttribute("aria-pressed", "true");
+    await expect
+      .element(rings.getByRole("button", { name: "Comment" }))
+      .toHaveAttribute("aria-pressed", "true");
+    expect(sent("PATCH", HOOK)).toHaveLength(1);
+
+    release();
+    await expect.poll(() => sent("PATCH", HOOK).length).toBe(2);
+    expect(sent("PATCH", HOOK).map((s) => s.body)).toEqual([
+      { kinds: ["comment"] },
+      { kinds: ["comment", "run"] },
+    ]);
+    await expect.poll(() => sent("GET", HOOKS).length).toBeGreaterThan(2);
+    await expect
+      .element(rings.getByRole("button", { name: "Comment" }))
+      .toHaveAttribute("aria-pressed", "true");
+    await expect
+      .element(rings.getByRole("button", { name: "Agent run" }))
+      .toHaveAttribute("aria-pressed", "true");
   });
 
   test("an empty address is said under the box, and nothing is sent", async () => {

@@ -14,6 +14,7 @@ import { useOwnProject, type OwnRun } from "@/components/ui/SidebarProvider";
 import { AppAction, AppHome, AppSep, useHomeInBar } from "@/components/ui/AppBar";
 import { ProjectMark } from "@/components/ui/Marks";
 import { UserMenu, type SessionUser } from "@/components/ui/UserMenu";
+import { useBlurOnStep } from "@/components/ui/stepAway";
 import { BoardCanvas } from "./BoardCanvas";
 /* The sheet the Card drawer's editor draws with, here and not in its chunk.
    Loaded only by that lazy chunk, the CSS chunking hoisted it into the sheet
@@ -35,7 +36,7 @@ import { Search } from "./Search";
 import { Selection } from "./Selection";
 import { Waiting } from "./Waiting";
 import { BoardProvider, BoardToasts, useBoard } from "./store";
-import { warmTaskPanel, warmTaskPanelWhenIdle } from "./warm";
+import { warmTaskPanel, warmWhenIdle } from "./warm";
 import { ViewStrip } from "./ViewStrip";
 import styles from "./board.module.css";
 
@@ -59,6 +60,13 @@ function writeAddress(task: Openable | null, quiet = false) {
   else url.searchParams.delete("task");
   if (quiet) window.history.replaceState(null, "", url.toString());
   else window.history.pushState(null, "", url.toString());
+}
+
+/** Blurs the focused part of a drawer, so a box in it saves what it holds
+    before the drawer changes or goes. */
+function blurDrawer() {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && focused.closest("[data-drawer-panel]")) focused.blur();
 }
 
 /** The comment a link points at, and which reading of the address asked. */
@@ -130,6 +138,15 @@ export function BoardShell({
      panel that is still open. */
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  /* The panels hold a place in one view's rules, so another view closes them:
+     a jump from search left the panel open on the old place, and the next
+     tick changed a different rule of the new view. */
+  const [panelView, setPanelView] = useState(view?.id ?? null);
+  if (panelView !== (view?.id ?? null)) {
+    setPanelView(view?.id ?? null);
+    setFilterOpen(false);
+    setSortOpen(false);
+  }
   /* One panel shows at a time: opening the card closes the task, and opening
      a task closes the card. */
   const [cardOpen, setCardOpen] = useState(false);
@@ -155,7 +172,14 @@ export function BoardShell({
   /* The task itself arrives, not its id, because the query carries the key a
      person reads on the card and only the task knows it. An archived task is
      carried light, so this asks for the two parts every one of them has. */
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const open = useCallback((task: Openable | null) => {
+    /* Another task takes the panel's boxes away, and a removed box raises no
+       blur. A parent line or a chip keeps the focus where it was, so blur
+       the box first and let it save as a press outside would. A close is
+       left alone: Escape has already told its box to save nothing. */
+    if (task && task.id !== selectedRef.current) blurDrawer();
     if (task) setCardOpen(false);
     setSelected(task?.id ?? null);
     setAnswering(null);
@@ -170,6 +194,7 @@ export function BoardShell({
   }, [selected, data.project.id]);
 
   const answer = useCallback((task: Openable) => {
+    if (task.id !== selectedRef.current) blurDrawer();
     setCardOpen(false);
     setSelected(task.id);
     setPointed(null);
@@ -261,6 +286,9 @@ export function BoardShell({
   const viewRef = useRef(view?.id ?? null);
   viewRef.current = view?.id ?? null;
   const projectId = data.project.id;
+  /* A step takes the panel's boxes away, so each is blurred first and saves
+     what it holds; the value boxes have no leave of their own to ask for it. */
+  useBlurOnStep();
   useEffect(() => {
     /* `stepped` is a popstate; without it this is the mount. A board that
        Back brings in from another page is drawn from Next's cache, with the
@@ -302,7 +330,7 @@ export function BoardShell({
     return () => window.removeEventListener("popstate", onPopState);
   }, [projectId]);
 
-  useEffect(() => warmTaskPanelWhenIdle(), []);
+  useEffect(() => warmWhenIdle(), []);
 
   /* A drawer lies over the board, and the board makes room past its end. */
   const drawer = openTask !== null || openBar !== null || cardShown;
@@ -320,8 +348,7 @@ export function BoardShell({
       /* The close unmounts the drawer before the press moves the focus, and
          a removed box raises no blur, so what it was typing was lost. Blur it
          first: each box's own onBlur sends what it owes. */
-      const focused = document.activeElement;
-      if (focused instanceof HTMLElement && focused.closest("[data-drawer-panel]")) focused.blur();
+      blurDrawer();
       /* A press on the button of the card drawer that is shown is that
          button's own: the click that follows shuts it. Shut here, the click
          would find it shut and open it again. */

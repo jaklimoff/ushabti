@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { SessionUser } from "@/components/ui/UserMenu";
@@ -14,7 +15,6 @@ import { BoardShell } from "./BoardApp";
  */
 
 const COMMENT = /^\/api\/comments\/[0-9a-f-]+$/;
-const byTestId = (id: string) => page.getByTestId(id);
 const editor = () => byTestId("comment-editor");
 
 /** One task with one comment of the person signed in. */

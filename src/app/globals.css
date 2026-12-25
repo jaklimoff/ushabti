@@ -435,7 +435,9 @@ body.ushabti-resizing * {
 [data-mention] {
   --mention-c: var(--text-meta);
   display: inline;
-  padding: 0.06em 0.42em 0.06em 0.16em;
+  /* The round end takes part of the right padding, so the name needs more
+     there than the face, which is round itself, needs on the left. */
+  padding: 0.06em 0.6em 0.06em 0.16em;
   margin: 0 0.06em;
   border-radius: 1em;
   white-space: nowrap;
@@ -465,10 +467,12 @@ body.ushabti-resizing * {
   height: 2.2em;
   margin-right: 0.56em;
   border-radius: 50%;
-  /* The bottom of the face on the bottom of the letters, so it stands inside
-     the pill, centred on the name. The baseline an inline-flex box is set
-     by is its own small initials, which hung it under the line. */
-  vertical-align: text-bottom;
+  /* The pill is the content area of the name's font, so its centre sits
+     half of ascent less descent above the baseline. The face's baseline is
+     the strut below, a line of the name's own size, centred in the face: so
+     the face's centre lands on the pill's in any font, with no number for
+     it. Text-bottom put the face on the descenders and hung it low. */
+  vertical-align: baseline;
   font-family: var(--font-sans);
   font-size: 0.5em;
   font-weight: 600;
@@ -476,7 +480,85 @@ body.ushabti-resizing * {
   letter-spacing: 0;
   user-select: none;
 }
+/* The first flex item gives an inline-flex box its baseline. Twice the
+   face's letters is the name's size, and a line height of 1 makes its box
+   the em square, centred as the face is. */
+[data-mention-face]::before {
+  content: "\200b";
+  width: 0;
+  overflow: hidden;
+  font-size: 2em;
+  line-height: 1;
+}
 [data-tone="former"] [data-mention-face] {
   opacity: 0.5;
   filter: grayscale(1);
+}
+
+/* A key of a task the board knows: the card's colour, the key and the
+   title, drawn by `key-chips.ts` for the Markdown and the live box. It is
+   square at the corners where a person's chip is round, so the two never
+   read alike. Its box is shorter than a line, so the line keeps its height. */
+[data-key-chip] {
+  --key-c: transparent;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4em;
+  max-width: 100%;
+  padding: 0.06em 0.45em;
+  margin: 0 0.06em;
+  border-radius: var(--r-sm);
+  background: var(--bg-chip);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text);
+  line-height: 1.25;
+  vertical-align: baseline;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* Beside the page's own `a` rule, which would underline it. */
+a[data-key-chip][href] {
+  color: var(--text);
+  text-decoration: none;
+}
+[data-key-chip]:hover {
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+}
+/* Centred, so the key, not the square, gives the chip its baseline. */
+[data-key-square] {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--key-c);
+}
+[data-key-code] {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--t-small);
+  color: var(--text-meta);
+}
+[data-key-title] {
+  min-width: 0;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-key-chip="over"] [data-key-title] {
+  color: var(--text-meta);
+  text-decoration: line-through;
+}
+/* Archived says it left, not that it was done, so it is not struck. */
+[data-key-chip="archived"] [data-key-title] {
+  color: var(--text-meta);
+}
+[data-key-chip="over"] [data-key-square],
+[data-key-chip="archived"] [data-key-square] {
+  opacity: 0.5;
+}
+[data-key-archived] {
+  flex: none;
+  font-size: var(--t-small);
+  color: var(--text-meta);
 }

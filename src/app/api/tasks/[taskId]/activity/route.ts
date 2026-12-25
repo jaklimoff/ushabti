@@ -1,6 +1,7 @@
 import { HttpError } from "@/lib/auth";
-import { guard, json, route } from "@/lib/api";
-import { loadActivityBefore, taskProjectId } from "@/lib/queries";
+import { json, route } from "@/lib/api";
+import { loadActivityBefore } from "@/lib/queries";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -13,12 +14,7 @@ type Ctx = { params: Promise<{ taskId: string }> };
  */
 export const GET = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  await guard(projectId).catch((err: unknown) => {
-    if (err instanceof HttpError && err.status === 403) throw new HttpError(404, "Task not found.");
-    throw err;
-  });
+  await openTask(taskId, { hidden: true });
   const before = new URL(req.url).searchParams.get("before");
   if (before === null) throw new HttpError(400, "Name the line to read before, as ?before=.");
   return json(await loadActivityBefore(taskId, before));

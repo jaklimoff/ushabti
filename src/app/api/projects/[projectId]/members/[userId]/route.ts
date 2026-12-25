@@ -16,6 +16,7 @@ import {
   signedInOnly,
 } from "@/lib/api";
 import { removeAgent } from "@/lib/agents";
+import { endInvitesOf } from "@/lib/invites";
 import { withProjectLock, type Tx } from "@/lib/queries";
 import { isOwner } from "@/lib/roles";
 
@@ -67,6 +68,7 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
       outranksOnly(user, actor, target, "remove");
     }
     if (target.kind === "agent") return removeAgent(tx, projectId, userId);
+    await endInvitesOf(tx, projectId, userId);
     await tx
       .delete(projectMembers)
       .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)));
@@ -103,6 +105,9 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     });
     if (next === target.role) return false;
 
+    /* A member may not invite, so an admin made one keeps no link. A
+       hand-over keeps the old owner's: they are an admin after it. */
+    if (next === "member") await endInvitesOf(tx, projectId, userId);
     if (next === "owner") {
       await tx.update(projects).set({ ownerId: userId }).where(eq(projects.id, projectId));
       await tx

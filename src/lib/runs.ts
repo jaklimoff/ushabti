@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import {
   and,
   asc,
@@ -14,13 +15,14 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { db } from "@/db";
-import { activity, agentRunLog, agentRunSteps, agentRuns, tasks, users } from "@/db/schema";
+import { activity, agentRunLog, agentRunSteps, agentRuns, users } from "@/db/schema";
 import { logActivityIn } from "./activity";
 import { sweepUnready } from "./attachment-rows";
 import { readId } from "./api";
 import { HttpError } from "./auth";
 import { publish } from "./events";
 import type { Tx } from "./queries";
+import { ON_A_LIVE_TASK, ON_A_TASK_YOU_CAN_SEE } from "./run-visible";
 import { lostBy, REPORT_LEASE_MS, stoppedAnswering, WAITING_STATUSES } from "./run-state";
 import type {
   AgentRunDTO,
@@ -33,6 +35,7 @@ import type {
   RunStepState,
   StoppedRunDTO,
 } from "./types";
+import { cutText } from "./cut-text";
 
 /** The panel shows the tail of the log. The table keeps everything. */
 const LOG_TAIL = 40;
@@ -223,6 +226,32 @@ async function sweepLost(scope: SQL | undefined): Promise<void> {
 const LOST_LINE = "no word from the agent, so the board closed the run";
 
 /**
+ * The newest log line of each run, one probe of the log index per run.
+ *
+ * A `distinct on` over the runs walks every line each of them ever wrote and
+ * keeps the first, so a talkative agent made every board read slower as its
+ * run went on. A lateral `limit 1` stops at the first line of each run. Lines
+ * of one moment are a few, and the small sort that settles them by id is the
+ * same order the log pages read. A run with no line yields no row.
+ */
+export function newestLines(ids: string[]): SQL {
+  const list = sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  return sql`
+    select r.id as "runId", l.text
+    from unnest(array[${list}]::uuid[]) as r(id)
+    cross join lateral (
+      select ${agentRunLog.text}
+      from ${agentRunLog}
+      where ${agentRunLog.runId} = r.id
+      order by ${sql.join(LOG_ORDER, sql`, `)}
+      limit 1
+    ) as l`;
+}
+
+/**
  * The open runs, with the plan counts and the newest log line of each. A card
  * draws all three; a history row draws none of them and is shaped by `shapeRow`.
  *
@@ -240,11 +269,7 @@ async function shapeMany(rows: RunRow[]): Promise<AgentRunDTO[]> {
       .from(agentRunSteps)
       .where(inArray(agentRunSteps.runId, ids))
       .orderBy(asc(agentRunSteps.index)),
-    db
-      .selectDistinctOn([agentRunLog.runId], { runId: agentRunLog.runId, text: agentRunLog.text })
-      .from(agentRunLog)
-      .where(inArray(agentRunLog.runId, ids))
-      .orderBy(agentRunLog.runId, ...LOG_ORDER),
+    db.execute(newestLines(ids)),
   ]);
 
   const stepsByRun = new Map<string, AgentRunStepDTO[]>();
@@ -255,30 +280,32 @@ async function shapeMany(rows: RunRow[]): Promise<AgentRunDTO[]> {
   }
 
   const newestLog = new Map<string, string>();
-  for (const l of logRows) newestLog.set(l.runId, l.text);
+  for (const l of logRows.rows as { runId: string; text: string }[]) newestLog.set(l.runId, l.text);
 
   return rows.map((row) => shape(row, stepsByRun.get(row.id) ?? [], newestLog.get(row.id) ?? null));
 }
 
-/**
- * A run on a task somebody can still see.
- *
- * A deleted task keeps its open run — the row is only marked, and a put back
- * has to give the work back with everything else. But nothing draws that run:
- * there is no card, and the lease leaves it open for up to half an hour. Read
- * without this, the board would carry a run nobody can reach and `me` would
- * count it, both saying an agent is busy with a task that is not there.
- *
- * It is an `EXISTS` rather than a join, because the answer wants no column of
- * `tasks` and a join would have to be kept out of `runColumns` by hand.
- *
- * It is exported so a test can read the rule without a database.
- */
-export const ON_A_TASK_YOU_CAN_SEE = sql`exists (select 1 from ${tasks} where ${tasks.id} = ${agentRuns.taskId} and ${tasks.deletedAt} is null)`;
+/* The rule lives in `run-visible.ts`; the run reads and their tests ask it here. */
+export { ON_A_TASK_YOU_CAN_SEE };
 
 /** The lease of every open run in these projects, in one statement. */
 export async function sweepLostIn(projectIds: string[]): Promise<void> {
   if (projectIds.length > 0) await sweepLost(inArray(agentRuns.projectId, projectIds));
+}
+
+/* Keyed by the ids as words, because `cache` compares its arguments by
+   identity and two reads never hand it the same array. */
+const sweepKeyed = cache((key: string) => sweepLostIn(key.split(" ")));
+
+/**
+ * The lease of every open run in these projects, once in a render. Home's
+ * layout and page both read the person's projects, and both would sweep
+ * them; Next memoises `cache` for one render, so the second asks nothing.
+ * Outside a render it sweeps on every call.
+ */
+export function sweepLostOnce(projectIds: string[]): Promise<void> {
+  if (projectIds.length === 0) return Promise.resolve();
+  return sweepKeyed([...projectIds].sort().join(" "));
 }
 
 /**
@@ -328,7 +355,7 @@ export async function loadStoppedRuns(projectId: string): Promise<StoppedRunDTO[
         eq(agentRuns.projectId, projectId),
         eq(agentRuns.status, "lost"),
         isNotNull(agentRuns.endedAt),
-        ON_A_TASK_YOU_CAN_SEE,
+        ON_A_LIVE_TASK,
         /* The tables are named by hand: a one-table subquery writes its
            columns bare, and the outer run's would read as the inner one's. */
         sql`not exists (select 1 from ${agentRuns} newer
@@ -564,7 +591,7 @@ export async function replaceSteps(runId: string, texts: string[], tx?: Tx): Pro
   await on.insert(agentRunSteps).values(
     texts.map((text, index) => ({
       runId,
-      text: text.slice(0, 200),
+      text: cutText(text, 200),
       state: index === 0 ? "active" : "todo",
       index,
     })),
@@ -572,9 +599,11 @@ export async function replaceSteps(runId: string, texts: string[], tx?: Tx): Pro
 }
 
 /**
- * Marks everything before `index` done, `index` active, the rest still to do.
- * One statement, so a plan of fifty steps is one write and two reports cannot
- * interleave their steps.
+ * The one place that decides what "step 3 of 5" paints: everything before
+ * `index` done, `index` active, the rest still to do. An index past the end
+ * says the plan is finished, so every step is done. `replaceSteps` starts a
+ * new plan on its first step. One statement, so a plan of fifty steps is one
+ * write and two reports cannot interleave their steps.
  */
 export async function setCurrentStep(runId: string, index: number, tx?: Tx): Promise<void> {
   await (tx ?? db)
@@ -588,7 +617,7 @@ export async function setCurrentStep(runId: string, index: number, tx?: Tx): Pro
 }
 
 export async function addLog(runId: string, text: string, tx?: Tx): Promise<void> {
-  await (tx ?? db).insert(agentRunLog).values({ runId, text: text.slice(0, 400) });
+  await (tx ?? db).insert(agentRunLog).values({ runId, text: cutText(text, 400) });
 }
 
 /**

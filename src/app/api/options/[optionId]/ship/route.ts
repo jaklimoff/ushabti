@@ -1,8 +1,9 @@
 import { HttpError } from "@/lib/auth";
-import { body, broadcast, clientIdOf, guard, json, mayOnly, route } from "@/lib/api";
-import { optionPropertyId, withProjectLock } from "@/lib/queries";
+import { body, broadcast, clientIdOf, json, mayOnly, route } from "@/lib/api";
+import { withProjectLock } from "@/lib/queries";
 import { readShipRest, readShipStrays } from "@/lib/ship";
 import { shipOptionIn } from "@/lib/ship-option";
+import { openOption } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ optionId: string }> };
 
@@ -26,10 +27,7 @@ type Ctx = { params: Promise<{ optionId: string }> };
  */
 export const POST = route<Ctx>(async (req, ctx) => {
   const { optionId } = await ctx.params;
-  const owner = await optionPropertyId(optionId);
-  if (!owner) throw new HttpError(404, "Option not found.");
-  const { projectId, propertyId } = owner;
-  const { user, membership } = await guard(projectId);
+  const { projectId, propertyId, user, membership } = await openOption(optionId);
   // A ship archives every task that is over, so it asks both switches.
   mayOnly(user, membership, "ship", "archive");
 

@@ -1,6 +1,8 @@
+import { byTestId, gone } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
-import { NO_VALUE_KEY, type BoardData, type FilterRule } from "@/lib/types";
+import { NO_VALUE_KEY, type BoardData, type FilterRule, type TaskDTO } from "@/lib/types";
+import { optionOf as anOption, taskOf } from "@/test/dto";
 import {
   newProject,
   optionOf,
@@ -31,32 +33,25 @@ const MADE_OPTION = "00000000-0000-4000-8000-888888888888";
 /* What a filtered board writes that needs a row back: a new task, which then
    opens its panel, and a new column. Everything else answers `{}`. */
 function writes(): Answer {
-  let made: Record<string, unknown> | null = null;
+  let made: TaskDTO | null = null;
   return ({ method, path, body }) => {
     if (method === "POST" && /\/tasks$/.test(path)) {
       const sent = body as { title: string; values: Record<string, string> };
-      made = {
+      made = taskOf({
         id: MADE_TASK,
         number: 99,
         key: "TST-99",
         title: sent.title,
-        description: "",
         position: "a0000000",
         createdAt: "2026-10-08T10:00:00.000Z",
         updatedAt: "2026-10-08T10:00:00.000Z",
         values: sent.values,
-      };
+      });
       return { body: { task: made } };
     }
     if (method === "GET" && path === `/api/tasks/${MADE_TASK}` && made) {
       const detail = {
         ...made,
-        archivedAt: null,
-        checklistTotal: 0,
-        checklistDone: 0,
-        commentCount: 0,
-        blockedBy: [],
-        parts: null,
         creator: null,
         links: { blockedBy: [], blocks: [] },
         parent: null,
@@ -78,16 +73,7 @@ function writes(): Answer {
       const { name } = body as { name: string };
       return {
         body: {
-          option: {
-            id: MADE_OPTION,
-            name,
-            color: "#6b7280",
-            position: "z0000000",
-            startAt: null,
-            targetAt: null,
-            shippedAt: null,
-            note: null,
-          },
+          option: anOption({ id: MADE_OPTION, name, color: "#6b7280", position: "z0000000" }),
         },
       };
     }
@@ -99,17 +85,12 @@ async function draw(data: BoardData, answer: Answer = writes()) {
   return { ...drawn, lensWrites: () => drawn.sent("PUT", LENS) };
 }
 
-const byTestId = (id: string) => page.getByTestId(id);
 const chip = (text: string) => byTestId("filter-chip").filter({ hasText: text });
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const column = (name: string) =>
   byTestId("column").filter({
     has: byTestId("column-name").filter({ hasText: new RegExp(`^${name}$`, "i") }),
   });
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 /** What the last write of one kind sent as its rules. */
 function rulesOf(sent: Sent[]): FilterRule[] {
@@ -556,6 +537,140 @@ describe("Filters inside a view", () => {
     await expect.poll(() => byTestId("filter-chip").elements().length).toBe(1);
     await expect.element(chip("Priority is Urgent")).toBeVisible();
     await expect.element(card("Urgent thing")).toBeVisible();
+  });
+
+  /* A lens write is still on its way when Save for everyone is pressed. The
+     promote must go out behind it, or the route moves the old lens and the
+     late write then puts the rules it moved back into mine. The server here
+     keeps the lens and the view as the routes do, and holds the first lens
+     write until the promote has been pressed. */
+  test("a filter change followed at once by Save for everyone leaves none of the promoted rules in the lens", async () => {
+    const data = newProject();
+    withTask(data, "Urgent thing", { Status: "Todo", Priority: "Urgent" });
+    const urgent = rule(data, "Priority", "Urgent");
+    const todo = rule(data, "Status", "Todo");
+    data.views[0].lens = { rules: [urgent, todo] };
+    const server = { view: [] as FilterRule[], lens: [urgent, todo] };
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { sent } = await renderWithBoard(
+      <BoardShell initialTask={null} />,
+      data,
+      ({ method, path, body }) => {
+        if (method === "PUT" && LENS.test(path)) {
+          server.lens = (body as { filters: { rules: FilterRule[] } }).filters.rules;
+          return { body: {} };
+        }
+        if (method === "POST" && PROMOTE.test(path)) {
+          server.view = [...server.view, ...server.lens];
+          server.lens = [];
+          return { body: {} };
+        }
+        if (method === "GET" && path.endsWith("/board")) {
+          const view = { ...data.views[0], filters: { rules: server.view } };
+          return { body: { ...data, views: [{ ...view, lens: { rules: server.lens } }] } };
+        }
+      },
+      { hold: (req) => (req.method === "PUT" && LENS.test(req.path) ? held : undefined) },
+    );
+
+    await page.getByRole("button", { name: "Remove the filter Status is Todo" }).click();
+    await expect.poll(() => sent("PUT", LENS).length).toBe(1);
+    await byTestId("filter-promote").click();
+    // The promote waits in the line behind the lens write.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sent("POST", PROMOTE)).toEqual([]);
+
+    release();
+    await expect.poll(() => sent("POST", PROMOTE).length).toBe(1);
+    await expect.poll(() => server.view).toEqual([urgent]);
+    await gone(byTestId("filter-mine"));
+    // Nothing put the moved rule back into mine.
+    expect(server.lens).toEqual([]);
+    await expect.element(chip("Priority is Urgent")).toBeVisible();
+    await expect.poll(() => byTestId("filter-chip").elements().length).toBe(1);
+  });
+
+  /* The other way round: a lens write made while the promote is out was made
+     from a screen that still showed the rules it moves. It waits for the
+     promote, and leaves those rules out. */
+  test("a lens write made while Save for everyone is out waits for it and keeps none of the moved rules", async () => {
+    const data = newProject();
+    withTask(data, "Urgent thing", { Status: "Todo", Priority: "Urgent" });
+    const urgent = rule(data, "Priority", "Urgent");
+    const todo = rule(data, "Status", "Todo");
+    data.views[0].lens = { rules: [urgent, todo] };
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { sent } = await renderWithBoard(
+      <BoardShell initialTask={null} />,
+      data,
+      () => undefined,
+      { hold: (req) => (PROMOTE.test(req.path) ? held : undefined) },
+    );
+
+    await byTestId("filter-promote").click();
+    await expect.poll(() => sent("POST", PROMOTE).length).toBe(1);
+    await page.getByRole("button", { name: "Remove the filter Status is Todo" }).click();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sent("PUT", LENS)).toEqual([]);
+
+    release();
+    await expect.poll(() => sent("PUT", LENS).length).toBe(1);
+    expect(rulesOf(sent("PUT", LENS))).toEqual([]);
+  });
+
+  /* A filter added while the promote is out waits in the line behind it, so
+     the board read the promote asks for lands before that write has gone. The
+     read must not draw the lens without the new rule. */
+  test("a filter added while Save for everyone is out stays on screen after the board read", async () => {
+    const data = newProject();
+    withTask(data, "Urgent thing", { Status: "Todo", Priority: "Urgent" });
+    const urgent = rule(data, "Priority", "Urgent");
+    const todo = rule(data, "Status", "Todo");
+    data.views[0].lens = { rules: [urgent] };
+    const server = { view: [] as FilterRule[], lens: [urgent] };
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { sent } = await renderWithBoard(
+      <BoardShell initialTask={null} />,
+      data,
+      ({ method, path, body }) => {
+        if (method === "PUT" && LENS.test(path)) {
+          server.lens = (body as { filters: { rules: FilterRule[] } }).filters.rules;
+          return { body: {} };
+        }
+        if (method === "POST" && PROMOTE.test(path)) {
+          server.view = [...server.view, ...server.lens];
+          server.lens = [];
+          return { body: {} };
+        }
+        if (method === "GET" && path.endsWith("/board")) {
+          const view = { ...data.views[0], filters: { rules: server.view } };
+          return { body: { ...data, views: [{ ...view, lens: { rules: server.lens } }] } };
+        }
+      },
+      { hold: (req) => (PROMOTE.test(req.path) ? held : undefined) },
+    );
+    const reads = () => sent("GET", /\/board$/).length;
+    const before = reads();
+
+    await byTestId("filter-promote").click();
+    await expect.poll(() => sent("POST", PROMOTE).length).toBe(1);
+    await addFilter("Status", "Todo");
+    await expect.element(chip("Status is Todo")).toBeVisible();
+
+    release();
+    await expect.poll(() => sent("PUT", LENS).length).toBe(1);
+    expect(rulesOf(sent("PUT", LENS))).toEqual([todo]);
+    // The board is read again once the write has gone, and keeps the rule.
+    await expect.poll(() => reads()).toBeGreaterThan(before);
+    await expect.poll(() => server.lens).toEqual([todo]);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect.element(byTestId("filter-mine")).toBeVisible();
+    await expect.element(chip("Status is Todo")).toBeVisible();
+    await expect.element(chip("Priority is Urgent")).toBeVisible();
+    expect(server.view).toEqual([urgent]);
   });
 
   /* The second half of the e2e test of the same name: once this screen can

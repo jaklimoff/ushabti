@@ -1,9 +1,16 @@
+import { optionOf as anOption, taskOf } from "./dto";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { BoardProvider } from "@/components/board/store";
 import { loadIcons } from "@/components/board/OptionIcon";
-import { loadTaskPanel } from "@/components/board/warm";
+import {
+  loadFilterPanels,
+  loadPickBar,
+  loadSearchPalette,
+  loadTaskPanel,
+  loaded,
+} from "@/components/board/warm";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import { defaultCardView } from "@/lib/card-view";
 import { DEFAULT_PROPERTIES, DEFAULT_VIEWS } from "@/lib/defaults";
@@ -52,17 +59,9 @@ export function newProject(): BoardData {
     type: p.type,
     position: rank(i),
     config: {},
-    options: (p.options ?? []).map((o, j) => ({
-      id: id(),
-      name: o.name,
-      color: o.color,
-      icon: null,
-      position: rank(j),
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    })),
+    options: (p.options ?? []).map((o, j) =>
+      anOption({ id: id(), name: o.name, color: o.color, position: rank(j) }),
+    ),
   }));
   const named = (name: string | null) => properties.find((p) => p.name === name)?.id ?? null;
   const views = DEFAULT_VIEWS.map((v, i) => ({
@@ -77,6 +76,7 @@ export function newProject(): BoardData {
     sort: null,
     lensSort: null,
     lensWidths: {},
+    lensBoardWidth: 272,
     startFolded: [],
     nested: false,
     cardView: null,
@@ -129,17 +129,14 @@ export function withPhases(data: BoardData): BoardData {
     type: "select",
     position: rank(data.properties.length),
     config: {},
-    options: ["PoC", "MVP", "MMP", "Pilot", "GA"].map((name, j) => ({
-      id: id(),
-      name,
-      color: ["#8b8f98", "#3fb0c8", "#6d5bd0", "#d1913a", "#4f8a5b"][j],
-      icon: null,
-      position: rank(j),
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    })),
+    options: ["PoC", "MVP", "MMP", "Pilot", "GA"].map((name, j) =>
+      anOption({
+        id: id(),
+        name,
+        color: ["#8b8f98", "#3fb0c8", "#6d5bd0", "#d1913a", "#4f8a5b"][j],
+        position: rank(j),
+      }),
+    ),
   };
   data.properties.push(phase);
   data.views = data.views
@@ -156,6 +153,7 @@ export function withPhases(data: BoardData): BoardData {
       sort: null,
       lensSort: null,
       lensWidths: {},
+      lensBoardWidth: 272,
       startFolded: [],
       nested: false,
       cardView: null,
@@ -198,24 +196,16 @@ export function withTask(
         ? byName(value)
         : value;
   }
-  const task: TaskDTO = {
+  const task = taskOf({
     id: id(),
     number,
     key: `${data.project.key}-${number}`,
     title,
-    description: "",
     position: rank(number),
     createdAt: "2026-10-08T09:00:00.000Z",
     updatedAt: "2026-10-08T09:00:00.000Z",
-    archivedAt: null,
     values: stored,
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
-  };
+  });
   data.tasks.push(task);
   return task;
 }
@@ -345,8 +335,9 @@ export type Drawing = {
   around?: (board: ReactNode) => ReactNode;
   /** Holds a request until what it gives back settles, as a slow server would. */
   hold?: (sent: Sent) => Promise<void> | undefined;
-  /** Draw before the task panel and the icons are fetched, as a first load
-      does. Otherwise both are here already, as on a board that sat idle. */
+  /** Draw before the task panel, the palette, the pick bar, the filter
+      panels and the icons are fetched, as a first load does. Otherwise all
+      are here already, as on a board that sat idle. */
   cold?: boolean;
 };
 
@@ -356,6 +347,9 @@ export type Drawing = {
  * says otherwise. `sent()` lists what went out, presence aside, because
  * presence is the tab saying it is here and draws nothing.
  */
+/** The parts of `loaded` a cold board draws without. */
+export const COLD_PARTS = ["taskPanel", "searchPalette", "pickBar", "filterPanels"] as const;
+
 export async function renderWithBoard(
   ui: ReactNode,
   data: BoardData,
@@ -451,7 +445,19 @@ export async function renderWithBoard(
   address.searchParams.delete("view");
   window.history.replaceState(null, "", address.toString());
 
-  if (!cold) await Promise.all([loadTaskPanel(), loadIcons()]);
+  /* A part an earlier test of the file fetched, on a press, a hover or an
+     idle moment, is still in `loaded`, and a cold board would draw it at
+     once. Forgetting it makes the next press read the chunk again, as a
+     first load does; the browser's own cache of the module stays. */
+  if (cold) for (const part of COLD_PARTS) delete loaded[part];
+  else
+    await Promise.all([
+      loadTaskPanel(),
+      loadSearchPalette(),
+      loadPickBar(),
+      loadFilterPanels(),
+      loadIcons(),
+    ]);
 
   const screen = await render(
     around(

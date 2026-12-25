@@ -1,3 +1,4 @@
+import { byTestId, gone } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { PropertiesPanel } from "@/components/settings/PropertiesPanel";
@@ -19,12 +20,10 @@ import { BoardShell } from "./BoardApp";
  * `progress-route.test.ts`. A reload there is the project the fake keeps here.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 const column = (name: string) =>
   byTestId("column").filter({
     has: byTestId("column-name").filter({ hasText: new RegExp(`^${name}$`, "i") }),
   });
-const gone = (id: ReturnType<typeof byTestId>) => expect.element(id).not.toBeInTheDocument();
 
 afterEach(async () => {
   await page.viewport(1440, 900);

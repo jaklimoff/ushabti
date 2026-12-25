@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import type { AttachmentDTO } from "@/lib/types";
@@ -35,8 +36,6 @@ class Bucket {
     }, 10);
   }
 }
-
-const byTestId = (id: string) => page.getByTestId(id);
 
 afterEach(() => {
   vi.unstubAllGlobals();

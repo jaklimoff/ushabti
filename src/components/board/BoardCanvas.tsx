@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import {
   DndContext,
   DragOverlay,
@@ -20,6 +21,7 @@ import {
   type DragStartEvent,
   type DropAnimation,
   type KeyboardCoordinateGetter,
+  type UniqueIdentifier,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -39,7 +41,7 @@ import {
   type CursorStep,
 } from "@/lib/board";
 import { allowedColumns, seedNote, seedValues, takesCards } from "@/lib/filters";
-import { startsWith } from "@/lib/when";
+import { keptSeeds, startsWith } from "@/lib/when";
 import { isOpenOption } from "@/lib/option-dates";
 import { foldedOf, noFolds, setFolded, subscribeFolded, writeFolded } from "@/lib/fold";
 import { isPhone, notPhone, subscribePhone, swipeStep } from "@/lib/phone";
@@ -63,6 +65,7 @@ import { useCursorBack, useNewTask, useShortcut } from "./keys";
 import { TaskCard } from "./TaskCard";
 import styles from "./board.module.css";
 import { isSelect } from "@/lib/types";
+import { useOpenWhenStill } from "./useOpenWhenStill";
 
 /* One answer for a view with no starting fold, because React compares by identity. */
 const NO_START: string[] = [];
@@ -76,6 +79,39 @@ const dropAnimation: DropAnimation = {
 };
 
 /** Columns and cards live in one context, so each kind gets its own targets. */
+/**
+ * The card nearest the pointer when it sits in the gap between two cards of
+ * one column, or null. In that gap only the column's body is under the
+ * pointer, and dnd-kit scrolls only the ancestors of what a card is over,
+ * never that node itself: a card held at the bottom edge of a long column
+ * stopped scrolling for good the moment the pointer fell between two cards.
+ * Below the last card the body stays the target, which is how a card reaches
+ * the end of a column.
+ */
+function cardAcrossGap(args: Parameters<CollisionDetection>[0], overId: UniqueIdentifier) {
+  const pointer = args.pointerCoordinates;
+  const body = args.droppableContainers.find((c) => c.id === overId);
+  if (!pointer || body?.data.current?.type !== "container") return null;
+  const columnId = body.data.current.columnId;
+  type Near = { card: (typeof args.droppableContainers)[number]; by: number };
+  let above: Near | null = null as Near | null;
+  let below: Near | null = null as Near | null;
+  for (const card of args.droppableContainers) {
+    if (card.data.current?.type !== "card" || card.data.current.columnId !== columnId) continue;
+    const rect = args.droppableRects.get(card.id);
+    if (!rect) continue;
+    if (rect.bottom <= pointer.y) {
+      const by = pointer.y - rect.bottom;
+      if (!above || by < above.by) above = { card, by };
+    } else if (rect.top >= pointer.y) {
+      const by = rect.top - pointer.y;
+      if (!below || by < below.by) below = { card, by };
+    }
+  }
+  if (!above || !below) return null;
+  return (above.by <= below.by ? above : below).card;
+}
+
 const collision: CollisionDetection = (args) => {
   const isColumn = args.active.data.current?.type === "column";
   const containers = args.droppableContainers.filter((c) =>
@@ -90,6 +126,10 @@ const collision: CollisionDetection = (args) => {
   // closestCorners always preferred a small card in the column next door and
   // an empty column could never be dropped into.
   const under = pointerWithin(scoped);
+  if (under.length === 1) {
+    const gap = cardAcrossGap(scoped, under[0].id);
+    if (gap) return [{ id: gap.id, data: { droppableContainer: gap, value: 0 } }];
+  }
   if (under.length) return under;
 
   // The keyboard sensor moves a card with no pointer at all, so it needs
@@ -279,7 +319,15 @@ export function BoardCanvas({
     controlRun,
     notify,
     user,
+    boardWidth,
   } = useBoard();
+  const openWhenStill = useOpenWhenStill(selectedTaskId, onOpenTask);
+  /* One variable on the canvas, so the width reaches every column without a
+     prop: a card holds still while the slider moves. */
+  const widthStyle = useMemo(
+    () => ({ "--column-w": `${boardWidth}px` }) as React.CSSProperties,
+    [boardWidth],
+  );
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [activeColumnId, setActiveColumnId] = useState<string | null>(null);
   const [preview, setPreview] = useState<BoardColumn[] | null>(null);
@@ -502,12 +550,20 @@ export function BoardCanvas({
   );
   /* What a task added to this column carries: the filter's seeds and the
      column's value, which is also how a board grouped by Type names the type. */
-  const sentTo = (column: BoardColumn): Record<string, TaskValue> =>
-    groupProperty && !column.isNone ? { ...seed, [groupProperty.id]: column.value } : { ...seed };
+  const columnValue = (column: BoardColumn): Record<string, TaskValue> =>
+    groupProperty && !column.isNone ? { [groupProperty.id]: column.value } : {};
+  /* Only the seeds the task keeps: a column of Type Story hides Severity, and
+     a seed the server drops would be named and then not be there. */
+  const seedOf = (column: BoardColumn) =>
+    keptSeeds(seed, columnValue(column), data.project.typeBy, data.properties);
+  const sentTo = (column: BoardColumn): Record<string, TaskValue> => ({
+    ...seedOf(column),
+    ...columnValue(column),
+  });
   /* The defaults are the server's to write; the note only says them. */
   const addNoteOf = (column: BoardColumn) =>
     seedNote(
-      seed,
+      seedOf(column),
       data.properties,
       data.members,
       startsWith(data.project.typeBy, sentTo(column), data.properties),
@@ -682,8 +738,9 @@ export function BoardCanvas({
     // filtered board is not hidden by the filter it was added under.
     const values = sentTo(column);
     const neighbour = atTop ? null : (column.tasks.at(-1)?.id ?? null);
+    const opens = openWhenStill();
     const task = await createTask({ title, values, afterId: neighbour, atTop });
-    if (task) onOpenTask(task);
+    opens(task);
   }
 
   /*
@@ -829,6 +886,7 @@ export function BoardCanvas({
         <div
           className={styles.canvas}
           data-testid="board-canvas"
+          style={widthStyle}
           ref={scrollRef}
           onFocus={onCardFocus}
           onKeyDown={onCardKeys}
@@ -888,7 +946,7 @@ export function BoardCanvas({
           />
         )}
         {activeColumn && (
-          <div className={styles.column} style={{ boxShadow: "var(--shadow-drag)" }}>
+          <div className={styles.column} style={{ ...widthStyle, boxShadow: "var(--shadow-drag)" }}>
             <div className={styles.colHead}>
               <span style={{ width: 10 }} />
               <span className={styles.colTitle}>
@@ -920,7 +978,7 @@ function AddColumn() {
   }
 
   return (
-    <div className={styles.addColumn}>
+    <div className={styles.addColumn} data-testid="add-column">
       {adding ? (
         <div className={styles.addColumnForm}>
           <input
@@ -930,7 +988,7 @@ function AddColumn() {
             placeholder="Column name"
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void commit();
+              if (isEnter(e)) void commit();
               if (e.key === "Escape") {
                 setName("");
                 setAdding(false);

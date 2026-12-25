@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { BoardData } from "@/lib/types";
@@ -9,8 +10,6 @@ import { BoardShell } from "./BoardApp";
  * The board's menus, drawers and the pick bar, read by a keyboard and a
  * screen reader: roles, where the focus goes, and what is announced.
  */
-
-const byTestId = (id: string) => page.getByTestId(id);
 
 /**
  * A mouse press on the Card button, as the browser sends it: pointerdown,
@@ -48,7 +47,7 @@ describe("The board for a keyboard and a screen reader", () => {
     expect(bar.element().querySelectorAll("[role=status]")).toHaveLength(1);
   });
 
-  test("the Card drawer gives the focus back to its button", async () => {
+  test("the Layout drawer gives the focus back to its button", async () => {
     await draw(project());
     const button = byTestId("card-button");
     await button.click();
@@ -58,7 +57,7 @@ describe("The board for a keyboard and a screen reader", () => {
     await expect.element(button).toHaveFocus();
 
     await button.click();
-    await page.getByRole("button", { name: "Close the card" }).click();
+    await page.getByRole("button", { name: "Close the layout" }).click();
     await expect.element(byTestId("card-panel")).not.toBeInTheDocument();
     await expect.element(button).toHaveFocus();
   });

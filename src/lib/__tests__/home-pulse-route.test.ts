@@ -2,41 +2,15 @@ import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-/* Every statement counted, so a test can say the cost does not grow with the
-   projects. */
-const statements = vi.hoisted(() => ({ count: 0 }));
-vi.mock("@/db", async () => {
-  const real = await import("@/test/db");
-  const counted = new Set(["select", "selectDistinct", "update", "insert", "delete", "execute"]);
-  const db = new Proxy(real.db, {
-    get(target, key) {
-      const value = Reflect.get(target, key);
-      if (typeof key !== "string" || !counted.has(key) || typeof value !== "function") return value;
-      return (...args: unknown[]) => {
-        statements.count += 1;
-        return value(...args);
-      };
-    },
-  });
-  return { ...real, db };
-});
+vi.mock("@/db", () => import("./counted-db"));
 vi.mock("next/headers", () => import("@/test/headers"));
-/* A board reads its runs through `loadOpenRuns` and nothing else does, so a
-   call here is a board read. */
-const boards = vi.hoisted(() => ({ count: 0 }));
-vi.mock("@/lib/runs", async (original) => {
-  const real = await original<typeof import("@/lib/runs")>();
-  return {
-    ...real,
-    loadOpenRuns: (projectId: string) => {
-      boards.count += 1;
-      return real.loadOpenRuns(projectId);
-    },
-  };
-});
+vi.mock("@/lib/runs", async (original) =>
+  (await import("./counted-db")).countBoards(await original<typeof import("@/lib/runs")>()),
+);
 
 const { db } = await import("@/db");
 const { projectMembers } = await import("@/db/schema");
+const { top: statements, boards } = await import("./counted-db");
 const { agent, api, board, join, ok, person, project } = await import("@/test/route");
 const { listProjectsWithPulse, loadBoard } = await import("@/lib/queries");
 const { agentsAtWork, headingOf, mainColumns } = await import("@/lib/pulse");

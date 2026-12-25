@@ -1,10 +1,9 @@
-import { fail, humanOnly } from "@/lib/api";
-import { HttpError, requireActor } from "@/lib/auth";
+import { humanOnly } from "@/lib/api";
+import { requireActor } from "@/lib/auth";
 import { isPresence } from "@/lib/events";
+import { eventStream, type Sse } from "@/lib/event-stream";
 import { followMemberships, type Following } from "@/lib/following";
-import { streamPingMs } from "@/lib/intervals";
-import { holdStream, isStopping } from "@/lib/shutdown";
-import { holderOf, stillAllowed, type Holder } from "@/lib/stream-access";
+import { holderOf, stillAllowed } from "@/lib/stream-access";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,105 +24,40 @@ export const runtime = "nodejs";
  * is checked again on every ping too, and the stream closes once it is gone.
  */
 export async function GET(req: Request) {
-  /* A server that is stopping sends the browser to the next one. */
-  if (isStopping()) return fail(503, "The server is restarting.");
-  let userId: string;
-  let holder: Holder;
-  try {
+  return eventStream(req, async () => {
     const user = await requireActor();
     humanOnly(user);
-    userId = user.id;
-    holder = await holderOf(user);
-  } catch (err) {
-    if (err instanceof HttpError) return fail(err.status, err.message, err.headers);
-    throw err;
-  }
-
-  const encoder = new TextEncoder();
-  let following: Following | null = null;
-  let heartbeat: ReturnType<typeof setInterval> | null = null;
-  let closed = false;
-  let release: (() => void) | null = null;
-
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    release?.();
-    if (heartbeat) clearInterval(heartbeat);
-    following?.close();
-  };
-
-  const stream = new ReadableStream({
-    async start(controller) {
-      const send = (payload: string) => {
-        try {
-          controller.enqueue(encoder.encode(payload));
-        } catch {
-          /* the client went away */
-        }
-      };
-      const end = () => {
-        close();
-        try {
-          controller.close();
-        } catch {
-          /* already closed */
-        }
-      };
-      const ring = (projectId: string) =>
-        send(`event: change\ndata: ${JSON.stringify({ projectId })}\n\n`);
-
-      /* First, so an abort during the await below still closes what it made. */
-      if (req.signal.aborted) return end();
-      req.signal.addEventListener("abort", end);
-      /* A stop ends it, so the server is not held open by a stream. */
-      release = holdStream(end);
-
-      const follows = followMemberships(userId, (event) => {
-        if (!isPresence(event)) ring(event.projectId);
-      });
-      following = follows;
-
-      send(`retry: 3000\n\n`);
-      await follows.follow();
-      if (closed) return;
-
-      // Ready goes out after the subscriptions, so that a client which reads
-      // on `ready` cannot miss what happens in between.
-      send(`event: ready\ndata: {}\n\n`);
-
-      heartbeat = setInterval(() => {
-        send(`: ping\n\n`);
+    const holder = await holderOf(user);
+    let following: Following | null = null;
+    const ring = ({ send }: Sse, projectId: string) =>
+      send(`event: change\ndata: ${JSON.stringify({ projectId })}\n\n`);
+    return {
+      async hear(sse) {
+        following = followMemberships(user.id, (event) => {
+          if (!isPresence(event)) ring(sse, event.projectId);
+        });
+        await following.follow();
+      },
+      ping(sse) {
         void stillAllowed(holder)
           .then((ok) => {
-            if (!ok) end();
+            if (!ok) sse.end();
           })
           .catch(() => {
             /* a database that does not answer is not a no; the next ping asks */
           });
-        void follows
-          .follow()
+        void following
+          ?.follow()
           .then((moved) => {
-            if (moved && !closed) ring(moved);
+            if (moved && !sse.closed()) ring(sse, moved);
           })
           .catch(() => {
             /* the next ping tries again */
           });
-      }, streamPingMs());
-    },
-    cancel() {
-      close();
-    },
-  });
-
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      /* The socket goes with the stream. Kept alive, an ended stream left it
-         idle, and a stopping server waited for it until its deadline. */
-      Connection: "close",
-      "X-Accel-Buffering": "no",
-    },
+      },
+      close() {
+        following?.close();
+      },
+    };
   });
 }

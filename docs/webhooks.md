@@ -171,8 +171,19 @@ so is a redirect: point the webhook at the address it ends up at.
 
 Nothing about this is on the path of a write. A change writes its activity row
 and one queued row per webhook, and returns; the sender drains the queue in the
-background and again whenever somebody reads the board. **A dead endpoint costs
-one INSERT** and slows nobody down.
+background. **A dead endpoint costs one INSERT** and slows nobody down.
+
+A retry does not wait for somebody to read the board. Each server looks for
+due retries about once a minute on its own, so a retry goes out within about a
+minute of its time, with no board open. A board read and a stream's ping look
+too.
+
+Each try is claimed in the database before it is sent, so two servers never
+send the same try, and a try whose answer could not be saved is not sent again
+at once. A server that stops while it sends leaves the try claimed for **10
+minutes**; the next look then tries it again, as the next of the four. A body
+can still reach a receiver twice in that case, which is what the `delivery` id
+is for.
 
 After four failures the delivery is dropped. It is old news by then, and the
 way to catch up is the feed, which is the record:

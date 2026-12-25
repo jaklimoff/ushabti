@@ -85,7 +85,8 @@ const fake = vi.hoisted(() => {
       fields && Object.keys(fields).length === 1 && "id" in fields
         ? builder(() => lost.map((r) => ({ id: r.id })))
         : read(),
-    selectDistinctOn: read,
+    // The newest log line of each open run is one raw statement.
+    execute: async () => ({ rows: [] }),
     // One handle for the whole transaction, as the writes inside it share one.
     transaction: async <T>(run: (tx: unknown) => Promise<T>): Promise<T> => {
       transactions += 1;

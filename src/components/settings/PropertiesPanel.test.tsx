@@ -1,3 +1,4 @@
+import { byTestId, gone } from "@/test/locate";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { BoardShell } from "@/components/board/BoardApp";
@@ -32,7 +33,6 @@ const ROW_ORDER = /^\/api\/projects\/[0-9a-f-]+\/row-order$/;
 const OPTION = /^\/api\/options\/[0-9a-f-]+$/;
 const PROJECT_CARD = /^\/api\/projects\/[0-9a-f-]+\/card-view$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /* A keyboard drag waits for the lift and for the move, not for a fixed time
@@ -61,10 +61,6 @@ const propertyBox = (name: string) =>
 
 const card = (title: string) =>
   byTestId("board-canvas").getByTestId("card").filter({ hasText: title });
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 async function wrote(sent: () => Sent[], count: number) {
   await expect.poll(() => sent().length).toBe(count);
@@ -367,6 +363,33 @@ describe("Custom properties", () => {
     await expect.poll(() => columnNames().slice(1, 3)).toEqual(["TODO", "BACKLOG"]);
   });
 
+  test("a refused new property keeps its name and options, and no name says so", async () => {
+    const POSTS = /^\/api\/projects\/[0-9a-f-]+\/properties$/;
+    const { sent } = await renderWithBoard(<PropertiesPanel />, newProject(), ({ method, path }) =>
+      method === "POST" && POSTS.test(path)
+        ? { status: 409, body: { error: "A property called Stage already exists." } }
+        : undefined,
+    );
+    const name = page.getByLabelText("New property name");
+    const add = page.getByRole("button", { name: "Add property" });
+
+    await add.click();
+    await expect.element(page.getByText("Give the property a name first.")).toBeVisible();
+    await expect.element(name).toHaveAttribute("aria-invalid", "true");
+    await expect.element(name).toHaveFocus();
+    expect(sent("POST", POSTS)).toEqual([]);
+
+    await name.fill("Stage");
+    await expect.element(page.getByText("Give the property a name first.")).not.toBeInTheDocument();
+    const options = page.getByLabelText("Options of the new property");
+    await options.fill("Draft\nLive");
+    await add.click();
+    await wrote(() => sent("POST", POSTS), 1);
+    await expect.element(add).not.toHaveAttribute("aria-busy");
+    await expect.element(name).toHaveValue("Stage");
+    await expect.element(options).toHaveValue("Draft\nLive");
+  });
+
   test("text, number and checkbox properties keep their value", async () => {
     // Making them: the page sends the type each was given.
     const made = await renderWithBoard(<PropertiesPanel />, newProject());
@@ -378,6 +401,8 @@ describe("Custom properties", () => {
       await page.getByLabelText("New property name").fill(name);
       await choose(page.getByLabelText("Type of the new property"), type);
       await page.getByRole("button", { name: "Add property" }).click();
+      // The boxes empty once the property is made, and not before.
+      await expect.element(page.getByLabelText("New property name")).toHaveValue("");
     }
     const POSTS = /^\/api\/projects\/[0-9a-f-]+\/properties$/;
     await wrote(() => made.sent("POST", POSTS), 3);

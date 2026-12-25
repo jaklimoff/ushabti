@@ -332,7 +332,7 @@ export function RoadmapCanvas({
         <div
           className={styles.roadmapGrid}
           data-measured={measured || undefined}
-          style={daysStyle(track, day)}
+          style={daysStyle(track)}
         >
           <Days axis={axis} day={day} today={data.today} corner={groupProperty.name} />
 

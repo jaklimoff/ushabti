@@ -1,19 +1,19 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";
 import {
   hashPassword,
   HttpError,
   insertSession,
-  refuseIfLimited,
   refuseLongPassword,
   requireUser,
   setSessionCookie,
+  takeTries,
   verifyPassword,
 } from "@/lib/auth";
 import { body, json, route } from "@/lib/api";
 import { revokeAllPersonalTokens } from "@/lib/personal-tokens";
-import { addressOf, limiter, passwordByAddress, passwordByUser } from "@/lib/rate-limit";
+import { addressOf, passwordByAddress, passwordByUser } from "@/lib/rate-limit";
 
 /**
  * The way back from a password you think has leaked, and still know. Every
@@ -27,13 +27,18 @@ import { addressOf, limiter, passwordByAddress, passwordByUser } from "@/lib/rat
  */
 export const POST = route(async (req: Request) => {
   const user = await requireUser();
-  const keys = [passwordByUser(user.id), passwordByAddress(addressOf(req.headers))];
-  for (const key of keys) refuseIfLimited(key);
+  // Held before the check, as sign-in holds it, so a burst is no faster than slow guesses.
+  const tries = await takeTries([
+    passwordByUser(user.id),
+    passwordByAddress(addressOf(req.headers)),
+  ]);
   try {
     return await change(req, user.id);
   } catch (err) {
-    if (err instanceof HttpError) for (const key of keys) limiter.hit(key);
+    if (err instanceof HttpError) tries.failed();
     throw err;
+  } finally {
+    tries.passed();
   }
 });
 
@@ -59,9 +64,17 @@ async function change(req: Request, userId: string): Promise<Response> {
     throw new HttpError(403, "That is not the password you use now.");
   }
 
+  const checked = row.passwordHash;
   const passwordHash = await hashPassword(input.next);
   const fresh = await db.transaction(async (tx) => {
-    await tx.update(users).set({ passwordHash }).where(eq(users.id, userId));
+    /* Only over the hash that was checked: two changes sent at once with the
+       same password do not both win, and the second is told so. */
+    const [changed] = await tx
+      .update(users)
+      .set({ passwordHash })
+      .where(and(eq(users.id, userId), eq(users.passwordHash, checked)))
+      .returning({ id: users.id });
+    if (!changed) throw new HttpError(409, "The password changed meanwhile. Reload and try again.");
     await tx.delete(sessions).where(eq(sessions.userId, userId));
     // A token made by whoever knew the old password would outlive it.
     await revokeAllPersonalTokens(userId, tx);

@@ -20,6 +20,7 @@ import {
 import type { Toast } from "@/components/ui/Toasts";
 import { TokenRow } from "@/components/ui/TokenRow";
 import styles from "./account.module.css";
+import { errorText } from "@/lib/error-text";
 
 const EXPIRIES = [
   { value: "30", label: "30 days" },
@@ -107,7 +108,7 @@ export function PersonalTokens({
         days: expiresIn === "never" ? null : Number(expiresIn),
       });
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not make the token.");
+      notify(errorText(err, "Could not make the token."));
       setBusy(false);
       return;
     }
@@ -127,7 +128,7 @@ export function PersonalTokens({
     try {
       await api.del(`/api/auth/tokens/${token.id}`);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not revoke the token.");
+      notify(errorText(err, "Could not revoke the token."));
       return;
     }
     if (made?.id === token.id) setMade(null);
@@ -139,7 +140,7 @@ export function PersonalTokens({
     <Section title="Personal tokens">
       <Card>
         {tokens && tokens.length > 0 && (
-          <div className={styles.tokens}>
+          <div>
             {tokens.map((token) => (
               <PersonalTokenRow
                 key={token.id}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   DndContext,
@@ -15,17 +15,14 @@ import {
 import {
   SortableContext,
   sortableKeyboardCoordinates,
-  useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import { editedText } from "@/lib/leave";
 import { useBoard } from "@/components/board/store";
-import { ReadRuleChips } from "@/components/board/Filters";
+import { ReadRuleChips } from "@/components/board/RuleChips";
 import { Button, IconButton, Pill } from "@/components/ui/Button";
 import { Label, NameInput, Select } from "@/components/ui/Form";
 import { Chevron, ViewKindMark } from "@/components/ui/Marks";
-import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
+import { useSavedBox } from "@/components/ui/useSavedBox";
 import { Card, Note, Row, Section, Tag } from "@/components/ui/Layout";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { dateProperties, endsFor, firstDates, startsFor, withEnd } from "@/lib/timeline";
@@ -44,6 +41,7 @@ import {
 import { filterProperties } from "@/lib/filters";
 import { canManage } from "@/lib/roles";
 import { PageHead } from "./SettingsShell";
+import { Grip, useGripRow } from "./Grip";
 import styles from "./settings.module.css";
 
 export function ViewsPanel() {
@@ -128,24 +126,17 @@ function ViewRow({
 }) {
   const { data, updateView, deleteView, setMainView } = useBoard();
   const confirm = useConfirm();
-  const box = useRef<HTMLInputElement>(null);
   const part = useId();
-  /* The box holds a name that another tab can change under it, so only what
-     this tab typed may be written back. */
-  const [typed, setTyped] = useState(false);
-  const canEdit = canManage(data.project.role);
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: view.id,
-    transition: { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+  /* Another tab can rename the view under the box, so the box shows the
+     saved name until somebody types. A blur saves, and a closed tab sends
+     the same. */
+  const name = useSavedBox({
+    saved: view.name,
+    save: (edit) => updateView(view.id, { name: edit }),
+    leave: (edit) => ({ method: "PATCH", url: `/api/views/${view.id}`, body: { name: edit } }),
   });
+  const canEdit = canManage(data.project.role);
+  const { setNodeRef, isDragging, style, grip } = useGripRow(view.id);
 
   /*
    * Changing the kind destroys nothing and asks nothing. A board keeps the
@@ -174,13 +165,6 @@ function ViewRow({
     }
     void updateView(view.id, { kind: next });
   }
-
-  /* The name saves on blur, and a closed tab sends no blur. The box holds its
-     own words, so the leave reads the box. */
-  useSaveOnLeave(() => {
-    const edit = typed ? editedText(box.current?.value ?? "", view.name) : null;
-    return edit ? { method: "PATCH", url: `/api/views/${view.id}`, body: { name: edit } } : null;
-  });
 
   if (confirm.asking) {
     return (
@@ -213,41 +197,21 @@ function ViewRow({
     <div
       ref={setNodeRef}
       className={[styles.viewItem, isDragging ? styles.rowLifted : ""].filter(Boolean).join(" ")}
-      style={{
-        transform: CSS.Translate.toString(transform),
-        transition: transition ?? undefined,
-      }}
+      style={style}
     >
       <Row className={styles.viewHead} onClick={onRowClick}>
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          className={styles.grip}
+        <Grip
+          {...grip}
           aria-label={`Reorder the view ${view.name}`}
           title="Drag to change where it sits, here and in the strip above the board"
-          {...attributes}
-          {...listeners}
-        >
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-        </button>
+        />
         <span className={styles.viewName}>
           <ViewKindGlyph kind={view.kind} />
           <NameInput
-            ref={box}
             aria-label={`Name of the view ${view.name}`}
-            defaultValue={view.name}
-            onChange={() => setTyped(true)}
-            onBlur={(e) => {
-              setTyped(false);
-              const edit = editedText(e.target.value, view.name);
-              if (edit) void updateView(view.id, { name: edit });
-              else e.target.value = view.name;
-            }}
+            value={name.value}
+            onChange={(e) => name.change(e.target.value)}
+            onBlur={name.blur}
           />
         </span>
         {/* The main view is named, never unnamed: a project always has one, so

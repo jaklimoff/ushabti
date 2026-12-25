@@ -1,5 +1,14 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { addListView, addTask, card, createProject, listRow, register, unique } from "./helpers";
+import {
+  addListView,
+  addTask,
+  card,
+  createProject,
+  gotoSettings,
+  listRow,
+  register,
+  unique,
+} from "./helpers";
 
 /*
  * A checkbox can read as its icon on a card: Settings picks the icon and its colour, the
@@ -59,7 +68,7 @@ test("a ticked checkbox in Icon mode shows its icon, and its name on hover", asy
   await expect(chip).toHaveText("");
 
   // Settings picks Flag, and it saves at once.
-  await page.goto(`/p/${projectId}/settings/properties`);
+  await gotoSettings(page, projectId, "properties");
   const look = page.getByRole("button", { name: "Icon of Blocked" });
   await expect(icon(look, "CheckSquare")).toBeVisible();
   await look.click();

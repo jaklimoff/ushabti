@@ -1,19 +1,10 @@
+import { optionOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import { openingAt, optionMenu } from "../option-menu";
 import type { PropertyOptionDTO } from "../types";
 
 function options(...names: string[]): PropertyOptionDTO[] {
-  return names.map((name, i) => ({
-    id: `o${i}`,
-    name,
-    color: "#fff",
-    icon: null,
-    position: `${i}`,
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-  }));
+  return names.map((name, i) => optionOf({ id: `o${i}`, name, color: "#fff", position: `${i}` }));
 }
 
 const PRIORITY = options("Low", "Highest", "High", "Medium");

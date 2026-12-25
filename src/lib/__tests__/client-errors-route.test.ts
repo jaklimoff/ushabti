@@ -22,6 +22,26 @@ const REPORT = {
 };
 
 describe("POST /api/client-errors", () => {
+  it("logs an invite page's path without its token", async () => {
+    const who = await person("Ivy Invited");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const res = await api(who).post("/api/client-errors", {
+      ...REPORT,
+      path: "/invite/ushi_s3cr3tt0ken",
+    });
+    expect(res.status).toBe(204);
+    const text = errors.mock.calls[0][0] as string;
+    expect(JSON.parse(text).path).toBe("/invite/…");
+    expect(text).not.toContain("ushi_s3cr3tt0ken");
+  });
+
+  it("logs a board page's path as it came", async () => {
+    const who = await person("Bo Board");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await api(who).post("/api/client-errors", { ...REPORT, path: "/p/abc?task=USH-1" });
+    expect(JSON.parse(errors.mock.calls[0][0] as string).path).toBe("/p/abc?task=USH-1");
+  });
+
   it("asks for a session", async () => {
     const res = await api(null).post("/api/client-errors", REPORT);
     expect(res.status).toBe(401);

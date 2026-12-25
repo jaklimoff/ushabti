@@ -1,6 +1,7 @@
+import { byTestId, gone } from "@/test/locate";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { page, userEvent, type Locator } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { BoardShell } from "@/components/board/BoardApp";
 import type { InboxCount } from "@/lib/inbox";
 import type { ProjectNow } from "@/lib/queries";
@@ -19,7 +20,6 @@ import styles from "./Sidebar.module.css";
  * phone reaches it. The page around it is the board, as the layout draws it.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 const sidebar = () => byTestId("sidebar");
 const square = (name: string) =>
   page.getByRole("link", { name: new RegExp(`^${name}:`) }).and(byTestId("sidebar-project"));
@@ -54,10 +54,6 @@ afterEach(async () => {
   at.pathname = null;
   await page.viewport(1440, 900);
 });
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 /**
  * Lantern is open on the board, and Harbour is the person's other project. An
@@ -536,7 +532,11 @@ describe("Following the projects", () => {
     board.ring(task.id);
     await expect.element(square("Lantern").getByTestId("sidebar-dot")).toBeInTheDocument();
     await expect.element(square("Lantern")).toHaveAccessibleName(/Scout on /);
-    expect(projectReads()).toBe(before);
+    /* The ring reads the projects too, and that read knows no run of the
+       open project; the dot stays. */
+    await expect.poll(projectReads).toBe(before + 1);
+    await expect.element(square("Lantern").getByTestId("sidebar-dot")).toBeInTheDocument();
+    await expect.element(square("Lantern")).toHaveAccessibleName(/Scout on /);
   });
 
   test("holds the board's own stream and opens none of its own", async () => {

@@ -54,7 +54,9 @@ describe("a delivery connects to the address that was checked", () => {
     const tried = postWebhook(`http://hooks.example.test:${box.port}/`, { ...send, resolve });
 
     await expect(tried).rejects.toBeInstanceOf(PrivateAddressError);
-    await expect(tried).rejects.toThrow(/hooks\.example\.test \(10\.0\.0\.5\)/);
+    await expect(tried).rejects.toThrow(/hooks\.example\.test resolves to a private address/);
+    // The sentence is shown to any admin of the project, so it names no address.
+    await expect(tried).rejects.not.toThrow(/10\.0\.0\.5/);
     expect(box.hits).toEqual([]);
   });
 
@@ -89,7 +91,7 @@ describe("a delivery connects to the address that was checked", () => {
         resolve,
         isPrivate: loopbackIsPublic,
       }),
-    ).rejects.toThrow(/rebind\.example\.test \(10\.0\.0\.5\)/);
+    ).rejects.toThrow(/rebind\.example\.test resolves to a private address/);
     expect(resolve.calls).toBe(2);
     expect(box.hits).toEqual([]);
   });
@@ -158,5 +160,37 @@ describe("a receiver that never answers", () => {
       }),
     ).rejects.toMatchObject({ name: "TimeoutError" });
     server.closeAllConnections();
+  });
+});
+
+describe("a receiver that answers and then stalls its body", () => {
+  it("answers with the status, and the timeout that cuts the body is no uncaught error", async () => {
+    const server = createServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { "content-length": "1000" });
+      res.write("a little");
+    });
+    servers.push(server);
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const port = (server.address() as AddressInfo).port;
+    const uncaught: unknown[] = [];
+    const hear = (err: unknown) => uncaught.push(err);
+    process.on("uncaughtException", hear);
+    try {
+      const status = await postWebhook(`http://slow.example.test:${port}/`, {
+        ...send,
+        timeoutMs: 100,
+        allowPrivate: true,
+        resolve: answers("127.0.0.1"),
+      });
+      expect(status).toBe(200);
+      // Past the timeout, while the body is still owed. The signal then
+      // destroys the response, and Node drops an error nobody listens to.
+      await new Promise((done) => setTimeout(done, 300));
+      expect(uncaught).toEqual([]);
+    } finally {
+      process.off("uncaughtException", hear);
+      server.closeAllConnections();
+    }
   });
 });

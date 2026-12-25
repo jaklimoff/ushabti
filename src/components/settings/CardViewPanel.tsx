@@ -8,6 +8,7 @@ import { TaskCard } from "@/components/board/TaskCard";
 import { Button, IconButton, Pill } from "@/components/ui/Button";
 import { Card, Foot, Note, Tag } from "@/components/ui/Layout";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
+import { Segmented } from "@/components/ui/Segmented";
 import { Chevron, ViewKindMark } from "@/components/ui/Marks";
 import {
   canEdge,
@@ -33,6 +34,7 @@ import {
   type ViewDTO,
 } from "@/lib/types";
 import { canManage } from "@/lib/roles";
+import { namesSaid } from "@/lib/names-said";
 import { CardDrawing } from "./CardDrawing";
 import { OtherProjects } from "./OtherProjects";
 import { PageHead } from "./SettingsShell";
@@ -205,11 +207,6 @@ function FollowingCard({ view, defaultHref }: { view: ViewDTO; defaultHref: stri
   );
 }
 
-function namesSaid(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
 export function followersSaid(follow: string[], own: string[]): string {
   const follows = follow.length
     ? `${namesSaid(follow)} ${follow.length === 1 ? "follows" : "follow"} it.`
@@ -232,6 +229,7 @@ export function CardEditor({
   bare = false,
   sample = false,
   startOn = "card",
+  drawer = null,
 }: {
   viewId?: string | null;
   /** No preview beside it: the board panel draws its own card above. */
@@ -244,6 +242,12 @@ export function CardEditor({
    * view is one object, and the other shape is one press away.
    */
   startOn?: "card" | "list";
+  /**
+   * The board's Layout drawer: a section headed Card, with the switch in its
+   * heading and this note under it, and the sample held in view while the
+   * drawing scrolls under it.
+   */
+  drawer?: { note: React.ReactNode } | null;
 }) {
   const { data, cardItemsOf, setCardView, resetCardView } = useBoard();
   /* The drawing is the way a pointer arranges the card; the list is the same
@@ -254,6 +258,9 @@ export function CardEditor({
      their chip on the preview, so the list and the card read as one. */
   const [near, setNear] = useState<string | null>(null);
   const confirm = useConfirm();
+  /* The stuck sample is no place a chip lands: the zones scrolled under it
+     cannot be seen, so a drop there puts the chip back. */
+  const shield = useRef<HTMLDivElement>(null);
   const target = viewId ? (data.views.find((v) => v.id === viewId) ?? null) : null;
   const cardItems = useMemo(() => cardItemsOf(viewId), [cardItemsOf, viewId]);
 
@@ -280,30 +287,59 @@ export function CardEditor({
 
   if (viewId && !target) return null;
 
+  const pickShape = (next: "card" | "list") => {
+    setOpen(null);
+    setNear(null);
+    setShape(next);
+  };
+
   return (
     <>
-      {sample && <SampleCard items={cardItems} lit={near ?? open} />}
+      {drawer ? (
+        <>
+          <div className={styles.layoutHead}>
+            <h3 className={styles.layoutHeadName}>Card</h3>
+            <Segmented
+              aria-label="Arrange the card as"
+              options={[
+                { id: "card", label: "Drawing" },
+                { id: "list", label: "Rows" },
+              ]}
+              value={shape}
+              onChange={pickShape}
+            />
+          </div>
+          {drawer.note}
+          {sample && <SampleCard items={cardItems} lit={near ?? open} held={shield} />}
+          {shape === "card" && (
+            <Note>Drag a chip to move it. Click one to change how it reads.</Note>
+          )}
+        </>
+      ) : (
+        <>
+          {sample && <SampleCard items={cardItems} lit={near ?? open} />}
 
-      <div className={styles.shapeToggle} role="group" aria-label="Arrange the card as">
-        {(["card", "list"] as const).map((s) => (
-          <Pill
-            key={s}
-            on={shape === s}
-            onClick={() => {
-              setOpen(null);
-              setNear(null);
-              setShape(s);
-            }}
-          >
-            {s === "card" ? "Card" : "List"}
-          </Pill>
-        ))}
-      </div>
+          <div className={styles.shapeToggle} role="group" aria-label="Arrange the card as">
+            {(["card", "list"] as const).map((s) => (
+              <Pill key={s} on={shape === s} onClick={() => pickShape(s)}>
+                {s === "card" ? "Card" : "List"}
+              </Pill>
+            ))}
+          </div>
+        </>
+      )}
 
       <div className={bare ? undefined : styles.cardLayout}>
-        <Card className={shape === "card" ? styles.drawingCard : undefined}>
+        <Card
+          className={
+            shape === "card"
+              ? `${styles.drawingCard} ${drawer ? styles.drawingCardHeld : ""}`
+              : undefined
+          }
+        >
           {shape === "card" ? (
             <CardDrawing
+              shield={drawer ? shield : undefined}
               items={cardItems}
               open={open}
               onOpen={setOpen}
@@ -592,7 +628,7 @@ function PlaceGrid({
           {cell("headerR", "R", styles.placeBox)}
         </span>
         <span className={styles.placeTitle} title="The title never moves" />
-        {cell("body", "BODY", styles.placeWide)}
+        {cell("body", "Body", styles.placeWide)}
         <span className={styles.placeRow}>
           {cell("footerL", "L", styles.placeBox)}
           {cell("footerR", "R", styles.placeBox)}
@@ -657,9 +693,19 @@ function Preview({ items, lit }: { items: CardItem[]; lit: string | null }) {
  * The board panel's preview: one card, as wide as a board card, on the
  * stand-in task, so every row that is on the card has a value to show.
  */
-function SampleCard({ items, lit }: { items: CardItem[]; lit: string | null }) {
+function SampleCard({
+  items,
+  lit,
+  held,
+}: {
+  items: CardItem[];
+  lit: string | null;
+  /** Held at the top of the drawer while the drawing scrolls under it. */
+  held?: React.RefObject<HTMLDivElement | null>;
+}) {
   const { data, runOf, stoppedOf } = useBoard();
   const cards = useRef<HTMLDivElement>(null);
+  const stuck = useStuck(held);
   const task = useMemo(
     () => sampleTask(data.properties, data.members, data.project.key),
     [data.members, data.project.key, data.properties],
@@ -668,7 +714,7 @@ function SampleCard({ items, lit }: { items: CardItem[]; lit: string | null }) {
   useLit(cards, items, lit, task);
 
   /* Inert: it is a picture of a card, so it takes no click and no tab stop. */
-  return (
+  const drawn = (
     <div
       className={styles.sampleCard}
       ref={cards}
@@ -688,6 +734,48 @@ function SampleCard({ items, lit }: { items: CardItem[]; lit: string | null }) {
       </div>
     </div>
   );
+  if (!held) return drawn;
+  return (
+    <div
+      className={styles.sampleHeld}
+      ref={held}
+      data-testid="card-sample-held"
+      data-stuck={stuck ? "" : undefined}
+    >
+      {drawn}
+    </div>
+  );
+}
+
+/**
+ * Whether a sticky box is held at the top of the box that scrolls it. A box
+ * the window is too low to hold, which CSS leaves static, is never stuck.
+ */
+function useStuck(ref: React.RefObject<HTMLElement | null> | undefined): boolean {
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const el = ref?.current;
+    if (!el) return;
+    let root: HTMLElement | null = el.parentElement;
+    while (root && !/auto|scroll/.test(getComputedStyle(root).overflowY)) {
+      root = root.parentElement;
+    }
+    if (!root) return;
+    const scroller = root;
+    const measure = () => {
+      const sticky = getComputedStyle(el).position === "sticky";
+      const at = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      setStuck(sticky && scroller.scrollTop > 0 && Math.abs(at) < 1);
+    };
+    measure();
+    scroller.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      scroller.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [ref]);
+  return stuck;
 }
 
 /**

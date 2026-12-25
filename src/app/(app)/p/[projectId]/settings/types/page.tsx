@@ -1,8 +1,10 @@
 import { eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
+import { loginFor } from "@/lib/next-path";
 import { db } from "@/db";
 import { projects } from "@/db/schema";
-import { getCurrentUser, requireMembership, HttpError } from "@/lib/auth";
+import { HttpError } from "@/lib/auth";
+import { renderMembership, renderUser } from "@/lib/auth-render";
 import { propertySettingsHref } from "@/lib/board-roles";
 import { loadProperties } from "@/lib/queries";
 import { readTypeBy } from "@/lib/when";
@@ -19,12 +21,12 @@ export default async function TypesRedirect({
 }: {
   params: Promise<{ projectId: string }>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-
+  const user = await renderUser();
   const { projectId } = await params;
+  if (!user) redirect(loginFor(`/p/${encodeURIComponent(projectId)}/settings/types`));
+
   try {
-    await requireMembership(user.id, projectId);
+    await renderMembership(user.id, projectId);
   } catch (err) {
     if (err instanceof HttpError) notFound();
     throw err;

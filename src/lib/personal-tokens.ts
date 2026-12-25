@@ -1,8 +1,8 @@
 import "server-only";
-import { and, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
-import { personalTokens, users } from "@/db/schema";
-import { hashToken, mintToken, PERSONAL_PREFIX } from "./agents";
+import { personalTokens, sessions, users } from "@/db/schema";
+import { hashToken, mintToken, PERSONAL_PREFIX, touchLastUsed } from "./agents";
 import { HttpError } from "./auth";
 import { isId, notAnId } from "./ids";
 import type { PersonalTokenDTO } from "./types";
@@ -46,7 +46,7 @@ export async function personOfToken(token: string): Promise<PersonHolder | null>
   if (!row || row.kind !== "human") return null;
   /* The read already says when it was last used, so a fresh one costs no
      second round trip. */
-  if (isStale(row.lastUsedAt)) await touch(row.tokenId);
+  await touchLastUsed(personalTokens, row);
   return {
     id: row.id,
     name: row.name,
@@ -55,30 +55,6 @@ export async function personOfToken(token: string): Promise<PersonHolder | null>
     tokenId: row.tokenId,
     tokenName: row.tokenName,
   };
-}
-
-/* "Last used" only has to be right to the minute, as for an agent token. */
-const TOUCH_AFTER_MS = 60_000;
-
-function isStale(lastUsedAt: Date | null): boolean {
-  return !lastUsedAt || Date.now() - lastUsedAt.getTime() >= TOUCH_AFTER_MS;
-}
-
-async function touch(tokenId: string): Promise<void> {
-  const stale = new Date(Date.now() - TOUCH_AFTER_MS);
-  try {
-    await db
-      .update(personalTokens)
-      .set({ lastUsedAt: new Date() })
-      .where(
-        and(
-          eq(personalTokens.id, tokenId),
-          or(isNull(personalTokens.lastUsedAt), lt(personalTokens.lastUsedAt, stale)),
-        ),
-      );
-  } catch {
-    // A missed timestamp must never fail the request that carried the token.
-  }
 }
 
 function toDTO(row: typeof personalTokens.$inferSelect): PersonalTokenDTO {
@@ -122,13 +98,28 @@ export async function makePersonalToken(
   userId: string,
   name: string,
   days: number | null,
+  sessionId: string,
 ): Promise<{ token: PersonalTokenDTO; secret: string }> {
   const minted = mintToken(PERSONAL_PREFIX);
   const expiresAt = days === null ? null : new Date(Date.now() + days * 86_400_000);
-  const [row] = await db
-    .insert(personalTokens)
-    .values({ userId, name, hash: minted.hash, prefix: minted.prefix, expiresAt })
-    .returning();
+  /* The session that asked is locked while the token is written. A change of
+     password deletes every session before it revokes every token, so it
+     either commits first and this finds no session, or waits for this commit
+     and then revokes the new token with the rest. */
+  const row = await db.transaction(async (tx) => {
+    const [held] = await tx
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)))
+      .for("share");
+    if (!held) return null;
+    const [made] = await tx
+      .insert(personalTokens)
+      .values({ userId, name, hash: minted.hash, prefix: minted.prefix, expiresAt })
+      .returning();
+    return made;
+  });
+  if (!row) throw new HttpError(401, "Sign in first.");
   return { token: toDTO(row), secret: minted.token };
 }
 

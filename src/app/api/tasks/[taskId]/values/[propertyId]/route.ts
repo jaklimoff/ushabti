@@ -2,19 +2,17 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { tasks, taskValues } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import { body, broadcast, clientIdOf, guard, json, route } from "@/lib/api";
+import { body, broadcast, clientIdOf, json, route } from "@/lib/api";
 import { dropHidden, lockTasks } from "@/lib/hidden";
-import { taskProjectId } from "@/lib/queries";
 import { changeLine, coerceValue, loadProperty, sameValue } from "@/lib/values";
 import type { TaskValue } from "@/lib/types";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string; propertyId: string }> };
 
 export const PUT = route<Ctx>(async (req, ctx) => {
   const { taskId, propertyId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openTask(taskId);
 
   const prop = await loadProperty(propertyId);
   if (prop.projectId !== projectId)

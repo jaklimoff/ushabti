@@ -1,5 +1,8 @@
+import { taskOf } from "@/test/dto";
+import { says } from "@/test/locate";
+import { optionOf } from "@/test/dto";
 import { describe, expect, test, vi } from "vitest";
-import { page, userEvent, type Locator } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { BoardShell } from "@/components/board/BoardApp";
 import { readDefaults, readTypeBy, startsWith, withWhen } from "@/lib/when";
 import {
@@ -12,6 +15,7 @@ import {
   type When,
 } from "@/lib/types";
 import { newProject, propertyOf, renderWithBoard, withTask, type Sent } from "@/test/board";
+import { seen } from "@/test/shots";
 import { PropertiesPanel } from "./PropertiesPanel";
 
 /*
@@ -34,17 +38,9 @@ function add(data: BoardData, name: string, type: PropertyType, options: string[
     type,
     position: `b${String(data.properties.length).padStart(7, "0")}`,
     config: {},
-    options: options.map((o, i) => ({
-      id: id(),
-      name: o,
-      color: "#9aa0aa",
-      icon: null,
-      position: `a000000${i}`,
-      startAt: null,
-      targetAt: null,
-      shippedAt: null,
-      note: null,
-    })),
+    options: options.map((o, i) =>
+      optionOf({ id: id(), name: o, color: "#9aa0aa", position: `a000000${i}` }),
+    ),
   };
   data.properties.push(property);
   return property;
@@ -109,24 +105,16 @@ function serving(data: BoardData) {
       const read = readDefaults(server.properties, server.project.typeBy);
       const starts = startsWith(readTypeBy(server.project.typeBy, read), values, read);
       number += 1;
-      const task: TaskDTO = {
+      const task = taskOf({
         id: id(),
         number,
         key: `${server.project.key}-${number}`,
         title: sent.title,
-        description: "",
         position: "a0000000",
         createdAt: "2026-10-08T10:00:00.000Z",
         updatedAt: "2026-10-08T10:00:00.000Z",
-        archivedAt: null,
         values: { ...starts, ...values },
-        checklistTotal: 0,
-        checklistDone: 0,
-        commentCount: 0,
-        blockedBy: [],
-        parts: null,
-        parentId: null,
-      };
+      });
       server.tasks.unshift(task);
       return { status: 201, body: { task } };
     }
@@ -136,10 +124,6 @@ function serving(data: BoardData) {
 const grid = () => page.getByRole("group", { name: "The types" });
 const cell = (property: string, type: string) =>
   grid().getByRole("checkbox", { name: `${property} on ${type}`, exact: true });
-
-async function says(locator: Locator, words: string) {
-  await expect.poll(() => locator.element().textContent).toContain(words);
-}
 
 describe("The types grid", () => {
   test("ticks every property against every type, and unticking asks with the count", async () => {
@@ -258,6 +242,33 @@ describe("The types grid", () => {
     await expect.poll(() => sent("PATCH", PROJECT).length).toBe(1);
     expect(sent("PATCH", PROJECT)[0].body).toEqual({ typeBy: null });
     await expect.element(grid()).not.toBeInTheDocument();
+  });
+
+  /* From e2e/types-grid.spec.ts: on a phone the grid scrolls inside the
+     panel, and the page does not. */
+  test("at phone width the grid scrolls inside the panel and the page holds still", async () => {
+    const { data, type } = typed();
+    // Four types are wider than a phone.
+    for (const name of ["Task", "Chore"])
+      type.options.push({ ...type.options[0], id: id(), name, position: `a00000${name}` });
+    await renderWithBoard(<PropertiesPanel />, data, serving(data));
+    await page.viewport(390, 800);
+    try {
+      await expect.element(cell("Priority", "Story")).toBeInTheDocument();
+      const doc = document.documentElement;
+      await expect.poll(() => doc.scrollWidth - doc.clientWidth).toBeLessThanOrEqual(0);
+      const table = grid().getByRole("table").element() as HTMLElement;
+      let box: HTMLElement | null = table;
+      while (box && box.scrollWidth <= box.clientWidth) box = box.parentElement;
+      // Something inside the page is wider than its box, and it scrolls.
+      expect(box).not.toBe(null);
+      expect(box).not.toBe(doc);
+      expect(["auto", "scroll"]).toContain(getComputedStyle(box!).overflowX);
+      // The grid itself, at phone width, for the reviewer.
+      await seen(grid());
+    } finally {
+      await page.viewport(1440, 900);
+    }
   });
 
   test("a member reads the grid and changes nothing", async () => {

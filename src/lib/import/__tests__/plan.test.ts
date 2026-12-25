@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { alreadyOf, droppedSaid, planImport, previewOf, type ProjectShape } from "../plan";
 import { fixture } from "./fixture";
-import { MAX_CHECKLIST_ITEM, MAX_COMMENT, MAX_OPTION_NAME } from "../../limits";
+import {
+  MAX_CHECKLIST_ITEM,
+  MAX_COMMENT,
+  MAX_DESCRIPTION,
+  MAX_OPTION_NAME,
+  MAX_TITLE,
+} from "../../limits";
 
 /**
  * What the file becomes on this board.
@@ -376,6 +382,65 @@ describe("the limits the routes hold", () => {
     expect(plan.lists[0].name).toBe("L".repeat(MAX_OPTION_NAME));
     expect(plan.tasks[0].comments[0].body).toHaveLength(MAX_COMMENT);
     expect(MAX_COMMENT).toBe(20_000);
+  });
+
+  it("cuts a title and a comment before an emoji that sits across the limit", () => {
+    const across = {
+      ...long,
+      cards: [
+        {
+          ...long.cards[0],
+          name: `${"T".repeat(MAX_TITLE - 1)}😀 tail`,
+          comments: [{ ...long.cards[0].comments[0], text: "x" }],
+        },
+      ],
+    };
+    const [task] = planImport(across, board()).tasks;
+    expect(task.title).toBe("T".repeat(MAX_TITLE - 1));
+    /* The comment's head is as long as the source's own words make it, so
+       the emoji is put where the limit falls inside it. */
+    const prefix = task.comments[0].body.slice(0, -1);
+    const filler = "W".repeat(MAX_COMMENT - prefix.length - 1);
+    const withEmoji = {
+      ...across,
+      cards: [
+        {
+          ...across.cards[0],
+          comments: [{ ...across.cards[0].comments[0], text: `${filler}😀 tail` }],
+        },
+      ],
+    };
+    const cut = planImport(withEmoji, board()).tasks[0].comments[0].body;
+    expect(cut).toBe(`${prefix}${filler}`);
+    expect(cut).toHaveLength(MAX_COMMENT - 1);
+  });
+
+  it("says how many texts it cuts, and counts none in a file that fits", () => {
+    const plan = planImport(long, board());
+    expect(plan.cut).toBe(2);
+    expect(previewOf(plan).dropped).toContain(
+      "2 texts are longer than a task holds, and are cut to fit.",
+    );
+    expect(planImport(fixture(), board()).cut).toBe(0);
+    expect(droppedSaid(planImport(fixture(), board())).join(" ")).not.toContain("cut to fit");
+  });
+
+  it("keeps the assigned line whole when the description is cut", () => {
+    const grace = fixture().cards.find((c) => c.name === "Fix the sign-in loop")!;
+    const plan = planImport(
+      {
+        ...fixture(),
+        cards: [
+          { ...grace, desc: "D".repeat(MAX_DESCRIPTION + 10), name: "T".repeat(MAX_TITLE + 1) },
+        ],
+      },
+      board(),
+    );
+    const [task] = plan.tasks;
+    expect(task.description).toHaveLength(MAX_DESCRIPTION);
+    expect(task.description.endsWith("\n\nAssigned on Trello to Grace Hopper.")).toBe(true);
+    expect(task.title).toBe("T".repeat(MAX_TITLE));
+    expect(plan.cut).toBe(2);
   });
 
   it("matches a long name to the option it was cut to", () => {

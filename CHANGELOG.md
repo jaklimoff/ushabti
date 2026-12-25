@@ -8,6 +8,141 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.86.0 — 2026-12-23
+
+- The public changelog, Account, the project list and the list forms open faster on a slow connection: they no longer load the board's code. The public changelog loads about half the code it did. The browser gets the version and nothing else of `package.json`.
+- The invites somebody sent stop working when they are removed, when they leave, and when an admin is made a member, so a removed admin can no longer come back through a link they made before. Handing the project over keeps the old owner's invites. The question before a removal or a leave says how many open invites will stop. An invite sent while its sender is being removed is refused or ended with them. The board's `invites` name their sender as `invitedBy`.
+- Settings, Home and Account no longer lose a press or a typed word. The buttons of a new chart have their gap back, and a chart its grey line. The same export file can be picked twice in a row, and the import preview says how many long texts it cuts; the "Assigned on Trello to" line always stays. Two quick presses on webhook kinds or on "Show only when" are both saved. A refused new property keeps its name and options, and an empty name says what is missing. After failed picks, Account shows the colour and face that were saved. The invite page warns about plain http as sign-in does. The place picker of a card reads in the sans and brighter. "Sprint 01" is followed by "Sprint 02".
+- A part drawn under an open parent in a list can be picked with `x`, its box and Shift, also when the filter hides it, and the bar counts it. Folding the parent lets go of the picks inside it. A jump to another view closes the Filter and Sort panels, so the next tick no longer changes a rule of the new view. The Enter that ends a word in a Japanese or Chinese keyboard no longer sends a box. The composer names and sends only the values a new task keeps, so it no longer says "sets Severity High" for a Severity its type hides. A cut Text value on a card ends in "…" and its tooltip holds all of it. With no edge row, the task panel takes the first colour the card draws.
+- Archive and Ship take exactly the cards their question counted. Archiving the column of somebody who left the project archives their cards, where it used to refuse. Archiving No release or No sprint also takes the cards of a shipped one, as the board draws them there. A task reopened while a ship waits for it stays on the board.
+- The pages off the board keep up without a reload. Settings → People shows an agent as listening for as long as it holds the stream, and one that starts or stops within about a minute. A list's page follows its projects as Home does. The Inbox reads once for a burst of changes and nothing while its tab is hidden, and once when it is shown again. On Home a change reads the projects once, not twice.
+- The Inbox shows what a comment says around a block of code, and no longer the code: a block of any length, closed or not, is left out, and a mention of you after it is the line shown. A name is read whole in any alphabet, on the page, on the server and in `board.mjs watch`, so `@Яна` no longer names Ян and `@Anné` no longer names Ann. An inflected name such as `@Ивану` no longer names Иван.
+- Ten wrong passwords from one address are the limit even when they are all sent at once: a try is counted before the password is checked, and given back when it was right, so people signing in right at the same moment from one office still all get in. The same holds for a change of password. A sign-in or a new personal token that crossed a change of password is refused, so the old password opens nothing after the change. Two changes sent at once with the same password no longer both win: the second answers 409. A webhook refused for a private address names its host and no longer the address the host resolves to; the server log keeps the address.
+- A request with an odd value answers with a plain 400 instead of a server error: a moment outside the years 0001 to 9999, an image that claims a side larger than any image, a list preview with too many rules, a step index past a plan, a webhook kind nobody knows, and a move after a row that is not in the list. A number property refuses a blank, a boolean and a list. An activity `limit` such as 10.5 is cut to a whole number. An id in a path works in upper case everywhere, so shipping or deleting an option named that way changes its tasks too. Text cut at a limit never ends in half an emoji, and a comment full of unclosed `**` no longer slows the Inbox.
+- A webhook delivery goes out once at a time, also with several servers, and a try whose answer could not be saved is no longer sent again at once. A try whose server stopped while it sent is tried again after ten minutes. Each server looks for due webhook retries and for the email about an agent's unanswered question about once a minute, so both go out with no board open.
+- A box in Settings shows what is saved now. A name, a key, a time zone or the agent rules changed in another tab show at once in a box nobody typed in, and walking through such a box writes nothing, so an old tab no longer puts back a view's or a property's old name. Agent rules saved from an old text are refused, and both texts stay on screen with **Keep mine** and **Take theirs**. The project key asks before it renames tasks only when somebody typed a new one, and a name the server refuses no longer stays in its box. The project PATCH takes an optional `baseAgentRules`.
+- `board.mjs watch` no longer drops an answer, a mention or an assignment. An answer sent while the asking session is still ending starts the reply, a claim the board answers 503 or never answers is tried again, and a line whose task could not be read is tried again, also after a restart with `--state`. A watcher stopped while it claims starts no session and closes the run as lost. `step`, `finish`, `beat`, `ask` and `pause` exit 9 when another agent took the task, and `set` refuses a word a checkbox cannot read instead of unticking it.
+- Words typed in a box are saved when Back, Forward or another task takes the box away: a press on a card's parent line, a chip, search or a link. A property name in Settings left with Back is saved too. A box closed with Escape still saves nothing, and a checklist item that was never added is not added. A task made by leaving the composer no longer opens over the card that was pressed, and a closed task panel no longer shuts the next one.
+- A title, a description or a checklist item whose save fails, as during a deploy, keeps its words on screen with **Try again**, which sends them as they were typed. A comment edit that fails opens again with its words, and words typed while a comment is on its way stay in the box.
+- Home opens for every time zone Settings offers. A project set to an old name such as Europe/Kiev or Asia/Calcutta no longer takes Home down for its members, and a project set to an offset such as +05:30 draws its bars and charts on the right day.
+- A stopping server closes its database connections once its streams have said goodbye, and leaves at once instead of waiting out its five seconds. A board or Home stream that fails as it starts, or whose browser went away, ends and leaves nothing running behind it. A connection to the database that died in silence is noticed and made again within about two minutes, and `/api/health` says it does not listen until then.
+
+## 0.85.0 — 2026-12-19
+
+- The README fits Docker Hub's page again, so the image's page shows it to the end. Using a database you already have and the files on a task moved to `docs/self-host.md`.
+- Signing in after your session ran out on the Inbox, Account, Projects, a list, the archive, the changelog or a project's settings brings you back to that page instead of Home.
+- Escape closes only the innermost thing that is open. A dropdown inside the selection bar's menu closes on its own and leaves the menu open, and a second Escape closes the menu.
+- `board.mjs watch` left running for days no longer hangs on a request the board never answers: each request gives up after a minute, and a read is asked once more. Its state file is written whole or not at all, and a saved cursor that is not a moment is dropped with a warning instead of failing every pass.
+- Save for everyone, pressed right after a filter change, now saves the filters on screen once. A change still on its way used to put the saved filters back into your own.
+
+## 0.84.0 — 2026-12-19
+
+- A pending invite in Settings → People now wears a solid grey avatar, with initials as easy to read as a member's. Its circle used to be see-through, with white letters floating on the page.
+- An image of another site in a description or a comment becomes a link only when its address is http or https. Any other address, such as `data:`, is drawn as the image's alt text, or as its address in plain words.
+- Shipping a sprint whose name ends in a very long number now makes the next one with that number plus one. When no next name fits, the ship still finishes and makes no new sprint, instead of hanging.
+- An option, person or task id sent in upper case now lands on that option, person or task, instead of leaving the task under No value. Ids already stored in upper case are lower-cased by a migration.
+- Opening another task while a checklist item is being added or edited no longer carries the draft or the open item to the new task, so nothing is posted to the wrong one. Its past runs and the comment box start fresh too.
+- Escape on a question in the task panel puts the question away and keeps the panel open, so an edit in progress is not lost.
+- An agent can be removed from a project while it works on a task in another project, or on a task here that was deleted. A run on a deleted task ends with the remove. A run on a task here that still stands still refuses it.
+- Turn releases off and Turn sprints off now count every task in the project that holds one, archived ones too, instead of the few Settings previews. The number appears once the count arrives.
+
+## 0.83.0 — 2026-12-16
+
+- A task key in a description, a comment or the search pane reads as a chip with the task's title and its card's colour, so you see what it is without opening it. A task that is over is struck through, and an archived one says so. On the line you are typing in, the key stays plain.
+- A link in the description or a comment can be changed: resting the mouse on it, or tapping it on a phone, shows Open and Edit, and Edit puts the caret in its address. A plain click still opens it.
+- The agent guide lives in one place, the website. **How agents work** in Settings, the README and the skill open it there, and `docs/agents.md` in the repository is now a short page of links to each part, the headers file setting too.
+- An import that the server never answers now fails after two minutes and says so, instead of holding the board still until the page is reloaded.
+
+## 0.82.0 — 2026-12-15
+
+- A board with a long archive opens faster: its first page carries only the archived tasks it shows, and the rest arrive a moment later for search.
+- A timeline of a few hundred tasks keeps up with the pointer: a hover or a drag draws only the row under it, not every row.
+- The Archived page and a tall column scroll smoothly at thousands of tasks: a row or card off screen is skipped until it comes near, and Find in page still finds it. A change on the board no longer draws every archived row again.
+- A board is ready sooner on a slow connection: search, the bar for picked cards and the Filter and Sort panels load after the board, and each still opens on the first press.
+
+## 0.81.0 — 2026-12-14
+
+- A release no longer moves the `:0` image tag, because in 0.x a minor release may break: pin `x.y.z` or `x.y`. The image names its Node base by digest, so two builds of one commit are the same.
+- Search stays instant on a project with thousands of tasks: each key shows at once, a task's words are read once rather than on every key, and a closed search does no work when the board changes.
+- The sign-in page and Home load faster: they no longer wait on the board's stylesheet, which they never draw.
+- A large board pauses less: a change draws the columns once, the sidebar's clock no longer draws the board while an agent works, and a new or deleted task draws only its own card.
+- An open task with a long thread of comments stays quick while the team works elsewhere: somebody opening another task, or a change to another task, no longer draws its comments, its activity or its description again.
+
+## 0.80.0 — 2026-12-13
+
+- A mention chip leaves more room after the name, so the last letter no longer presses against its round end.
+- The read-mode lock sits by the word Description, with a quiet Read mode beside it while it is on. A press on the locked words answers with a strip above them and an **Edit** button.
+
+## 0.79.0 — 2026-12-13
+
+### Added
+
+- A lock in the description's head turns on read mode: the description reads
+  as the page draws it, a link in it opens, and a stray click or key changes
+  nothing. It holds on every task until the tab closes.
+
+### Fixed
+
+- The face in a mention chip sits in the middle of its pill, level with the
+  name, in a comment, the description and a card. It used to hang low.
+
+## 0.78.0 — 2026-12-13
+
+### Added
+
+- A double click on a view's pill renames it, in the same box **⋯ → Rename**
+  opens. On another view's pill it opens that view first.
+- A board's columns can be made wider or narrower with **Column width** in
+  the Layout drawer, from 240 to 400 pixels. The width is yours and kept per
+  board, so nobody else's board changes. **Reset my width** puts 272 back.
+
+### Changed
+
+- A board's Card drawer is now the Layout drawer. It says who sees the card,
+  the Drawing and Rows switch sits in the Card heading, and the sample card
+  stays in view while you scroll the drawing.
+
+### Fixed
+
+- A crash on a reset or an invite page no longer writes the link's token
+  into the server log. The log names the page as `/reset/…` or `/invite/…`,
+  so whoever reads it cannot open the account or join the project.
+- The server stops reading a request body at a fixed size: 1 MiB for a JSON
+  body and 5 MB for an import, answered 413, even when the request does not
+  say its length. Before, anybody could send sign-in a body of any size and
+  the server held all of it.
+- A filled chip stays readable while the card editor lights another chip.
+  It steps back onto the plain chip ground, as the other chips do.
+- Text on the board loads no image from another site. Such an image shows
+  as a link to it, so opening a task tells no stranger who read it. A task
+  key link or a mention chip written by hand in the text is plain text or a
+  plain link now, and cannot open a stranger's page dressed as a task.
+
+### Security
+
+- The demo seed refuses to run with `NODE_ENV=production`, and on a database
+  that holds accounts other than the demo's, unless it is given `--anyway`.
+- `.env.example` no longer sets `POSTGRES_PASSWORD=change-me`, so a copy of it
+  makes `docker-compose.prod.yml` stop and ask for a password.
+
+## 0.77.0 — 2026-12-13
+
+### Changed
+
+- **The quick start runs the shipped image, not the dev server.** The README and the site's _Run it_ page start with one downloaded `docker-compose.prod.yml`, a password and `docker compose -f docker-compose.prod.yml up -d`, with no clone. They say that plain `http` keeps you signed in only at `localhost` in Chrome and Firefox. The development compose now comes under _Work on Ushabti_, marked as not for keeping data, and holds the demo seed.
+- **An open archived task no longer draws its whole panel every second.** Only the words saying when it was archived move, and they and the panel's "changed … ago" are read every 15 seconds, since they read in minutes.
+- **A board read no longer carries the id of every archived task under every release.** The board answer's `archivedUnder` keeps `firstAt` and `count` and drops `taskIds`. A roadmap bar's panel asks the new `GET /api/options/{optionId}/archived` when it opens, and lists the archived tasks under the live ones once it answers.
+- **An agent's watcher reads less on every ring.** A view's queue no longer reads the archive or the stopped runs, which it never used, and the watcher sends back the archived stamp of its last board read, so a long archive is not sent again while it has not changed. Run `node board.mjs update` to get it.
+- **The agent docs say what a woken agent obeys.** A new section, _What the agent will obey_, says that any member's words steer the agent, that `Bash(node:*)` is code execution, and that the watcher belongs in a container or a throwaway account with trusted members. It says to start the watcher in the repository and which tools to add for code changes. The Connect panel points to it, and `SECURITY.md` lists it as a known limit.
+
+### Fixed
+
+- **Signing in over plain http says why the sign-in does not stay.** A production board sets its session cookie Secure, which a browser drops on http anywhere but localhost, so a sign-in at a LAN address or a bare server landed back on the form with nothing said. The sign-in and sign-up forms now say to open the board over https. Over https, on localhost and on the development server they say nothing.
+- **Backup and restore read the same in the README and the self-host guide.** Both dump with `pg_dump -Fc` through `exec -T` to a dated `.dump` file and restore it with `pg_restore`. The guide now has the steps to restore onto the live database, which the README points to for the way back from an upgrade.
+- **A caller can no longer dodge the rate limit by naming its own address.** The address is now read from the right of `X-Forwarded-For`, the value your proxy wrote, so a proxy that appends to the header, as nginx's `$proxy_add_x_forwarded_for` does, no longer lets every request carry a fresh address and ten fresh tries. With a proxy that replaces the header nothing changes. The new `USHABTI_TRUSTED_PROXIES` says how many proxies write the header, 1 unless set. The self-host guide now has a whole Caddyfile and nginx block to copy.
+- **A stranger guessing a password from one or two addresses can no longer lock its owner out.** Sign-in still refuses an address after ten wrong passwords, but an email only after thirty, so the owner signs in from an address of their own while somebody guesses elsewhere. A guesser with three or more addresses can still keep the account shut for ten minutes at a time.
+- **A board with a listening agent no longer draws every card again on each read.** The agent's stream moves its listening moment every 25 seconds, and the next read drew every card, row and open comment again for it. Now only the listening sign and the mention list read it.
+
 ## 0.76.0 — 2026-12-10
 
 ### Changed

@@ -94,6 +94,14 @@ progress. It still answers `{ "run": …, "control": … }`, so **a beating agen
 
 Send one every two minutes while a long piece of work is running.
 
+`board.mjs beat USH-14 &` does this for you. It beats every two minutes, it stops when the run ends,
+it gives up after an hour, and when it is killed with your session it closes the run itself, which
+is the fastest honest answer the board can get. It closes only a run that is still running: a
+session that ended with `finish`, with `finish --to` or with `ask` said its last word already, so
+the beat that dies a moment later reads the run once and says nothing. A `409` on `lost` for a run
+that waits means "stop and say nothing": the run is open and somebody else has the card, so do not
+claim the task again.
+
 ### Why a beat is not a report
 
 Two columns, two questions:
@@ -123,6 +131,25 @@ report clears it.
 
 It is a report and not a timer — written once, by hand, about the step it starts — which is why it
 may do what a beat may not. `board.mjs step USH-14 --say "Running the suite" --for 45` sends it.
+
+## Ask, and wait
+
+Sometimes the work cannot go on without a person. Post the question as a comment, where the person
+answers it, and report:
+
+```json
+{ "status": "waiting", "step": "Which service owns the queue?" }
+```
+
+The card shows the question and how long it has waited, and the Agent tab says to answer in a
+comment. A waiting run is an open run the board never closes for silence: it stopped on purpose, so
+its silence is not evidence of anything. Take over still ends it at any moment. Report `running`
+when you pick the work up again.
+
+The question goes into the Inbox of the person it is for, as "asks you" in the waiting colour while
+the run waits and "asked you" after. The `run` line of the feed carries it as `data.question`, so a
+reader can still quote it once the step has moved on. `board.mjs ask USH-14 "…"` does both calls,
+and [the watcher](/agents/skill/#boardmjs-watch-in-full) wakes the agent when a person answers.
 
 ## Hand it on
 
@@ -192,6 +219,8 @@ A row carries only what it says. The plan, the log and the three fields read off
 `stepsTotal`, `stepsDone` and `lastLog` — are not on it. One of those rows in full is
 [`GET /api/runs/{runId}`](/api/runs/#get-apirunsrunid), which answers for a closed run
 exactly as it does for an open one.
+
+Older runs stay in the table. Nothing sweeps them yet, and nothing deletes one.
 
 ## What a person sees while this happens
 

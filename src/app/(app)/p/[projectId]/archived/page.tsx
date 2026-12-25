@@ -1,5 +1,7 @@
 import { notFound, redirect } from "next/navigation";
-import { getCurrentUser, requireMembership, HttpError } from "@/lib/auth";
+import { loginFor } from "@/lib/next-path";
+import { HttpError } from "@/lib/auth";
+import { renderMembership, renderUser } from "@/lib/auth-render";
 import { loadBoard, loadDeletedTasks } from "@/lib/queries";
 import { Archive } from "@/components/archive/Archive";
 
@@ -18,14 +20,13 @@ export const metadata = { title: "Archived · Ushabti" };
  * rows whose thirty days are over.
  */
 export default async function ArchivedPage({ params }: { params: Promise<{ projectId: string }> }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-
+  const user = await renderUser();
   const { projectId } = await params;
+  if (!user) redirect(loginFor(`/p/${encodeURIComponent(projectId)}/archived`));
 
   let role: string;
   try {
-    role = (await requireMembership(user.id, projectId)).role;
+    role = (await renderMembership(user.id, projectId)).role;
   } catch (err) {
     if (err instanceof HttpError) notFound();
     throw err;

@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { lists } from "@/db/schema";
 import { body, json, route, str } from "@/lib/api";
 import { listGroups } from "@/lib/lists";
-import { boardsFor, boardsOnce, ownList, sourcesOf } from "@/lib/lists-load";
+import { boardsFor, ownList, sourcesOf } from "@/lib/lists-load";
 import { listProjects } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ listId: string }> };
@@ -13,7 +13,7 @@ export const GET = route<Ctx>(async (_req, ctx) => {
   const { user, list } = await ownList((await ctx.params).listId);
   const sources = await sourcesOf([list.id]);
   const projects = await listProjects(user.id);
-  const boards = await boardsFor(sources, projects, boardsOnce(user.id));
+  const boards = await boardsFor(sources, projects);
   return json({
     list: { id: list.id, name: list.name },
     sources: sources.map((s) => ({ id: s.id, projectId: s.projectId })),

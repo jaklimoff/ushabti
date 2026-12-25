@@ -12,7 +12,8 @@ import { viewPane } from "@/lib/view-pane";
 import { InboxGlyph } from "@/components/ui/Sidebar";
 import { Meter } from "@/components/ui/Layout";
 import { Chip } from "./Chip";
-import { Markdown, type TaskKeyLinks } from "./Markdown";
+import { Markdown } from "./Markdown";
+import { useKeyLinks } from "./key-links";
 import { ArchiveIcon, ChangelogIcon, PlusIcon, SettingsIcon } from "./icons";
 import { RunRow, useRunNow } from "./RunRow";
 import { useBoard, useCardLook } from "./store";
@@ -176,18 +177,12 @@ function PaneRun({ run }: { run: AgentRunDTO }) {
  * the pane and opens the task. The board carries no files of a task, and the
  * pane asks for none, so a file reads as the page reads one it has not loaded.
  */
+/** The pane is inert, so a key in it opens nothing. */
+const openNothing = () => {};
+
 function Description({ text, words }: { text: string; words: readonly string[] }) {
-  const { data } = useBoard();
   const { people } = useCardLook();
-  const links = useMemo<TaskKeyLinks>(
-    () => ({
-      projectId: data.project.id,
-      projectKey: data.project.key,
-      tasks: [...data.tasks, ...data.archived],
-      open: () => {},
-    }),
-    [data.project.id, data.project.key, data.tasks, data.archived],
-  );
+  const links = useKeyLinks(openNothing);
 
   /* The fade says there is more, so it is drawn only when there is. The
      Markdown draws late and images load later, so the cut is measured again

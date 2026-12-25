@@ -2,11 +2,12 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import {
-  createSession,
+  createSessionFor,
   DUMMY_HASH,
   HttpError,
   refuseIfLimited,
   refuseLongPassword,
+  takeTries,
   verifyPassword,
 } from "@/lib/auth";
 import { body, broadcast, json, route, str } from "@/lib/api";
@@ -29,23 +30,31 @@ export const POST = route(async (req: Request) => {
   const password = typeof input.password === "string" ? input.password : "";
 
   /* Two keys, because an attack comes either way: one address trying many
-     accounts, or many addresses trying one. Both are counted before the
-     password is checked, so a spent key costs nothing to refuse. */
+     accounts, or many addresses trying one. A try is held on both before the
+     password is checked, so a burst sent at once is checked no more often
+     than slow guesses, and a spent key costs nothing to refuse. A spent
+     email shuts its owner out too, so its cap is three addresses' worth:
+     a guesser on one or two addresses spends only their own. */
   const byAddress = loginByAddress(addressOf(req.headers));
   const byEmail = loginByEmail(email);
-  refuseIfLimited(byAddress);
-  refuseIfLimited(byEmail);
+  const tries = await takeTries([byAddress, byEmail]);
 
-  refuseLongPassword(password);
-
-  const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  /* An unknown email is checked against a hash nobody has, so it answers no
-     sooner than a wrong password and the time says nothing about the account. */
-  const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user?.passwordHash || !ok) {
-    limiter.hit(byAddress);
-    limiter.hit(byEmail);
-    throw new HttpError(401, "Wrong email or password.");
+  let user: typeof users.$inferSelect | undefined;
+  let checked: string;
+  try {
+    refuseLongPassword(password);
+    [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    /* An unknown email is checked against a hash nobody has, so it answers no
+       sooner than a wrong password and the time says nothing about the account. */
+    const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+    if (!user?.passwordHash || !ok) {
+      tries.failed();
+      throw new HttpError(401, "Wrong email or password.");
+    }
+    checked = user.passwordHash;
+  } finally {
+    // The password was right, or never checked: the try is given back.
+    tries.passed();
   }
 
   /* The password was right, so the tries this account spent were somebody
@@ -70,7 +79,7 @@ export const POST = route(async (req: Request) => {
   }
   if (joined) await broadcast({ projectId: joined, scope: "project" });
 
-  await createSession(user.id);
+  await createSessionFor(user.id, checked);
   return json({
     user: { id: user.id, email, name: user.name, color: user.color, emoji: user.avatarEmoji },
     joined,

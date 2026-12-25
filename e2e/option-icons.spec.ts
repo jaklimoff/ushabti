@@ -5,6 +5,7 @@ import {
   card,
   column,
   createProject,
+  gotoSettings,
   listRow,
   register,
   unique,
@@ -103,7 +104,7 @@ test.describe("Settings picks an option's icon", () => {
     const chip = card(page, "Wears a star").getByTestId("card-chip").first();
     await expect(chip).toHaveAttribute("data-tip", "Priority · High");
 
-    await page.goto(`/p/${projectId}/settings/properties`);
+    await gotoSettings(page, projectId, "properties");
     const look = page.getByRole("button", { name: "Colour of High" });
     await look.click();
     const pop = page.getByRole("dialog", { name: "Colour and icon of High" });
@@ -121,7 +122,7 @@ test.describe("Settings picks an option's icon", () => {
     await expect(icon(chip, "Star")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("seen-board-star.png") });
 
-    await page.goto(`/p/${projectId}/settings/properties`);
+    await gotoSettings(page, projectId, "properties");
     await look.click();
     const cleared = page.waitForResponse(
       (r) => r.request().method() === "PATCH" && r.url().includes("/api/options/"),
@@ -139,7 +140,7 @@ test.describe("Settings picks an option's icon", () => {
     await page.setViewportSize({ width: 375, height: 740 });
     await register(page);
     const projectId = await createProject(page, unique("Phone"));
-    await page.goto(`/p/${projectId}/settings/properties`);
+    await gotoSettings(page, projectId, "properties");
     await page.getByRole("button", { name: "Colour of Low" }).click();
     const pop = page.getByRole("dialog", { name: "Colour and icon of Low" });
     await expect(pop).toBeVisible();

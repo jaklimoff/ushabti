@@ -126,4 +126,25 @@ describe("A property says when it shows", () => {
     await ok(as.patch(`/api/properties/${priority.id}`, { when: null }));
     expect((await read()).find((x) => x.id === priority.id)?.config.when).toBeUndefined();
   });
+
+  it("counts what a rule would take away before it is written", async () => {
+    // The server's half of e2e/types-grid.spec.ts, which asked with this
+    // count before it hid Points on a Story.
+    const { owner, p, of, type, story } = await typed("When counted");
+    const as = api(owner);
+    await ok(as.post(`/api/projects/${p.id}/properties`, { name: "Points", type: "number" }));
+    const points = await of("Points");
+    await ok(
+      as.post(`/api/projects/${p.id}/tasks`, {
+        title: "A story",
+        values: { [type.id]: story, [points.id]: 3 },
+      }),
+    );
+    const bug = type.options.find((o) => o.name === "Bug")!.id;
+    const rule = encodeURIComponent(JSON.stringify({ propertyId: type.id, optionIds: [bug] }));
+    const lost = await ok<{ tasks: number; names: string[] }>(
+      as.get(`/api/properties/${points.id}/count?when=${rule}`),
+    );
+    expect(lost).toMatchObject({ tasks: 1, names: ["Points"] });
+  });
 });

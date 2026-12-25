@@ -1,7 +1,15 @@
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { previewContextFor } from "../live-context";
-import { focusIs, livePreview, openAt, pieces, previewContext, type Piece } from "../live-markdown";
+import {
+  focusIs,
+  linkAt,
+  livePreview,
+  openAt,
+  pieces,
+  previewContext,
+  type Piece,
+} from "../live-markdown";
 import type { TaskLinks } from "../task-keys";
 import type { FileFacts } from "../uploads";
 
@@ -106,6 +114,13 @@ describe("live preview", () => {
     expect(away(outside).text.trim()).toBe(outside);
   });
 
+  it("draws an image whose name reads as a mail address", () => {
+    // "14@2x.png" is mail to the autolinker, and it is not the address.
+    expect(away(`![Shot at 18.28.14@2x.png](/api/attachments/${FILE})`).text.trim()).toBe(
+      `<img /api/attachments/${FILE}>`,
+    );
+  });
+
   it("fetches no file at all when the page told it nothing", () => {
     const image = `![a](/api/attachments/${FILE})`;
     expect(away(image, null).text.trim()).toBe(image);
@@ -165,6 +180,21 @@ describe("live preview", () => {
     const { all } = away("see ush-1, `USH-1`, [x](/USH-1) and USH-2", { links });
     const keys = all.filter((p) => p.kind === "key");
     expect(keys).toEqual([{ kind: "key", from: 4, to: 9, key: "USH-1", href: "/p/p1?task=USH-1" }]);
+  });
+
+  it("draws a key the board can say more about as a chip, but on the caret's line as its link", () => {
+    const facts = new Map([["USH-1", { title: "One", state: "open" as const, accent: null }]]);
+    const links = { projectId: "p1", projectKey: "USH", keys: ["USH-1"], facts };
+    const doc = "see ush-1\nand USH-1";
+    const { all } = drawn(doc, doc.length, { links });
+    expect(all.filter((p) => p.kind === "chip" || p.kind === "key")).toEqual([
+      { kind: "chip", from: 4, to: 9, key: "USH-1", written: "ush-1", facts: facts.get("USH-1") },
+      { kind: "key", from: 14, to: 19, key: "USH-1", href: "/p/p1?task=USH-1" },
+    ]);
+    // Only the chip opens on a press: the caret's line is being typed into.
+    expect(all.filter((p) => p.kind === "open").map((p) => p.kind === "open" && p.from)).toEqual([
+      4,
+    ]);
   });
 
   it("draws the marks inside a link's words, as the page does", () => {
@@ -271,6 +301,17 @@ describe("live preview", () => {
       expect(at("see [the docs](https://x.y/z) now", "docs").target).toEqual({
         href: "https://x.y/z",
       });
+    });
+
+    it("opens a link's address when its words hold an address too", () => {
+      const doc = "see [mail a@b.co](https://x.y/z) now";
+      expect(at(doc, "mail").target).toEqual({ href: "https://x.y/z" });
+      const state = EditorState.create({
+        doc: `${doc}\n\n`,
+        selection: EditorSelection.cursor(doc.length + 2),
+        extensions: [livePreview(), previewContext.of(previewContextFor([], null))],
+      });
+      expect(linkAt(state, doc.indexOf("mail"))?.end).toBe(doc.indexOf(") now"));
     });
 
     it("draws a bare address as a link that opens", () => {

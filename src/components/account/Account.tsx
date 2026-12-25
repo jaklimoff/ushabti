@@ -16,6 +16,7 @@ import type { SessionUser } from "@/components/ui/UserMenu";
 import { AppBar, AppCrumb } from "@/components/ui/AppBar";
 import styles from "./account.module.css";
 import { PersonalTokens } from "./PersonalTokens";
+import { errorText } from "@/lib/error-text";
 
 export function Account({
   user,
@@ -38,21 +39,10 @@ export function Account({
   const [revoked, setRevoked] = useState(0);
 
   const [name, setName] = useState(user.name);
-  const [color, setColor] = useState(user.color);
-  const [emoji, setEmoji] = useState(user.emoji);
-  /* What this tab last asked the server to wear. A pick is compared with it
-     and not with the page's first answer, so a quick pick back to the old
-     face is still sent. The saves go out one after another, so the server
-     keeps the last pick and not whichever request arrived last. */
-  const sentFace = useRef(user.emoji);
-  const faceSaves = useRef<Promise<unknown>>(Promise.resolve());
-  /* Only the newest pick may put the face back when its save fails, so a
-     slow refusal never undoes a face picked after it. */
-  const facePick = useRef(0);
-  /* The colour is sent the same way as the face, for the same reasons. */
-  const sentColor = useRef(user.color);
-  const colorSaves = useRef<Promise<unknown>>(Promise.resolve());
-  const colorPick = useRef(0);
+  const colorPick = usePicked(user.color, (color) => saveProfile({ color }));
+  const facePick = usePicked(user.emoji, (emoji) => saveProfile({ emoji }));
+  const color = colorPick.shown;
+  const emoji = facePick.shown;
   /* The box mirrors a saved name. Only what this tab typed may be written
      back, so another window of yours cannot be undone by closing this one. */
   const [typed, setTyped] = useState(false);
@@ -100,7 +90,7 @@ export function Account({
     } catch (err) {
       /* The caller puts back the one field it sent: a failed face must not
          wipe a name being typed. */
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
       return false;
     }
   }
@@ -168,43 +158,14 @@ export function Account({
                   name={shownName}
                   emoji={emoji}
                   value={color}
-                  onPick={(next) => {
-                    const pick = (colorPick.current += 1);
-                    const before = sentColor.current;
-                    setColor(next);
-                    if (next === before) return;
-                    sentColor.current = next;
-                    colorSaves.current = colorSaves.current.then(async () => {
-                      const saved = await saveProfile({ color: next });
-                      if (saved || pick !== colorPick.current) return;
-                      sentColor.current = before;
-                      setColor(before);
-                    });
-                  }}
+                  onPick={colorPick.pick}
                 />
               </Field>
             </Row>
 
             <Row>
               <Field label="Face" inline note="Worn on your colour instead of your initials.">
-                <FaceSwatches
-                  name={shownName}
-                  color={color}
-                  value={emoji}
-                  onPick={(next) => {
-                    const pick = (facePick.current += 1);
-                    const before = sentFace.current;
-                    setEmoji(next);
-                    if (next === before) return;
-                    sentFace.current = next;
-                    faceSaves.current = faceSaves.current.then(async () => {
-                      const saved = await saveProfile({ emoji: next });
-                      if (saved || pick !== facePick.current) return;
-                      sentFace.current = before;
-                      setEmoji(before);
-                    });
-                  }}
-                />
+                <FaceSwatches name={shownName} color={color} value={emoji} onPick={facePick.pick} />
               </Field>
             </Row>
           </Card>
@@ -257,7 +218,7 @@ function EmailSection({ on: saved, notify }: { on: boolean; notify: Notify }) {
       await api.patch("/api/auth/me", { askMail: next });
     } catch (err) {
       setOn(!next);
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
     } finally {
       setBusy(false);
     }
@@ -343,7 +304,7 @@ function PasswordSection({ email, onChanged }: { email: string; onChanged: () =>
       // that sentence goes under the box that holds it.
       wrong(
         err instanceof ApiError && err.status === 403 ? "current" : "next",
-        err instanceof Error ? err.message : "Could not change the password.",
+        errorText(err, "Could not change the password."),
       );
     } finally {
       setBusy(false);
@@ -470,7 +431,7 @@ function SessionsSection({
       onSignedOut();
       await reload();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not sign the other sessions out.");
+      notify(errorText(err, "Could not sign the other sessions out."));
     }
   }
 
@@ -512,4 +473,36 @@ function SessionsSection({
       )}
     </Card>
   );
+}
+
+/**
+ * A pick of the colour or the face. The page draws it at once, and the saves
+ * go out one after another, so the server keeps the last pick and not
+ * whichever request arrived last. A pick is compared with what this tab last
+ * sent, so a quick pick back to the old one is still sent. Only the newest
+ * pick puts anything back when its save fails, and it puts back what the
+ * server holds: the last pick that saved, never one that was only sent.
+ */
+function usePicked<T>(saved: T, save: (value: T) => Promise<boolean>) {
+  const [shown, setShown] = useState(saved);
+  const sent = useRef(saved);
+  const held = useRef(saved);
+  const saves = useRef<Promise<unknown>>(Promise.resolve());
+  const newest = useRef(0);
+
+  function pick(next: T) {
+    const turn = (newest.current += 1);
+    setShown(next);
+    if (next === sent.current) return;
+    sent.current = next;
+    saves.current = saves.current.then(async () => {
+      if (await save(next)) held.current = next;
+      else if (turn === newest.current) {
+        sent.current = held.current;
+        setShown(held.current);
+      }
+    });
+  }
+
+  return { shown, pick };
 }

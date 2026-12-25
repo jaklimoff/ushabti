@@ -2,8 +2,8 @@ name: Docker image
 
 # Builds the production image and pushes it to Docker Hub and to the GitHub
 # container registry. The two hold the same image.
-# A tag like v0.2.0 becomes :0.2.0, :0.2, :0 and :latest. The nightly run of
-# `main` becomes :edge.
+# A tag like v0.2.0 becomes :0.2.0, :0.2, :latest and :sha-<short sha>; from
+# v1.0.0 a tag also becomes :1. The nightly run of `main` becomes :edge.
 #
 # Each architecture builds on a runner of its own architecture and pushes an
 # image with no tag, named only by its digest. A last job then binds the two
@@ -210,11 +210,14 @@ jobs:
           # :edge only comes from the default branch, so a tag build cannot
           # move it and a pull request cannot claim it. The action reads the
           # default branch itself; do not compare ref names by hand.
+          # In 0.x a minor release may break, so :0 would move across a
+          # breaking change under whoever pinned it. The major tag is off
+          # for a v0. tag and comes back by itself from v1.0.0.
           tags: |
             type=raw,value=edge,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
+            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref, 'refs/tags/v0.') }}
             type=sha,format=short
 
       # The digests were pushed to GHCR only. `imagetools create` copies the
@@ -226,11 +229,29 @@ jobs:
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
             $(printf '${{ env.GHCR_IMAGE }}@sha256:%s ' *)
 
+      # The digest comes from GHCR, the registry the attestation names, so a
+      # Docker Hub outage cannot break it. The metadata action writes image
+      # names in lower case, so the match is in lower case too. The digest is
+      # read into a variable first: inside `echo "$(...)"` a failure only
+      # leaves the value empty, and the attest step fails later on nothing.
       - name: Read the digest of the tag
         id: digest
+        shell: bash
         run: |
-          tag=$(jq -r '.tags[0]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
-          echo "value=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          tag=$(jq -r --arg image "${GHCR_IMAGE,,}:" \
+            '[.tags[] | select(startswith($image))][0] // empty' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          if [ -z "$tag" ]; then
+            echo "::error::No GHCR tag among the names, so there is nothing to attest."
+            exit 1
+          fi
+          digest=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -r '.digest // empty')
+          if [ -z "$digest" ]; then
+            echo "::error::The digest of $tag is empty, so there is nothing to attest."
+            exit 1
+          fi
+          echo "Attesting $tag at $digest"
+          echo "value=$digest" >> "$GITHUB_OUTPUT"
 
       # Proof of where the image came from, readable with `gh attestation verify`.
       - name: Attest the image
@@ -240,9 +261,32 @@ jobs:
           subject-digest: ${{ steps.digest.outputs.value }}
           push-to-registry: true
 
-      # Keeps the Docker Hub page showing the README of this repository.
-      # One API call, and the page never goes stale.
+      # The action completes Markdown links and images but not HTML, and the
+      # clips are <img src> in a table. This rewrites those in the runner's
+      # own checkout, which nothing else reads after this step.
+      # Docker Hub cuts a README at 25,000 bytes. The completed links add
+      # about 1 KB: 21.6 KB became 22.6 KB on 2026-12-12. So a README this
+      # step sees above 23,500 bytes warns before the page loses its end.
+      - name: Point the README's HTML pictures at GitHub
+        shell: bash
+        run: |
+          set -euo pipefail
+          raw="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/raw/$GITHUB_REF_NAME/"
+          sed -i -E "s#src=\"([^\":]+)\"#src=\"${raw}\\1\"#g" README.md
+          size=$(wc -c < README.md)
+          echo "README is $size bytes before the action completes its links."
+          if [ "$size" -gt 23500 ]; then
+            echo "::warning::README is $size bytes; with its links completed it may pass Docker Hub's limit of 25,000 and be cut."
+          fi
+
+      # Keeps the Docker Hub page showing the README of this repository. The
+      # image is already out by now, so a Hub error here must not turn the
+      # run red: a stale page is cheaper than a red release. It tries again
+      # after a pause, then warns. The action is a pinned action, not a
+      # script, so the retry is a second step.
       - name: Copy the README to Docker Hub
+        id: readme
+        continue-on-error: true
         uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -250,3 +294,25 @@ jobs:
           repository: jaklimoff/ushabti
           short-description: ${{ github.event.repository.description }}
           readme-filepath: ./README.md
+          enable-url-completion: true
+
+      - name: Wait before copying the README again
+        if: steps.readme.outcome == 'failure'
+        run: sleep 30
+
+      - name: Copy the README to Docker Hub, again
+        id: readme-again
+        if: steps.readme.outcome == 'failure'
+        continue-on-error: true
+        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: jaklimoff/ushabti
+          short-description: ${{ github.event.repository.description }}
+          readme-filepath: ./README.md
+          enable-url-completion: true
+
+      - name: Say the README copy was skipped
+        if: steps.readme.outcome == 'failure' && steps.readme-again.outcome == 'failure'
+        run: echo "::warning title=Docker Hub README skipped::Docker Hub failed twice, so its page keeps the old README. The image itself is pushed and attested."

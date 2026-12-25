@@ -90,6 +90,27 @@ Set it when your receiver really is on that network — an internal CI runner, a
 compose network. `docker-compose.yml`, the development one, sets it already, because a developer's
 receiver is on their own machine. `docker-compose.prod.yml` deliberately does not.
 
+### `USHABTI_TRUSTED_PROXIES`
+
+How many proxies in front of the server write `x-forwarded-for`, a whole number of 1 or more.
+Unset or empty, it is 1.
+
+```bash
+USHABTI_TRUSTED_PROXIES=2
+```
+
+The rate limit counts by the caller's address, and the address is the value this many places from
+the right of the header: the last one for one proxy. A proxy that appends to the header keeps what
+the caller sent in front, so the first value is the caller's own word and never counts. One proxy
+that replaces the header leaves one value, which is the same answer. A header with fewer values
+than the count gives its first one.
+
+Set it to 2 when a CDN or a load balancer in front of your proxy appends to the header and your
+proxy appends too. Left at 1 there, everybody reads as the outer proxy's address and
+shares one ten tries; set higher than the proxies there are, a caller's own value counts again.
+Anything else — `0`, `two`, `1.5` — reads as 1, and the server logs one warning at start. See
+[The proxy in front](/start/self-host/#the-proxy-in-front).
+
 ## Read, but rarely set
 
 | Variable                  | Default              | What it does                                                          |
@@ -225,8 +246,8 @@ ignored, and the server logs one line at start that says so without repeating it
 
 Worth stating plainly, so you do not go looking:
 
-- **The rate limit** is ten failures in ten minutes, per key, and there is no variable for either
-  number. The keys are the address for sign-in, sign-up, agent tokens, reset links and forgot
+- **The rate limit** is ten failures in ten minutes, per key, except that the email key of
+  sign-in counts thirty, three addresses' worth, and there is no variable for either number. The keys are the address for sign-in, sign-up, agent tokens, reset links and forgot
   requests, and the email address for sign-in and for a forgot request. A forgot request counts
   every time, whether or not an account uses the email. A sign-in that works counts nothing and clears the count for that email. Over the limit
   the answer is `429` with `Retry-After`. The count is held in the memory of one process, so a

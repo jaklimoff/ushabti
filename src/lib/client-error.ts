@@ -6,6 +6,7 @@
  */
 
 import { digestOf } from "./broken";
+import { loggablePath } from "./log-path";
 
 /* What the server keeps of each field, and the browser sends no more. */
 export const CLIENT_ERROR_LIMITS = {
@@ -32,7 +33,7 @@ export function reportOf(error: unknown): ClientErrorReport {
   }
   const digest = digestOf(error);
   if (digest) report.digest = digest;
-  if (typeof location !== "undefined") report.path = location.pathname;
+  if (typeof location !== "undefined") report.path = loggablePath(location.pathname);
   for (const [name, max] of Object.entries(CLIENT_ERROR_LIMITS)) {
     const key = name as keyof ClientErrorReport;
     if (report[key]) report[key] = report[key]!.slice(0, max);

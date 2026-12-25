@@ -1,6 +1,8 @@
+import { optionOf as anOption, taskOf as aTask } from "@/test/dto";
+import { byTestId, gone, says } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
-import type { BoardData, TaskDTO } from "@/lib/types";
+import type { BoardData } from "@/lib/types";
 import {
   detailOf,
   ME,
@@ -49,24 +51,16 @@ function serving(data: BoardData): Answer {
     if (method === "POST" && TASKS.test(path)) {
       const sent = body as { title: string; values: Record<string, string> };
       made += 1;
-      const task: TaskDTO = {
+      const task = aTask({
         id: `00000000-0000-4000-8000-000000000${made}`,
         number: made,
         key: `${data.project.key}-${made}`,
         title: sent.title,
-        description: "",
         position: "a0000000",
         createdAt: "2026-10-08T10:00:00.000Z",
         updatedAt: "2026-10-08T10:00:00.000Z",
-        archivedAt: null,
         values: sent.values ?? {},
-        checklistTotal: 0,
-        checklistDone: 0,
-        commentCount: 0,
-        blockedBy: [],
-        parts: null,
-        parentId: null,
-      };
+      });
       server = { ...server, tasks: [task, ...server.tasks] };
       return { body: { task } };
     }
@@ -79,16 +73,7 @@ function serving(data: BoardData): Answer {
       const { name } = body as { name: string };
       return {
         body: {
-          option: {
-            id: MADE_OPTION,
-            name,
-            color: "#6b7280",
-            position: "z0000000",
-            startAt: null,
-            targetAt: null,
-            shippedAt: null,
-            note: null,
-          },
+          option: anOption({ id: MADE_OPTION, name, color: "#6b7280", position: "z0000000" }),
         },
       };
     }
@@ -104,17 +89,12 @@ function draw(data: BoardData, options: Parameters<typeof renderWithBoard>[3] = 
   return renderWithBoard(<BoardShell initialTask={null} />, data, serving(data), options);
 }
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const column = (name: string) =>
   byTestId("column").filter({
     has: byTestId("column-name").filter({ hasText: new RegExp(`^${name}$`, "i") }),
   });
 const columnPill = (name: string) => page.getByRole("button", { name: `Show the column ${name}` });
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 const box = (locator: Locator) => locator.element().getBoundingClientRect();
 const html = (locator: Locator) => locator.element() as HTMLElement;
@@ -183,9 +163,6 @@ function whole(name: Locator) {
 }
 
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
 
 const searchWidth = () => Math.round(box(byTestId("search-button")).width);
 

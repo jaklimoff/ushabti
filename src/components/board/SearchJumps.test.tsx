@@ -1,3 +1,4 @@
+import { byTestId, gone, says } from "@/test/locate";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
@@ -16,7 +17,6 @@ import { BoardShell } from "./BoardApp";
  * unit tests of its own.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 const box = () => byTestId("search-box");
 const section = (id: string) => byTestId(`search-section-${id}`);
 const jump = (name: string) => byTestId("search-jump").filter({ hasText: name });
@@ -26,13 +26,6 @@ const column = (name: string) =>
   });
 
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 const texts = (locator: Locator) => locator.elements().map((el) => el.textContent ?? "");
 
@@ -275,6 +268,46 @@ describe("Jumping", () => {
     expect(new URL(window.location.href).searchParams.get("view")).toBe(data.views[1].id);
   });
 
+  test("a jump to another view with the Filter panel open changes no rule there", async () => {
+    const data = newProject();
+    withTask(data, "A task", { Status: "Todo" });
+    // The list has a rule of its own, which a stale place in the panel would tick.
+    data.views[1].filters = {
+      rules: [
+        {
+          propertyId: propertyOf(data, "Status").id,
+          op: "is",
+          values: [optionOf(data, "Status", "Todo")],
+        },
+      ],
+    };
+    const { sent } = await draw(data);
+    const pill = (name: string) => byTestId("view-pill").filter({ hasText: name });
+    await byTestId("filter-button").click();
+    await byTestId("filter-search").fill("Status");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(byTestId("filter-menu")).toBeVisible();
+
+    // Mod+K, so no press outside the panel closes it on the way.
+    const mod = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
+    await userEvent.keyboard(`{${mod}>}k{/${mod}}`);
+    await expect.element(box()).toHaveFocus();
+    await userEvent.keyboard("list");
+    await expect.element(jump("List")).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(pill("List")).toHaveAttribute("aria-current", "true");
+
+    // The panel closed with the old view, so the next key ticks nothing.
+    await gone(byTestId("filter-menu"));
+    await userEvent.keyboard("{Enter}");
+    expect(sent("PUT").filter((r) => r.path.endsWith("/lens"))).toEqual([]);
+    expect(sent("PATCH").filter((r) => r.path.startsWith("/api/views/"))).toEqual([]);
+    // Opened again, it starts afresh: on the list of properties.
+    await userEvent.keyboard("{Escape}");
+    await byTestId("filter-button").click();
+    await expect.element(byTestId("filter-search")).toBeVisible();
+  });
+
   test("a project's name and Enter opens its board, and a page goes to its page", async () => {
     const data = newProject();
     await draw(data);
@@ -307,6 +340,26 @@ describe("Jumping", () => {
     // The cursor rests on the top card of the first column that has one, and
     // n would add there.
     await expect.element(column("In Progress").getByPlaceholder("What needs doing?")).toBeVisible();
+  });
+
+  /* From e2e/search-jumps.spec.ts: a view jumped to, then New task there. */
+  test("on a list jumped to, New task opens the list's composer", async () => {
+    const data = newProject();
+    withTask(data, "Write the release notes", { Status: "Todo" });
+    await draw(data);
+
+    await openPalette();
+    await userEvent.keyboard("list");
+    await userEvent.keyboard("{Enter}");
+    await gone(box());
+    await expect.element(byTestId("list-add")).toBeVisible();
+
+    await openPalette();
+    await userEvent.keyboard("new task");
+    await userEvent.keyboard("{Enter}");
+    await gone(box());
+    const input = byTestId("list-view").getByPlaceholder("What needs doing?");
+    await expect.element(input).toHaveFocus();
   });
 });
 

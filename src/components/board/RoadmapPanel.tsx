@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { IconButton } from "@/components/ui/Button";
 import { Meter } from "@/components/ui/Layout";
+import { api } from "@/lib/client";
 import { formatDate, shippedOn, sortByPosition } from "@/lib/board";
 import { propertySettingsHref } from "@/lib/board-roles";
 import { isOver } from "@/lib/links";
@@ -11,17 +12,19 @@ import { optionTasks } from "@/lib/roadmap";
 import { sortTasks } from "@/lib/sort";
 import { isTyping } from "./keys";
 import { countOf, useRoadmap } from "./RoadmapCanvas";
-import { Markdown, type TaskKeyLinks } from "./Markdown";
+import { Markdown } from "./Markdown";
+import { useKeyLinks } from "./key-links";
 import { useBoard } from "./store";
 import boardStyles from "./board.module.css";
 import styles from "./panel.module.css";
+import { errorText } from "@/lib/error-text";
 
 type Openable = { id: string; key: string };
 
 /**
  * What one bar of a roadmap holds, in the panel a task opens in.
  *
- * It reads and writes nothing of its own. The dates and the note are edited
+ * It writes nothing, and reads only which archived tasks the bar holds. The dates and the note are edited
  * in Settings, and a task moves between options on a board, so the only
  * thing to do here is open a task. The live tasks are the ones the bar fills
  * from: the view's filters, in the order the board draws them. A task opened
@@ -42,7 +45,7 @@ export function RoadmapPanel({
   onGone: () => void;
   onOpenTask: (task: Openable) => void;
 }) {
-  const { data, view, visibleTasks, groupProperty, sort, cardItems } = useBoard();
+  const { data, view, visibleTasks, groupProperty, sort, cardItems, notify } = useBoard();
   const { drawn, countBy } = useRoadmap();
   const panelRef = useRef<HTMLElement>(null);
 
@@ -51,6 +54,35 @@ export function RoadmapPanel({
   const row = drawn.find((r) => r.id === optionId) ?? null;
   const option = groupProperty?.options.find((o) => o.id === optionId) ?? null;
 
+  const shown = row !== null && option !== null;
+
+  /* The board carries how many tasks a ship archived under the option and not
+     which, so the panel asks when it opens, and again when a board read moves
+     the count or the first day. A read writes nothing, so no write counter. */
+  const under = data.archivedUnder[optionId];
+  const [heard, setHeard] = useState<{ optionId: string; ids: string[] } | null>(null);
+  useEffect(() => {
+    if (!shown || !under) return;
+    let current = true;
+    api
+      .get<{ taskIds?: string[] }>(`/api/options/${optionId}/archived`)
+      .then((res) => {
+        if (current) setHeard({ optionId, ids: res.taskIds ?? [] });
+      })
+      .catch((err) => {
+        if (current) notify(errorText(err, "The archived tasks did not load."));
+      });
+    return () => {
+      current = false;
+    };
+    // The option's two numbers say when what it holds changed, not the object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, optionId, under?.count, under?.firstAt, notify]);
+  const archivedIds = useMemo(
+    () => (under && heard?.optionId === optionId ? heard.ids : []),
+    [under, heard, optionId],
+  );
+
   const ordered = useMemo(
     () => sortTasks(sortByPosition(visibleTasks), sort, cardItems, data.members, data.former),
     [visibleTasks, sort, cardItems, data.members, data.former],
@@ -58,28 +90,12 @@ export function RoadmapPanel({
   const tasks = useMemo(
     () =>
       groupProperty
-        ? optionTasks(
-            groupProperty.id,
-            optionId,
-            ordered,
-            data.archived,
-            data.archivedUnder[optionId],
-          )
+        ? optionTasks(groupProperty.id, optionId, ordered, data.archived, archivedIds)
         : { live: [], archived: [] },
-    [groupProperty, optionId, ordered, data.archived, data.archivedUnder],
+    [groupProperty, optionId, ordered, data.archived, archivedIds],
   );
 
-  const links = useMemo<TaskKeyLinks>(
-    () => ({
-      projectId: data.project.id,
-      projectKey: data.project.key,
-      tasks: [...data.tasks, ...data.archived],
-      open: onOpenTask,
-    }),
-    [data.project.id, data.project.key, data.tasks, data.archived, onOpenTask],
-  );
-
-  const shown = row !== null && option !== null;
+  const links = useKeyLinks(onOpenTask);
 
   /* Otherwise the panel would come back by itself when the filter goes, and
      take the focus from wherever the person had moved on to. */
@@ -115,7 +131,8 @@ export function RoadmapPanel({
 
   if (!row || !option) return null;
 
-  const count = tasks.live.length + tasks.archived.length;
+  /* The count is the board's, so an archived bar is not empty while its read is out. */
+  const count = tasks.live.length + Math.max(tasks.archived.length, under?.count ?? 0);
 
   return (
     <aside

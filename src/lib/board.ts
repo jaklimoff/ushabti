@@ -63,6 +63,26 @@ export function columnIdForTask(task: TaskDTO, property: PropertyDTO | null): st
   return columnIdForValue(property ? task.values[property.id] : null, property);
 }
 
+/**
+ * The column a value is drawn in. An option that is gone, or shipped on a
+ * dated property, has no column, so its card falls to the "no value" one.
+ * The board draws by this and the archive of a column takes by it, so the
+ * count a question names is the count it takes.
+ */
+export function drawnColumnId(
+  value: TaskValue | undefined,
+  property: {
+    type: PropertyDTO["type"];
+    config: { dated?: boolean } | null;
+    options: readonly { id: string; shippedAt: string | null }[];
+  } | null,
+): string {
+  const id = columnIdForValue(value, property);
+  if (!property || id === NO_VALUE || !isSelect(property.type)) return id;
+  const option = property.options.find((o) => o.id === id);
+  return option && isOpenOption(property, option) ? id : NO_VALUE;
+}
+
 export function buildColumns(
   property: PropertyDTO | null,
   tasks: TaskDTO[],
@@ -160,7 +180,8 @@ export function buildColumns(
   const fallback = byId.get(NO_VALUE) ?? columns[columns.length - 1];
 
   for (const task of tasks) {
-    const column = byId.get(columnIdForTask(task, property)) ?? fallback;
+    const column =
+      byId.get(drawnColumnId(property ? task.values[property.id] : null, property)) ?? fallback;
     column?.tasks.push(task);
   }
 
@@ -280,11 +301,6 @@ export function taskByAddress<T extends { id: string; key: string }>(
   return (
     tasks.find((t) => t.key.toLowerCase() === wanted) ?? tasks.find((t) => t.id === address) ?? null
   );
-}
-
-export function optionById(property: PropertyDTO | undefined, id: unknown) {
-  if (!property || typeof id !== "string") return undefined;
-  return property.options.find((o) => o.id === id);
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

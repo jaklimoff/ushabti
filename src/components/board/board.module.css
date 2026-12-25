@@ -889,11 +889,13 @@
 
 /* ------------------------------------------------------------- columns */
 
+/* How wide an open column is, for the person looking: `--column-w` is set on
+   the canvas from their lens. A folded column keeps its own 40. */
 .column {
   display: flex;
   flex-direction: column;
-  width: 272px;
-  flex: 0 0 272px;
+  width: var(--column-w, 272px);
+  flex: 0 0 var(--column-w, 272px);
   min-height: 0;
   background: var(--bg-column);
   /* A tray, not a box: no border, only a faint ring inside, so the cards
@@ -1379,6 +1381,23 @@
     background 140ms var(--ease),
     box-shadow 140ms var(--ease);
   will-change: transform;
+  /* A card off screen is skipped in layout and paint until it comes near, so
+     a column of five hundred scrolls as one of twenty. Find in page still
+     reaches it. Its own ring and shadow are not its contents, so the paint
+     containment clips neither, and it clips its overflow already. The height
+     is a guess until the card has been drawn once; from then on `auto` keeps
+     the one it had, so a column does not jump as cards come back in. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 88px;
+}
+
+/* A carried card's drop is worked out from rects measured as it is lifted,
+   and a card measured at its guessed height would put the marker in one place
+   and the drop in another once auto-scroll brings it in. So while anything is
+   carried every card is drawn, which is what every frame paid before. */
+:global(body.ushabti-dragging) .card,
+.cardOverlay {
+  content-visibility: visible;
 }
 
 .card:hover {
@@ -1833,8 +1852,8 @@ button.cardParent:hover .cardParentTitle {
 .addColumn {
   display: flex;
   flex-direction: column;
-  width: 272px;
-  flex: 0 0 272px;
+  width: var(--column-w, 272px);
+  flex: 0 0 var(--column-w, 272px);
   align-self: flex-start;
 }
 
@@ -3532,15 +3551,6 @@ button.listHeadCell:focus-visible .listHeadHint {
   white-space: nowrap;
 }
 
-/* Why this is a hit, when neither the key nor the title says so. */
-.searchSnippet {
-  font-size: var(--t-chip);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /*
  * "N waiting", beside the box. It exists only while an agent waits for a
  * person, so a quiet board gives it no room at all. It never shrinks: a count
@@ -3776,8 +3786,7 @@ button.listHeadCell:focus-visible .listHeadHint {
 /*
  * One row per dated option. The names are held at the left while the days
  * scroll under them, so a phone narrows the names and keeps the axis. The
- * canvas sets --rm-track (every day) and --rm-week (one week) once it has
- * measured the screen.
+ * canvas sets --rm-track (every day) once it has measured the screen.
  */
 
 .roadmap {

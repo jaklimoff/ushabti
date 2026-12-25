@@ -1,3 +1,4 @@
+import { gone } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { BoardShell } from "@/components/board/BoardApp";
@@ -30,10 +31,6 @@ const viewRowOrder = () =>
 
 async function wrote(sent: () => Sent[], count: number) {
   await expect.poll(() => sent().length).toBe(count);
-}
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
 }
 
 /** A finger needs 24 px each way, whatever a mouse would settle for. */
@@ -128,6 +125,41 @@ describe("Settings", () => {
     await wrote(() => sent("PATCH", VIEW), 1);
     expect(sent("PATCH", VIEW)[0].path).toBe(`/api/views/${board.id}`);
     expect(sent("PATCH", VIEW)[0].body).toEqual({ afterId: phases.id });
+  });
+});
+
+describe("A view's name", () => {
+  test("a view renamed in another tab keeps its new name after somebody walks through its box", async () => {
+    const data = newProject();
+    const server = structuredClone(data);
+    const { sent, ring } = await renderWithBoard(<ViewsPanel />, data, ({ method, path }) =>
+      method === "GET" && path.endsWith("/board") ? { body: server } : undefined,
+    );
+    const view = data.views[0];
+    await expect.element(page.getByLabelText(`Name of the view ${view.name}`)).toBeVisible();
+
+    server.views = server.views.map((v) => (v.id === view.id ? { ...v, name: "Renamed" } : v));
+    ring();
+    const box = page.getByLabelText("Name of the view Renamed");
+    await expect.element(box).toHaveValue("Renamed");
+
+    (box.element() as HTMLInputElement).focus();
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    (box.element() as HTMLInputElement).blur();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(sent("PATCH")).toEqual([]);
+    await expect.element(box).toHaveValue("Renamed");
+  });
+
+  test("a typed name saves on blur", async () => {
+    const data = newProject();
+    const { sent } = await renderWithBoard(<ViewsPanel />, data);
+    const box = page.getByLabelText(`Name of the view ${data.views[0].name}`);
+    await box.fill("Mine");
+    (box.element() as HTMLInputElement).blur();
+    await expect.poll(() => sent("PATCH").length).toBe(1);
+    expect(sent("PATCH")[0].body).toEqual({ name: "Mine" });
+    await expect.element(page.getByLabelText("Name of the view Mine")).toHaveValue("Mine");
   });
 });
 

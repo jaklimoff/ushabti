@@ -3,7 +3,8 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CLIENT_ID } from "@/lib/client";
+import { api } from "@/lib/client";
+import { errorText } from "@/lib/error-text";
 import { canManage } from "@/lib/roles";
 import { inBrowser, onServer, tellNobody } from "@/lib/mounted";
 import { useBoard } from "@/components/board/store";
@@ -53,6 +54,9 @@ export function ImportPanel() {
 
   /* The file itself, which never leaves the browser between the two posts. */
   const file = useRef<File | null>(null);
+  /* Each look counts, so an answer for a file or a mapping somebody moved on
+     from lands nowhere. */
+  const asks = useRef(0);
   const [name, setName] = useState("");
   const [preview, setPreview] = useState<ImportPreviewDTO | null>(null);
   const [ask, setAsk] = useState<Ask>({ lists: {}, labels: {}, selects: {}, archived: false });
@@ -66,6 +70,7 @@ export function ImportPanel() {
   async function look(next: Ask) {
     const picked = file.current;
     if (!picked) return;
+    const asked = ++asks.current;
     setBusy(true);
     setError(null);
     try {
@@ -74,13 +79,15 @@ export function ImportPanel() {
         picked,
         next,
       );
+      if (asked !== asks.current) return;
       setAsk(next);
       setPreview(res.preview);
     } catch (err) {
+      if (asked !== asks.current) return;
       setPreview(null);
-      setError(said(err, "Could not read that file."));
+      setError(errorText(err, "Could not read that file."));
     } finally {
-      setBusy(false);
+      if (asked === asks.current) setBusy(false);
     }
   }
 
@@ -103,13 +110,14 @@ export function ImportPanel() {
       await refresh();
       router.refresh();
     } catch (err) {
-      setError(said(err, "Could not bring that board in."));
+      setError(errorText(err, "Could not bring that board in."));
     } finally {
       setBusy(false);
     }
   }
 
   function startAgain() {
+    asks.current++;
     file.current = null;
     setName("");
     setPreview(null);
@@ -203,13 +211,16 @@ export function ImportPanel() {
                     disabled={busy || !ready}
                     onChange={(e) => {
                       const picked = e.target.files?.[0] ?? null;
+                      /* The page holds the file, so the box lets it go: the
+                         same file picked again is a change, and read again. */
+                      e.target.value = "";
+                      if (!picked) return;
                       file.current = picked;
                       setName(picked?.name ?? "");
                       setMade(null);
                       const fresh: Ask = { lists: {}, labels: {}, selects: {}, archived: false };
                       setAsk(fresh);
-                      if (picked) void look(fresh);
-                      else setPreview(null);
+                      void look(fresh);
                     }}
                   />
                 </Field>
@@ -254,31 +265,11 @@ type Ask = {
 };
 
 /** The file and the answer, posted together. A file is not JSON on the wire. */
-async function post<T>(url: string, file: File, ask: Ask): Promise<T> {
+function post<T>(url: string, file: File, ask: Ask): Promise<T> {
   const form = new FormData();
   form.set("file", file);
   form.set("mapping", JSON.stringify(ask));
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "x-ushabti-client": CLIENT_ID },
-    body: form,
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    let message = `Request failed (${res.status}).`;
-    try {
-      const body = (await res.json()) as { error?: string };
-      if (body.error) message = body.error;
-    } catch {
-      /* keep the default message */
-    }
-    throw new Error(message);
-  }
-  return (await res.json()) as T;
-}
-
-function said(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message ? err.message : fallback;
+  return api.upload<T>(url, form);
 }
 
 /* ------------------------------------------------------------------ */

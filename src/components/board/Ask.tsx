@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import { Fragment, useEffect, useRef } from "react";
 import type { Dispatch, KeyboardEvent, SetStateAction } from "react";
 import type { PropertyDTO } from "@/lib/types";
@@ -130,7 +131,7 @@ export function walkKeys(
       e.preventDefault();
       return setAt((n) => step(n, count, -1));
     }
-    if (e.key === "Enter" && at >= 0 && at < count) {
+    if (isEnter(e) && at >= 0 && at < count) {
       e.preventDefault();
       pick(at);
     }

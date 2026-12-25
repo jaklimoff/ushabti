@@ -155,8 +155,8 @@ export function isPrivateHost(host: string): boolean {
 /* ------------------------------------------------------------------ */
 
 /** The sentence a private host is refused with. One place says it. */
-export function privateSentence(host: string): string {
-  return `${host} is a private address, and Ushabti will not call one: a webhook must not be a way to reach inside the network the board runs in. Set ${PRIVATE_FLAG}=1 on the server if the receiver really is in there.`;
+export function privateSentence(host: string, resolved = false): string {
+  return `${host} ${resolved ? "resolves to" : "is"} a private address, and Ushabti will not call one: a webhook must not be a way to reach inside the network the board runs in. Set ${PRIVATE_FLAG}=1 on the server if the receiver really is in there.`;
 }
 
 /**

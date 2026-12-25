@@ -44,6 +44,9 @@ export default defineConfig({
           name: "browser",
           include: ["src/**/*.test.tsx"],
           setupFiles: ["src/test/setup.ts"],
+          /* Set by `.setmaat/shots.sh`: a folder for the screen at the end of
+             every test, for the loop's reviewer. Empty takes none. */
+          provide: { shots: process.env.USHABTI_SHOTS ?? "" },
           maxWorkers: 4,
           sequence: { groupOrder: 1 },
           browser: {

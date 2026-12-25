@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { HttpError, PERSONAL_REFUSAL, requireActor, requireMembership, requireUser } from "./auth";
 import { forgetChangelog } from "./changelog-shelf";
 import { publish, type BoardEvent } from "./events";
-import { isId, notAnId } from "./ids";
+import { isId, lowerId, notAnId } from "./ids";
 import {
   AGENT_ACT_WORDS,
   agentMay,
@@ -43,7 +43,7 @@ export function route<Ctx>(handler: (req: Request, ctx: Ctx) => Promise<Response
       if (crossSite(req)) return withId(fail(403, "This request came from another site."), id);
       let res: Response;
       try {
-        res = await handler(req, ctx);
+        res = await handler(req, lowerParams(ctx));
       } catch (err) {
         const line = () => ({
           id,
@@ -68,6 +68,21 @@ export function route<Ctx>(handler: (req: Request, ctx: Ctx) => Promise<Response
          Next strips it and still sends the packed bytes (vercel/next.js#101192). */
       return withId(res, id);
     }, req.headers.get("x-request-id"));
+}
+
+/**
+ * A path names a row in either case, but a value is jsonb and every reader of
+ * it compares text, so an upper-case option id found the option and then
+ * matched no task. Every id in a path is put in the one form here, before any
+ * route reads it, so no route needs to remember.
+ */
+export function lowerParams<Ctx>(ctx: Ctx): Ctx {
+  const params = (ctx as { params?: unknown } | undefined)?.params;
+  if (!params || typeof (params as Promise<unknown>).then !== "function") return ctx;
+  const lowered = (params as Promise<Record<string, unknown>>).then((all) =>
+    Object.fromEntries(Object.entries(all ?? {}).map(([k, v]) => [k, isId(v) ? lowerId(v) : v])),
+  );
+  return { ...ctx, params: lowered } as Ctx;
 }
 
 /* The handler's own Response, with the id on it. A proxied response's
@@ -121,18 +136,84 @@ export function crossSite(req: Request): boolean {
   return from.toLowerCase() !== to.toLowerCase();
 }
 
-/* Every route reads its fields off an object; a body of `null`, a number or
-   an array would throw on the first read and answer 500. */
-export async function body<T = Record<string, unknown>>(req: Request): Promise<T> {
+/** The largest JSON body a route reads. The largest field is a 20,000
+ * character text, which is at most 80 KB of UTF-8, so this leaves room. */
+export const MAX_BODY_BYTES = 1024 * 1024;
+
+const BODY_TOO_LARGE = "That request is larger than 1 MB.";
+
+/**
+ * The bytes of a body, up to `max`, refused with 413 past it.
+ *
+ * It reads the stream and stops at the cap, because `Content-Length` is a
+ * claim: a chunked body or an HTTP/2 one need not carry it, and `req.json()`
+ * would hold whatever arrives. A length that says too much is refused before
+ * anything is read.
+ */
+export async function readCapped(
+  req: Request,
+  max: number,
+  tooLarge: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const said = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(said) && said > max) throw new HttpError(413, tooLarge);
+  if (!req.body) return new Uint8Array(0);
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      throw new HttpError(413, tooLarge);
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return all;
+}
+
+async function bodyText(req: Request): Promise<string> {
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = await readCapped(req, MAX_BODY_BYTES, BODY_TOO_LARGE);
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(400, "The request body must be JSON.");
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+function asObject<T>(text: string): T {
   let parsed: unknown;
   try {
-    parsed = await req.json();
+    parsed = JSON.parse(text);
   } catch {
     throw new HttpError(400, "The request body must be JSON.");
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
     throw new HttpError(400, "The body must be a JSON object.");
   return parsed as T;
+}
+
+/* Every route reads its fields off an object; a body of `null`, a number or
+   an array would throw on the first read and answer 500. */
+export async function body<T = Record<string, unknown>>(req: Request): Promise<T> {
+  return asObject<T>(await bodyText(req));
+}
+
+/** As `body`, for a route whose body may be left out: an empty one reads as
+ * null, so the route can take its defaults. */
+export async function optionalBody<T = Record<string, unknown>>(req: Request): Promise<T | null> {
+  const text = await bodyText(req);
+  return text.trim() ? asObject<T>(text) : null;
 }
 
 export function str(
@@ -171,7 +252,8 @@ export function optionalStr(
  */
 export function readId(value: unknown, what: string): string {
   if (!isId(value)) throw new HttpError(400, notAnId(what));
-  return value;
+  /* One form, so a route that compares or stores the id needs no second. */
+  return lowerId(value);
 }
 
 /**
@@ -303,4 +385,18 @@ export async function broadcast(event: BoardEvent) {
   // Every write goes out here, so the kept public changelog is forgotten here.
   forgetChangelog(event.projectId);
   await publish(event);
+}
+
+/**
+ * The place in `siblings` of the row a move lands after: -1 for the front,
+ * which `afterId` asks for with null or nothing. An id that names none of
+ * them is refused. It used to read as the front, so a stale or mistyped id
+ * moved the row to the start of the list with nothing to say why.
+ */
+export function landedAt(siblings: { id: string }[], afterId: unknown, what: string): number {
+  if (afterId === null || afterId === undefined || afterId === "") return -1;
+  const id = typeof afterId === "string" ? lowerId(afterId) : afterId;
+  const index = siblings.findIndex((s) => s.id === id);
+  if (index < 0) throw new HttpError(400, `The ${what} it lands after is not in this list.`);
+  return index;
 }

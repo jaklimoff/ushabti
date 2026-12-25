@@ -11,6 +11,7 @@ import {
   previewContext,
   type PreviewContext,
 } from "@/lib/live-markdown";
+import { linkBubble } from "@/lib/link-bubble";
 import type { TextBox } from "./Mentions";
 
 /**
@@ -94,7 +95,7 @@ export default function LiveEditor(props: LiveEditorProps) {
             "data-testid": p.testId,
           }),
           p.placeholder ? hint(p.placeholder) : [],
-          p.line ? liveLine() : livePreview(),
+          p.line ? liveLine() : [livePreview(), linkBubble()],
           context.current.of(told(p.preview)),
           EditorView.updateListener.of((u) => {
             /* Words that came from outside were not typed here. A textarea

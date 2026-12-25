@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, describe, expect, test } from "vitest";
 import { cleanup } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
@@ -12,7 +13,6 @@ import { BoardShell } from "./BoardApp";
  */
 
 const OPTION = /^\/api\/options\/[0-9a-f-]+$/;
-const byTestId = (id: string) => page.getByTestId(id);
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 afterEach(() => cleanup());

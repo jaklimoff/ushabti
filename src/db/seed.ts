@@ -1,7 +1,8 @@
 /**
  * Creates a demo account with a filled board, so a fresh checkout has
  * something to look at. Safe to run more than once: it removes the demo
- * project first and leaves every other account alone.
+ * project first and leaves every other account alone. It refuses a database
+ * that looks real; see seed-guard.ts.
  */
 import { and, eq, inArray } from "drizzle-orm";
 import { createHash, randomBytes, scrypt as scryptCb } from "node:crypto";
@@ -26,6 +27,7 @@ import { DEFAULT_PROPERTIES, DEFAULT_VIEWS, defaultViewConfig } from "../lib/def
 import { joinProject } from "../lib/membership";
 import { rankSequence } from "../lib/rank";
 import { views } from "./schema";
+import { seedRefusal } from "./seed-guard";
 
 const scrypt = promisify(scryptCb) as (p: string, s: Buffer, l: number) => Promise<Buffer>;
 
@@ -36,7 +38,7 @@ async function hash(password: string) {
 }
 
 /**
- * A fixed token, so the example in docs/agents.md runs against a fresh
+ * A fixed token, so the worked example on the site's agent guide runs against a fresh
  * checkout with nothing to copy first. It only ever reaches the demo project.
  */
 const DEMO_TOKEN = "ush_demo_seed_token_not_for_real_use";
@@ -151,6 +153,23 @@ const SEED_TASKS: {
 ];
 
 async function main() {
+  // Before the first query, so a production process never even reads.
+  const early = seedRefusal({
+    nodeEnv: process.env.NODE_ENV,
+    argv: [],
+    accounts: [],
+    demoEmails: [],
+  });
+  if (early) return early;
+  const accounts = await db.select({ email: users.email, kind: users.kind }).from(users);
+  const refused = seedRefusal({
+    nodeEnv: process.env.NODE_ENV,
+    argv: process.argv.slice(2),
+    accounts,
+    demoEmails: PEOPLE.map((p) => p.email),
+  });
+  if (refused) return refused;
+
   const people: { id: string }[] = [];
 
   for (const person of PEOPLE) {
@@ -415,7 +434,12 @@ async function seedAgent(projectId: string, ownerId: string) {
         "drafted 3 criteria",
       ].map((text, i) => ({ runId: run.id, text, createdAt: new Date(start + i * 40_000) })),
     );
+  return null;
 }
 
-await main();
+const refused = await main();
 await pool.end();
+if (refused) {
+  process.stderr.write(`${refused}\n`);
+  process.exitCode = 1;
+}

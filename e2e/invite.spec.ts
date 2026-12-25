@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { createProject, gotoSettings, inDatabase, register, unique, type Account } from "./helpers";
+import {
+  createProject,
+  gotoSettings,
+  inDatabase,
+  register,
+  reloadSettings,
+  unique,
+  type Account,
+} from "./helpers";
 
 /**
  * An invite is a link. The email alone opens nothing, because nothing in
@@ -81,6 +89,11 @@ test.describe("Invites", () => {
     await expect(page.getByText("It works once, for 7 days.")).toBeVisible();
     const row = page.getByTestId("invite-row").filter({ hasText: email });
     await expect(row.getByText("invited")).toBeVisible();
+    // The invite wears the palette's grey, filled, with ink worked out from it.
+    const face = row.locator("[data-face]");
+    await expect(face).toHaveCSS("background-color", "rgb(139, 143, 152)");
+    await expect(face).toHaveCSS("color", "rgb(246, 248, 250)");
+    await face.screenshot({ path: testInfo.outputPath("seen-invite-face.png") });
 
     const token = link.split("/invite/")[1];
     const stored = await inDatabase(async (client) => {
@@ -112,7 +125,7 @@ test.describe("Invites", () => {
     await expect(guest.page.getByLabel("Your email")).not.toBeEditable();
     await guest.page.screenshot({ path: testInfo.outputPath("seen-invite-page.png") });
     await signUpOn(guest.page, link, null, "Guest Person");
-    await expect(guest.page.getByText(projectName)).toBeVisible();
+    await expect(guest.page.getByTestId("board-crumb")).toHaveText(projectName);
     await guest.context.close();
 
     // The owner's page follows: the invite is a member now.
@@ -157,7 +170,7 @@ test.describe("Invites", () => {
 
     const guest = await stranger(browser);
     await signUpOn(guest.page, invited.link!, null, "Admin Person");
-    await expect(guest.page.getByText(projectName)).toBeVisible();
+    await expect(guest.page.getByTestId("board-crumb")).toHaveText(projectName);
     await guest.context.close();
 
     // The owner's page follows: the invite is an admin now.
@@ -195,7 +208,7 @@ test.describe("Invites", () => {
     await squatter.context.close();
 
     // The invite is still the owner's to withdraw; nothing was spent.
-    await page.reload();
+    await reloadSettings(page);
     await expect(page.getByTestId("invite-row").filter({ hasText: email })).toBeVisible();
   });
 
@@ -228,7 +241,7 @@ test.describe("Invites", () => {
     );
     await them.page.screenshot({ path: testInfo.outputPath("seen-invite-dead.png") });
 
-    await page.reload();
+    await reloadSettings(page);
     const row = page.getByTestId("invite-row").filter({ hasText: email });
     const expired = row.getByText("Link expired", { exact: true });
     await expect(expired).toBeVisible();
@@ -245,7 +258,7 @@ test.describe("Invites", () => {
     await them.page.goto(old);
     await expect(them.page.getByTestId("invite-dead")).toBeVisible();
     await signUpOn(them.page, again.link!, null, "Late Person");
-    await expect(them.page.getByText(projectName)).toBeVisible();
+    await expect(them.page.getByTestId("board-crumb")).toHaveText(projectName);
     await them.context.close();
   });
 
@@ -271,7 +284,7 @@ test.describe("Invites", () => {
     await squatter.context.close();
     await inDatabase((client) => client.query("delete from users where email = $1", [email]));
 
-    await page.reload();
+    await reloadSettings(page);
     const row = page.getByTestId("invite-row").filter({ hasText: email });
     await expect(row.getByText("link expired")).toBeVisible();
     const again = await add(page, email);
@@ -280,7 +293,7 @@ test.describe("Invites", () => {
 
     const them = await stranger(browser);
     await signUpOn(them.page, again.link!, null, "Legacy Person");
-    await expect(them.page.getByText(projectName)).toBeVisible();
+    await expect(them.page.getByTestId("board-crumb")).toHaveText(projectName);
     await them.context.close();
   });
 
@@ -355,7 +368,7 @@ test.describe("Invites", () => {
       return rows.length;
     });
     expect(joined).toBe(0);
-    await page.reload();
+    await reloadSettings(page);
     await expect(page.getByTestId("invite-row").filter({ hasText: account.email })).toBeVisible();
   });
 
@@ -420,5 +433,80 @@ test.describe("Invites", () => {
       return rows.length;
     });
     expect(invites).toBe(0);
+  });
+
+  test("removing an admin says how many of their invites stop, and their link is dead", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { projectId } = await ownerOnPeople(page, "Removed admin");
+    await page.getByLabel("Role of the new member").click();
+    await page.getByRole("option", { name: "Admin", exact: true }).click();
+    const asAdmin = await add(page, freshEmail("admin"));
+    const admin = await stranger(browser);
+    await signUpOn(admin.page, asAdmin.link!, null, "Ada Admin");
+
+    // The admin sends an invite of their own; the owner sends one too.
+    const theirs = await admin.page.request.post(`/api/projects/${projectId}/members`, {
+      data: { email: freshEmail("theirs"), role: "admin" },
+    });
+    expect(theirs.status()).toBe(201);
+    const theirLink = ((await theirs.json()) as { link: string }).link;
+    const mine = await add(page, freshEmail("mine"));
+    await admin.context.close();
+
+    await reloadSettings(page);
+    await page.getByRole("button", { name: "Remove Ada Admin" }).click();
+    await expect(page.getByText(/^Remove Ada Admin\?/)).toHaveText(
+      "Remove Ada Admin? They lose the board; their tasks and comments stay. The invite they sent stops working.",
+    );
+    await page.screenshot({ path: testInfo.outputPath("seen-remove-invites.png") });
+    await page.getByRole("button", { name: "Yes, remove" }).click();
+    await expect(page.getByLabel("Role of Ada Admin")).toBeHidden();
+
+    const them = await stranger(browser);
+    await them.page.goto(theirLink);
+    await expect(them.page.getByTestId("invite-dead")).toContainText(DEAD);
+    await them.page.screenshot({ path: testInfo.outputPath("seen-removed-admin-link.png") });
+    // The owner's own invite still opens the project.
+    await them.page.goto(mine.link!);
+    await expect(them.page.getByTestId("invite-dead")).toHaveCount(0);
+    await expect(them.page.getByRole("button", { name: "Create an account" })).toBeVisible();
+    await them.context.close();
+  });
+
+  test("an invite sent while its sender is removed leaves no open invite", async ({
+    page,
+    browser,
+  }) => {
+    const { projectId } = await ownerOnPeople(page, "Race");
+    await page.getByLabel("Role of the new member").click();
+    await page.getByRole("option", { name: "Admin", exact: true }).click();
+    const adminEmail = freshEmail("racer");
+    const asAdmin = await add(page, adminEmail);
+    const admin = await stranger(browser);
+    await signUpOn(admin.page, asAdmin.link!, null, "Racing Admin");
+    const adminId = await inDatabase(async (client) => {
+      const { rows } = await client.query("select id from users where email = $1", [adminEmail]);
+      return rows[0].id as string;
+    });
+
+    const [sent, removed] = await Promise.all([
+      admin.page.request.post(`/api/projects/${projectId}/members`, {
+        data: { email: freshEmail("late") },
+      }),
+      page.request.delete(`/api/projects/${projectId}/members/${adminId}`),
+    ]);
+    expect(removed.status()).toBe(200);
+    expect([201, 403, 404]).toContain(sent.status());
+    const open = await inDatabase(async (client) => {
+      const { rows } = await client.query(
+        "select 1 from project_invites where project_id = $1 and invited_by = $2 and expires_at > now()",
+        [projectId, adminId],
+      );
+      return rows.length;
+    });
+    expect(open).toBe(0);
+    await admin.context.close();
   });
 });

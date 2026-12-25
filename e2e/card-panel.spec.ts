@@ -1,26 +1,22 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addListView, addTask, card, createProject, dragOnto, register, unique } from "./helpers";
+import { expect, test } from "@playwright/test";
+import {
+  addListView,
+  addTask,
+  card,
+  createProject,
+  dragOnto,
+  register,
+  settles,
+  unique,
+} from "./helpers";
 
 /*
  * The card editor in a panel on the board. One board card on the stand-in
  * task sits above it, and the board behind changes at once too.
  */
 
-/**
- * A mouse press on the Card button, in the browser's order: pointerdown, then
- * click a moment later. An open drawer lies over the button, so the press is
- * sent to the button itself, and like a press in Safari it moves no focus.
- */
-async function pressCardButton(page: Page) {
-  const button = page.getByTestId("card-button");
-  await button.dispatchEvent("pointerdown", { button: 0, isPrimary: true, pointerType: "mouse" });
-  await page.waitForTimeout(50);
-  await button.dispatchEvent("pointerup", { button: 0, isPrimary: true, pointerType: "mouse" });
-  await button.dispatchEvent("click", { button: 0 });
-}
-
-test.describe("Card panel", () => {
-  test("the Card button arranges the open view's card from the board", async ({
+test.describe("Layout drawer", () => {
+  test("the Layout button arranges the open view's card from the board", async ({
     page,
   }, testInfo) => {
     await register(page);
@@ -40,14 +36,23 @@ test.describe("Card panel", () => {
     const tools = page.locator('[data-testid="card-button"], [data-testid="sort-button"]');
     await expect(tools.first()).toHaveAttribute("data-testid", "card-button");
 
+    await expect(page.getByTestId("card-button")).toHaveText("Layout");
+    await expect(page.getByTestId("card-button")).toHaveAttribute(
+      "title",
+      `Arrange how ${boardName} is drawn`,
+    );
     await page.getByTestId("card-button").click();
     const panel = page.getByTestId("card-panel");
-    await expect(panel.getByRole("heading", { name: "Card" })).toBeVisible();
-    await expect(panel.getByText(`How a card reads on ${boardName}`)).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Layout", level: 2 })).toBeVisible();
+    await expect(panel.getByText(`How ${boardName} is drawn`)).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Card", level: 3 })).toBeVisible();
     const note = page.getByTestId("card-panel-note");
     await expect(note).toContainText(
-      `${boardName} follows the default card, with List and Rows. Your first change here gives ${boardName} a card of its own.`,
+      `Everyone on ${boardName} sees this card. It is the default one, also on List and Rows. Your first change gives ${boardName} its own.`,
     );
+    await expect(
+      panel.getByText("Drag a chip to move it. Click one to change how it reads."),
+    ).toBeVisible();
     await expect(note.getByRole("button", { name: "Change the default instead" })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("seen-card-panel.png") });
 
@@ -59,7 +64,7 @@ test.describe("Card panel", () => {
       .click();
     await expect(key).toHaveCount(0);
     await expect(note).toContainText(
-      `${boardName} has a card of its own. A change to the default does not reach it.`,
+      `Everyone on ${boardName} sees this card. It is ${boardName}'s own, so a change to the default does not reach it.`,
     );
     await page.screenshot({ path: testInfo.outputPath("seen-card-panel-own.png") });
 
@@ -82,12 +87,12 @@ test.describe("Card panel", () => {
     await note.getByRole("button", { name: "Use the default" }).click();
     await note.getByRole("button", { name: "Yes, use the default" }).click();
     await expect(key).toBeVisible();
-    await expect(note).toContainText("follows the default card");
+    await expect(note).toContainText("It is the default one");
 
     // The default can be edited from here too, and it names who draws it.
     await note.getByRole("button", { name: "Change the default instead" }).click();
     await expect(note).toContainText(
-      `This is the default card. ${boardName}, List and Rows draw it.`,
+      `Everyone on ${boardName}, List and Rows sees this card. It is the default one.`,
     );
     await expect(note.getByRole("button", { name: `Back to ${boardName}` })).toBeVisible();
 
@@ -190,23 +195,27 @@ test.describe("Card panel", () => {
     await expect(lit).toHaveAttribute("data-lit", "");
     await page.keyboard.press("Space");
     await expect(zone("body")).toHaveAttribute("data-open", "");
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- a lifted card's columns are measured after the lift, and nothing says when
     await page.waitForTimeout(150);
     await page.keyboard.press("ArrowDown");
     await expect(panel.getByTestId("card-off")).toHaveAttribute("data-over", "");
-    await page.keyboard.press("Space");
+    await settles(page, /\/card-view$/, () => page.keyboard.press("Space"));
     await expect(
       panel.getByTestId("card-off").getByRole("button", { name: "Priority, not on the card" }),
     ).toBeVisible();
     await expect(lit).toHaveCount(0);
 
     // A click opens the chip's menu, and its place redraws the card.
-    // A click just after a drop is the drop's own, so it waits that out.
-    await page.waitForTimeout(500);
-    await panel.getByRole("button", { name: "Priority, not on the card" }).click();
-    await page
-      .getByRole("dialog", { name: "Priority on the card" })
-      .getByRole("button", { name: "Put Priority in the header left" })
-      .click();
+    // A click just after a drop is the drop's own and does nothing, so it is
+    // pressed again until the menu opens.
+    const menu = page.getByRole("dialog", { name: "Priority on the card" });
+    await expect(async () => {
+      if (!(await menu.isVisible())) {
+        await panel.getByRole("button", { name: "Priority, not on the card" }).click();
+      }
+      await expect(menu).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+    await menu.getByRole("button", { name: "Put Priority in the header left" }).click();
     await expect(lit).toBeVisible();
 
     // A chip dragged along its place moves the property, as on Settings.
@@ -217,10 +226,10 @@ test.describe("Card panel", () => {
       .evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).title));
     expect(footer.indexOf("Due")).toBe(footer.indexOf("Estimate") - 1);
 
-    // The List shape redraws it too, and a row under the pointer lights its part.
+    // The Rows shape redraws it too, and a row under the pointer lights its part.
     await panel
       .getByRole("group", { name: "Arrange the card as" })
-      .getByRole("button", { name: "List", exact: true })
+      .getByRole("button", { name: "Rows", exact: true })
       .click();
     const row = panel.getByRole("button", { name: /^Priority on the card/ });
     await row.hover();
@@ -229,104 +238,5 @@ test.describe("Card panel", () => {
     await panel.getByRole("button", { name: "Take off the card" }).click();
     await expect(lit).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("seen-card-panel-list.png") });
-  });
-
-  test("a list opens its Columns, and a board its card", async ({ page }, testInfo) => {
-    await register(page);
-    await createProject(page, unique("Columns"));
-    await addTask(page, "Todo", "Has a priority");
-    await addListView(page, "Rows");
-
-    const drawer = page.getByTestId("columns-panel");
-    const heading = (name: string) =>
-      page.getByTestId("list-head-name").filter({ hasText: new RegExp(`^${name}$`, "i") });
-
-    await expect(page.getByTestId("card-button")).toContainText("Columns");
-    await page.getByTestId("card-button").click();
-    await expect(drawer.getByRole("heading", { name: "Columns" })).toBeVisible();
-    await expect(page.getByTestId("card-panel")).toHaveCount(0);
-
-    // A tick takes the column off this list, for everyone, and it stays off.
-    await expect(heading("Priority")).toBeVisible();
-    await drawer.getByRole("checkbox", { name: "Priority", exact: true }).click();
-    await expect(heading("Priority")).toHaveCount(0);
-
-    // A look is picked from its menu, and saved.
-    await drawer.getByRole("button", { name: /^Status reads as/ }).click();
-    await drawer.getByRole("menuitemradio", { name: /Filled/ }).click();
-    await expect(drawer.getByRole("button", { name: /^Status reads as/ })).toHaveAccessibleName(
-      "Status reads as Filled",
-    );
-    await page.screenshot({ path: testInfo.outputPath("seen-columns-drawer.png") });
-
-    await page.reload();
-    await expect(page.getByTestId("list-view")).toBeVisible();
-    await expect(heading("Priority")).toHaveCount(0);
-    await page.getByTestId("card-button").click();
-    await expect(drawer.getByRole("button", { name: /^Status reads as/ })).toHaveAccessibleName(
-      "Status reads as Filled",
-    );
-
-    // A press outside puts the drawer away, and on a board the same button opens the card.
-    await page.getByTestId("view-pill").filter({ hasText: "Board" }).click();
-    await expect(drawer).toHaveCount(0);
-    await expect(page.getByTestId("card-button")).toContainText("Card");
-    await page.getByTestId("card-button").click();
-    await expect(page.getByTestId("card-panel")).toBeVisible();
-  });
-
-  test("the button shuts its own drawer, and Escape puts away one thing", async ({
-    page,
-  }, testInfo) => {
-    await register(page);
-    await createProject(page, unique("Shut"));
-    await addTask(page, "Todo", "Picked behind the drawer");
-    await addTask(page, "Todo", "Renamed by the press");
-
-    // A title typed in the task panel is saved when the press opens the card.
-    const taskPanel = page.getByTestId("task-panel");
-    await expect(taskPanel).toBeVisible();
-    await page.getByTestId("task-title").fill("Renamed by the button");
-    await pressCardButton(page);
-    const panel = page.getByTestId("card-panel");
-    await expect(panel).toBeVisible();
-    await expect(taskPanel).toHaveCount(0);
-    await expect(card(page, "Renamed by the button")).toBeVisible();
-
-    // A second press shuts it, and it stays shut.
-    await pressCardButton(page);
-    await expect(panel).toHaveCount(0);
-    await page.waitForTimeout(200);
-    await expect(panel).toHaveCount(0);
-    await expect(page.getByTestId("card-button")).toHaveAttribute("aria-expanded", "false");
-
-    // With cards picked, the first Escape puts the drawer away and the second the picks.
-    await page.getByTestId("card-button").click();
-    await expect(panel).toBeVisible();
-    await card(page, "Picked behind the drawer").getByTestId("card-pick").click();
-    await card(page, "Renamed by the button").getByTestId("card-pick").click();
-    await expect(page.getByTestId("pick-count")).toContainText("2 selected");
-    await card(page, "Picked behind the drawer").focus();
-    await page.keyboard.press("Escape");
-    await expect(panel).toHaveCount(0);
-    await expect(page.getByTestId("pick-count")).toContainText("2 selected");
-    await page.screenshot({ path: testInfo.outputPath("seen-escape-keeps-picks.png") });
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("pick-bar")).toHaveCount(0);
-
-    // The title was written: it is still there after a reload.
-    await page.reload();
-    await expect(card(page, "Renamed by the button")).toBeVisible();
-
-    // On a list the Columns button shuts its own drawer the same way.
-    await addListView(page, "Rows");
-    await expect(page.getByTestId("card-button")).toContainText("Columns");
-    await page.getByTestId("card-button").click();
-    const columns = page.getByTestId("columns-panel");
-    await expect(columns).toBeVisible();
-    await pressCardButton(page);
-    await expect(columns).toHaveCount(0);
-    await page.waitForTimeout(200);
-    await expect(columns).toHaveCount(0);
   });
 });

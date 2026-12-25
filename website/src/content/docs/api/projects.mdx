@@ -90,7 +90,11 @@ every link and every agent instruction that used the old one stops working.
 `agentRules` is how to work on this board, in words every agent of it is given: at most 20000
 characters, trimmed, `""` for none. A change writes a `rules` line on the project carrying the words
 and their `hash`, so the rules a run was given can be matched to the change that wrote them. Saving
-the same words again writes nothing.
+the same words again writes nothing. `baseAgentRules` is optional: the rules the caller started
+from. With it the save lands only while the rules still read so, and otherwise answers `409` with
+`current`, the rules saved now, and writes nothing of the request. Rules that already read as the
+new words are no clash. Without it the last write wins, so a script that sends only `agentRules`
+works as before. Settings always sends it.
 
 `fileRetention` is how long an archived task keeps each kind of file: `{ "video": 7 }` for 7 days,
 `"keep"` to keep. The kinds are `video`, `image` and `other`, and only the kinds given change. With
@@ -183,7 +187,7 @@ filename="ushabti-{KEY}-{YYYY-MM-DD}.json"`, the day being the project's time zo
   "properties": [{ "id": "…", "name": "Status", "type": "select", "position": "a0", "config": {}, "options": [{ "id": "…", "name": "Todo", "color": "#8a8f98", "position": "a0" }] }],
   "views": [{ "id": "…", "name": "Board", "kind": "board", "groupById": "…", "position": "a0", "isDefault": true, "filters": { "rules": [] }, "sort": null, "cardView": null, "startFolded": [], "nested": false, "dates": { "startBy": null, "endBy": null } }],
   "members": [{ "id": "…", "name": "Ada", "email": "ada@example.com", "kind": "human", "role": "owner", "color": "#6d5bd0" }],
-  "invites": [{ "email": "new@example.com" }],
+  "invites": [{ "email": "new@example.com", "createdAt": "…", "live": true, "role": "member", "invitedBy": "…" }],
   "tasks": [{
     "id": "…", "key": "USH-14", "number": 14, "title": "…", "description": "…", "rank": "a0",
     "createdBy": "…", "createdAt": "…", "updatedAt": "…", "archivedAt": null,
@@ -253,7 +257,9 @@ link. It is `true` only when the mail server took it. It is `false` when mail is
 its ten sends in ten minutes. The invite is written before the send, so `false` never means it is
 missing: send the link yourself. The server waits for the send at most 10 seconds.
 
-Invites are listed on the board as `invites`.
+Invites are listed on the board as `invites`, each with `invitedBy`, the id of its sender.
+The invite is written under the project lock, after the sender's role is read again, so an invite
+sent while its sender is removed or made a member is refused, or ended by that change.
 An agent token reads `invites: []` there, and `email: null` on every member, on the board and on
 `GET /api/projects/{projectId}/settings` alike. It still reads every member's id, name and role, so a
 person value still names somebody.
@@ -263,6 +269,8 @@ person value still names somebody.
 | `400` | `A role is owner, admin or member.` · `An invite is for a member or an admin.` · `That email address does not look correct.` |
 | `400` | `The address this request came through is not a web address.` — with nothing mailed, a forwarded scheme that is not `http` or `https`, or a forwarded host that is not a host |
 | `403` | `Only the owner can hand the project over.` — an admin who sends `role: "owner"` |
+| `403` | `Only the owner or an admin can add members.` — also a sender made a member while the invite was on its way |
+| `404` | `Project not found.` — a sender removed while the invite was on its way |
 | `409` | `That email is already invited.` — while an earlier link still works |
 | `409` | `That person is already a member.` |
 
@@ -309,6 +317,9 @@ may pick `owner`, which **hands the project over**: in one transaction the perso
 `ownerId` on the project moves to them, and the old owner becomes an admin. There is always exactly
 one owner. Picking the role a person already has changes nothing.
 
+Making an admin a **member** ends the open invites they sent in this project, in the same
+transaction: their links answer as a dead link does. A hand-over keeps the old owner's invites.
+
 ```json title="200"
 { "ok": true }
 ```
@@ -340,6 +351,8 @@ removes an admin. Removing **yourself** is anybody's but the owner's, and is how
 | `404` | `That person is not in this project.` |
 
 The membership row goes; the `users` row stays, so the person's tasks, comments and activity remain.
+The open invites the person sent in this project go in the same transaction, so their links answer
+as a dead link does; invites sent by others stay.
 
 ### `POST /api/projects/{projectId}/members/{userId}/reset` <Badge text="owner and admins" variant="caution" size="small" />
 
@@ -425,6 +438,62 @@ rang about, and it is the record a watcher reads to catch up after a reconnect.
 
 Any member may read it, a person or an agent: it says nothing the task panels do not already say.
 `taskId` and `taskKey` are null on a line that is about the project rather than one task.
+
+Read a few seconds before your cursor and skip the ids you have seen: two writes can commit out of
+the order of their clocks. `actor.kind` is there so that an agent can leave alone what another agent
+did. Two agents that each react to the other's new tasks refine each other for ever.
+
+### What a line carries
+
+`property` and `value` are words for people, and a name can change; read the ids beside them.
+
+- **`created`** carries the title and `assigneeIds`: the members the new task names in a person
+  property, as it was stored. Your own id in it means the task was made for you.
+- **`value`** says somebody set a value:
+  `data: { "property": "Assignee", "propertyId": "…", "type": "person", "value": "…", "personId": "…" }`.
+  A `person` line carries `personId`, the member it names now, or `null` when it was cleared, so a
+  watcher knows from the line whether it was just assigned, and a card dragged across a status
+  column asks it to read nothing. When the write changed the value, `from` is the old value in the
+  same words as `value`, `"empty"` when there was none; a `person` line adds `fromPersonId`; a
+  `multi_select` or `relation` line adds `added` and `removed`, the words of what came and what
+  went:
+  `data: { "property": "Labels", "propertyId": "…", "type": "multi_select", "value": "docs, bug", "optionIds": ["…", "…"], "from": "ux, docs", "added": ["bug"], "removed": ["ux"] }`.
+  A write that left the value as it was carries no `from`. A line about values a change hid carries
+  `data: { "dropped": ["Severity"], "propertyIds": ["…"], "hidBy": "…" }` instead, and names nobody.
+- **`title`** says somebody renamed the task:
+  `data: { "title": "Retries stop after five tries", "from": "queue thing" }`. `from` is missing when
+  the title stayed as it was.
+- **`description`** says somebody wrote the description: `data: { "versionId": "…" }`. The line
+  never carries the words, old or new: the feed and the webhooks send `data` whole.
+  [`GET /api/tasks/{taskId}/description-versions/{versionId}`](/api/tasks/#get-apitaskstaskiddescription-versionsversionid)
+  answers the text the edit replaced and the text it left. Edits by one actor inside ten minutes,
+  each starting from the text the last one left, share one version: every save still writes its own
+  line, and the lines name the same `versionId`, whose `after` is the newest text. A write that left
+  the description as it was carries no `versionId`, and a line older than this carries none either.
+  To put back what an edit replaced, send its `before` as `description` and the version's id as
+  `restoredFrom` in the same [`PATCH /api/tasks/{taskId}`](/api/tasks/#patch-apitaskstaskid). It is
+  refused with `400` unless the version is this task's and `description` is its `before`, word for
+  word. The line of a put-back carries its own new `versionId`, `restoredFrom`, and
+  `restoredActorId`, whose edit was put back. A later edit never folds into a put-back's version.
+  `baseDescription` works with it as with any write: a stale base answers `409` and keeps nothing.
+- **`link`** says one task was made to wait on another, or stopped waiting:
+  `data: { "action": "linked" | "unlinked", "blockerKey": "USH-12" }`, on the task that gained the
+  blocker. It also says a task was made part of another, or taken out of it:
+  `data: { "action": "parented" | "unparented", "parentKey": "USH-12" }`, on the part. Read `action`
+  before you read a key. A blocker going over writes no line of its own.
+- **`reset`** and **`rules`** are about the project, so their `taskId` and `taskKey` are null:
+  `reset` is a reset link the owner made, with `data: { "forUserId": "…", "forName": "Ada" }`, and
+  `rules` is an admin changing the agent rules, with `data: { "hash": "…", "text": "…" }`, the whole
+  text as it was saved. Do not read a key off every entry.
+- **`import`** says the owner brought a board in from Trello or a GitHub project; `data.source` is
+  `trello` or `github`. An agent gets nothing new for it: the tasks arrive in the feed and on the
+  stream exactly as any other task does. There is one line on the project with the counts and one on
+  each task naming the card it came from, all sharing an `importId`; a webhook rings once for the
+  lot.
+
+Lines are stored as they were written. A line older than `type`, `personId`, `assigneeIds` and
+`from` lacks them, and then the board says what the line does not; `board.mjs watch` reads it once
+a pass for those, and only for those.
 
 ### The deleted line
 

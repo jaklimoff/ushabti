@@ -1,3 +1,4 @@
+import { taskOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
 import { buildColumns, NO_VALUE } from "../board";
 import { buildCard, cardItems, readCardView } from "../card-view";
@@ -35,24 +36,7 @@ const GRACE: FormerDTO = {
 };
 
 function task(id: string, who: string | null): TaskDTO {
-  return {
-    id,
-    number: 1,
-    key: `USH-${id}`,
-    title: id,
-    description: "",
-    position: id,
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    archivedAt: null,
-    values: who ? { [ASSIGNEE.id]: who } : {},
-    checklistTotal: 0,
-    checklistDone: 0,
-    commentCount: 0,
-    blockedBy: [],
-    parts: null,
-    parentId: null,
-  };
+  return taskOf({ id, position: id, values: who ? { [ASSIGNEE.id]: who } : {} });
 }
 
 const TASKS = [task("a", ADA.id), task("b", GRACE.id), task("c", null)];

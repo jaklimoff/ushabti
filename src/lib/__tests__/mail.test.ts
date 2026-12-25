@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { smtpReceiver, type SmtpReceiver } from "./smtp";
-import { inviteMail, mailConfig, mailIsOn, needsTls, resetMail, sendMail } from "@/lib/mail";
+import { inviteMail, mailConfig, needsTls, resetMail, sendMail } from "@/lib/mail";
 
 /**
  * Mail is the environment's to switch on, and a send never throws.
@@ -13,7 +13,6 @@ describe("mailConfig", () => {
   it("is off and silent with neither variable, as the board was before mail", () => {
     expect(mailConfig({})).toEqual({ on: false, why: null });
     expect(mailConfig({ SMTP_URL: " ", MAIL_FROM: "" })).toEqual({ on: false, why: null });
-    expect(mailIsOn({})).toBe(false);
   });
 
   it("stays off and says why when SMTP_URL has no MAIL_FROM", () => {
@@ -37,7 +36,6 @@ describe("mailConfig", () => {
       url: "smtp://127.0.0.1:2525",
       from: "Ushabti <board@example.com>",
     });
-    expect(mailIsOn(env)).toBe(true);
   });
 });
 
@@ -107,6 +105,25 @@ describe("sendMail", () => {
     const took = Date.now() - started;
     expect(took).toBeGreaterThanOrEqual(250);
     expect(took).toBeLessThan(3_000);
+  });
+
+  it("logs a send that never answers, and leaves no rejection unheard", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const unheard: unknown[] = [];
+    const hear = (reason: unknown) => unheard.push(reason);
+    process.on("unhandledRejection", hear);
+    try {
+      receiver = await smtpReceiver(0, { silent: true });
+      const env = { SMTP_URL: `smtp://127.0.0.1:${receiver.port}`, MAIL_FROM: "board@example.com" };
+      expect(await sendMail(letter, env, 300)).toBe(false);
+      // The send the race left behind rejects a moment later; the race
+      // itself listens to it, so nothing goes unheard.
+      await new Promise((done) => setTimeout(done, 200));
+      expect(errors.mock.calls.join(" ")).toContain("took too long");
+      expect(unheard).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", hear);
+    }
   });
 });
 

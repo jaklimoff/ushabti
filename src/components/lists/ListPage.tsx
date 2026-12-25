@@ -1,19 +1,25 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { Fragment } from "react";
 import { longAgo } from "@/lib/board";
-import { EVERY_TASK, type ListGroup } from "@/lib/lists";
+import { EVERY_TASK } from "@/lib/list-words";
+import type { ListGroup } from "@/lib/lists";
 import { ButtonPageLink } from "@/components/ui/Button";
 import { Card, EmptyState, PageHead, PageShell, TaskLine } from "@/components/ui/Layout";
 import { ProjectMark } from "@/components/ui/Marks";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import { AppBar, AppCrumb } from "@/components/ui/AppBar";
 import { useNow } from "@/components/ui/useElapsed";
+import { useRingReader } from "@/components/ui/SidebarProvider";
 import styles from "./lists.module.css";
 
 /**
  * One list, grouped by project. A row is a link to the task on its own
  * board, and nothing here edits anything: the board is where work moves.
+ *
+ * It follows its projects as Home does: a ring of the tab's stream reads the
+ * page again, and while an agent is at work it also looks on its own.
  */
 export function ListPage({
   user,
@@ -28,6 +34,11 @@ export function ListPage({
   colors?: Record<string, string>;
 }) {
   const now = useNow(false);
+  const router = useRouter();
+  useRingReader(() => router.refresh(), {
+    working: groups.some((g) => g.rows.some((row) => row.agent && !row.silent)),
+    layout: true,
+  });
   const total = groups.reduce((sum, g) => sum + g.count, 0);
   return (
     <div className={styles.page}>

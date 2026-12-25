@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { archiveOrder, narrowArchive } from "@/lib/archive";
 import { formatDate, fullTime, longAgo } from "@/lib/board";
 import { todayIn } from "@/lib/day";
@@ -13,6 +13,7 @@ import { Input, Label } from "@/components/ui/Form";
 import { Card, EmptyState, PageHead, PageShell, Section, TaskLine } from "@/components/ui/Layout";
 import { ProjectBar } from "@/components/ui/ProjectBar";
 import { useNow } from "@/components/ui/useElapsed";
+import { useStable } from "@/components/ui/useStable";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import styles from "./archive.module.css";
 
@@ -52,7 +53,7 @@ export function Archive({
 }
 
 function Screen({ deleted: first }: { deleted: DeletedTaskDTO[] }) {
-  const { data, user, undeleteTask, notify } = useBoard();
+  const { data, user, undeleteTask, restoreTask, notify } = useBoard();
   const [query, setQuery] = useState("");
   /*
    * The server's list, and then this page's own. Nothing else on the screen
@@ -73,6 +74,15 @@ function Screen({ deleted: first }: { deleted: DeletedTaskDTO[] }) {
      the minute at the fastest, and a list is no place for a ticker: forty rows
      redrawn every second is the noise a card already refused. */
   const now = useNow(false);
+
+  /* A row is handed its task and these, and nothing that moves with the rest
+     of the board: a task nobody touched stays the same object through a read,
+     so its row draws again only when it changed. */
+  const restore = useStable(async (task: ArchivedTaskDTO) => {
+    const back = await restoreTask(task.id);
+    if (back) notify(`${task.key} is back on the board.`, "info");
+    return back;
+  });
 
   async function putBack(task: DeletedTaskDTO) {
     const back = await undeleteTask(task.id);
@@ -140,7 +150,14 @@ function Screen({ deleted: first }: { deleted: DeletedTaskDTO[] }) {
                 <Label suppressHydrationWarning>{day.said}</Label>
                 <Card>
                   {day.rows.map((task) => (
-                    <ArchiveRow key={task.id} task={task} now={now} />
+                    <ArchiveRow
+                      key={task.id}
+                      task={task}
+                      now={now}
+                      projectId={data.project.id}
+                      timeZone={data.project.timeZone}
+                      onRestore={restore}
+                    />
                   ))}
                 </Card>
               </div>
@@ -215,8 +232,19 @@ function deletedCount(n: number): string {
  * is not one of the words it carries; the task's own activity log says who,
  * and the row opens it.
  */
-function ArchiveRow({ task, now }: { task: ArchivedTaskDTO; now: number }) {
-  const { data, restoreTask, notify } = useBoard();
+const ArchiveRow = memo(function ArchiveRow({
+  task,
+  now,
+  projectId,
+  timeZone,
+  onRestore,
+}: {
+  task: ArchivedTaskDTO;
+  now: number;
+  projectId: string;
+  timeZone: string;
+  onRestore: (task: ArchivedTaskDTO) => Promise<unknown>;
+}) {
   const [putting, setPutting] = useState(false);
 
   /* The key and the title open the task, exactly as a list row does, and
@@ -227,9 +255,10 @@ function ArchiveRow({ task, now }: { task: ArchivedTaskDTO; now: number }) {
   return (
     <TaskLine
       data-testid="archive-row"
+      className={styles.row}
       taskKey={task.key}
       title={task.title}
-      href={`/p/${data.project.id}?task=${task.key}`}
+      href={`/p/${projectId}?task=${task.key}`}
       meta={
         <>
           {/* Why it left, when a ship took it: the question people bring
@@ -242,10 +271,7 @@ function ArchiveRow({ task, now }: { task: ArchivedTaskDTO; now: number }) {
               Shipped in {task.shippedIn}
             </span>
           )}
-          <span
-            title={`Archived ${fullTime(task.archivedAt, data.project.timeZone)}`}
-            suppressHydrationWarning
-          >
+          <span title={`Archived ${fullTime(task.archivedAt, timeZone)}`} suppressHydrationWarning>
             {longAgo(task.archivedAt, now)}
           </span>
         </>
@@ -261,9 +287,8 @@ function ArchiveRow({ task, now }: { task: ArchivedTaskDTO; now: number }) {
                to say it was heard. A restore that fails leaves the row, and
                the button has to work again. */
             setPutting(true);
-            const back = await restoreTask(task.id);
+            await onRestore(task);
             setPutting(false);
-            if (back) notify(`${task.key} is back on the board.`, "info");
           }}
         >
           Put back
@@ -271,7 +296,7 @@ function ArchiveRow({ task, now }: { task: ArchivedTaskDTO; now: number }) {
       }
     />
   );
-}
+});
 
 /**
  * One deleted row: what it was, when it went, how long is left, and the way

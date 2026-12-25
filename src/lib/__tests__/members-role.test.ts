@@ -22,6 +22,8 @@ const fake = vi.hoisted(() => {
   };
   return {
     role: "owner",
+    /** The role read again under the lock; null reads as the one guard saw. */
+    roleNow: null as string | null,
     written,
     answer(...lists: unknown[][]) {
       selects = lists;
@@ -45,7 +47,10 @@ const fake = vi.hoisted(() => {
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => ({ db: fake.db }));
-vi.mock("@/lib/queries", () => ({ projectName: vi.fn(async () => "Launch") }));
+vi.mock("@/lib/queries", () => ({
+  projectName: vi.fn(async () => "Launch"),
+  withProjectLock: (_id: string, work: (tx: unknown) => unknown) => work(fake.db),
+}));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -63,8 +68,8 @@ const invites = await import("@/app/api/projects/[projectId]/members/route");
 const PROJECT = "7f1d2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b";
 
 async function invite(body: Record<string, unknown>, member?: Record<string, unknown>) {
-  // The member the email names already, if any.
-  fake.answer(member ? [member] : []);
+  // The sender's role under the lock, then the member the email names already, if any.
+  fake.answer([{ role: fake.roleNow ?? fake.role }], member ? [member] : []);
   const res = await invites.POST(
     new Request(`http://localhost/api/projects/${PROJECT}/members`, {
       method: "POST",
@@ -78,6 +83,7 @@ async function invite(body: Record<string, unknown>, member?: Record<string, unk
 
 beforeEach(() => {
   fake.role = "owner";
+  fake.roleNow = null;
   fake.written.length = 0;
 });
 
@@ -130,6 +136,30 @@ describe("an invite with a role", () => {
     fake.role = "member";
     const answer = await invite({ email: "new@example.com", role: "admin" });
     expect(answer.status).toBe(403);
+    expect(fake.written).toEqual([]);
+  });
+
+  it("an admin made a member before the lock is refused, and nothing is written", async () => {
+    fake.role = "admin";
+    fake.roleNow = "member";
+    const answer = await invite({ email: "new@example.com" });
+    expect(answer.status).toBe(403);
+    expect(answer.body.error).toBe("Only the owner or an admin can add members.");
+    expect(fake.written).toEqual([]);
+  });
+
+  it("an admin removed before the lock is refused, and nothing is written", async () => {
+    fake.role = "admin";
+    fake.answer([], []);
+    const res = await invites.POST(
+      new Request(`http://localhost/api/projects/${PROJECT}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "new@example.com" }),
+      }),
+      { params: Promise.resolve({ projectId: PROJECT }) },
+    );
+    expect(res.status).toBe(404);
     expect(fake.written).toEqual([]);
   });
 });

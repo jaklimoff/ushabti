@@ -24,9 +24,10 @@ async function aTaskWithFour(page: Page) {
 async function share(page: Page) {
   const bar = card(page, "Four things").first().locator("[class*='cardProgressBar']");
   const fill = bar.locator("[class*='meterFill']");
-  // the fill eases to its width, so read it once it has settled
-  await page.waitForTimeout(300);
-  const track = (await bar.boundingBox())!.width;
+  // The fill eases to its width, so a caller polls this until it settles.
+  // A bar not drawn yet reads as no share, and the poll asks again.
+  const track = (await bar.boundingBox())?.width;
+  if (!track) return Number.NaN;
   const filled = (await fill.boundingBox())?.width ?? 0;
   return filled / track;
 }
@@ -40,13 +41,13 @@ test("the checklist bar fills with the share of items ticked", async ({ page }, 
 
   await page.reload();
   await expect(card(page, "Four things").first()).toContainText("0/4");
-  expect(await share(page)).toBeCloseTo(0, 2);
+  await expect.poll(() => share(page)).toBeCloseTo(0, 2);
 
   await tick(items[0]);
   await tick(items[1]);
   await page.reload();
   await expect(card(page, "Four things").first()).toContainText("2/4");
-  expect(await share(page)).toBeCloseTo(0.5, 1);
+  await expect.poll(() => share(page)).toBeCloseTo(0.5, 1);
   await card(page, "Four things")
     .first()
     .screenshot({ path: testInfo.outputPath("seen-card-progress-half.png") });
@@ -55,5 +56,5 @@ test("the checklist bar fills with the share of items ticked", async ({ page }, 
   await tick(items[3]);
   await page.reload();
   await expect(card(page, "Four things").first()).toContainText("4/4");
-  expect(await share(page)).toBeCloseTo(1, 1);
+  await expect.poll(() => share(page)).toBeCloseTo(1, 1);
 });

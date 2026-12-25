@@ -24,24 +24,24 @@ import {
   SortableContext,
   rectSortingStrategy,
   sortableKeyboardCoordinates,
-  useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import { useBoard } from "@/components/board/store";
 import { formatDate, shippedOn } from "@/lib/board";
 import { api } from "@/lib/client";
 import { canManage } from "@/lib/roles";
-import { editedText } from "@/lib/leave";
 import { carriesDates, NOTE_MAX, optionEdit, splitShipped } from "@/lib/option-dates";
 import { CADENCE_DEFAULT, cadenceEdit, LENGTH_MAX, readCadence, type Cadence } from "@/lib/cadence";
 import { Button, IconButton, Pill } from "@/components/ui/Button";
 import { Checkbox, Input, Label, NameInput, Select, TextArea } from "@/components/ui/Form";
+import { isSteppingAway } from "@/components/ui/stepAway";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
+import { useSavedBox } from "@/components/ui/useSavedBox";
 import { Card, Foot, Note, Tag } from "@/components/ui/Layout";
 import { Chevron } from "@/components/ui/Marks";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { useDismiss } from "@/components/ui/useDismiss";
+import { useMenu } from "@/components/ui/useMenu";
 import { optionLines, OPTIONS_MAX, tooManySaid } from "@/lib/option-name";
 import { keyName } from "@/lib/filters";
 import { whenSaid } from "@/lib/when";
@@ -74,7 +74,9 @@ import { useWhenWrite } from "./useWhenWrite";
 import { RolePanel, RoleRow } from "./RolePanel";
 import { TypesGrid } from "./TypesGrid";
 import { FlagLook, OptionLook } from "./OptionLook";
+import { Grip, useGripRow } from "./Grip";
 import styles from "./settings.module.css";
+import { errorText } from "@/lib/error-text";
 
 /* Whether this browser sizes a box to its text in CSS. Asked each time
    rather than once at load, because the module also loads on the server. */
@@ -98,6 +100,10 @@ export function PropertiesPanel() {
   const [name, setName] = useState("");
   const [type, setType] = useState<PropertyType>("select");
   const [options, setOptions] = useState("");
+  /* A press while the last one is out does nothing, and an empty name says so. */
+  const [adding, setAdding] = useState(false);
+  const [unnamed, setUnnamed] = useState(false);
+  const nameBox = useRef<HTMLInputElement>(null);
   const canEdit = canManage(data.project.role);
   const sensors = useGripSensors();
   const named = name.trim() !== "";
@@ -119,13 +125,25 @@ export function PropertiesPanel() {
   }
 
   async function create() {
+    if (adding) return;
     const trimmed = name.trim();
+    if (!trimmed) {
+      setUnnamed(true);
+      return nameBox.current?.focus();
+    }
     // A list too long is refused whole, and stays in the box to be cut down.
-    if (!trimmed || tooMany) return;
+    if (tooMany) return;
     const list = hasOptions(type) ? listed : undefined;
-    setName("");
-    setOptions("");
-    await addProperty(trimmed, type, list);
+    setAdding(true);
+    try {
+      /* A refused property keeps its boxes, so the name and the pasted
+         options are there to be put right. */
+      if (!(await addProperty(trimmed, type, list))) return;
+      setName("");
+      setOptions("");
+    } finally {
+      setAdding(false);
+    }
   }
 
   return (
@@ -167,7 +185,13 @@ export function PropertiesPanel() {
             aria-label="New property name"
             value={name}
             placeholder="New property name"
-            onChange={(e) => setName(e.target.value)}
+            ref={nameBox}
+            invalid={unnamed}
+            aria-describedby={unnamed ? "new-property-unnamed" : undefined}
+            onChange={(e) => {
+              setName(e.target.value);
+              setUnnamed(false);
+            }}
           />
           <Select
             aria-label="Type of the new property"
@@ -181,6 +205,7 @@ export function PropertiesPanel() {
           <Button
             variant={named ? "primary" : "ghost"}
             disabled={tooMany}
+            busy={adding}
             onClick={() => void create()}
           >
             Add property
@@ -201,6 +226,16 @@ export function PropertiesPanel() {
               {tooManySaid(listed.length)}
             </span>
           )}
+          {unnamed && (
+            <span
+              id="new-property-unnamed"
+              className={styles.keyWarn}
+              role="alert"
+              style={{ width: "100%" }}
+            >
+              Give the property a name first.
+            </span>
+          )}
         </Foot>
       </Card>
     </>
@@ -213,39 +248,20 @@ export function PropertiesPanel() {
  */
 function BuiltinRow({ id }: { id: MovingBuiltin }) {
   const name = CARD_BUILTIN_NAME[id];
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id, transition: { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" } });
+  const { setNodeRef, isDragging, style, grip } = useGripRow(id);
   return (
     <div
       ref={setNodeRef}
       className={`${styles.propBox} ${isDragging ? styles.rowLifted : ""}`}
       data-testid="builtin-row"
-      style={{ transform: CSS.Translate.toString(transform), transition: transition ?? undefined }}
+      style={style}
     >
       <div className={`${styles.propHead} ${styles.builtinHead}`}>
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          className={styles.grip}
+        <Grip
+          {...grip}
           aria-label={`Move ${name}`}
           title="Drag to change where it sits on a card and in a list"
-          {...attributes}
-          {...listeners}
-        >
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-        </button>
+        />
         <span className={styles.builtinName}>{name}</span>
         <div className={styles.propTags}>
           <Tag title="Every task has it. It moves, and nothing else about it changes here.">
@@ -268,22 +284,18 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
   const { open: openOptions, shipped } = splitShipped(property);
   const [unfolded, setUnfolded] = useState(false);
   const optionSensors = useGripSensors();
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: property.id,
-    transition: { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+  const { setNodeRef, isDragging, style, grip } = useGripRow(property.id);
+  /* The box shows the saved name until somebody types, so a rename from
+     another tab shows at once. A blur saves, and a closed tab sends the same. */
+  const name = useSavedBox({
+    saved: property.name,
+    save: (edit) => patchProperty(property.id, { name: edit }),
+    leave: (edit) => ({
+      method: "PATCH",
+      url: `/api/properties/${property.id}`,
+      body: { name: edit },
+    }),
   });
-  const [name, setName] = useState(property.name);
-  /* The box mirrors what is saved, and the mirror goes stale when somebody
-     else changes it. Only what this tab typed may be written back. */
-  const [typed, setTyped] = useState(false);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const confirm = useConfirm();
@@ -298,14 +310,6 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
      after the ✕ of another option, would name the wrong number, so it is
      dropped. */
   const asked = useRef(0);
-
-  /* The name saves on blur, and a closed tab sends no blur. */
-  const nameEdit = typed ? editedText(name, property.name) : null;
-  useSaveOnLeave(() =>
-    nameEdit
-      ? { method: "PATCH", url: `/api/properties/${property.id}`, body: { name: nameEdit } }
-      : null,
-  );
 
   /* How much a delete costs, in the numbers the person can check. The count
      comes from the server because the cascade does not care whether a task is
@@ -381,28 +385,14 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
       id={propertyAnchor(property.id)}
       className={`${styles.propBox} ${isDragging ? styles.rowLifted : ""}`}
       data-testid="property-box"
-      style={{
-        transform: CSS.Translate.toString(transform),
-        transition: transition ?? undefined,
-      }}
+      style={style}
     >
       <div className={styles.propHead}>
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          className={styles.grip}
+        <Grip
+          {...grip}
           aria-label={`Move ${property.name}`}
           title="Drag to change the order of the fields in the task panel"
-          {...attributes}
-          {...listeners}
-        >
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-        </button>
+        />
         <div
           className={`${styles.propName} ${property.type === "checkbox" ? styles.propNameLook : ""}`}
         >
@@ -411,16 +401,9 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
           )}
           <NameInput
             aria-label={`Name of the ${property.name} property`}
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setTyped(true);
-            }}
-            onBlur={() => {
-              setTyped(false);
-              if (nameEdit) void patchProperty(property.id, { name: nameEdit });
-              else setName(property.name);
-            }}
+            value={name.value}
+            onChange={(e) => name.change(e.target.value)}
+            onBlur={name.blur}
           />
         </div>
         {/* What it is, then the role it plays. A dated select is still a
@@ -578,7 +561,8 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
                 const value = draft.trim();
                 setDraft("");
                 setAdding(false);
-                if (value) void addOption(property.id, value);
+                // A step away is no press of Enter: an option nobody added is not made.
+                if (value && !isSteppingAway()) void addOption(property.id, value);
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") (e.target as HTMLInputElement).blur();
@@ -599,10 +583,10 @@ function PropertyRow({ property, canEdit }: { property: PropertyDTO; canEdit: bo
         <DonePanel property={property} canEdit={canEdit} />
       )}
       {data.project.releaseBy === property.id && (
-        <ReleasesPanel property={property} canEdit={canEdit} />
+        <PlanPanel noun="release" property={property} canEdit={canEdit} />
       )}
       {property.type === "iteration" && data.project.sprintBy === property.id && (
-        <SprintsPanel property={property} canEdit={canEdit} />
+        <PlanPanel noun="sprint" property={property} canEdit={canEdit} />
       )}
       {data.project.typeBy === property.id && <TypesGrid type={property} canEdit={canEdit} />}
     </div>
@@ -633,7 +617,7 @@ function DonePanel({ property, canEdit }: { property: PropertyDTO; canEdit: bool
       await refresh();
       router.refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
     }
   }
 
@@ -714,23 +698,65 @@ function DonePanel({ property, canEdit }: { property: PropertyDTO; canEdit: bool
 }
 
 /*
- * The releases, said on the property that is them. Off asks first in real
+ * The releases, said on the property that is them, or the sprints, said on
+ * the iteration that is them, beside how long one is. Off asks first in real
  * numbers, because a person who reads only "turn off?" fears for the data,
  * and then clears the pointer and nothing else.
+ *
+ * The question says how many tasks keep a value, counted by the server over
+ * the whole project: Settings reads only a preview of the tasks, so a count
+ * of those names a wrong number. It is asked when the switch is pressed, as
+ * the delete row's count is. Until it arrives, or if it fails, the question
+ * names no task number: off deletes nothing, so it can be answered without
+ * one. An answer that lands after Cancel, or after a second press, is
+ * dropped.
  */
-function ReleasesPanel({ property, canEdit }: { property: PropertyDTO; canEdit: boolean }) {
+const PLAN = {
+  release: { path: "releases", said: "Ship and the changelog read it." },
+  sprint: { path: "sprints", said: "Close makes the next one." },
+} as const;
+
+function PlanPanel({
+  noun,
+  property,
+  canEdit,
+}: {
+  noun: "release" | "sprint";
+  property: PropertyDTO;
+  canEdit: boolean;
+}) {
   const { data, send, refresh, notify } = useBoard();
   const off = useConfirm();
+  const [holders, setHolders] = useState<number | null>(null);
+  const asked = useRef(0);
   const [sending, setSending] = useState(false);
+  const { path, said } = PLAN[noun];
+
+  async function ask() {
+    const mine = ++asked.current;
+    setHolders(null);
+    off.ask();
+    try {
+      const answer = await api.get<{ values: number }>(`/api/properties/${property.id}/count`);
+      if (asked.current === mine && typeof answer.values === "number") setHolders(answer.values);
+    } catch {
+      /* The question stays, with no number. */
+    }
+  }
+
+  function answered() {
+    asked.current++;
+    setHolders(null);
+  }
 
   async function turnOff() {
     if (sending) return;
     setSending(true);
     try {
-      await send.del(`/api/projects/${data.project.id}/releases`);
+      await send.del(`/api/projects/${data.project.id}/${path}`);
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not turn releases off.");
+      notify(errorText(err, `Could not turn ${path} off.`));
     } finally {
       setSending(false);
     }
@@ -739,75 +765,40 @@ function ReleasesPanel({ property, canEdit }: { property: PropertyDTO; canEdit: 
   if (canEdit && off.asking)
     return (
       <ConfirmRow
-        question={offQuestion("release", property, data.tasks, data.views)}
+        question={offQuestion(noun, property, holders, data.views)}
         confirmLabel="Yes, turn off"
-        onConfirm={() => off.confirm(() => void turnOff())}
-        onCancel={off.cancel}
+        onConfirm={() => {
+          answered();
+          off.confirm(() => void turnOff());
+        }}
+        onCancel={() => {
+          answered();
+          off.cancel();
+        }}
       />
     );
 
   return (
     <RolePanel
-      label="The releases"
-      head={`${property.name} is the releases.`}
-      onOff={canEdit ? off.ask : undefined}
+      label={`The ${path}`}
+      head={`${property.name} is the ${path}.`}
+      onOff={canEdit ? () => void ask() : undefined}
       offBusy={sending}
-      said="Ship and the changelog read it."
-    />
-  );
-}
-
-/*
- * The sprints, said on the iteration that is them, beside how long one is.
- * Off asks first, as the releases do, and clears the pointer and nothing else.
- */
-function SprintsPanel({ property, canEdit }: { property: PropertyDTO; canEdit: boolean }) {
-  const { data, send, refresh, notify } = useBoard();
-  const off = useConfirm();
-  const [sending, setSending] = useState(false);
-
-  async function turnOff() {
-    if (sending) return;
-    setSending(true);
-    try {
-      await send.del(`/api/projects/${data.project.id}/sprints`);
-      await refresh();
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not turn sprints off.");
-    } finally {
-      setSending(false);
-    }
-  }
-
-  if (canEdit && off.asking)
-    return (
-      <ConfirmRow
-        question={offQuestion("sprint", property, data.tasks, data.views)}
-        confirmLabel="Yes, turn off"
-        onConfirm={() => off.confirm(() => void turnOff())}
-        onCancel={off.cancel}
-      />
-    );
-
-  return (
-    <RolePanel
-      label="The sprints"
-      head={`${property.name} is the sprints.`}
-      onOff={canEdit ? off.ask : undefined}
-      offBusy={sending}
-      said="Close makes the next one."
+      said={said}
     >
-      <RoleRow label="Cadence">
-        <CadenceBox
-          property={property}
-          field="length"
-          saved={readCadence(property.config).length}
-          max={LENGTH_MAX}
-          label="Sprint length in days"
-          unit="days a sprint"
-          canEdit={canEdit}
-        />
-      </RoleRow>
+      {noun === "sprint" && (
+        <RoleRow label="Cadence">
+          <CadenceBox
+            property={property}
+            field="length"
+            saved={readCadence(property.config).length}
+            max={LENGTH_MAX}
+            label="Sprint length in days"
+            unit="days a sprint"
+            canEdit={canEdit}
+          />
+        </RoleRow>
+      )}
     </RolePanel>
   );
 }
@@ -826,18 +817,7 @@ function OptionChip({
   onDelete: () => void;
 }) {
   const { data } = useBoard();
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: option.id,
-    transition: { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-  });
+  const { setNodeRef, isDragging, style, grip } = useGripRow(option.id);
 
   return (
     <span
@@ -849,28 +829,14 @@ function OptionChip({
         .filter(Boolean)
         .join(" ")}
       ref={setNodeRef}
-      style={{
-        transform: CSS.Translate.toString(transform),
-        transition: transition ?? undefined,
-      }}
+      style={style}
     >
-      {/* Six dots, as on the property row: one grip reads as one gesture. */}
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        className={`${styles.grip} ${styles.optionGrip}`}
+      <Grip
+        {...grip}
+        className={styles.optionGrip}
         aria-label={`Move the option ${option.name}`}
         title="Drag to change the order of its columns and its sort"
-        {...attributes}
-        {...listeners}
-      >
-        <span />
-        <span />
-        <span />
-        <span />
-        <span />
-        <span />
-      </button>
+      />
       <OptionLook option={option} mayEdit={data.project.mayStructure} />
       <OptionName option={option} />
       {dated && <OptionPlan option={option} canEdit={canEdit} />}
@@ -888,41 +854,21 @@ function OptionChip({
   );
 }
 
-/** Keyed on the option, so a rename from somebody else does not fight the box. */
+/** The box shows the saved name until somebody types, as every Settings box does. */
 function OptionName({ option }: { option: PropertyDTO["options"][number] }) {
   const { patchOption } = useBoard();
-  const box = useRef<HTMLInputElement>(null);
-  /* Only what this tab typed may be written back. The box below is put right
-     from the saved name while nobody is in it, but a box somebody is sitting
-     in keeps whatever it held, and that is the stale one. */
-  const [typed, setTyped] = useState(false);
-
-  /* The box holds its words itself, so the leave asks the box rather than a
-     render that may be one keystroke old. */
-  useSaveOnLeave(() => {
-    const edit = typed ? editedText(box.current?.value ?? "", option.name) : null;
-    return edit
-      ? { method: "PATCH", url: `/api/options/${option.id}`, body: { name: edit } }
-      : null;
+  const name = useSavedBox({
+    saved: option.name,
+    save: (edit) => patchOption(option.id, { name: edit }),
+    leave: (edit) => ({ method: "PATCH", url: `/api/options/${option.id}`, body: { name: edit } }),
   });
-
-  useEffect(() => {
-    if (box.current && document.activeElement !== box.current) box.current.value = option.name;
-  }, [option.name]);
-
   return (
     <input
-      ref={box}
       className={styles.optionInput}
       aria-label={`Name of the option ${option.name}`}
-      defaultValue={option.name}
-      onChange={() => setTyped(true)}
-      onBlur={(e) => {
-        setTyped(false);
-        const edit = editedText(e.target.value, option.name);
-        if (edit) void patchOption(option.id, { name: edit });
-        else e.target.value = option.name;
-      }}
+      value={name.value}
+      onChange={(e) => name.change(e.target.value)}
+      onBlur={name.blur}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
     />
   );
@@ -1222,34 +1168,12 @@ function RolePick({ role }: { role: "types" | "done" }) {
   const [open, setOpen] = useState(false);
   /* A pick waits for its answer, so a second one cannot land on top of it. */
   const [sending, setSending] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const ref = useDismiss<HTMLDivElement>(close, open);
-  const menu = useRef<HTMLDivElement>(null);
+  const { trigger, menu, wrap, walk } = useMenu(open, setOpen);
   /* What the route accepts: any select or sprint property, and for Done when
      one with an option to name. */
   const choices = data.properties.filter(
     (p) => isSelect(p.type) && (role === "types" || p.options.length > 0),
   );
-
-  useEffect(() => {
-    if (open) menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-  }, [open]);
-
-  function walk(event: React.KeyboardEvent<HTMLDivElement>) {
-    const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    if (items.length === 0) return;
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const key = event.key;
-    let next: number | null = null;
-    if (key === "ArrowDown") next = (at + 1) % items.length;
-    else if (key === "ArrowUp") next = (at - 1 + items.length) % items.length;
-    else if (key === "Home") next = 0;
-    else if (key === "End") next = items.length - 1;
-    else if (key === "Tab") setOpen(false);
-    if (next === null) return;
-    event.preventDefault();
-    items[next].focus();
-  }
 
   async function pick(property: PropertyDTO) {
     if (sending) return;
@@ -1267,15 +1191,16 @@ function RolePick({ role }: { role: "types" | "done" }) {
       router.refresh();
       goToProperty(property.id);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
     } finally {
       setSending(false);
     }
   }
 
   return (
-    <div className={styles.roleAct} ref={ref}>
+    <div className={styles.roleAct} ref={wrap}>
       <Button
+        ref={trigger}
         variant="ghost"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -1291,8 +1216,7 @@ function RolePick({ role }: { role: "types" | "done" }) {
           role="menu"
           aria-label={PICK_QUESTION[role]}
           onKeyDown={(e) => {
-            /* The press that opened it takes the focus back. */
-            if (e.key === "Escape") ref.current?.querySelector("button")?.focus();
+            if (e.key === "Tab") setOpen(false);
             walk(e);
           }}
         >
@@ -1339,7 +1263,7 @@ function UseReleases() {
       await send.post(`/api/projects/${data.project.id}/releases`, {});
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not turn releases on.");
+      notify(errorText(err, "Could not turn releases on."));
     } finally {
       setSending(false);
     }
@@ -1384,7 +1308,7 @@ function UseSprints() {
       setOpen(false);
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not turn sprints on.");
+      notify(errorText(err, "Could not turn sprints on."));
     } finally {
       setSending(false);
     }
@@ -1575,21 +1499,17 @@ function WhenRow({
  */
 function ReverseNameRow({ property, mayEdit }: { property: PropertyDTO; mayEdit: boolean }) {
   const { patchProperty } = useBoard();
-  const saved = property.config.reverseName ?? "";
-  const [draft, setDraft] = useState(saved);
-  /* Only what this tab typed may be written back, as for the name. */
-  const [typed, setTyped] = useState(false);
-  const trimmed = draft.trim();
-  const edit = typed && trimmed !== saved ? trimmed : null;
-  useSaveOnLeave(() =>
-    edit === null
-      ? null
-      : {
-          method: "PATCH",
-          url: `/api/properties/${property.id}`,
-          body: { reverseName: edit || null },
-        },
-  );
+  const reverse = useSavedBox({
+    saved: property.config.reverseName ?? "",
+    /* Empty is an answer here: it takes the reverse name off. */
+    editOf: (draft, saved) => (draft.trim() !== saved ? draft.trim() : null),
+    save: (edit) => patchProperty(property.id, { reverseName: edit || null }),
+    leave: (edit) => ({
+      method: "PATCH",
+      url: `/api/properties/${property.id}`,
+      body: { reverseName: edit || null },
+    }),
+  });
   return (
     <div className={styles.cadence}>
       <label className={styles.cadenceBox}>
@@ -1599,17 +1519,10 @@ function ReverseNameRow({ property, mayEdit }: { property: PropertyDTO; mayEdit:
           className={styles.reverseInput}
           maxLength={40}
           placeholder={property.name}
-          value={typed ? draft : saved}
+          value={reverse.value}
           disabled={!mayEdit}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setTyped(true);
-          }}
-          onBlur={() => {
-            setTyped(false);
-            if (edit !== null) void patchProperty(property.id, { reverseName: edit || null });
-            setDraft(edit ?? saved);
-          }}
+          onChange={(e) => reverse.change(e.target.value)}
+          onBlur={reverse.blur}
         />
       </label>
     </div>
@@ -1656,36 +1569,29 @@ function CadenceBox({
   canEdit: boolean;
 }) {
   const { patchProperty } = useBoard();
-  const [draft, setDraft] = useState(String(saved));
-  /* Only what this tab typed may be written back, as for the name. */
-  const [typed, setTyped] = useState(false);
-  const edit = typed ? cadenceEdit(draft, saved, max) : null;
-  useSaveOnLeave(() =>
-    edit === null
-      ? null
-      : {
-          method: "PATCH",
-          url: `/api/properties/${property.id}`,
-          body: { cadence: { [field]: edit } },
-        },
-  );
+  const box = useSavedBox({
+    saved: String(saved),
+    editOf: (draft) => {
+      const edit = cadenceEdit(draft, saved, max);
+      return edit === null ? null : String(edit);
+    },
+    save: (edit) => patchProperty(property.id, { cadence: { [field]: Number(edit) } }),
+    leave: (edit) => ({
+      method: "PATCH",
+      url: `/api/properties/${property.id}`,
+      body: { cadence: { [field]: Number(edit) } },
+    }),
+  });
   return (
     <label className={styles.cadenceBox}>
       <Input
         aria-label={`${label} of ${property.name}`}
         inputMode="numeric"
         className={styles.cadenceInput}
-        value={typed ? draft : String(saved)}
+        value={box.value}
         disabled={!canEdit}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          setTyped(true);
-        }}
-        onBlur={() => {
-          setTyped(false);
-          if (edit !== null) void patchProperty(property.id, { cadence: { [field]: edit } });
-          setDraft(String(edit ?? saved));
-        }}
+        onChange={(e) => box.change(e.target.value)}
+        onBlur={box.blur}
       />
       {unit}
     </label>

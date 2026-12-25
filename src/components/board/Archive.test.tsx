@@ -1,6 +1,7 @@
+import { byTestId, gone, says } from "@/test/locate";
 import { useEffect, useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page, type Locator } from "vitest/browser";
+import { page } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 import { Archive } from "@/components/archive/Archive";
 import type { BoardData, TaskDTO } from "@/lib/types";
@@ -29,7 +30,6 @@ const COLUMN_ARCHIVE = /^\/api\/projects\/[0-9a-f-]+\/archive$/;
 const VALUE = /^\/api\/tasks\/[0-9a-f-]+\/values\/[0-9a-f-]+$/;
 const COMMENTS = /^\/api\/tasks\/[0-9a-f-]+\/comments$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const column = (name: string) =>
   byTestId("column").filter({
@@ -40,14 +40,7 @@ afterEach(async () => {
   await page.viewport(1440, 900);
 });
 
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
-
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
 
 /** The Priority row of the open panel. A locator made from an element is made
     from what it draws now, so it is asked for afresh each time. */

@@ -1,0 +1,3 @@
+CREATE INDEX "agent_runs_open_project_idx" ON "agent_runs" USING btree ("project_id") WHERE "agent_runs"."ended_at" is null;--> statement-breakpoint
+CREATE INDEX "agent_runs_lost_project_idx" ON "agent_runs" USING btree ("project_id") WHERE "agent_runs"."status" = 'lost';--> statement-breakpoint
+CREATE INDEX "attachments_unready_idx" ON "attachments" USING btree ("project_id","created_at") WHERE "attachments"."ready_at" is null;

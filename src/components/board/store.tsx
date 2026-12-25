@@ -20,7 +20,7 @@ import {
   mainBoardGroupById,
   readCardView,
   taskKeys,
-  sameKeys,
+  keepKeys,
   type TaskKeys,
   type TaskName,
 } from "@/lib/card-view";
@@ -39,13 +39,16 @@ import {
   waitingTasks,
 } from "@/lib/filters";
 import {
-  editorsOf,
   expirePresence,
   LISTEN_TOUCH_MS,
   mergePresence,
-  peopleOn,
   type PresenceSaid,
   type Room,
+  sameSeats,
+  type Seat,
+  seatsOn,
+  whoSits,
+  withoutLease,
 } from "@/lib/presence";
 import { batchesSaid, changed, inBatches, type Change } from "@/lib/bulk";
 import { rankBetween } from "@/lib/rank";
@@ -53,6 +56,8 @@ import { backoff, keepOpen } from "@/lib/reopen";
 import { loginFor } from "@/lib/next-path";
 import { oneRead } from "@/lib/one-read";
 import { trackWrites } from "@/lib/writes";
+import { listTree } from "@/lib/list-tree";
+import { openPartsOf, subscribeFolded } from "@/lib/fold";
 import { shareEqual } from "@/lib/share";
 import { boardReader, REMOTE_CHANGE, type RemoteChange } from "@/lib/board-live";
 import type {
@@ -64,6 +69,7 @@ import type {
   CardView,
   ColumnWidths,
   FilterRule,
+  MemberDTO,
   PropertyDTO,
   PropertyType,
   RunControl,
@@ -81,13 +87,17 @@ import type { OptionIcon } from "@/lib/option-icons";
 import type { ShipDone, ShipRest } from "@/lib/ship";
 import { personOf } from "@/lib/people";
 import { landedAfter } from "@/lib/landed";
+import { BOARD_WIDTH_DEFAULT, boardWidthOf } from "@/lib/board-width";
 import { planMove, rowOrder, type MovePlan, type Ranked, type RowRanks } from "@/lib/row-order";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import { Toasts, useToasts, type Notify, type Toast } from "@/components/ui/Toasts";
 import { useLendStream } from "@/components/ui/SidebarProvider";
+import { errorText } from "@/lib/error-text";
 
 /** One object for every view with no widths, so a memo keyed on it holds. */
 const NO_WIDTHS: ColumnWidths = {};
+const NO_OPEN_PARTS: string[] = [];
+const noneOpenParts = () => NO_OPEN_PARTS;
 
 /** A write sent through the one rule of `trackWrites`. */
 export type Send = {
@@ -147,6 +157,15 @@ type Store = {
   lensWidths: ColumnWidths;
   /** Writes the widths of my columns on this view, in my lens. */
   setWidths: (widths: ColumnWidths) => Promise<void>;
+  /**
+   * How wide this board's columns are drawn for me: the slider's while it is
+   * held, and my lens's otherwise. Only I see it.
+   */
+  boardWidth: number;
+  /** Draws the columns at a width while the slider moves, and writes nothing. */
+  drawBoardWidth: (width: number) => void;
+  /** Writes how wide I draw this board's columns, in my lens. */
+  setBoardWidth: (width: number) => Promise<void>;
   /** Writes the order of the view, for everybody. */
   setViewSort: (sort: ViewSort | null) => Promise<void>;
   /** Every row of the card this view draws, in order, with its property. */
@@ -205,7 +224,6 @@ type Store = {
     afterId?: string | null;
     atTop?: boolean;
   }) => Promise<TaskDTO | null>;
-  patchTask: (taskId: string, patch: { title?: string; description?: string }) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
   /** Takes a task off every board and list. Everything on it stays. */
   archiveTask: (taskId: string) => Promise<void>;
@@ -287,6 +305,8 @@ type Store = {
   pickTo: (taskId: string, columnTaskIds: string[], openTaskId: string | null) => void;
   /** Nothing is picked. Escape, the ✕ and a change of view all end here. */
   clearPicks: () => void;
+  /** These tasks are no longer picked, as when their parent folds them away. */
+  unpick: (taskIds: string[]) => void;
   /** Sets one property on every picked task, in one call. */
   /** With a change, `value` is the one option a multi-select gains or loses. */
   setPickedValue: (propertyId: string, value: TaskValue, change?: Change) => Promise<void>;
@@ -359,7 +379,8 @@ type Store = {
    */
   moveOption: (optionId: string, overId: string) => Promise<void>;
   deleteOption: (optionId: string) => Promise<void>;
-  addProperty: (name: string, type: PropertyType, options?: string[]) => Promise<void>;
+  /** True once the property is made; false when it was refused. */
+  addProperty: (name: string, type: PropertyType, options?: string[]) => Promise<boolean>;
   patchProperty: (propertyId: string, patch: PropertyPatch) => Promise<void>;
   /**
    * Puts one row of the order — a property, or a part a task has of its own —
@@ -370,6 +391,30 @@ type Store = {
   moveRow: (id: string, overId: string) => Promise<void>;
   deleteProperty: (propertyId: string) => Promise<void>;
 };
+
+/** A Save for everyone that was pressed, and what it moves to the view. */
+type Promote = { id: string; rules: FilterRule[]; sort: ViewSort | null; moved: boolean };
+
+/* A rule is the same rule when it reads the same: the lens is put whole, so a
+   rule made before the press arrives as a copy as often as the object. */
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A lens with the rules and the order that promotes which went through moved. */
+function withoutMoved(
+  promotes: Promote[],
+  rules: FilterRule[],
+  sort: ViewSort | null,
+): { rules: FilterRule[]; sort: ViewSort | null } {
+  let left = { rules, sort };
+  for (const p of promotes) {
+    if (!p.moved) continue;
+    left = {
+      rules: left.rules.filter((rule) => !p.rules.some((m) => sameJson(m, rule))),
+      sort: p.sort && sameJson(p.sort, left.sort) ? null : left.sort,
+    };
+  }
+  return left;
+}
 
 /** The parts of a task patch that an archived task still carries. */
 function archivedPart(patch: Partial<TaskDTO>): Partial<ArchivedTaskDTO> {
@@ -395,6 +440,8 @@ const ACTION_KEYS = [
   "promoteLens",
   "setSort",
   "setWidths",
+  "drawBoardWidth",
+  "setBoardWidth",
   "setViewSort",
   "setCardView",
   "resetCardView",
@@ -404,7 +451,6 @@ const ACTION_KEYS = [
   "refresh",
   "wrote",
   "createTask",
-  "patchTask",
   "deleteTask",
   "archiveTask",
   "restoreTask",
@@ -418,6 +464,7 @@ const ACTION_KEYS = [
   "togglePick",
   "pickTo",
   "clearPicks",
+  "unpick",
   "setPickedValue",
   "archivePicked",
   "syncTaskCounts",
@@ -455,6 +502,7 @@ const ToastsContext = createContext<Toast[]>([]);
  */
 export type CardLook = {
   items: CardItem[];
+  /** With `listeningAt` always null: the lease is read from the board's own members. */
   members: BoardData["members"];
   former: BoardData["former"];
   timeZone: string;
@@ -576,7 +624,21 @@ function makePresence(projectId: string): Presence {
  */
 export function usePresence(taskId: string) {
   const { presence, data, user } = useBoard();
-  const room = useSyncExternalStore(presence.watch, presence.room, emptyRoom);
+  /* Every tab in the project says where it is every 25 seconds, and the room
+     is new each time. The panel reads only the seats on its own task, and
+     the same seats while nobody on it moved, so a tab on another task, or
+     one saying again where it already is, draws nothing here. */
+  const last = useRef<{ taskId: string; meId: string; seats: Seat[] } | null>(null);
+  const seatsNow = useCallback(() => {
+    const seats = seatsOn(presence.room(), taskId, user.id);
+    const was = last.current;
+    if (was && was.taskId === taskId && was.meId === user.id && sameSeats(was.seats, seats)) {
+      return was.seats;
+    }
+    last.current = { taskId, meId: user.id, seats };
+    return seats;
+  }, [presence, taskId, user.id]);
+  const seats = useSyncExternalStore(presence.watch, seatsNow, noSeatsNow);
   /* A field that closes as the panel closes says so after the panel said
      goodbye, and would open the task again on every other screen. */
   const open = useRef<string | null>(null);
@@ -592,10 +654,10 @@ export function usePresence(taskId: string) {
 
   const faces = useMemo(
     () =>
-      peopleOn(room, taskId, user.id)
+      whoSits(seats)
         .map((id) => personOf(id, data.members, data.former))
         .filter((m) => m !== null),
-    [data.members, data.former, room, taskId, user.id],
+    [data.members, data.former, seats],
   );
   const inField = useCallback(
     (field: string | null) => {
@@ -606,16 +668,16 @@ export function usePresence(taskId: string) {
   /** Who else is typing in one field of this task, as their names. */
   const editing = useCallback(
     (field: string) =>
-      editorsOf(room, taskId, field, user.id)
+      whoSits(seats, field)
         .map((id) => personOf(id, data.members, data.former)?.name)
         .filter((name) => name !== undefined),
-    [data.members, data.former, room, taskId, user.id],
+    [data.members, data.former, seats],
   );
   return { faces, inField, editing };
 }
 
-const noRoom: Room = {};
-const emptyRoom = () => noRoom;
+const noSeats: Seat[] = [];
+const noSeatsNow = () => noSeats;
 
 /** The actions only. A component that reads this draws again for nothing the board does. */
 export function useBoardActions(): BoardActions {
@@ -996,6 +1058,12 @@ export function BoardProvider({
   const viewSort = view?.sort ?? null;
   const lensSort = view?.lensSort ?? null;
   const lensWidths = view?.lensWidths ?? NO_WIDTHS;
+  /* The slider's width, for the view it was moved on, until it is let go. */
+  const [widthDraft, setWidthDraft] = useState<{ viewId: string; width: number } | null>(null);
+  const boardWidth =
+    widthDraft && widthDraft.viewId === view?.id
+      ? widthDraft.width
+      : (view?.lensBoardWidth ?? BOARD_WIDTH_DEFAULT);
   /* Mine wins while it exists, exactly as the lens is the last word on what
      this screen shows. */
   const sort = lensSort ?? viewSort;
@@ -1033,16 +1101,17 @@ export function BoardProvider({
     [cardView, data.properties, data.rowRanks],
   );
   /* Every chip of every card reads this, so it stays the same Map until a
-     key itself changes: a value written on one task is no reason to draw
+     key itself changes or a Tasks value names a task it lacks or no longer
+     has: a value written on one task, or a task made, is no reason to draw
      the other cards again. */
   const keysRef = useRef<TaskKeys | null>(null);
   const keys = useMemo(() => {
     const next = taskKeys(data.tasks, data.archived);
     const last = keysRef.current;
-    if (last && sameKeys(last, next)) return last;
+    if (last && keepKeys(last, next, data.tasks, data.properties)) return last;
     keysRef.current = next;
     return next;
-  }, [data.tasks, data.archived]);
+  }, [data.tasks, data.archived, data.properties]);
 
   const names = useMemo(() => {
     const map = new Map<string, TaskName>();
@@ -1086,6 +1155,28 @@ export function BoardProvider({
     [data.project.timeZone, data.properties, data.tasks, data.today, filters, user.id, waiting],
   );
 
+  /* A list that shows parts draws the parts of an open parent whether they
+     pass or not, so what it draws is `listTree`'s answer and not the filter's.
+     The order does not matter here, only which rows there are. */
+  const nestedId = view?.kind === "list" && view.nested ? view.id : "";
+  const openedParts = useSyncExternalStore(
+    subscribeFolded,
+    () => openPartsOf(nestedId),
+    noneOpenParts,
+  );
+  const drawnTasks = useMemo(
+    () =>
+      nestedId
+        ? listTree({
+            tasks: data.tasks,
+            passing: visibleTasks,
+            order: (tasks) => tasks,
+            open: new Set(openedParts),
+          }).map((row) => row.task)
+        : visibleTasks,
+    [nestedId, data.tasks, visibleTasks, openedParts],
+  );
+
   /*
    * Only what the view draws. Everything that counts the picks, writes them or
    * says how many there are reads this one answer, so the bar, the border on
@@ -1094,9 +1185,9 @@ export function BoardProvider({
    */
   const pickedHere = useMemo(() => {
     if (pickedRaw.length === 0) return pickedRaw;
-    const drawn = new Set(visibleTasks.map((t) => t.id));
+    const drawn = new Set(drawnTasks.map((t) => t.id));
     return pickedRaw.filter((id) => drawn.has(id));
-  }, [pickedRaw, visibleTasks]);
+  }, [pickedRaw, drawnTasks]);
 
   const pickedSet = useMemo(() => new Set(pickedHere), [pickedHere]);
   const isPicked = useCallback<Store["isPicked"]>((taskId) => pickedSet.has(taskId), [pickedSet]);
@@ -1131,6 +1222,15 @@ export function BoardProvider({
   const clearPicks = useCallback<Store["clearPicks"]>(() => {
     anchor.current = null;
     setPickedRaw([]);
+  }, []);
+
+  const unpick = useCallback<Store["unpick"]>((taskIds) => {
+    if (taskIds.length === 0) return;
+    const gone = new Set(taskIds);
+    if (anchor.current && gone.has(anchor.current)) anchor.current = null;
+    setPickedRaw((current) =>
+      current.some((id) => gone.has(id)) ? current.filter((id) => !gone.has(id)) : current,
+    );
   }, []);
 
   const runsByTask = useMemo(() => {
@@ -1181,7 +1281,7 @@ export function BoardProvider({
         await work();
         return true;
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The change did not save.");
+        notify(errorText(err, "The change did not save."));
         await refresh();
         return false;
       }
@@ -1270,21 +1370,11 @@ export function BoardProvider({
         setData((current) => ({ ...current, tasks: [...current.tasks, complete] }));
         return complete;
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The task did not save.");
+        notify(errorText(err, "The task did not save."));
         return null;
       }
     },
     [notify, projectId, tracked],
-  );
-
-  const patchTask = useCallback<Store["patchTask"]>(
-    async (taskId, patch) => {
-      patchLocalTask(taskId, patch);
-      await guarded(async () => {
-        await tracked.patch(`/api/tasks/${taskId}`, patch);
-      });
-    },
-    [guarded, patchLocalTask, tracked],
   );
 
   /*
@@ -1338,7 +1428,7 @@ export function BoardProvider({
         /* A deleted task is on no board, so it blocks nothing any more. */
         if (holdsUp) await refresh();
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The change did not save.");
+        notify(errorText(err, "The change did not save."));
         await refresh();
       }
     },
@@ -1414,7 +1504,7 @@ export function BoardProvider({
         await refresh();
         return res.archived;
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The column did not archive.");
+        notify(errorText(err, "The column did not archive."));
         await refresh();
         return 0;
       }
@@ -1432,7 +1522,7 @@ export function BoardProvider({
         await refresh();
         return res;
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The column did not ship.");
+        notify(errorText(err, "The column did not ship."));
         await refresh();
         return null;
       }
@@ -1639,7 +1729,7 @@ export function BoardProvider({
         heard = true;
         await refresh();
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The agent did not hear that.");
+        notify(errorText(err, "The agent did not hear that."));
       }
       return heard;
     },
@@ -1676,7 +1766,7 @@ export function BoardProvider({
         setData((current) => ({ ...current, views: [...current.views, created] }));
         setViewId(created.id);
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The view did not save.");
+        notify(errorText(err, "The view did not save."));
       }
     },
     [notify, projectId, setViewId, tracked],
@@ -1720,37 +1810,62 @@ export function BoardProvider({
    * changes one screen, so no other browser is told. The board still redraws
    * here at once, because the view it belongs to is carrying it.
    *
-   * The route puts the whole lens, so my rules, my order and my widths
-   * always go together: a write that left one out would take it away.
+   * The route puts the whole lens, so my rules, my order, my widths and my
+   * board width always go together: a write that left one out would take it
+   * away.
    */
+  const lensLine = useRef<Promise<unknown>>(Promise.resolve());
+  /* The promotes pressed and not yet answered. A lens write made while one is
+     out was made from a screen that still showed the rules it moves, so it
+     leaves those out once the promote has gone through. */
+  const promotes = useRef<Promote[]>([]);
   const putLens = useCallback(
     async (
       id: string,
       rules: FilterRule[],
       lensSort: ViewSort | null,
       lensWidths: ColumnWidths,
+      lensBoardWidth: number,
     ) => {
+      const behind = promotes.current.filter((p) => p.id === id);
       setData((current) => ({
         ...current,
         views: current.views.map((v) =>
-          v.id === id ? { ...v, lens: { rules }, lensSort, lensWidths } : v,
+          v.id === id ? { ...v, lens: { rules }, lensSort, lensWidths, lensBoardWidth } : v,
         ),
       }));
-      await guarded(async () => {
-        await tracked.put(`/api/views/${id}/lens`, {
-          filters: { rules },
-          sort: lensSort,
-          widths: lensWidths,
-        });
-      });
+      /* One at a time, in the order they were made. A slider walked with the
+         arrows puts a lens a key, and two puts in flight can land the wrong
+         way round and keep a width the screen has already left. */
+      /* The write is out from the moment it is drawn, not from when its turn
+         comes: a read that lands while it waits in the line, as the one a
+         promote asks for does, would draw the lens without it. */
+      const done = writes.begin();
+      const turn = lensLine.current.then(() =>
+        guarded(async () => {
+          const left = withoutMoved(behind, rules, lensSort);
+          await tracked.put(`/api/views/${id}/lens`, {
+            filters: { rules: left.rules },
+            sort: left.sort,
+            widths: lensWidths,
+            board: { width: lensBoardWidth },
+          });
+        }),
+      );
+      lensLine.current = turn.catch(() => undefined);
+      try {
+        await turn;
+      } finally {
+        done();
+      }
     },
-    [guarded, tracked],
+    [guarded, tracked, writes],
   );
 
   const setLens = useCallback<Store["setLens"]>(
     async (rules) => {
       if (!view) return;
-      await putLens(view.id, rules, view.lensSort, view.lensWidths);
+      await putLens(view.id, rules, view.lensSort, view.lensWidths, view.lensBoardWidth);
     },
     [putLens, view],
   );
@@ -1775,28 +1890,58 @@ export function BoardProvider({
     const clash = clashOf(view.filters, view.lens, data.properties);
     if (clash) return notify(clashSaid(clash));
 
-    await guarded(async () => {
-      await tracked.post(`/api/views/${id}/lens/promote`);
-      /* The board comes back from the server rather than being worked out
-         here. The joining is the same, but a set made before the write would
-         be written over a board that arrived while the write was in flight.
-         Nothing flashes, because this write already waited for its answer. */
-      await refresh();
-    });
+    /* It takes its place on the lens line, so it goes out after every lens
+       write made before it, and the route moves the rules this screen shows
+       rather than the ones that had reached the server. */
+    const promote: Promote = { id, rules: view.lens.rules, sort: view.lensSort, moved: false };
+    promotes.current = [...promotes.current, promote];
+    const turn = lensLine.current.then(() =>
+      guarded(async () => {
+        await tracked.post(`/api/views/${id}/lens/promote`);
+        promote.moved = true;
+        /* What the route just did, said here as well, from the board as it is
+           now: a lens write made after this press reads the view it draws,
+           and a view that still held the moved rules in its lens would put
+           them back. The board then comes back from the server, which says
+           it again. Nothing flashes, because this write waited for its
+           answer. */
+        setData((current) => ({
+          ...current,
+          views: current.views.map((v) => {
+            if (v.id !== id) return v;
+            const left = withoutMoved([promote], v.lens.rules, v.lensSort);
+            return {
+              ...v,
+              filters: mergeFilters(v.filters, { rules: promote.rules }),
+              sort: promote.sort ?? v.sort,
+              lens: { rules: left.rules },
+              lensSort: left.sort,
+            };
+          }),
+        }));
+        await refresh();
+      }),
+    );
+    lensLine.current = turn.catch(() => undefined);
+    try {
+      await turn;
+    } finally {
+      promotes.current = promotes.current.filter((p) => p !== promote);
+    }
   }, [data.properties, guarded, notify, refresh, tracked, view]);
 
-  /* Clear takes away what narrows and orders the screen. The widths stay:
-     they hide nothing, and nobody pressing Clear on a filter meant to lose
+  /* Clear takes away what narrows and orders the screen. The widths, of a
+     list's columns and of a board's, stay: they hide nothing, and nobody pressing Clear on a filter meant to lose
      the columns they dragged. */
   const clearLens = useCallback<Store["clearLens"]>(async () => {
     if (!view) return;
-    await putLens(view.id, [], null, view.lensWidths);
+    await putLens(view.id, [], null, view.lensWidths, view.lensBoardWidth);
   }, [putLens, view]);
 
   const setSort = useCallback<Store["setSort"]>(
     async (next) => {
       if (!view) return;
-      await putLens(view.id, view.lens.rules, next, view.lensWidths);
+      await putLens(view.id, view.lens.rules, next, view.lensWidths, view.lensBoardWidth);
     },
     [putLens, view],
   );
@@ -1804,7 +1949,26 @@ export function BoardProvider({
   const setWidths = useCallback<Store["setWidths"]>(
     async (next) => {
       if (!view) return;
-      await putLens(view.id, view.lens.rules, view.lensSort, next);
+      await putLens(view.id, view.lens.rules, view.lensSort, next, view.lensBoardWidth);
+    },
+    [putLens, view],
+  );
+
+  const drawBoardWidth = useCallback<Store["drawBoardWidth"]>(
+    (width) => {
+      if (!view) return;
+      setWidthDraft({ viewId: view.id, width: boardWidthOf(width) });
+    },
+    [view],
+  );
+
+  const setBoardWidth = useCallback<Store["setBoardWidth"]>(
+    async (width) => {
+      if (!view) return;
+      setWidthDraft(null);
+      const next = boardWidthOf(width);
+      if (next === view.lensBoardWidth) return;
+      await putLens(view.id, view.lens.rules, view.lensSort, view.lensWidths, next);
     },
     [putLens, view],
   );
@@ -1924,7 +2088,7 @@ export function BoardProvider({
         }));
         return option.id;
       } catch (err) {
-        notify(err instanceof Error ? err.message : "The option did not save.");
+        notify(errorText(err, "The option did not save."));
         return null;
       }
     },
@@ -1982,12 +2146,11 @@ export function BoardProvider({
   );
 
   const addProperty = useCallback<Store["addProperty"]>(
-    async (name, type, options) => {
-      await guarded(async () => {
+    (name, type, options) =>
+      guarded(async () => {
         await tracked.post(`/api/projects/${projectId}/properties`, { name, type, options });
         await refresh();
-      });
-    },
+      }),
     [guarded, projectId, refresh, tracked],
   );
 
@@ -2076,6 +2239,8 @@ export function BoardProvider({
     promoteLens,
     setSort,
     setWidths,
+    drawBoardWidth,
+    setBoardWidth,
     setViewSort,
     setCardView,
     resetCardView,
@@ -2086,7 +2251,6 @@ export function BoardProvider({
     wrote,
     send: tracked,
     createTask,
-    patchTask,
     deleteTask,
     archiveTask,
     restoreTask,
@@ -2100,6 +2264,7 @@ export function BoardProvider({
     togglePick,
     pickTo,
     clearPicks,
+    unpick,
     setPickedValue,
     archivePicked,
     syncTaskCounts,
@@ -2140,6 +2305,7 @@ export function BoardProvider({
       viewSort,
       lensSort,
       lensWidths,
+      boardWidth,
       cardItems: items,
       cardItemsOf,
       keys,
@@ -2164,6 +2330,7 @@ export function BoardProvider({
       viewSort,
       lensSort,
       lensWidths,
+      boardWidth,
       items,
       cardItemsOf,
       keys,
@@ -2178,14 +2345,20 @@ export function BoardProvider({
   );
 
   const picking = pickedHere.length > 0;
+  /* Without the lease, which moves every ping and no card draws. */
+  const leaseless = useRef<MemberDTO[] | null>(null);
+  const members = useMemo(() => {
+    leaseless.current = withoutLease(leaseless.current, data.members);
+    return leaseless.current;
+  }, [data.members]);
   const people = useMemo<MentionPeople>(
-    () => ({ members: data.members, former: data.former, me: user.id }),
-    [data.members, data.former, user.id],
+    () => ({ members, former: data.former, me: user.id }),
+    [members, data.former, user.id],
   );
   const look = useMemo<CardLook>(
     () => ({
       items,
-      members: data.members,
+      members,
       former: data.former,
       timeZone: data.project.timeZone,
       today: data.today,
@@ -2193,7 +2366,7 @@ export function BoardProvider({
       picking,
       people,
     }),
-    [items, data.members, data.former, data.project.timeZone, data.today, keys, picking, people],
+    [items, members, data.former, data.project.timeZone, data.today, keys, picking, people],
   );
 
   return (

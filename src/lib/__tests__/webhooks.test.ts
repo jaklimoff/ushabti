@@ -23,6 +23,7 @@ const fake = vi.hoisted(() => {
     where: () => Builder;
     orderBy: () => Builder;
     limit: () => Builder;
+    for: () => Builder;
     set: (values: Values) => Builder;
     returning: () => Builder;
     values: (values: Values | Values[]) => Builder;
@@ -43,22 +44,28 @@ const fake = vi.hoisted(() => {
     return answer ?? [];
   };
 
-  const builder = (note?: (values: Values[]) => void): Builder => {
-    let table: unknown = null;
+  /* An update answers only when it returns rows: the claim does, and its
+     rows are the due deliveries, read off the table it updates. */
+  const builder = (note?: (values: Values[]) => void, updating?: unknown): Builder => {
+    let table: unknown = updating === undefined ? null : undefined;
     const node: Builder = {
       from: (t) => {
-        table = t;
+        if (updating === undefined) table = t;
         return node;
       },
       innerJoin: () => node,
       where: () => node,
       orderBy: () => node,
       limit: () => node,
+      for: () => node,
       set: (values) => {
         updates.push(values);
         return node;
       },
-      returning: () => node,
+      returning: () => {
+        if (updating !== undefined) table = updating;
+        return node;
+      },
       values: (values) => {
         note?.(Array.isArray(values) ? values : [values]);
         return node;
@@ -80,7 +87,7 @@ const fake = vi.hoisted(() => {
       select: () => counted(() => builder()),
       insert: (table: unknown) =>
         counted(() => builder((values) => writes.push({ table, values }))),
-      update: () => counted(() => builder()),
+      update: (table: unknown) => counted(() => builder(undefined, table)),
       delete: () => counted(() => builder()),
       execute: () => counted(() => Promise.resolve({ rows: [] })),
     },
@@ -388,9 +395,10 @@ describe("the drain", () => {
       "https://awake.example.com/hook",
     ]);
     // The second one is delivered while the first one is still hanging.
-    expect(fake.updates).toHaveLength(1);
-    expect(fake.updates[0]).toMatchObject({ code: 200 });
-    expect(fake.updates[0].deliveredAt).toBeInstanceOf(Date);
+    const answers = fake.updates.filter((set) => "code" in set && set.error === null);
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatchObject({ code: 200 });
+    expect(answers[0].deliveredAt).toBeInstanceOf(Date);
   });
 });
 

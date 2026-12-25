@@ -14,8 +14,9 @@ export const PALETTE = [
   "#8b8f98",
 ] as const;
 
-/** The grey of the palette. On an avatar it reads as nobody, so no person wears it. */
-const NOBODY = "#8b8f98";
+/** The grey of the palette. On an avatar it reads as nobody, so no person
+    wears it; a pending invite wears it, because nobody has joined yet. */
+export const NOBODY = "#8b8f98";
 
 /**
  * The colours a person may wear: the whole palette but the grey. Eight used to

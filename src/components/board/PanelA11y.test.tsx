@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { BoardData } from "@/lib/types";
@@ -14,7 +15,6 @@ import { BoardShell } from "./BoardApp";
  */
 
 const LIST_ID = "00000000-0000-4000-8000-888888888888";
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const panel = () => byTestId("task-panel");
 const title = () => byTestId("task-title");

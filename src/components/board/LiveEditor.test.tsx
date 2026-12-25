@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -5,6 +6,7 @@ import { newProject, renderWithBoard, withAgent, withTask } from "@/test/board";
 import { boxValue, fillBox, serving, intoDescription } from "@/test/panel";
 import { BoardShell } from "./BoardApp";
 import { Markdown } from "./Markdown";
+import { keyFactsSource } from "@/lib/key-chips";
 import styles from "./panel.module.css";
 
 /*
@@ -17,7 +19,6 @@ import styles from "./panel.module.css";
  */
 
 const AGENT = "Night Builder";
-const byTestId = (id: string) => page.getByTestId(id);
 const editor = () => byTestId("live-editor");
 const inBox = (selector: string) => editor().element().querySelectorAll<HTMLElement>(selector);
 const markdown = () => byTestId("markdown").element();
@@ -44,6 +45,8 @@ async function openDescription(agent = false) {
  * draws them: rendered, in the box the description wears before its editor
  * lands, as wide as the editor. The editor stays on the panel.
  */
+const NO_FACTS = keyFactsSource(new Map());
+
 async function saveBox(known: { id: string; key: string }[] = []) {
   const text = boxValue();
   const width = (editor().element().closest(`.${styles.descLive}`) as HTMLElement).offsetWidth;
@@ -53,7 +56,15 @@ async function saveBox(known: { id: string; key: string }[] = []) {
   const host = document.body.appendChild(document.createElement("div"));
   await render(
     <div className={`${styles.descEditor} ${styles.descLive}`} style={{ width, margin: 0 }}>
-      <Markdown text={text} links={{ ...project, tasks: known, open: () => {} }} />
+      <Markdown
+        text={text}
+        links={{
+          ...project,
+          keys: known.map((t) => t.key).join(" "),
+          facts: NO_FACTS,
+          open: () => false,
+        }}
+      />
     </div>,
     { container: host },
   );
@@ -246,14 +257,16 @@ describe("The live description", () => {
     await expect.poll(lines).toEqual(["**one**", "**two**", "three", ""]);
   });
 
-  test("a key of a known task reads as a link, as the page draws it", async () => {
+  test("a key of a known task reads as a chip, as the page draws it", async () => {
     const { task } = await openDescription();
     await expect.element(byTestId("task-key")).toHaveTextContent(task.key);
     await fillBox(`Waits on ${task.key} and \`${task.key}\`\n`);
-    const link = inBox("[data-task-key]");
-    expect(link).toHaveLength(1);
-    expect(link[0].textContent).toBe(task.key);
-    expect(link[0].classList).toContain("cm-lp-link");
+    const chip = inBox("[data-task-key]");
+    expect(chip).toHaveLength(1);
+    expect(chip[0].hasAttribute("data-key-chip")).toBe(true);
+    expect(chip[0].querySelector("[data-key-code]")?.textContent).toBe(task.key);
+    expect(chip[0].querySelector("[data-key-title]")?.textContent).toBe(task.title);
+    // A page told no titles draws the key as the link it was.
     await saveBox([task]);
     await expect
       .poll(() => markdown().querySelector("a[data-task-key]")?.textContent)

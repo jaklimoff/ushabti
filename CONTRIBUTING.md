@@ -33,7 +33,9 @@ you send it. Say in the pull request that you used it.
 In review, answer in your own words. A pull request whose author cannot
 explain it is closed, however green CI is. Read [AGENTS.md](AGENTS.md) and
 point your tool at it: it holds the rules that are easy to break, and a change
-that breaks one is sent back.
+that breaks one is sent back. The full rules of the board's areas (cards,
+views, sort, filters, search, files and the Markdown box) are in
+[docs/rules/](docs/rules/); `AGENTS.md` names each one and the files it governs.
 
 ## Set up
 
@@ -57,7 +59,7 @@ must reach the bucket by the same one. `app` gets the `S3_*` values for it.
 container keeps its network. If you restart `app` by hand, recreate `rustfs`
 too: `docker compose up -d --force-recreate rustfs`.
 Unset `S3_BUCKET` in a `docker-compose.override.yml` to work with attachments
-off. The variables are in [README.md](README.md#files-on-a-task).
+off. The variables are in [docs/self-host.md](docs/self-host.md#files-on-a-task).
 
 To stop a secret before it leaves your machine, install
 [gitleaks](https://github.com/gitleaks/gitleaks) and turn on the hook once per
@@ -103,7 +105,7 @@ Run these. All of them must pass, because CI runs the same list.
 ```bash
 npm run format     # Prettier writes the files
 npm run lint       # ESLint
-npm run typecheck  # the app and the specs
+npm run typecheck  # the app, the specs and the agent client
 npm test           # unit, route and component tests
 npm run test:e2e   # Playwright
 ```
@@ -387,7 +389,7 @@ The usual way is the **Release** button of the Setmaat dashboard. It ships the
 tasks in Ready: Setmaat's release program pauses the loop, runs
 `.setmaat/release/unit.sh` and then `.setmaat/e2e.sh`, and shows the SQL of
 each new migration and waits for a yes. `unit.sh` runs `npm test` in the image
-the gate job of `ci.yml` names, on a copy of the checkout, with the Linux
+the unit job of `ci.yml` names, on a copy of the checkout, with the Linux
 install cached in a Docker volume; it fails when Docker is not running. Then
 `.setmaat/release/tag.sh` does steps 1 to 4 below and pushes `main` with the
 tag. `.setmaat/release/deploy.sh` waits for the image on Docker Hub, backs
@@ -412,8 +414,10 @@ When Setmaat is not running, do it by hand:
 The tag does the rest. It refuses to release if the tag, `package.json` and the
 changelog disagree. When they agree it publishes:
 
-- `jaklimoff/ushabti:X.Y.Z`, `:X.Y`, `:X` and `:latest` on Docker Hub and on
-  `ghcr.io`, for amd64 and arm64
+- `jaklimoff/ushabti:X.Y.Z`, `:X.Y`, `:latest` and `:sha-<short sha>` on
+  Docker Hub and on `ghcr.io`, for amd64 and arm64. `:X` comes too from 1.0
+  on; while the version is 0.x a minor release may break, so no tag names
+  the major alone
 - a GitHub release whose notes are that section of the changelog
 
 `:edge` is built once a night from `main`, and only if `main` moved. It is the

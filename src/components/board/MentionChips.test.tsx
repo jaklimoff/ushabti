@@ -1,5 +1,6 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { newProject, renderWithBoard, withAgent, withTask } from "@/test/board";
 import { intoDescription, liveValue, serving } from "@/test/panel";
 import { BoardShell } from "./BoardApp";
@@ -11,7 +12,6 @@ import { BoardShell } from "./BoardApp";
  */
 
 const AGENT = "Night Builder";
-const byTestId = (id: string) => page.getByTestId(id);
 const chipsIn = (el: Element) => [...el.querySelectorAll<HTMLElement>("[data-mention]")];
 
 type View = {

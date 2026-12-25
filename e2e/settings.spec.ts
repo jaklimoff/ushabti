@@ -5,6 +5,7 @@ import {
   card,
   column,
   createProject,
+  reloadSettings,
   gotoSettings,
   hydrated,
   putFilterOnView,
@@ -39,7 +40,7 @@ test.describe("Settings", () => {
     await expect(page.getByRole("button", { name: "Delete the view Board" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Delete the view List" })).toHaveCount(0);
 
-    await page.reload();
+    await reloadSettings(page);
     await expect(page.getByRole("button", { name: "Make Board the main view" })).toBeVisible();
 
     // Nobody has picked a view in this browser, so the board opens on the main

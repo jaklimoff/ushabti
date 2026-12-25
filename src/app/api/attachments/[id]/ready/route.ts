@@ -1,17 +1,11 @@
 import { HttpError } from "@/lib/auth";
-import { broadcast, clientIdOf, guard, json, route } from "@/lib/api";
+import { clientIdOf, json, route } from "@/lib/api";
 import { db } from "@/db";
-import { logActivityIn } from "@/lib/activity";
-import { attachmentRow, markReady, toAttachmentDTO } from "@/lib/attachment-rows";
-import {
-  attachmentsOn,
-  ATTACHMENTS_OFF,
-  IMAGE_HEAD_BYTES,
-  imageSize,
-  SIZED_IMAGES,
-} from "@/lib/attachments";
-import { touchTasks } from "@/lib/queries";
+import { markReady, toAttachmentDTO } from "@/lib/attachment-rows";
+import { IMAGE_HEAD_BYTES, imageSize, sideTooLong, SIZED_IMAGES } from "@/lib/attachments";
 import { headObject, readHead } from "@/lib/storage";
+import { openFile } from "@/lib/open-route";
+import { fileLine } from "@/lib/file-line";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -22,11 +16,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * the sweep takes it.
  */
 export const POST = route<Ctx>(async (req, ctx) => {
-  if (!attachmentsOn()) throw new HttpError(503, ATTACHMENTS_OFF);
-  const { id } = await ctx.params;
-  const row = await attachmentRow(id);
-  if (!row) throw new HttpError(404, "File not found.");
-  const { user } = await guard(row.projectId);
+  const { row, user } = await openFile((await ctx.params).id);
   if (row.uploaderId !== user.id) throw new HttpError(403, "Only the uploader can confirm a file.");
   if (row.readyAt) return json({ attachment: toAttachmentDTO(row) });
 
@@ -46,6 +36,8 @@ export const POST = route<Ctx>(async (req, ctx) => {
   if (SIZED_IMAGES.includes(row.mime)) {
     const read = imageSize(row.mime, await readHead(row.key, IMAGE_HEAD_BYTES));
     if (!read) throw new HttpError(422, `The file is not a ${row.mime} image.`);
+    if (sideTooLong(read))
+      throw new HttpError(400, "The image says it is larger than any image can be.");
     size = read;
   }
 
@@ -54,25 +46,9 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const { ready, ring } = await db.transaction(async (tx) => {
     const marked = await markReady(row.id, size, tx);
     if (!marked) return { ready: null, ring: async () => {} };
-    await touchTasks([row.taskId], tx);
-    const rung = await logActivityIn(tx, [
-      {
-        projectId: row.projectId,
-        taskId: row.taskId,
-        actorId: user.id,
-        kind: "attachment",
-        data: { action: "added", attachmentId: row.id, name: row.name },
-      },
-    ]);
-    return { ready: marked, ring: rung };
+    return { ready: marked, ring: await fileLine(tx, row, user.id, "added", clientIdOf(req)) };
   });
   if (!ready) throw new HttpError(404, "File not found.");
   await ring();
-  await broadcast({
-    projectId: row.projectId,
-    scope: "task",
-    taskId: row.taskId,
-    clientId: clientIdOf(req),
-  });
   return json({ attachment: toAttachmentDTO(ready) });
 });

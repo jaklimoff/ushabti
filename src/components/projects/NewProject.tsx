@@ -11,6 +11,7 @@ import { AppBar, AppCrumb } from "@/components/ui/AppBar";
 import { FormActions, PageHead, PageShell } from "@/components/ui/Layout";
 import { ProjectTiles, type TileProject } from "@/components/lists/ProjectTiles";
 import styles from "./NewProject.module.css";
+import { errorText } from "@/lib/error-text";
 
 /** A project whose setup a new one may start with, and what it would bring. */
 export type SetupSource = TileProject & { line: string };
@@ -86,7 +87,7 @@ export function NewProjectForm({ sources = [] }: { sources?: SetupSource[] }) {
       /* The button stays held until the board replaces this page. */
       router.push(`/p/${project.id}`);
     } catch (err) {
-      const said = err instanceof Error ? err.message : "Could not create the project.";
+      const said = errorText(err, "Could not create the project.");
       /* The answer lands on the box it is about. */
       if (/name/i.test(said)) setNameError(said);
       else setError(said);

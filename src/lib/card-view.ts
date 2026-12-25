@@ -23,6 +23,7 @@ import { personName, personOf, type Person } from "./people";
 import { isShown } from "./when";
 import { readOptionIcon, type OptionIcon } from "./option-icons";
 import { readHex } from "./colors";
+import { cutText } from "./cut-text";
 import { rowOrder, type RowRanks } from "./row-order";
 
 /**
@@ -659,10 +660,32 @@ function keyOf(id: string, keys: TaskKeys, parent: TaskName | null): string | un
   return keys.get(id) ?? (parent?.id === id ? parent.key : undefined);
 }
 
-/** Whether two answers of `taskKeys` name the same key for every task. */
-export function sameKeys(a: TaskKeys, b: TaskKeys): boolean {
-  if (a.size !== b.size) return false;
-  for (const [id, key] of a) if (b.get(id) !== key) return false;
+/**
+ * Whether the board may keep handing the cards the last lookup. Only a Tasks
+ * value reads it, so a task made or deleted changes nothing a card draws
+ * unless a Tasks value names it; every card would draw again for a new Map.
+ * A key that changed, as under a renamed project key, always lets it go.
+ */
+export function keepKeys(
+  last: TaskKeys,
+  next: TaskKeys,
+  live: readonly Pick<TaskDTO, "values">[],
+  properties: readonly Pick<PropertyDTO, "id" | "type">[],
+): boolean {
+  for (const [id, key] of next) {
+    const was = last.get(id);
+    if (was !== undefined && was !== key) return false;
+  }
+  const linked = properties.filter((p) => KIND_OF_TYPE[p.type] === "tasks").map((p) => p.id);
+  if (!linked.length) return true;
+  /* An id in only one lookup is a task made or deleted since. */
+  const apart = (id: string) => last.has(id) !== next.has(id);
+  for (const task of live)
+    for (const propertyId of linked) {
+      const value = task.values[propertyId];
+      if (Array.isArray(value) && value.some((id) => typeof id === "string" && apart(id)))
+        return false;
+    }
   return true;
 }
 
@@ -877,8 +900,12 @@ function chipsFor(
     }
 
     default: {
-      const text = String(value).slice(0, 40);
-      return [chip(item, `${item.id}-${task.id}`, text, { text, boxed })];
+      /* A cut says so, and the tooltip keeps the whole value: without the
+         mark a long value reads as a short one. */
+      const all = String(value);
+      const cut = cutText(all, 40);
+      const text = cut.length < all.length ? `${cut.trimEnd()}…` : all;
+      return [chip(item, `${item.id}-${task.id}`, all, { text, boxed })];
     }
   }
 }
@@ -1208,8 +1235,10 @@ export function cardStripe(
 ): { color: string; word: string } | null {
   const properties = propertiesOf(items);
   /* A day carries no colour, so the zone it is read in cannot change the answer. */
-  const stripeOf = (item: CardItem): { color: string; word: string } | null => {
-    const chip = chipsFor(item, task, members, former, properties, "UTC")[0];
+  const stripeOf = (
+    item: CardItem,
+    chip = chipsFor(item, task, members, former, properties, "UTC")[0],
+  ): { color: string; word: string } | null => {
     const color = chipColour(chip);
     if (!chip || !color) return null;
     /* The tip is "Status · Done": the row's name, then what the task holds. */
@@ -1220,9 +1249,21 @@ export function cardStripe(
   const edge = items.find((i) => i.place === "edge");
   if (edge) return stripeOf(edge);
 
-  for (const item of items) {
-    if (item.place === "off" || item.place === "title") continue;
-    const stripe = stripeOf(item);
+  /* The first colour the card draws, read as it is read: the head, the body,
+     then the foot, and in each place in `drawOrder`, so a square that leads
+     its place on the card leads here too. The card is built for it rather
+     than walked again, so the two cannot put the chips in two orders. */
+  const card = buildCard(items, task, members, former);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  for (const chip of [
+    ...card.headerL,
+    ...card.headerR,
+    ...card.bodyChips,
+    ...card.footerL,
+    ...card.footerR,
+  ]) {
+    const item = byId.get(chip.item);
+    const stripe = item ? stripeOf(item, chip) : null;
     if (stripe) return stripe;
   }
   return null;

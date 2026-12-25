@@ -8,6 +8,7 @@ import { Field, Input } from "@/components/ui/Form";
 import { FORGOT_OFF, FORGOT_SENT } from "@/lib/reset-link";
 import { AuthCard, emailWrong } from "./AuthForm";
 import styles from "./AuthForm.module.css";
+import { errorText } from "@/lib/error-text";
 
 /**
  * One field, and one answer for every email. The answer is fixed here and not
@@ -37,7 +38,7 @@ export function ForgotForm({ on }: { on: boolean }) {
       await api.post("/api/auth/forgot", { email });
       setSent(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(errorText(err, "Something went wrong."));
     } finally {
       setBusy(false);
     }

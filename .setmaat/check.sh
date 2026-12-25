@@ -4,9 +4,12 @@
 #
 # - format, lint and types, with Prettier's and ESLint's caches kept between
 #   rounds in node_modules/.cache, which git ignores;
-# - the unit tests the change reaches (vitest --changed against the merge base
-#   with main), and all of them when vitest.config.ts, src/test/, package.json
-#   or package-lock.json changed;
+# - in the unit job's Playwright image, through .setmaat/release/unit.sh, never on
+#   this Mac (USH-691): the unit tests the change reaches (vitest --changed
+#   against the merge base with main) and every test file that names a changed
+#   file by its path, as float-tokens.test.ts names board.module.css; all of
+#   them when vitest.config.ts, src/test/, package.json or package-lock.json
+#   changed. With Docker down the round fails with unit.sh's sentence;
 # - on a throwaway server of this checkout's own build (.setmaat/e2e.sh): the
 #   @smoke specs, the specs the task changed and the specs that failed in the
 #   round before. Every spec runs instead when the harness changed since main
@@ -16,17 +19,19 @@
 #
 # What a round skips the release check runs (.setmaat/release/unit.sh and
 # .setmaat/e2e.sh, every unit test and every spec), and so does CI after the
-# push, so nothing red reaches a release. nice, and at most four Playwright
-# workers (e2e.sh), because other projects' agents share this Mac.
+# push, so nothing red reaches a release. nice, four CPUs for the unit tests
+# (unit.sh) and at most four Playwright workers (e2e.sh), because other
+# projects' agents share this Mac.
 #
-# `sh .setmaat/check.sh --plan` prints what a round would run and runs nothing.
+# `sh .setmaat/check.sh --plan` prints what a round would run, the unit test
+# files among it, and runs nothing.
 set -eu
 cd "$(dirname "$0")/.."
 
 plan=""
 [ "${1:-}" = "--plan" ] && plan=1
 run() {
-  if [ -n "$plan" ]; then echo "plan: $*"; else "$@"; fi
+  if [ -n "$plan" ]; then printf "plan:"; printf " %s" "$@"; echo; else "$@"; fi
 }
 
 # What the task changed: its commits since main, edits not committed yet, and
@@ -44,16 +49,47 @@ run nice -n 10 npm run lint -- --cache --cache-location node_modules/.cache/esli
 run nice -n 10 npm run typecheck
 
 # No unit test reaches the dev database: npm test passed with
-# DATABASE_URL=postgres://invalid on 2026-10-12 (USH-315).
+# DATABASE_URL=postgres://invalid on 2026-10-12 (USH-315). The tests run in
+# the unit job's image through unit.sh, never on this Mac: a browser test can pass
+# here and fail on Linux, where the fallback font draws another height (v0.82.0).
 if printf "%s\n" "$changed" | grep -qE '^(vitest\.config\.ts|src/test/|package(-lock)?\.json$)'; then
-  echo "check: the unit tests' setup changed, so every unit test"
-  run nice -n 10 npm test
+  echo "check: the unit tests' setup changed, so every unit test, in CI's image"
+  run sh .setmaat/release/unit.sh
 else
   # Vitest follows the imports from each changed file to the tests that reach
-  # it. A test that failed in a round is reached again in the next, because
-  # the diff against main still holds the file that reached it.
-  echo "check: the unit tests the change reaches, since $base"
-  run nice -n 10 npm test -- --changed "$base" --passWithNoTests
+  # it. A test that reads a file by its path imports nothing, so a test that
+  # names a changed file joins them: its path from the folder above, as
+  # "board/board.module.css" inside "components/board/board.module.css", or
+  # its bare name in a test of the same folder, as off-board.test.ts reads
+  # "Inbox.tsx" by __dirname. A test that failed in a round is picked again in
+  # the next, because the diff against main still holds what picked it.
+  echo "check: the unit tests the change reaches or that name a changed file, since $base, in CI's image"
+  # A list that failed stops the round, rather than run fewer tests in quiet.
+  reached=$(nice -n 10 node_modules/.bin/vitest list --changed "$base" --filesOnly)
+  names=$(printf "%s\n" "$changed" | awk -F/ 'NF { print (NF > 1 ? $(NF-1) "/" : "") $NF }')
+  tests=$(
+    {
+      printf "%s\n" "$reached" | sed 's/^\[[^]]*\] //'
+      [ -z "$names" ] || printf "%s\n" "$names" | grep -rlF -f - --include='*.test.ts' --include='*.test.tsx' src || true
+      printf "%s\n" "$changed" | while IFS= read -r f; do
+        [ -n "$f" ] && [ -d "$(dirname "$f")" ] || continue
+        find "$(dirname "$f")" -maxdepth 1 \( -name '*.test.ts' -o -name '*.test.tsx' \) -exec grep -lF -- "$(basename "$f")" {} + || true
+      done
+    } | sed 's#^\./##' | grep -E '^src/.*\.test\.tsx?$' | sort -u
+  )
+  if [ -z "$tests" ]; then
+    echo "check: no unit test reaches the change or names a changed file"
+  else
+    echo "check: $(printf "%s\n" "$tests" | wc -l | tr -d ' ') unit test files:"
+    printf "%s\n" "$tests" | sed 's/^/  /'
+    # One file per argument: a path with a bracket or a space stays whole.
+    (
+      IFS='
+'
+      set -f
+      run sh .setmaat/release/unit.sh $tests
+    )
+  fi
 fi
 
 was=$(node .setmaat/rounds.mjs get "$state" harness)

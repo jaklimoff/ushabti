@@ -1,13 +1,57 @@
 ---
 title: Run it in one command
-description: Start Ushabti locally with Docker, seed a demo project with a live agent run, and drive that agent from a script.
+description: Start the shipped Ushabti image with one file and one command, or the development setup with a demo project and a live agent run.
 sidebar:
   order: 2
 ---
 
 import { Aside, Steps, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components'
 
-You need Docker. Nothing else — no Node on your machine, no Postgres, no global installs.
+You need Docker. Nothing else, and no clone: one file and one command start the shipped image.
+
+<Steps>
+
+1. **Download the compose file and set a database password.**
+
+   ```bash
+   mkdir ushabti && cd ushabti
+   curl -fsSLO https://raw.githubusercontent.com/jaklimoff/ushabti/main/docker-compose.prod.yml
+   echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+   ```
+
+2. **Start it.**
+
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d
+   ```
+
+   This pulls [`jaklimoff/ushabti:latest`](https://hub.docker.com/r/jaklimoff/ushabti), applies the
+   migrations at start and serves on `127.0.0.1:3000`.
+
+3. **Open it.** On the same machine, the board is at [http://localhost:3000](http://localhost:3000).
+   Register, and make your first project. It starts with a board and a list, and columns from a
+   Status property you can rename or delete.
+
+</Steps>
+
+<Aside type="caution" title="Plain http works only at localhost">
+On plain `http`, Chrome and Firefox keep you signed in at `localhost`. Safari, and every browser at
+any other address, does not: the session cookie is marked `secure`, so the browser sends it back
+only over TLS or to `localhost`. To reach the board from another machine, put
+[the proxy in front](/start/self-host/#the-proxy-in-front) first.
+</Aside>
+
+Looking for the demo project and the agent at work? The seed lives only in the development setup:
+see [Work on Ushabti](#work-on-ushabti) below. To keep the board for your team, read
+[Host it for your team](/start/self-host/): the same file and the same command, with TLS in front.
+
+## Work on Ushabti
+
+`docker-compose.yml`, the file a plain `docker compose up` reads, is for working on Ushabti, not for
+keeping data. It runs the dev server from your clone and writes the tables straight from the schema
+with `drizzle-kit push --force`, which skips the data steps the migrations carry. A database kept on
+it can miss what the shipped image would have written. The demo seed lives here only: the image
+does not carry it.
 
 <Steps>
 
@@ -22,18 +66,17 @@ You need Docker. Nothing else — no Node on your machine, no Postgres, no globa
 2. **Start it.**
 
    ```bash
-   docker compose up
+   docker compose up         # the first run builds the image and installs packages
    ```
 
-   The first run builds the image and installs the packages, so give it a minute. The app container
-   installs, writes the database schema with `drizzle-kit push` and starts the dev server on its own.
+   The app container installs the packages, writes the database schema and starts the dev server on
+   its own.
 
-3. **Open it.** The board is at [http://localhost:3050](http://localhost:3050). Register an account and you have an empty
-   project with six properties and two views already in it.
+3. **Open it.** The development board is at [http://localhost:3050](http://localhost:3050).
 
 </Steps>
 
-## Something to look at straight away
+### Something to look at straight away
 
 An empty board teaches you nothing. In a second terminal:
 
@@ -52,12 +95,13 @@ board shows what a machine at work actually looks like.
 Sign in as each one in two browser windows and move a card. The other window follows in about a
 second, with no reload.
 
-## Watch a machine take a card
+### Watch a machine take a card
 
 The seed also creates an agent called **Builder** with a fixed token. Give it to the example agent
 and watch the card grow a strip along the bottom:
 
 ```bash
+USHABTI_URL=http://localhost:3050 \
 USHABTI_TOKEN=ush_demo_seed_token_not_for_real_use node examples/agent.mjs
 ```
 
@@ -75,7 +119,7 @@ works on a fresh checkout. It opens the demo project on your own machine and not
 seed a database you care about.
 </Aside>
 
-## Other ways to run it
+### Other ways to work on it
 
 <Tabs>
   <TabItem label="VS Code dev container">
@@ -112,7 +156,7 @@ you already run.
   </TabItem>
 </Tabs>
 
-## What the dev setup is doing
+### What the dev setup is doing
 
 - `postgres:18`, published on `127.0.0.1:5435` and health-checked with `pg_isready`.
 - The app from `Dockerfile.dev` (`node:24-bookworm-slim`). It runs `npm install`, then

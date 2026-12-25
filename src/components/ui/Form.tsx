@@ -353,15 +353,9 @@ export function Select({
  * keyboard and a screen reader meet it, and a press on the words opens it.
  */
 export function FileInput({
-  button = "Choose a file…",
   fileName,
-  empty = "No file chosen",
   ...rest
-}: Omit<React.ComponentPropsWithRef<"input">, "type"> & {
-  button?: string;
-  fileName?: string;
-  empty?: string;
-}) {
+}: Omit<React.ComponentPropsWithRef<"input">, "type"> & { fileName?: string }) {
   const link = useFieldLink({ id: rest.id, describedBy: rest["aria-describedby"] });
   return (
     <span className={styles.file}>
@@ -374,9 +368,11 @@ export function FileInput({
           type="file"
           className={styles.fileInput}
         />
-        {button}
+        Choose a file…
       </label>
-      <span className={fileName ? styles.fileName : styles.fileNone}>{fileName || empty}</span>
+      <span className={fileName ? styles.fileName : styles.fileNone}>
+        {fileName || "No file chosen"}
+      </span>
     </span>
   );
 }

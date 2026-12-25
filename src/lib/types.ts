@@ -1,4 +1,4 @@
-import type { AgentActs } from "./roles";
+import type { AgentAct, AgentActs } from "./roles";
 import type { RowRanks } from "./row-order";
 import type { FileRetention } from "./file-retention";
 export const PROPERTY_TYPES = [
@@ -522,20 +522,11 @@ export const VIEW_KIND_LABEL: Record<ViewKind, string> = {
   timeline: "Timeline",
 };
 
-export const VIEW_KIND_HINT: Record<ViewKind, string> = {
-  board: "Cards in columns, one column for each value.",
-  list: "One task on each line, with the columns you choose.",
-  roadmap: "One bar for each dated option, on a line of weeks.",
-  timeline: "One bar for each task, between two dates.",
-};
-
 /** The archived tasks under one dated option. */
 export type ArchivedUnder = {
   /** When the oldest of them was made, as an ISO moment. */
   firstAt: string;
   count: number;
-  /** Their ids in board order. The tasks themselves are in `archived`. */
-  taskIds: string[];
 };
 
 export type ViewDTO = {
@@ -576,6 +567,12 @@ export type ViewDTO = {
    * an agent reads an empty object here.
    */
   lensWidths: ColumnWidths;
+  /**
+   * How wide the person asking draws the columns of this board, in pixels,
+   * read afresh by `readLensBoardWidth`. Kept in the lens beside the order, so
+   * an agent reads the default here. A list ignores it.
+   */
+  lensBoardWidth: number;
   /**
    * The options of the grouping property whose columns start folded, in the
    * option order. Only where a browser that never folded on this view starts:
@@ -831,6 +828,23 @@ export type AgentDTO = {
 };
 
 /**
+ * What `/api/agent/me` answers: who the token is, and the one board it opens,
+ * with the acts an admin switched off for it there.
+ */
+export type AgentMeDTO = {
+  agent: { id: string; name: string; color: string; emoji: string | null };
+  project: {
+    id: string;
+    name: string;
+    key: string;
+    role: string;
+    /** The open runs on this board that wait on a person. */
+    waiting: number;
+    off: { act: AgentAct; words: string }[];
+  };
+};
+
+/**
  * One line of the project's activity, for an agent that catches up. The
  * stream only rings; this is what it rang about. It carries the actor's kind
  * so that an agent can leave alone what another agent did.
@@ -931,6 +945,8 @@ export type InviteDTO = {
   live: boolean;
   /** The role the person joins with. */
   role: "member" | "admin";
+  /** Who sent it. Their invites end when they may no longer invite. */
+  invitedBy: string;
 };
 
 export type BoardData = {
@@ -964,6 +980,11 @@ export type BoardData = {
    * because a link to an archived task has to open its panel. Keeping them in
    * a list of their own, in a lighter shape, means no screen can draw one by
    * forgetting to ask.
+   *
+   * The board page's first answer carries only the ones its first paint
+   * names, through `firstPageBoard()`, and no stamp, so the stream's first
+   * read brings the rest: a long archive no longer weighs on the first HTML.
+   * A page opened on a task carries them all, since that task may be one.
    */
   archived: ArchivedTaskDTO[];
   /**

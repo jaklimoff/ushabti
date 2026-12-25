@@ -1,11 +1,19 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, eq, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, ne, not, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { agentRuns, agentTokens, projectMembers, users } from "@/db/schema";
+import {
+  agentRunLog,
+  agentRuns,
+  agentTokens,
+  personalTokens,
+  projectMembers,
+  users,
+} from "@/db/schema";
 import { HttpError } from "./auth";
 import type { Tx } from "./queries";
 import { readAgentActs } from "./roles";
+import { ON_A_TASK_YOU_CAN_SEE } from "./run-visible";
 import type { AgentDTO } from "./types";
 
 /** Every agent token starts with this, so a leak is easy to search for. */
@@ -88,7 +96,7 @@ export async function holderOfToken(token: string): Promise<TokenHolder | null> 
   if (!row || row.kind !== "agent") return null;
   /* The read already says when it was last used, so a fresh one costs no
      second round trip. */
-  if (isStale(row.lastUsedAt)) await touch(row.tokenId);
+  await touchLastUsed(agentTokens, row);
   return {
     id: row.id,
     name: row.name,
@@ -101,25 +109,23 @@ export async function holderOfToken(token: string): Promise<TokenHolder | null> 
 
 /**
  * "Last used" only has to be right to the minute. Writing it on every call
- * would put one extra write in front of every agent request.
+ * would put one extra write in front of every request a token carries.
  */
 const TOUCH_AFTER_MS = 60_000;
 
-function isStale(lastUsedAt: Date | null): boolean {
-  return !lastUsedAt || Date.now() - lastUsedAt.getTime() >= TOUCH_AFTER_MS;
-}
-
-async function touch(tokenId: string): Promise<void> {
+/** Stamps a token's "last used", for an agent's token and a person's alike. */
+export async function touchLastUsed(
+  table: typeof agentTokens | typeof personalTokens,
+  row: { tokenId: string; lastUsedAt: Date | null },
+): Promise<void> {
+  if (row.lastUsedAt && Date.now() - row.lastUsedAt.getTime() < TOUCH_AFTER_MS) return;
   const stale = new Date(Date.now() - TOUCH_AFTER_MS);
   try {
     await db
-      .update(agentTokens)
+      .update(table)
       .set({ lastUsedAt: new Date() })
       .where(
-        and(
-          eq(agentTokens.id, tokenId),
-          or(isNull(agentTokens.lastUsedAt), lt(agentTokens.lastUsedAt, stale)),
-        ),
+        and(eq(table.id, row.tokenId), or(isNull(table.lastUsedAt), lt(table.lastUsedAt, stale))),
       );
   } catch {
     // A missed timestamp must never fail the request that carried the token.
@@ -221,6 +227,9 @@ export async function refuseTakenName(
   if (taken) throw new HttpError(409, `Another agent here is already called ${name}.`);
 }
 
+/** What the run's own log says when its agent is taken off the project. */
+const LEFT_LINE = "the agent left the project, so the board closed the run";
+
 /**
  * Takes an agent off a project: its membership and its tokens for it go, and
  * its user row stays, with the runs, comments and activity that hang off it.
@@ -228,12 +237,31 @@ export async function refuseTakenName(
  * an agent that holds a task cannot leave by the door that forgot to ask.
  */
 export async function removeAgent(tx: Tx, projectId: string, agentId: string): Promise<void> {
+  const openHere = and(
+    eq(agentRuns.agentId, agentId),
+    eq(agentRuns.projectId, projectId),
+    isNull(agentRuns.endedAt),
+  );
+  /* Only a task somebody can still take over holds the agent here. A run on
+     another project is that project's business, and a run on a deleted task
+     has no card to take over from. */
   const [open] = await tx
     .select({ id: agentRuns.id })
     .from(agentRuns)
-    .where(and(eq(agentRuns.agentId, agentId), isNull(agentRuns.endedAt)))
+    .where(and(openHere, ON_A_TASK_YOU_CAN_SEE))
     .limit(1);
   if (open) throw new HttpError(409, "That agent still holds a task. Take the task over first.");
+
+  /* A run on a deleted task would stay open for good once its agent has no
+     token here to report with, so it ends as the lease ends a run: lost. */
+  const ended = await tx
+    .update(agentRuns)
+    .set({ status: "lost", control: null, endedAt: new Date() })
+    .where(and(openHere, not(ON_A_TASK_YOU_CAN_SEE)))
+    .returning({ id: agentRuns.id });
+  if (ended.length > 0) {
+    await tx.insert(agentRunLog).values(ended.map((run) => ({ runId: run.id, text: LEFT_LINE })));
+  }
 
   await tx
     .delete(agentTokens)

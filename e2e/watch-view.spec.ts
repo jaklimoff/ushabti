@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { createProject, holdsStill, register, unique } from "./helpers";
 
 /*
  * `board.mjs watch --view`: an agent takes only the work a view shows. A task
@@ -144,8 +144,7 @@ test.describe("A watcher that takes only what a view shows", () => {
       await page.request.put(`/api/tasks/${waiting.id}/values/${s.assignee.id}`, {
         data: { value: s.agentId },
       });
-      await page.waitForTimeout(1_500);
-      expect(await commentsOf(page, waiting.id)).toEqual([said]);
+      expect(await holdsStill(page, () => commentsOf(page, waiting.id), 1_500)).toEqual([said]);
       const run = (await (await page.request.get(`/api/tasks/${waiting.id}`)).json()).task.run;
       expect(run).toBeNull();
 
@@ -187,8 +186,8 @@ test.describe("A watcher that takes only what a view shows", () => {
         data: { value: s.agentId },
       });
       expect(given.ok()).toBeTruthy();
-      await page.waitForTimeout(1_000);
-      expect(w.out.text).not.toContain(`${task.key}: assigned`);
+      const took = await holdsStill(page, async () => w.out.text.includes(`${task.key}: assigned`));
+      expect(took).toBe(false);
 
       // A person queues it: the view shows it, and the watcher takes it.
       const queued = await page.request.put(`/api/tasks/${task.id}/values/${s.status.id}`, {
@@ -203,10 +202,10 @@ test.describe("A watcher that takes only what a view shows", () => {
       const other = await s.add("Ring the changes");
       for (let i = 0; i < 3; i++) {
         await page.request.post(`/api/tasks/${other.id}/comments`, { data: { body: `Ring ${i}` } });
-        await page.waitForTimeout(500);
+        /* Each ring is its own pass, and none of them takes the task again. */
+        await holdsStill(page, () => commentsOf(page, task.id), 500);
       }
-      await page.waitForTimeout(1_000);
-      expect(await commentsOf(page, task.id)).toEqual([WORKED, STAYS]);
+      expect(await holdsStill(page, () => commentsOf(page, task.id))).toEqual([WORKED, STAYS]);
       expect(w.out.text.split(`${task.key}: assigned\n`).length - 1).toBe(1);
 
       await page.goto(`/p/${s.projectId}?task=${task.key}`);
@@ -241,8 +240,7 @@ test.describe("A watcher that takes only what a view shows", () => {
 
       // It never fell back to taking everything: a task given after is not taken.
       const later = await s.add("Nobody takes this", { [s.assignee.id]: s.agentId });
-      await page.waitForTimeout(500);
-      expect(await commentsOf(page, later.id)).toEqual([]);
+      expect(await holdsStill(page, () => commentsOf(page, later.id), 500)).toEqual([]);
     } finally {
       w.child.kill("SIGTERM");
     }

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -19,12 +19,45 @@ const VIEW = { id: "v-queue", name: "Agent queue" };
    and that test failed too. */
 type Live = { server: Server; child?: ReturnType<typeof spawn> };
 const live = new Set<Live>();
+/* The watcher starts a command in a group of its own, and only the watcher
+   stops that group. A SIGKILL to the watcher leaves the command running, so
+   the sweep stops each pid a stubborn command wrote, and its group. */
+const trapped = new Set<string>();
+const made = new Set<string>();
+/** A temp folder that `afterEach` removes. */
+function tempDir(prefix: string) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
+  made.add(dir);
+  return dir;
+}
+const kill = (pid: number) => {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    // Already gone.
+  }
+};
 afterEach(() => {
   for (const one of live) {
     one.child?.kill("SIGKILL");
     one.server.close();
   }
   live.clear();
+  for (const file of trapped) {
+    let pids: number[] = [];
+    try {
+      pids = readFileSync(file, "utf8").split("\n").filter(Boolean).map(Number);
+    } catch {
+      // No pid was written.
+    }
+    for (const pid of pids) {
+      kill(-pid);
+      kill(pid);
+    }
+  }
+  trapped.clear();
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+  made.clear();
 });
 
 /** Stops one watcher and its board, as a machine going down would. */
@@ -47,7 +80,7 @@ type World = {
 };
 
 async function restart(world: World) {
-  const state = path.join(mkdtempSync(path.join(os.tmpdir(), "ushabti-view-")), "watch.json");
+  const state = path.join(tempDir("ushabti-view-"), "watch.json");
   writeFileSync(
     state,
     JSON.stringify({
@@ -191,6 +224,8 @@ async function fake(world: Board, args: string[] = [], env: Record<string, strin
   const ends = new Map<string, string>();
   let boardReads = 0;
   let queueReads = 0;
+  /* The archived stamp each board read sent, or null for none. */
+  const stamps: (string | null)[] = [];
   let stream: import("node:http").ServerResponse | null = null;
   let feed = 0;
   const task = (id: string) => world.tasks.find((t) => t.id === id);
@@ -215,9 +250,12 @@ async function fake(world: Board, args: string[] = [], env: Record<string, strin
           agent: { id: AGENT, name: "Reis" },
           project: { id: "p1", name: "Demo", key: "T" },
         });
-      if (url === "/api/projects/p1/board") {
+      const [where, query = ""] = url.split("?");
+      if (where === "/api/projects/p1/board") {
         boardReads++;
+        stamps.push(new URLSearchParams(query).get("archivedStamp"));
         return json(200, {
+          archivedStamp: `stamp-${boardReads}`,
           views: [{ id: "v-board", name: "Board" }, VIEW],
           properties: [{ id: "p-who", name: "Assignee", type: "person", options: [] }],
           tasks: world.tasks.map((t) => ({
@@ -341,6 +379,7 @@ async function fake(world: Board, args: string[] = [], env: Record<string, strin
     ring,
     ends,
     reads: () => ({ board: boardReads, queue: queueReads }),
+    stamps,
     halt: (signal?: NodeJS.Signals) => halt(one, signal),
   };
 }
@@ -520,6 +559,21 @@ describe("board.mjs watch --view takes what the view shows", () => {
     expect(b.claims).toEqual(["t3"]);
     expect(b.reads().board).toBeGreaterThanOrEqual(1);
   });
+
+  it("sends back on its next board read the archived stamp its last one carried", async () => {
+    const world: Board = {
+      tasks: [{ id: "t1", key: "T-1", assignee: "u-ada" }],
+      view: ["t1"],
+      oldRows: true,
+    };
+    const b = await fake(world);
+    await until(() => b.reads().board >= 1);
+    b.ring();
+    await until(() => b.reads().board >= 2);
+    b.ring();
+    await until(() => b.reads().board >= 3);
+    expect(b.stamps.slice(0, 3)).toEqual([null, "stamp-1", "stamp-2"]);
+  });
 });
 
 /* --- across a restart ------------------------------------------------- */
@@ -533,8 +587,7 @@ describe("board.mjs watch --view takes what the view shows", () => {
 const START_MS = 8_000;
 const TWO_STARTS = 2 * START_MS + 4_000;
 
-const stateFile = () =>
-  path.join(mkdtempSync(path.join(os.tmpdir(), "ushabti-aside-")), "watch.json");
+const stateFile = () => path.join(tempDir("ushabti-aside-"), "watch.json");
 type Aside = { taskId: string; key: string; noted: boolean; updatedAt: string | null };
 const asideIn = (file: string): Aside[] => {
   try {
@@ -665,11 +718,19 @@ describe("board.mjs watch stops a command that ignores SIGTERM", () => {
       return false;
     }
   };
-  /** A shell that ignores TERM and writes its pid, so the test can look for it. */
+  /** A shell that ignores TERM and writes its pid, so the test can look for
+      it. It ends by itself within 29 s, longer than each test's 20 s, so a
+      shell nothing could stop, as when vitest itself dies, still goes. */
   function stubborn() {
-    const pids = path.join(mkdtempSync(path.join(os.tmpdir(), "ushabti-trap-")), "pids");
+    const pids = path.join(tempDir("ushabti-trap-"), "pids");
     writeFileSync(pids, "");
-    return { pids, run: `trap '' TERM; echo $$ >> ${pids}; while :; do sleep 0.1; done` };
+    trapped.add(pids);
+    return {
+      pids,
+      run:
+        `trap '' TERM; echo $$ >> ${pids}; end=$(( $(date +%s) + 29 )); ` +
+        `while [ "$(date +%s)" -lt "$end" ]; do sleep 0.1; done`,
+    };
   }
   const fast = { USHABTI_WATCH_LOOK_MS: "200", USHABTI_WATCH_GRACE_MS: "1000" };
 

@@ -1,5 +1,7 @@
 import { keyName } from "./filters";
 import { isSelect, NO_VALUE_KEY, type PropertyDTO, type TaskValue, type When } from "./types";
+import { cutText } from "./cut-text";
+import { namesSaid } from "./names-said";
 
 /**
  * When a property shows on a task.
@@ -198,12 +200,6 @@ function causeOf(
   return null;
 }
 
-/** "Severity", "Severity and Repro", "Severity, Repro and Steps". */
-export function namesSaid(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
 /** A value as the question names it: the option, or "nothing". */
 export function valueSaid(property: PropertyDTO, value: TaskValue): string {
   if (!carriesValue(value)) return "nothing";
@@ -360,7 +356,7 @@ export function readDefault(raw: unknown, property: PropertyDTO): TaskValue | un
     case "number":
       return typeof raw === "number" && Number.isFinite(raw) ? raw : undefined;
     case "text":
-      return typeof raw === "string" && raw.trim() !== "" ? raw.slice(0, 2000) : undefined;
+      return typeof raw === "string" && raw.trim() !== "" ? cutText(raw, 2000) : undefined;
     default:
       return undefined;
   }
@@ -443,4 +439,23 @@ export function startsWith(
 ): Record<string, TaskValue> {
   const type = typeById ? values[typeById] : null;
   return typeof type === "string" && type !== "" ? defaultsFor(type, properties, values) : {};
+}
+
+/**
+ * The filter's seeds a new task keeps, once the server has written them with
+ * what else it is given and the type's defaults, and dropped what does not
+ * show. The composer sends and names only these, so it never says "sets
+ * Severity High" for a Severity the new task's type hides.
+ */
+export function keptSeeds(
+  seed: Record<string, TaskValue>,
+  given: Record<string, TaskValue>,
+  typeById: string | null,
+  properties: PropertyDTO[],
+): Record<string, TaskValue> {
+  const sent = { ...seed, ...given };
+  const shown = withoutHidden({ ...startsWith(typeById, sent, properties), ...sent }, properties);
+  const kept: Record<string, TaskValue> = {};
+  for (const [id, value] of Object.entries(seed)) if (id in shown) kept[id] = value;
+  return kept;
 }

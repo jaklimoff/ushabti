@@ -66,7 +66,9 @@ export const POST = route<Ctx>(async (req, ctx) => {
   for (const [propertyId, raw] of Object.entries(values)) {
     const prop = await loadProperty(propertyId);
     if (prop.projectId !== projectId) continue;
-    sent[propertyId] = await coerceValue(prop, raw);
+    /* Keyed by the stored id, so an id sent in upper case is the same
+       property as the defaults it is merged with. */
+    sent[prop.id] = await coerceValue(prop, raw);
   }
 
   // The counter bump and the rank both have to see the same snapshot, so the

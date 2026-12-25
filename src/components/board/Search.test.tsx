@@ -1,3 +1,4 @@
+import { byTestId, gone, says } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import type { BoardData } from "@/lib/types";
@@ -12,19 +13,11 @@ import { BoardShell } from "./BoardApp";
  * `searchTasks()`'s, which has unit tests of its own.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 const box = () => byTestId("search-box");
 const hits = () => byTestId("search-hit");
 const hit = (title: string) => hits().filter({ hasText: title });
 
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
-
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
 
 /** Opens the palette from its button, unless it is open already. */
 async function openPalette() {

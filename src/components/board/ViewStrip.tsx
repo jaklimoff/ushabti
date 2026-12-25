@@ -1,11 +1,13 @@
 "use client";
 
+import { isEnter } from "@/lib/enter";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   DndContext,
   PointerSensor,
   closestCenter,
+  useDndMonitor,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -205,6 +207,11 @@ export function ViewStrip({
                 onMore={() => setMenuFor((was) => (was === v.id ? null : v.id))}
                 renaming={renamingId === v.id && v.id === view?.id}
                 onRenamed={() => setRenamingId(null)}
+                onRename={() => {
+                  setMenuFor(null);
+                  setViewId(v.id);
+                  setRenamingId(v.id);
+                }}
               />
             ))}
           </SortableContext>
@@ -241,7 +248,7 @@ export function ViewStrip({
           title={
             view.kind === "list"
               ? `Choose the columns of ${view.name}`
-              : `Arrange what a card on ${view.name} carries`
+              : `Arrange how ${view.name} is drawn`
           }
           onClick={onCard}
           /* The drawer comes in its own chunk: fetch it on the way to a press. */
@@ -251,7 +258,7 @@ export function ViewStrip({
           <span className={styles.toolMark}>
             {view.kind === "list" ? <ColumnsIcon size={13} /> : <CardIcon size={13} />}
           </span>
-          <span className={styles.toolWord}>{view.kind === "list" ? "Columns" : "Card"}</span>
+          <span className={styles.toolWord}>{view.kind === "list" ? "Columns" : "Layout"}</span>
         </button>
       )}
       {view?.kind === "board" && <SortButton open={sortOpen} setOpen={setSortOpen} />}
@@ -290,7 +297,7 @@ export function ViewStrip({
             placeholder="View name"
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void submit();
+              if (isEnter(e)) void submit();
               if (e.key === "Escape") setAdding(false);
             }}
           />
@@ -380,6 +387,9 @@ export function ViewStrip({
   );
 }
 
+/* About the longest gap a browser still reads as one double click. */
+const DOUBLE_CLICK_MS = 600;
+
 /**
  * One view in the strip. It picks the view on a click and changes the order on
  * a drag, and the two cannot be confused: the drag starts only after the
@@ -408,6 +418,7 @@ function ViewPill({
   onMore,
   renaming,
   onRenamed,
+  onRename,
 }: {
   view: ViewDTO;
   active: boolean;
@@ -417,6 +428,7 @@ function ViewPill({
   onMore: () => void;
   renaming: boolean;
   onRenamed: () => void;
+  onRename: () => void;
 }) {
   const { updateView } = useBoard();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -440,6 +452,14 @@ function ViewPill({
   /* Another tab can rename the view under the box, so only what this tab
      typed may be written back. */
   const [typed, setTyped] = useState(false);
+  /* dnd-kit swallows the click after a drag, not the double click, so a drag
+     that ends near a click would otherwise open the box. */
+  const draggedAt = useRef(-Infinity);
+  useDndMonitor({
+    onDragStart: () => (draggedAt.current = performance.now()),
+    onDragEnd: () => (draggedAt.current = performance.now()),
+    onDragCancel: () => (draggedAt.current = performance.now()),
+  });
 
   useEffect(() => {
     if (renaming) {
@@ -483,7 +503,7 @@ function ViewPill({
           size={Math.max(view.name.length, 6)}
           onChange={() => setTyped(true)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            if (isEnter(e)) {
               e.preventDefault();
               refocus.current = true;
               e.currentTarget.blur();
@@ -505,6 +525,9 @@ function ViewPill({
           title={view.name}
           aria-current={active ? "true" : undefined}
           onClick={onPick}
+          onDoubleClick={() => {
+            if (!isDragging && performance.now() - draggedAt.current > DOUBLE_CLICK_MS) onRename();
+          }}
           /* Another kind of view draws a canvas of its own chunk. A board's
              is always here, and the open view's is already drawn. */
           onPointerEnter={() => warmCanvas(view.kind)}
@@ -695,7 +718,7 @@ function ViewMenu({
                 onPointerEnter={() => warmDrawer(view.kind)}
                 onFocus={() => warmDrawer(view.kind)}
               >
-                {view.kind === "list" ? "Columns" : "Card"}
+                {view.kind === "list" ? "Columns" : "Layout"}
               </button>
             )}
             <button

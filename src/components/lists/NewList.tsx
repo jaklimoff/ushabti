@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { NAME_MAX, SOURCES_FULL, SOURCES_MAX } from "@/lib/lists";
+import { NAME_MAX, SOURCES_FULL, SOURCES_MAX } from "@/lib/list-words";
 import type { SourceShape } from "@/lib/lists-load";
 import type { FilterRule } from "@/lib/types";
-import { RuleChips } from "@/components/board/Filters";
+import { RuleChips } from "@/components/board/RuleChips";
 import { Button, ButtonPageLink, IconButton } from "@/components/ui/Button";
 import { Field, Input, Label } from "@/components/ui/Form";
 import type { SessionUser } from "@/components/ui/UserMenu";
@@ -16,6 +16,7 @@ import { PageHead, PageShell } from "@/components/ui/Layout";
 import { ProjectMark } from "@/components/ui/Marks";
 import { ProjectTiles } from "./ProjectTiles";
 import styles from "./lists.module.css";
+import { errorText } from "@/lib/error-text";
 
 type Project = { id: string; key: string; name: string; color: string };
 
@@ -74,7 +75,7 @@ export function NewList({ user, projects }: { user: SessionUser; projects: Proje
       );
     } catch (err) {
       if (!fresh()) return;
-      const said = err instanceof Error ? err.message : "Could not count the tasks.";
+      const said = errorText(err, "Could not count the tasks.");
       setPicks((all) => all.map((p) => (p.projectId === projectId ? { ...p, failed: said } : p)));
     }
   }
@@ -115,7 +116,7 @@ export function NewList({ user, projects }: { user: SessionUser; projects: Proje
       /* The button stays held until the list's page replaces this one. */
       router.push(`/lists/${made.list.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not make the list.");
+      setError(errorText(err, "Could not make the list."));
       held.current = false;
       setCreating(false);
     }

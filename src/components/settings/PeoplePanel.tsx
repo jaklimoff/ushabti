@@ -4,8 +4,9 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/client";
+import { NOBODY } from "@/lib/colors";
 import { emailedLine } from "@/lib/emailed";
-import { INVITE_DAYS } from "@/lib/invite-link";
+import { INVITE_DAYS, invitesEndSaid } from "@/lib/invite-link";
 import { editedText } from "@/lib/leave";
 import {
   AGENT_ACTS,
@@ -39,6 +40,14 @@ import {
   TextArea,
 } from "@/components/ui/Form";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
+import { useRingReader } from "@/components/ui/SidebarProvider";
+import { useSavedBox } from "@/components/ui/useSavedBox";
+import {
+  againFrom,
+  ChangedWhileTyping,
+  type Unsaved,
+  unsavedOf,
+} from "@/components/board/panel/shared";
 import {
   Card,
   EmptyState,
@@ -56,6 +65,7 @@ import { headerFileLines } from "@/lib/gateway";
 import type { AgentDTO, InviteDTO, MemberDTO } from "@/lib/types";
 import { PageHead } from "./SettingsShell";
 import styles from "./settings.module.css";
+import { errorText } from "@/lib/error-text";
 
 /**
  * `mail` is whether the server mails a link, which takes mail and
@@ -77,32 +87,45 @@ export function PeoplePanel({
   const [failed, setFailed] = useState(false);
   const projectId = data.project.id;
 
+  /* Of two reads only the newer lands, so a slow first read cannot put
+     back a list a token tick already read again. */
+  const asked = useRef(0);
   const loadAgents = useCallback(async () => {
+    const ask = ++asked.current;
     try {
       const res = await api.get<{ agents: AgentDTO[] }>(`/api/projects/${projectId}/agents`);
+      if (ask !== asked.current) return;
       setAgents(res.agents);
       setFailed(false);
     } catch {
-      setFailed(true);
+      if (ask === asked.current) setFailed(true);
     }
   }, [projectId]);
 
   // The agent list is not part of the board, so it is fetched rather than
   // rendered on the server: the token tick has to be able to ask again.
   useEffect(() => {
-    let alive = true;
+    const ask = ++asked.current;
     void api
       .get<{ agents: AgentDTO[] }>(`/api/projects/${projectId}/agents`)
       .then((res) => {
-        if (!alive) return;
+        if (ask !== asked.current) return;
         setAgents(res.agents);
         setFailed(false);
       })
-      .catch(() => alive && setFailed(true));
+      .catch(() => ask === asked.current && setFailed(true));
     return () => {
-      alive = false;
+      asked.current += 1;
     };
   }, [projectId]);
+
+  /* Listening is a lease the stream keeps touching, and it runs out with
+     nothing ringing, so the list is read again on a ring and on a look,
+     the one Home takes while an agent works. A hidden tab reads nothing. */
+  useRingReader(
+    useCallback(() => void loadAgents(), [loadAgents]),
+    { working: true },
+  );
 
   return (
     <>
@@ -164,7 +187,7 @@ function Members({ mail }: { mail: boolean }) {
       await refresh();
     } catch (err) {
       // Inline rather than a toast: the next step is the link underneath.
-      setError(err instanceof Error ? err.message : "Could not add that person.");
+      setError(errorText(err, "Could not add that person."));
     } finally {
       setBusy(false);
     }
@@ -176,7 +199,7 @@ function Members({ mail }: { mail: boolean }) {
       if (member.id === user.id) router.replace("/projects");
       else await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not remove that person.");
+      notify(errorText(err, "Could not remove that person."));
     }
   }
 
@@ -185,7 +208,7 @@ function Members({ mail }: { mail: boolean }) {
       await send.patch(`/api/projects/${data.project.id}/members/${member.id}`, { role });
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not change that role.");
+      notify(errorText(err, "Could not change that role."));
     }
   }
 
@@ -196,7 +219,7 @@ function Members({ mail }: { mail: boolean }) {
       );
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not withdraw that invite.");
+      notify(errorText(err, "Could not withdraw that invite."));
     }
   }
 
@@ -245,6 +268,9 @@ function Members({ mail }: { mail: boolean }) {
             projectId={data.project.id}
             mail={mail}
             onRemove={() => void remove(member)}
+            invitesSent={
+              data.invites.filter((invite) => invite.live && invite.invitedBy === member.id).length
+            }
           />
         ))}
         {data.invites.map((invite) => (
@@ -334,6 +360,7 @@ function MemberRow({
   projectId,
   mail,
   onRemove,
+  invitesSent,
 }: {
   member: MemberDTO;
   isSelf: boolean;
@@ -345,6 +372,8 @@ function MemberRow({
   projectId: string;
   mail: boolean;
   onRemove: () => void;
+  /** The open invites this person sent, which end with a removal. */
+  invitesSent: number;
 }) {
   const { notify, send } = useBoard();
   const confirm = useConfirm();
@@ -365,7 +394,7 @@ function MemberRow({
       );
       setMade({ link: res.link, emailed: res.emailed === true });
     } catch (err) {
-      const said = err instanceof Error ? err.message : "Could not make a reset link.";
+      const said = errorText(err, "Could not make a reset link.");
       if (err instanceof ApiError && err.status === 403) setMade({ refused: said });
       else notify(said);
     }
@@ -376,8 +405,8 @@ function MemberRow({
       <ConfirmRow
         question={
           isSelf
-            ? "Leave this project? Only the owner or an admin can put you back."
-            : `Remove ${member.name}? They lose the board; their tasks and comments stay.`
+            ? `Leave this project? Only the owner or an admin can put you back.${invitesEndSaid(invitesSent, true)}`
+            : `Remove ${member.name}? They lose the board; their tasks and comments stay.${invitesEndSaid(invitesSent, false)}`
         }
         confirmLabel={isSelf ? "Yes, leave" : "Yes, remove"}
         onConfirm={() => confirm.confirm(onRemove)}
@@ -507,7 +536,7 @@ function InviteRow({
   return (
     <Row data-testid="invite-row" className={styles.memberRow}>
       <span className={styles.memberFace}>
-        <Avatar name={invite.email} color="var(--text-muted)" size={32} />
+        <Avatar name={invite.email} color={NOBODY} size={32} />
       </span>
       <span className={styles.memberWho}>
         <span className={styles.memberMail}>{invite.email}</span>
@@ -586,7 +615,7 @@ function Agents({
       await reload();
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not add the agent.");
+      notify(errorText(err, "Could not add the agent."));
     } finally {
       setBusy(false);
     }
@@ -603,7 +632,7 @@ function Agents({
       await reload();
       return true;
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not issue a token.");
+      notify(errorText(err, "Could not issue a token."));
       return false;
     }
   }
@@ -618,7 +647,7 @@ function Agents({
       });
       await reload();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not revoke the token.");
+      notify(errorText(err, "Could not revoke the token."));
     }
   }
 
@@ -632,7 +661,7 @@ function Agents({
       await reload();
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not change the agent.");
+      notify(errorText(err, "Could not change the agent."));
     }
   }
 
@@ -641,7 +670,7 @@ function Agents({
     try {
       await send.patch(`/api/projects/${projectId}/agents/${agent.id}`, { acts: { [act]: on } });
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not change what the agent may do.");
+      notify(errorText(err, "Could not change what the agent may do."));
     }
     await reload();
   }
@@ -654,7 +683,7 @@ function Agents({
       await refresh();
       return true;
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not rename the agent.");
+      notify(errorText(err, "Could not rename the agent."));
       return false;
     }
   }
@@ -665,7 +694,7 @@ function Agents({
       await reload();
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not remove the agent.");
+      notify(errorText(err, "Could not remove the agent."));
     }
   }
 
@@ -1266,6 +1295,17 @@ function Connect({
           Keep it listening, so a task assigned to {agentName} starts it by itself.
         </span>
         <CopyField value={watch} label="the watch command" />
+        <p className={styles.connectObey} data-testid="agent-obeys">
+          {agentName} acts on what any member writes, and this command lets it run code. Read{" "}
+          <a
+            href="https://ushabti.dev/agents/connect/#what-the-agent-will-obey"
+            target="_blank"
+            rel="noreferrer"
+          >
+            what the agent will obey
+          </a>{" "}
+          before you start it.
+        </p>
       </div>
 
       <div className={`${styles.waiting} ${answered ? styles.answered : ""}`}>
@@ -1315,25 +1355,36 @@ function AgentRules() {
   const canEdit = canManage(data.project.role);
   /* A person always reads the rules on the board; only an agent's is null. */
   const savedRules = data.project.agentRules ?? "";
-  const [rules, setRules] = useState(savedRules);
-  const [typedRules, setTypedRules] = useState(false);
   const url = `/api/projects/${data.project.id}`;
+  /* Words a save did not write: refused because the rules changed under
+     them, or failed on the way. Both texts stay on screen, as a task's
+     description keeps them. */
+  const [mine, setMine] = useState<Unsaved | null>(null);
 
   /* Unlike a name, the rules may be emptied on purpose, so an empty box is an
-     edit too. A blur saves it; a closed tab sends no blur, so the same answer
-     goes out on the way off the page. */
-  const rulesEdit = typedRules && rules.trim() !== savedRules ? rules.trim() : null;
-  useSaveOnLeave(() =>
-    rulesEdit !== null ? { method: "PATCH", url, body: { agentRules: rulesEdit } } : null,
-  );
+     edit too. Each save carries the rules it was typed from, so somebody
+     else's change is never written over. */
+  const rules = useSavedBox({
+    saved: savedRules,
+    editOf: (draft, saved) => (draft.trim() !== saved ? draft.trim() : null),
+    save,
+    leave: (edit, base) => ({
+      method: "PATCH",
+      url,
+      body: { agentRules: edit, baseAgentRules: base },
+    }),
+  });
 
-  async function save(agentRules: string) {
+  async function save(agentRules: string, base: string) {
     try {
-      await send.patch(url, { agentRules });
+      await send.patch(url, { agentRules, baseAgentRules: base });
+      setMine(null);
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not save.");
-      setRules(savedRules);
+      const changed = err instanceof ApiError && err.status === 409;
+      if (changed) await refresh();
+      else notify(errorText(err, "Could not save."));
+      setMine(unsavedOf(changed ? "changed" : "failed", agentRules, base));
     }
   }
 
@@ -1346,32 +1397,42 @@ function AgentRules() {
             inline
             note={
               <>
-                <span data-testid="agent-rules-count">{rulesCount(rules)}</span>
-                {rules.length > AGENT_RULES_SOFT
+                <span data-testid="agent-rules-count">{rulesCount(rules.value)}</span>
+                {rules.value.length > AGENT_RULES_SOFT
                   ? ". Every run carries the whole text, so a shorter one costs less."
                   : ". Markdown. Every agent reads this when it claims a task, and obeys it."}
               </>
             }
           >
-            <TextArea
-              className={styles.rulesBox}
-              aria-label="Agent rules"
-              rows={8}
-              value={rules}
-              maxLength={AGENT_RULES_MAX}
-              disabled={!canEdit}
-              placeholder={
-                "Which option means review, when to ask a person, what an estimate means, what done means."
-              }
-              onChange={(e) => {
-                setRules(e.target.value);
-                setTypedRules(true);
-              }}
-              onBlur={() => {
-                setTypedRules(false);
-                if (rulesEdit !== null) void save(rulesEdit);
-              }}
-            />
+            {mine !== null ? (
+              <ChangedWhileTyping
+                theirs={savedRules}
+                mine={mine.words}
+                by={null}
+                failed={mine.failed}
+                onKeep={() => {
+                  /* The box draws the words on their way, so a second press
+                     finds no button to press. */
+                  setMine(null);
+                  void rules.send(mine.words, againFrom(mine, savedRules));
+                }}
+                onTake={() => setMine(null)}
+              />
+            ) : (
+              <TextArea
+                className={styles.rulesBox}
+                aria-label="Agent rules"
+                rows={8}
+                value={rules.value}
+                maxLength={AGENT_RULES_MAX}
+                disabled={!canEdit}
+                placeholder={
+                  "Which option means review, when to ask a person, what an estimate means, what done means."
+                }
+                onChange={(e) => rules.change(e.target.value)}
+                onBlur={rules.blur}
+              />
+            )}
           </Field>
         </Row>
         {!canEdit && (

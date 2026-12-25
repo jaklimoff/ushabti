@@ -12,6 +12,7 @@ import { actingVia } from "./via";
 import { isId } from "./ids";
 import {
   addressOf,
+  type Held,
   limiter,
   retryAfterSeconds,
   tokenByAddress,
@@ -96,13 +97,21 @@ export async function insertSession(
   return { cookie, expiresAt };
 }
 
+/**
+ * Whether the session cookie carries Secure. A browser drops such a cookie
+ * on plain http, so the sign-in pages read this too and say so.
+ */
+export function sessionCookieSecure(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
 export async function setSessionCookie({ cookie, expiresAt }: NewSession): Promise<void> {
   const jar = await cookies();
   jar.set(SESSION_COOKIE, cookie, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: sessionCookieSecure(),
     expires: expiresAt,
   });
 }
@@ -270,6 +279,54 @@ export function refuseIfLimited(key: string): void {
     "Retry-After": String(retryAfterSeconds(wait)),
   });
 }
+
+/**
+ * Holds one try on each key before a password is checked, waiting while the
+ * cap is full of tries still being checked, and refuses a key that has spent
+ * its tries. The caller ends the try: `failed` for a wrong password, `passed`
+ * for everything else, in a `finally` so no try is held for ever.
+ */
+export async function takeTries(keys: string[]): Promise<Held> {
+  for (;;) {
+    const taken = limiter.take(keys);
+    if ("held" in taken) return taken.held;
+    if ("busy" in taken) {
+      await taken.busy;
+      continue;
+    }
+    throw new HttpError(429, tooManyMessage(taken.refusedMs), {
+      "Retry-After": String(retryAfterSeconds(taken.refusedMs)),
+    });
+  }
+}
+
+/**
+ * Signs in with a password that was checked against `checked`, the hash read
+ * before the check. A change of password between the two refuses it: the
+ * user's row is locked while the session is written, so a change either
+ * commits first and is seen here, or waits and then deletes this session
+ * with the rest.
+ */
+export async function createSessionFor(userId: string, checked: string): Promise<void> {
+  const fresh = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, userId))
+      .for("share");
+    if (row?.passwordHash !== checked) return null;
+    // Nothing else ever clears a dead session, so a sign-in clears its own.
+    await tx
+      .delete(sessions)
+      .where(and(eq(sessions.userId, userId), lte(sessions.expiresAt, new Date())));
+    return insertSession(userId, tx);
+  });
+  if (!fresh) throw new HttpError(401, PASSWORD_CHANGED);
+  await setSessionCookie(fresh);
+}
+
+export const PASSWORD_CHANGED =
+  "The password changed while you signed in. Sign in with the new one.";
 
 export type Membership = {
   projectId: string;

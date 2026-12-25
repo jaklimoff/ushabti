@@ -8,7 +8,8 @@ import {
   useSyncExternalStore,
   type MouseEvent,
 } from "react";
-import { taskByAddress } from "@/lib/board";
+import { paintKeySquares, readKeyFacts } from "@/lib/key-chips";
+import { taskKeysIn } from "@/lib/task-keys";
 import {
   copyMentionsAsWritten,
   mentionChips,
@@ -19,19 +20,8 @@ import { markFound } from "@/lib/mark-found";
 import { personOf } from "@/lib/people";
 import type { FileFacts } from "@/lib/uploads";
 import { watchVideo } from "@/lib/video-fallback";
+import type { TaskKeyLinks } from "./key-links";
 import styles from "./panel.module.css";
-
-/** A task a key can open: which one, and the key its link carries. */
-type Openable = { id: string; key: string };
-
-/** What the markdown needs to draw a task key as a link, and to open it. */
-export type TaskKeyLinks = {
-  projectId: string;
-  projectKey: string;
-  /** Every task a key may name: the board and the archive. */
-  tasks: Openable[];
-  open: (task: Openable) => void;
-};
 
 type Render = typeof import("./markdown-html").markdownHtml;
 
@@ -62,6 +52,7 @@ function subscribe(tell: () => void) {
   };
 }
 const renderNow = () => render;
+const noSubscribe = () => () => {};
 const renderOnServer = () => null;
 
 /**
@@ -94,9 +85,21 @@ export function Markdown({
   const draw = useSyncExternalStore(subscribe, renderNow, renderOnServer);
   const projectId = links?.projectId;
   const projectKey = links?.projectKey;
-  /* Every board read brings a new list of tasks. The keys in it rarely
-     change, so the text is parsed again only when they do. */
-  const keys = useMemo(() => links?.tasks.map((t) => t.key).join(" ") ?? null, [links?.tasks]);
+  /* The owner joins the keys once for every Markdown it draws, and the
+     text is parsed again only when they change. */
+  const keys = links?.keys ?? null;
+  /* Only the keys this text names, as a string, so a change to another
+     task's title or colour draws nothing here. */
+  const source = links?.facts ?? null;
+  const named = useSyncExternalStore(
+    source?.subscribe ?? noSubscribe,
+    () =>
+      source && projectKey
+        ? source.writtenFor(new Set(taskKeysIn(text, projectKey).map((m) => m.key)))
+        : "",
+    () => "",
+  );
+  const chips = useMemo(() => readKeyFacts(named), [named]);
 
   /* The same for the files: a read brings a new list, and what a file looks
      like changes only when one comes, goes or is removed. */
@@ -120,7 +123,7 @@ export function Markdown({
     if (!draw) return null;
     const known =
       projectId && projectKey && keys !== null
-        ? { projectId, projectKey, keys: keys ? keys.split(" ") : [] }
+        ? { projectId, projectKey, keys: keys ? keys.split(" ") : [], facts: chips }
         : null;
     const list = shown
       ? (JSON.parse(shown) as [string, string, string, number, string | null][]).map(
@@ -128,7 +131,7 @@ export function Markdown({
         )
       : null;
     return draw(text, known, list, people ? (words) => mentionChips(words, people) : null);
-  }, [draw, text, projectId, projectKey, keys, shown, people]);
+  }, [draw, text, projectId, projectKey, keys, chips, shown, people]);
 
   /* The sanitiser lets no style through, so a chip's colours are put on the
      drawn element here, from the people and never from the markdown. */
@@ -145,6 +148,9 @@ export function Markdown({
     }
   }, [html, people]);
   useEffect(copyMentionsAsWritten, []);
+  useLayoutEffect(() => {
+    if (html && box.current) paintKeySquares(box.current, chips);
+  }, [html, chips]);
 
   /* A mark wraps text after the sanitiser, so it adds no tag of the
      markdown's own and needs no second pass through it. */
@@ -167,10 +173,7 @@ export function Markdown({
     const a = (e.target as Element).closest?.("a[data-task-key]");
     if (!a || !links) return;
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const task = taskByAddress(links.tasks, a.getAttribute("data-task-key"));
-    if (!task) return;
-    e.preventDefault();
-    links.open(task);
+    if (links.open(a.getAttribute("data-task-key"))) e.preventDefault();
   };
 
   if (html === null) {

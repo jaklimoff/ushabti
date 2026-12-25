@@ -303,7 +303,13 @@ Blocked by and Blocks.
   is asked again after that many seconds, twice at most, for a read and for
   `check-edit`, which carries the words it replaces. Every other write fails
   on a `503`, as above. `watch` drops a stream that is silent for 70 s and
-  connects again.
+  connects again. `watch` tries a claim and the wake of an answer again after
+  any failure but a refusal, as long as `Retry-After` says when it says, and
+  takes a claim that landed although its answer was lost as its own run. A
+  line of the feed it could not handle is tried again, also after a restart
+  with `--state`, with longer pauses each time. It is let go after five
+  errors the board answered, or at once on a refusal such as a deleted task;
+  a board that cannot be reached at all spends none of the five.
 - **Never invent a property or an option.** Run `props` to see what this board
   has, and use the names. `set` refuses an unknown one and lists the real
   choices. Status, Priority and the rest belong to the board's owner, who may
@@ -311,7 +317,8 @@ Blocked by and Blocks.
 - **A word the skill cannot read is refused, and nothing is written.** A
   command fails on a flag it does not take and names it, a number property or
   a flag such as `--every`, `--for` or `--index` fails on a word that is not a
-  number.
+  number, and a checkbox takes `true`, `yes`, `on`, `1`, `false`, `no`, `off`
+  or `0` and refuses any other word.
 - **An option can carry dates.** `props` prints an option of a select that has
   a start, a target, a shipped date or a note on a line of its own:
   `Sprint 4 · 2026-10-01 → 2026-10-14 · shipped 2026-10-13 · the note`. That is
@@ -388,5 +395,6 @@ the view was already asked.
 
 ## The rest of the API
 
-`docs/agents.md` in the Ushabti repository has the raw HTTP calls, the errors
-and what a run is. Read it only if `board.mjs` cannot do what you need.
+The agent guide at https://ushabti.dev/agents/ has the raw HTTP calls, the
+errors and what a run is, and https://ushabti.dev/api/ has every route. Read
+it only if `board.mjs` cannot do what you need.

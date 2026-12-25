@@ -7,28 +7,28 @@ import {
   body,
   broadcast,
   clientIdOf,
-  guard,
   json,
   adminOnly,
   mayOnly,
   route,
   str,
+  landedAt,
 } from "@/lib/api";
-import { optionPropertyId, withProjectLock } from "@/lib/queries";
+import { withProjectLock } from "@/lib/queries";
 import { rankBetween } from "@/lib/rank";
 import { takenBy, takenSaid } from "@/lib/option-name";
 import { datesClash, namesOptionDates, ONLY_SELECT, readOptionDates } from "@/lib/option-dates";
 import { isSelect } from "@/lib/types";
 import { readIconInput } from "@/lib/option-icons";
 import { MAX_OPTION_NAME } from "@/lib/limits";
+import { openOption } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ optionId: string }> };
 
 export const PATCH = route<Ctx>(async (req, ctx) => {
   const { optionId } = await ctx.params;
-  const owner = await optionPropertyId(optionId);
-  if (!owner) throw new HttpError(404, "Option not found.");
-  const { user, membership } = await guard(owner.projectId);
+  const owner = await openOption(optionId);
+  const { user, membership } = owner;
   mayOnly(user, membership, "structure");
 
   const input = await body<Record<string, unknown> & { afterId?: string | null }>(req);
@@ -104,7 +104,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     }
 
     if (input.afterId !== undefined) {
-      const index = input.afterId ? siblings.findIndex((s) => s.id === input.afterId) : -1;
+      const index = landedAt(siblings, input.afterId, "option");
       const before = index >= 0 ? siblings[index].position : null;
       const after = siblings[index + 1]?.position ?? null;
       patch.position = rankBetween(before, after);
@@ -119,9 +119,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
 
 export const DELETE = route<Ctx>(async (req, ctx) => {
   const { optionId } = await ctx.params;
-  const owner = await optionPropertyId(optionId);
-  if (!owner) throw new HttpError(404, "Option not found.");
-  const { user, membership } = await guard(owner.projectId);
+  const owner = await openOption(optionId);
+  const { user, membership } = owner;
   adminOnly(user, membership, "delete an option");
 
   /* Tasks that hold this option lose the value. Single-select clears, and

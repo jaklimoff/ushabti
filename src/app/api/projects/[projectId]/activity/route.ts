@@ -1,6 +1,7 @@
 import { HttpError } from "@/lib/auth";
 import { guard, json, route } from "@/lib/api";
 import { isId } from "@/lib/ids";
+import { isMoment, readLimit } from "@/lib/moment";
 import { loadActivityFeed } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ projectId: string }> };
@@ -26,12 +27,13 @@ export const GET = route<Ctx>(async (req, ctx) => {
 
   const url = new URL(req.url);
   const afterRaw = url.searchParams.get("after");
-  const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") ?? 200) || 200));
+  const limit = readLimit(url.searchParams.get("limit"), 200, 1, 500);
 
   if (!afterRaw) return json({ entries: [], now: new Date().toISOString() });
 
+  if (!isMoment(afterRaw))
+    throw new HttpError(400, "after must be an ISO date in the years 0001 to 9999.");
   const after = new Date(afterRaw);
-  if (Number.isNaN(after.getTime())) throw new HttpError(400, "after must be an ISO date.");
 
   const afterId = url.searchParams.get("afterId");
   if (afterId !== null && !isId(afterId)) {

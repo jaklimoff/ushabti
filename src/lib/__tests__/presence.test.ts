@@ -5,10 +5,11 @@ import {
   LISTEN_LEASE_MS,
   listeningAgents,
   mergePresence,
-  peopleOn,
+  sameSeats,
+  seatsOn,
+  whoSits,
   checklistField,
   editingSaid,
-  editorsOf,
   type PresenceSaid,
   type Room,
 } from "../presence";
@@ -108,7 +109,7 @@ describe("a person on a task", () => {
       [said({ clientId: "a1", userId: "ada" }), now],
       [said({ clientId: "a2", userId: "ada" }), now],
     );
-    expect(peopleOn(room, "t1", "me", now)).toEqual(["ada"]);
+    expect(whoSits(seatsOn(room, "t1", "me", now))).toEqual(["ada"]);
   });
 
   it("never shows my own face, from any of my tabs", () => {
@@ -116,7 +117,7 @@ describe("a person on a task", () => {
       [said({ clientId: "m1", userId: "me" }), now],
       [said({ clientId: "a1", userId: "ada" }), now],
     );
-    expect(peopleOn(room, "t1", "me", now)).toEqual(["ada"]);
+    expect(whoSits(seatsOn(room, "t1", "me", now))).toEqual(["ada"]);
   });
 
   it("shows only the people on this task, in the order they came", () => {
@@ -126,12 +127,12 @@ describe("a person on a task", () => {
       [said({ clientId: "c1", userId: "cy", taskId: "t2" }), now],
       [said({ clientId: "d1", userId: "di", taskId: null }), now],
     );
-    expect(peopleOn(room, "t1", "me", now)).toEqual(["ada", "bo"]);
+    expect(whoSits(seatsOn(room, "t1", "me", now))).toEqual(["ada", "bo"]);
   });
 
   it("does not show a tab whose lease ran out before the sweep came", () => {
     const room = roomOf([said({}), now - LISTEN_LEASE_MS]);
-    expect(peopleOn(room, "t1", "me", now)).toEqual([]);
+    expect(whoSits(seatsOn(room, "t1", "me", now))).toEqual([]);
   });
 
   it("names who types in one field, and nobody in another", () => {
@@ -140,10 +141,10 @@ describe("a person on a task", () => {
       [said({ clientId: "b1", userId: "bo", field: checklistField("i1") }), now],
       [said({ clientId: "c1", userId: "cy" }), now],
     );
-    expect(editorsOf(room, "t1", "title", "me", now)).toEqual(["ada"]);
-    expect(editorsOf(room, "t1", "checklist:i1", "me", now)).toEqual(["bo"]);
-    expect(editorsOf(room, "t1", checklistField("i2"), "me", now)).toEqual([]);
-    expect(editorsOf(room, "t1", "description", "me", now)).toEqual([]);
+    expect(whoSits(seatsOn(room, "t1", "me", now), "title")).toEqual(["ada"]);
+    expect(whoSits(seatsOn(room, "t1", "me", now), "checklist:i1")).toEqual(["bo"]);
+    expect(whoSits(seatsOn(room, "t1", "me", now), checklistField("i2"))).toEqual([]);
+    expect(whoSits(seatsOn(room, "t1", "me", now), "description")).toEqual([]);
   });
 
   it("drops the sign when the tab leaves the field", () => {
@@ -151,12 +152,12 @@ describe("a person on a task", () => {
       [said({ clientId: "a1", userId: "ada", field: "title" }), now - 1_000],
       [said({ clientId: "a1", userId: "ada", field: null }), now],
     );
-    expect(editorsOf(room, "t1", "title", "me", now)).toEqual([]);
+    expect(whoSits(seatsOn(room, "t1", "me", now), "title")).toEqual([]);
   });
 
   it("never signs my own field, from any of my tabs", () => {
     const room = roomOf([said({ clientId: "m2", userId: "me", field: "title" }), now]);
-    expect(editorsOf(room, "t1", "title", "me", now)).toEqual([]);
+    expect(whoSits(seatsOn(room, "t1", "me", now), "title")).toEqual([]);
   });
 
   it("does not sign a field on another task, or for a tab that went quiet", () => {
@@ -164,7 +165,7 @@ describe("a person on a task", () => {
       [said({ clientId: "a1", userId: "ada", taskId: "t2", field: "title" }), now],
       [said({ clientId: "b1", userId: "bo", field: "title" }), now - LISTEN_LEASE_MS],
     );
-    expect(editorsOf(room, "t1", "title", "me", now)).toEqual([]);
+    expect(whoSits(seatsOn(room, "t1", "me", now), "title")).toEqual([]);
   });
 
   it("says who is editing in plain words", () => {
@@ -174,5 +175,37 @@ describe("a person on a task", () => {
     expect(editingSaid(["Anna", "Ben", "Cy"], "this item")).toBe(
       "Anna, Ben and Cy are editing this item",
     );
+  });
+});
+
+describe("the seats on one task", () => {
+  const said = (clientId: string, userId: string, taskId: string, field: string | null = null) =>
+    ({ clientId, userId, taskId, field }) satisfies PresenceSaid;
+
+  it("are equal again when a tab only says where it already is", () => {
+    let room: Room = {};
+    room = mergePresence(room, said("a", "ada", "t1"), now - 1000).room;
+    room = mergePresence(room, said("b", "bo", "t2"), now - 1000).room;
+    const before = seatsOn(room, "t1", "me", now);
+    const again = mergePresence(room, said("a", "ada", "t1"), now).room;
+    const elsewhere = mergePresence(again, said("b", "bo", "t3"), now).room;
+    expect(sameSeats(before, seatsOn(elsewhere, "t1", "me", now))).toBe(true);
+  });
+
+  it("change when somebody comes, starts typing or goes", () => {
+    let room: Room = mergePresence({}, said("a", "ada", "t1"), now - 1000).room;
+    const before = seatsOn(room, "t1", "me", now);
+    room = mergePresence(room, said("a", "ada", "t1", "title"), now).room;
+    const typing = seatsOn(room, "t1", "me", now);
+    expect(sameSeats(before, typing)).toBe(false);
+    expect(whoSits(typing, "title")).toEqual(["ada"]);
+    room = mergePresence(room, said("a", "ada", "t2"), now).room;
+    expect(seatsOn(room, "t1", "me", now)).toEqual([]);
+  });
+
+  it("leave out my own tabs and those past the lease", () => {
+    let room: Room = mergePresence({}, said("a", "me", "t1"), now).room;
+    room = mergePresence(room, said("b", "bo", "t1"), now - LISTEN_LEASE_MS).room;
+    expect(seatsOn(room, "t1", "me", now)).toEqual([]);
   });
 });

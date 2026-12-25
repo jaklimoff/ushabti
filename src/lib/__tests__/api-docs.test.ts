@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { PROPERTY_TYPES, VIEW_KINDS, VIEW_KIND_LABEL } from "../types";
+import { PROPERTY_TYPES, PROPERTY_TYPE_LABEL, VIEW_KINDS, VIEW_KIND_LABEL } from "../types";
 
 const read = (file: string) => readFileSync(path.resolve(process.cwd(), file), "utf8");
 
@@ -21,22 +21,42 @@ describe("the agent docs follow the code", () => {
   it("name every field of an archived entry", () => {
     const keys = keysOf("ArchivedTaskDTO");
     expect(keys).toContain("shippedIn");
-    for (const page of ["docs/agents.md", "website/src/content/docs/api/board.mdx"]) {
-      const doc = read(page);
-      expect(
-        keys.filter((k) => !named(doc, k)),
-        page,
-      ).toEqual([]);
-    }
+    const page = "website/src/content/docs/api/board.mdx";
+    expect(
+      keys.filter((k) => !named(read(page), k)),
+      page,
+    ).toEqual([]);
   });
 
   it("name every kind of view", () => {
-    for (const page of ["docs/agents.md", "website/src/content/docs/api/properties.mdx"]) {
-      const doc = read(page);
-      expect(
-        VIEW_KINDS.filter((k) => !named(doc, k)),
-        page,
-      ).toEqual([]);
+    const page = "website/src/content/docs/api/properties.mdx";
+    expect(
+      VIEW_KINDS.filter((k) => !named(read(page), k)),
+      page,
+    ).toEqual([]);
+  });
+
+  /* The guide lives on the site (USH-668). The repo file only points at it,
+     so an old link to it still reaches every part, the headers file too. */
+  it("keep the repo file a pointer to the site", () => {
+    const pointer = read("docs/agents.md");
+    expect(pointer.split("\n").length).toBeLessThan(60);
+    const links = [...pointer.matchAll(/\]\((https:\/\/ushabti\.dev\/[^)]*)\)/g)].map((m) => m[1]);
+    expect(links.length).toBeGreaterThan(10);
+    expect(links).toContain("https://ushabti.dev/agents/gateway/#the-headers-file");
+    const gateway = read("website/src/content/docs/agents/gateway.mdx");
+    expect(gateway).toMatch(/^## The headers file$/m);
+    for (const link of links) {
+      const file = link.replace("https://ushabti.dev/", "").replace(/#.*$/, "").replace(/\/$/, "");
+      const at = path.resolve(process.cwd(), "website/src/content/docs", file || "index");
+      const found = [`${at}.mdx`, `${at}.md`, `${at}/index.mdx`].some((f) => {
+        try {
+          return readFileSync(f).length > 0;
+        } catch {
+          return false;
+        }
+      });
+      expect(found, link).toBe(true);
     }
   });
 });
@@ -73,10 +93,12 @@ const says = (text: string, word: string) =>
 describe("the README and the guides follow the code", () => {
   const readme = read("README.md");
 
+  /* The README is read by people, so it names a type as Settings does:
+     Sprint and Tasks, never iteration and relation (USH-663). */
   it("count and name every property type", () => {
     const { count, text } = bullet(readme, "property types");
     if (count !== null) expect(count).toBe(PROPERTY_TYPES.length);
-    expect(PROPERTY_TYPES.filter((t) => !says(text, t))).toEqual([]);
+    expect(PROPERTY_TYPES.filter((t) => !says(text, PROPERTY_TYPE_LABEL[t]))).toEqual([]);
   });
 
   it("count and name every kind of view", () => {

@@ -1,13 +1,14 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { tasks, taskValues } from "@/db/schema";
+import { properties, propertyOptions, tasks, taskValues } from "@/db/schema";
 import { logActivityIn } from "@/lib/activity";
 import { lockTasks } from "@/lib/hidden";
 import { body, broadcast, clientIdOf, guard, humanOnly, json, route } from "@/lib/api";
-import { columnIdForValue } from "@/lib/board";
+import { drawnColumnId } from "@/lib/board";
+import { isId, lowerId } from "@/lib/ids";
 import { onBoardSaid, readArchiveAsk } from "@/lib/bulk";
 import type { TaskValue } from "@/lib/types";
-import { coerceValue, loadProperty } from "@/lib/values";
+import { coerceValue, loadProperty, type PropertyRow } from "@/lib/values";
 import type { Tx } from "@/lib/queries";
 import { HttpError } from "@/lib/auth";
 
@@ -22,7 +23,7 @@ type Ctx = { params: Promise<{ projectId: string }> };
  * `taskIds` names the tasks the bar picked. `propertyId` and `value` name a
  * column, and never a column id, because the server has no idea what a column
  * is: a column *is* one value of the property the view groups by, and
- * `columnIdForValue` is the same answer the board itself draws with. It also
+ * `drawnColumnId` is the same answer the board itself draws with. It also
  * answers the column that holds the tasks with no value at all: that one is
  * `value: null`.
  *
@@ -42,12 +43,19 @@ export const POST = route<Ctx>(async (req, ctx) => {
 
   /* The column is read once to know which rows to hold, and again once they
      are held: a card dragged out of the column, or a task deleted, in the
-     moment between the two stays where it is and gets no line. */
-  const asked =
-    read.ask.kind === "tasks"
-      ? await namedTasks(projectId, read.ask.ids)
-      : await columnTasks(db, projectId, read.ask.propertyId, read.ask.value);
+     moment between the two stays where it is and gets no line. The property
+     and its value are read only here, before the transaction: inside it
+     every query goes through the one connection it holds, or a busy pool
+     keeps it waiting for a second one. */
   const ask = read.ask;
+  let column: Column | null = null;
+  let asked: string[];
+  if (ask.kind === "tasks") {
+    asked = await namedTasks(projectId, ask.ids);
+  } else {
+    column = await readColumn(projectId, ask.propertyId, ask.value);
+    asked = await columnTasks(db, projectId, column);
+  }
 
   /* One statement, and it names the state it changes from, exactly as
      archiving one task does. Only a row that really moved comes back, so a
@@ -63,12 +71,10 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const { archived, ring } = asked.length
     ? await db.transaction(async (tx) => {
         await lockTasks(tx, asked);
-        const ids =
-          ask.kind === "tasks"
-            ? asked
-            : (await columnTasks(tx, projectId, ask.propertyId, ask.value)).filter((id) =>
-                asked.includes(id),
-              );
+        const held = new Set(asked);
+        const ids = column
+          ? (await columnTasks(tx, projectId, column)).filter((id) => held.has(id))
+          : asked;
         const moved = ids.length
           ? await tx
               .update(tasks)
@@ -117,19 +123,57 @@ async function namedTasks(projectId: string, ids: string[]): Promise<string[]> {
   return ids;
 }
 
-/** Every live task whose value puts it in the column the body names. */
+type Column = { property: DrawnProperty; wanted: string };
+type DrawnProperty = PropertyRow & {
+  config: { dated?: boolean } | null;
+  options: { id: string; shippedAt: string | null }[];
+};
+
+/** The column the body names: its property, and the column id of its value. */
+async function readColumn(projectId: string, propertyId: string, value: unknown): Promise<Column> {
+  const row = await loadProperty(propertyId);
+  if (row.projectId !== projectId) {
+    throw new HttpError(400, "That property is not in this project.");
+  }
+  /* The board draws a card of a shipped option in the "no value" column, so
+     the options and whether they date are read with the property. */
+  const [config] = await db
+    .select({ config: properties.config })
+    .from(properties)
+    .where(eq(properties.id, row.id))
+    .limit(1);
+  const options = await db
+    .select({ id: propertyOptions.id, shippedAt: propertyOptions.shippedAt })
+    .from(propertyOptions)
+    .where(eq(propertyOptions.propertyId, row.id));
+  const property: DrawnProperty = {
+    ...row,
+    config: (config?.config ?? null) as { dated?: boolean } | null,
+    options,
+  };
+  return { property, wanted: drawnColumnId(await columnValue(row, value), property) };
+}
+
+/**
+ * The value that names a column. A person's column may be somebody who left:
+ * the board keeps their cards under their name, so the archive takes them
+ * there too, and it asks only for an id. `coerceValue` asks for a member,
+ * because a card may not be given to somebody who left.
+ */
+async function columnValue(property: PropertyRow, value: unknown): Promise<TaskValue> {
+  if (property.type !== "person" || value === null || value === undefined || value === "") {
+    return coerceValue(property, value);
+  }
+  if (!isId(value)) throw new HttpError(400, "That person is not on this board.");
+  return lowerId(value);
+}
+
+/** Every live task whose value puts it in the column. */
 async function columnTasks(
   q: Tx | typeof db,
   projectId: string,
-  propertyId: string,
-  value: unknown,
+  { property, wanted }: Column,
 ): Promise<string[]> {
-  const property = await loadProperty(propertyId);
-  if (property.projectId !== projectId) {
-    throw new HttpError(400, "That property is not in this project.");
-  }
-  const wanted = columnIdForValue(await coerceValue(property, value), property);
-
   /* A task with no row for this property is in the "no value" column, so the
      join is a left one and the filtering happens here rather than in SQL. */
   const rows = await q
@@ -142,6 +186,6 @@ async function columnTasks(
     .where(and(eq(tasks.projectId, projectId), isNull(tasks.archivedAt), isNull(tasks.deletedAt)));
 
   return rows
-    .filter((r) => columnIdForValue(r.value as TaskValue, property) === wanted)
+    .filter((r) => drawnColumnId(r.value as TaskValue, property) === wanted)
     .map((r) => r.id);
 }

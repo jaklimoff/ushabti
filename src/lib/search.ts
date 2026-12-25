@@ -61,15 +61,53 @@ export type SearchHit = {
  * description last — a word in a paragraph is the weakest reason to put a row
  * at the top.
  */
-function rankOf(task: Searchable, whole: string, words: string[]): number {
-  const key = task.key.toLowerCase();
+function rankOf(task: Searchable, read: Lowered, whole: string, words: string[]): number {
+  const { key, title } = read;
   if (key === whole || String(task.number) === whole) return 0;
   if (key.startsWith(whole)) return 1;
 
-  const title = task.title.toLowerCase();
   if (title.startsWith(whole)) return 2;
   if (words.every((word) => title.includes(word))) return 3;
   return 4;
+}
+
+/** A task's words, lowered once, beside the words they were lowered from. */
+type Lowered = {
+  from: { key: string; title: string; description: string | undefined };
+  key: string;
+  title: string;
+  haystack: string;
+};
+
+/*
+ * Lowering every description on every key is what made a search of thousands
+ * of tasks lag. The board keeps a task nobody touched as the same object, so
+ * the object is the key; a WeakMap lets a task that leaves the board leave
+ * the cache. The words it came from are kept and compared, so a task changed
+ * in place is read afresh rather than found by what it used to say.
+ */
+const lowered = new WeakMap<Searchable, Lowered>();
+
+function lowerOf(task: Searchable): Lowered {
+  const had = lowered.get(task);
+  if (
+    had &&
+    had.from.key === task.key &&
+    had.from.title === task.title &&
+    had.from.description === task.description
+  ) {
+    return had;
+  }
+  const key = task.key.toLowerCase();
+  const title = task.title.toLowerCase();
+  const read: Lowered = {
+    from: { key: task.key, title: task.title, description: task.description },
+    key,
+    title,
+    haystack: `${key}\n${title}\n${(task.description ?? "").toLowerCase()}`,
+  };
+  lowered.set(task, read);
+  return read;
 }
 
 /**
@@ -147,16 +185,17 @@ export function searchCounted(
   const found: { rank: number; standing: number; hit: SearchHit }[] = [];
   for (const task of tasks) {
     if (leaveOut.has(task.id)) continue;
-    const haystack = `${task.key}\n${task.title}\n${task.description ?? ""}`.toLowerCase();
+    const read = lowerOf(task);
+    const haystack = read.haystack;
     /* Every word has to be somewhere, exactly as every filter rule has to
        pass. A second word narrows the answer; it never widens it. */
     if (!words.every((word) => haystack.includes(word))) continue;
 
-    const rank = rankOf(task, whole, words);
+    const rank = rankOf(task, read, whole, words);
     found.push({
       rank,
       standing: standing(task, doneWhen),
-      hit: { task, snippet: rank === 4 ? lineWith(task.description ?? "", words) : null },
+      hit: { task, snippet: null },
     });
   }
 
@@ -178,7 +217,13 @@ export function searchCounted(
       return one < other ? -1 : one > other ? 1 : 0;
     })
     .slice(0, limit)
-    .map((f) => f.hit);
+    /* The line is found only for the hits that are drawn: it lowers its
+       description again, and a word in thousands of descriptions would
+       otherwise lower all of them on every key. It plays no part in the
+       order, so leaving it to now changes no hit. */
+    .map((f) =>
+      f.rank === 4 ? { ...f.hit, snippet: lineWith(f.hit.task.description ?? "", words) } : f.hit,
+    );
   return { hits, total: found.length };
 }
 

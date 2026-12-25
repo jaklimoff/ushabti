@@ -1,3 +1,4 @@
+import { byTestId, gone, says } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { PropertiesPanel } from "@/components/settings/PropertiesPanel";
@@ -28,7 +29,6 @@ const WRITE =
 const PROPERTY = /^\/api\/properties\/[0-9a-f-]+$/;
 const TASK = /^\/api\/tasks\/[0-9a-f-]+$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const chip = '[data-testid="card-chip"][data-tip="Priority · Urgent"]';
 const field = (name: string) =>
@@ -73,13 +73,6 @@ async function draw(data: BoardData, open: string | null, wrap?: (base: Answer) 
 }
 
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 describe("A value its task does not show is dropped", () => {
   test("the panel asks with the names; Cancel writes nothing and Yes drops", async () => {
@@ -110,6 +103,35 @@ describe("A value its task does not show is dropped", () => {
     await typeRow().getByRole("button", { name: "Bug" }).click();
     await expect.poll(() => writes().length).toBe(2);
     await gone(ask);
+  });
+
+  test("Escape puts the question away and keeps the panel; a second Escape closes it", async () => {
+    const { data } = bugs(["First bug"]);
+    const { writes } = await draw(data, data.tasks[0].key);
+    const panel = byTestId("task-panel");
+    await expect.poll(() => field("Priority")).not.toBeNull();
+
+    await page.elementLocator(field("Type")!).getByRole("button", { name: "Story" }).click();
+    const ask = panel.getByTestId("value-confirm");
+    await says(ask, "Change Type to Story?");
+    await userEvent.keyboard("{Escape}");
+    await gone(ask);
+    await expect.element(panel).toBeInTheDocument();
+    expect(writes()).toEqual([]);
+
+    /* A control that answers Escape with only preventDefault keeps it too. */
+    const answers = (event: KeyboardEvent) => event.preventDefault();
+    const inside = panel.element() as HTMLElement;
+    inside.addEventListener("keydown", answers);
+    await userEvent.keyboard("{Escape}");
+    await new Promise((settle) => setTimeout(settle, 100));
+    expect(document.querySelector('[data-testid="task-panel"]')).not.toBeNull();
+    inside.removeEventListener("keydown", answers);
+
+    /* Nothing else answers this one, so the panel closes as it always did. */
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("{Escape}");
+    await gone(panel);
   });
 
   test("the panel's own write shows its lines in Activity at once", async () => {

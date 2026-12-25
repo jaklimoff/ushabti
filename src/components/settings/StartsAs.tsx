@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/Form";
 import { Note } from "@/components/ui/Layout";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import styles from "./settings.module.css";
+import { errorText } from "@/lib/error-text";
 
 /**
  * What a new task of this type starts with, on one property. The server
@@ -34,7 +35,7 @@ export function StartsAs({
       await send.patch(`/api/properties/${property.id}`, { defaults: { [optionId]: kept } });
       await refresh();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not save.");
+      notify(errorText(err, "Could not save."));
     }
   }
 

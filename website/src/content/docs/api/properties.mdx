@@ -64,6 +64,27 @@ All optional and applied independently.
   for `"Duplicate of"`, at most 40 characters. It is kept in `config.reverseName`; `null` or `""`
   takes it off, and the other side then reads under the property's own name. It asks what a
   rename asks. Any type but a relation gets `400`.
+- `cadence` is a sprint's length in days, `{ "length": 7 }`, a whole number from 1 to 365, on an
+  `iteration` only. It is kept in `config.cadence`, and a property with none saved reads as 14.
+  Only the owner or an admin writes it, as a person. When a sprint is closed and no open sprint
+  follows it, the server makes the next one in the same transaction: it starts the day after the
+  last option's target, lasts `length` days, and takes the last name with its trailing number plus
+  one ("Sprint 14" to "Sprint 15"; a name with no number gets " 2"). The cadence fills in and
+  forbids nothing: an option made, renamed, dated or deleted by hand stays as it is. A sprint ends
+  only when a person ships it; one past its target stays open and is still the current sprint,
+  the one an "is current" filter, a picker and a new task name.
+- `when` says when the property shows: `{ "propertyId", "optionIds" }`, one single select or
+  sprint property of the project and a set of its option ids, which may hold `"__none__"` for
+  "nothing yet" as a filter's set does. "Severity, shown when Type is Bug" is a task type as a
+  value. The property is drawn — in the panel, on the card, in the list — only for a task whose
+  value of that select is in the set. `{"when": null}` clears it. A rule that names the property
+  itself, a property that is not a single select, no option it can read, or a rule that closes a
+  circle of properties hiding each other is a `400`; a circle that another writer closed anyway
+  reads as always shown. Only the owner or an admin writes it. The board answer and the export
+  carry the rule already read in `config.when`: a select or an option that is gone drops out, and
+  a rule left with nothing reads as always shown. A value the rule hides is deleted — see
+  [a value can hide others](/api/tasks/#put-apitaskstaskidvaluespropertyid). `board.mjs props`
+  prints the rule after the property.
 - `afterId` moves it, as [`POST …/row-order`](#post-apiprojectsprojectidrow-order) does: after
   that row of the order, which may be a property or one of the task's own rows. **`null` means the
   front.** An id that is in no row of the order is `400`. It is the presence of the key that
@@ -153,6 +174,40 @@ sentence as the create. An option may change the letter case of its own name.
 
 Reordering options is what column dragging does on the board.
 
+### What an option carries
+
+Every option of a select, a multi-select or an iteration carries `icon`: one name from a fixed
+list, such as `"CircleDot"` or `"Bug"`, or null. A name that leaves the list reads as null. The
+create and the `PATCH` take `icon` beside `color`; anything that is not a name of the list, or
+null, is refused with `400` and nothing is written. The list is `OPTION_ICONS` in
+`src/lib/option-icons.ts`.
+
+```json
+{ "id": "…", "name": "In Progress", "color": "#d1913a", "icon": "CircleDot", "position": "a2", … }
+```
+
+An option of a single select or an iteration may also carry a plan: `startAt`, `targetAt` and
+`shippedAt`, each a day as `YYYY-MM-DD` or null, and `note`, markdown or null. That is how a board
+says what a Version, a Sprint or a Quarter is — an option with dates — so read them from the same
+`options` rows; there is no other route. The create and the `PATCH` take the four, each optional,
+and null clears one. A date that does not parse, or a target before the start, is refused with
+`400` and one sentence. A multi-select option is a label and carries none of them.
+
+**An agent cannot unship.** Unship throws the shipped day away, so only the owner or an admin
+writes `shippedAt`, and only as a person: a write to the option routes that carries `shippedAt`
+from a token is refused with `403`. A ship goes through
+[the ship route](#post-apioptionsoptionidship). An agent reads `shippedAt`, and writes the other
+three as before.
+
+Never hardcode a property or an option: the person who owns the board may rename Status to Stage
+tomorrow. Find the property by name on [the board](/api/board/) and read the option ids out of it:
+
+```bash
+# "In Progress" is an option of a property somebody defined. Look it up.
+curl -s $USHABTI_URL/api/projects/$PROJECT/board -H "Authorization: Bearer $USHABTI_TOKEN" \
+  | jq -r '.properties[] | select(.name=="Status") | .options[] | select(.name=="In Progress") | .id'
+```
+
 ### `GET /api/options/{optionId}/count`
 
 ```json title="200"
@@ -162,6 +217,17 @@ Reordering options is what column dragging does on the board.
 How many tasks hold this option — a single-select set to it, or a multi-select list that has it —
 **archived tasks included**, because the delete clears it from them too. It is what the option delete
 row asks before it names the cost. Any member, and an agent, may ask.
+
+### `GET /api/options/{optionId}/archived`
+
+```json title="200"
+{ "taskIds": ["…", "…"] }
+```
+
+The ids of the archived tasks that hold this option, in board order. A deleted task is left out. The
+board answer's `archivedUnder` carries only how many there are and when the oldest was made; the
+tasks themselves are in its `archived` list. A roadmap bar's panel asks this when it opens. Any
+member, and an agent, may ask. An option that does not exist answers `404`.
 
 ### `POST /api/options/{optionId}/ship`
 
@@ -190,6 +256,36 @@ is out. Taking the day back is an admin's, through `PATCH /api/options/{optionId
 | `400` | `Only an option with a target date can ship.` · `{option} is the last option, so there is nothing to move to.` |
 | `404` | `Option not found.` |
 | `409` | `{option} already shipped on {day}.` |
+
+Ship only when the person or the program you run for says so, never on your own clock. You see a
+ship in the feed: the lines of one ship share one `shipId` in their `data`, and the line on the
+project carries the counts. Its `action` is `shipped` for a release and `closed` for a sprint,
+which archives nothing.
+
+`board.mjs ship` names the option, not its id. With no flag it ships a release; `--sprint` closes a
+sprint, and with no name the one that is current, as a filter "is current" reads it; `--prop`
+ships an option of any other select whose options carry dates:
+
+```bash
+node board.mjs ship "0.26.0" --rest next              # a release; --strays too
+node board.mjs ship --sprint --rest next              # the current sprint
+node board.mjs ship "Sprint 4" --sprint --rest leave  # a sprint by name
+node board.mjs ship "Checkout" --prop Epic --rest clear
+```
+
+### Releases and sprints on and off <Badge text="owner and admins" variant="caution" size="small" />
+
+`project.releaseBy` and `project.sprintBy` on [the board](/api/board/) are the ids of the select
+the project ships releases by and of the iteration it runs sprints by, or `null` while they are
+off. Both are read afresh, so a deleted property reads as `null`, and neither follows a name: a
+plain select named Sprint is just a select. `config.dated` on a select says whether its options
+carry dates; Settings no longer offers it as a switch, because **Use releases** makes a select
+with it on, and a select that had it on keeps it.
+
+`POST /api/projects/{projectId}/releases` and `POST /api/projects/{projectId}/sprints` turn them
+on: they make the property and its views, `201`, or take the one already there and make nothing,
+`200`. `DELETE` on the same address turns one off, which clears the pointer and nothing else. All
+four are a person's who is the owner or an admin, and answer a token with `403`.
 
 ### `DELETE /api/options/{optionId}` <Badge text="owner and admins" variant="caution" size="small" />
 

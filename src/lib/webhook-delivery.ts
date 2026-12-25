@@ -30,9 +30,6 @@ export const MAX_TRIES = RETRY_DELAYS_MS.length + 1;
 /** How many deliveries one webhook keeps. Enough to read, not an audit. */
 export const KEEP_DELIVERIES = 20;
 
-/** A receiver refuses a body signed longer ago than this. */
-export const SIGNATURE_WINDOW_SECONDS = 300;
-
 /**
  * When to try again, having made `tries` of them, or null when it is over.
  *
@@ -88,6 +85,19 @@ export function readKinds(raw: unknown): WebhookKind[] {
     (WEBHOOK_KINDS as readonly string[]).includes(k as string),
   );
   return [...new Set(known)];
+}
+
+/**
+ * Why the kinds a request asks for cannot be saved, or null. `readKinds`
+ * drops a word it does not know, which is right for a saved list but turned
+ * a request of only unknown kinds into every kind. A write is refused instead.
+ */
+export function kindsRefusal(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw)) return "kinds is a list of kinds.";
+  const unknown = raw.find((k) => !(WEBHOOK_KINDS as readonly unknown[]).includes(k));
+  if (unknown === undefined) return null;
+  return `${JSON.stringify(unknown)} is not a kind. The kinds are ${WEBHOOK_KINDS.join(", ")}.`;
 }
 
 /** Whether this webhook rings for this feed line. No list means every kind. */

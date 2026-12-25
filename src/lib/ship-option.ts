@@ -158,6 +158,13 @@ export async function shipOptionIn(
         ).map((t) => t.id)
       : [];
   const read = [...ids, ...loose];
+  /* Every task this ship may write is locked in one call, in id order, before
+     what is over is read: a task reopened in the moment before would
+     otherwise be archived on a value it no longer holds. An over task taken
+     later by the archive itself would be locked in whatever order the update
+     met it, and a bulk edit holding it could meet this ship the other way
+     round. */
+  await lockTasks(tx, read);
   const held = new Map<string, TaskValue>();
   if (doneWhen && read.length) {
     const rows = await tx
@@ -192,12 +199,6 @@ export async function shipOptionIn(
       and ${inColumn})`;
   const now = new Date();
   const asked = rest === "leave" ? [] : split.rest;
-  /* Every task this ship writes is locked in one call before the first
-     write: the ones that move, the strays and the ones that are over. An
-     over task taken later by the archive itself would be locked in whatever
-     order the update met it, and a bulk edit holding it could meet this
-     ship the other way round. */
-  await lockTasks(tx, [...asked, ...split.strays, ...(closes(option) ? [] : split.over)]);
   /* A stray is given the option first, and only while it is still in no
      release, so it is archived with the rest and the changelog lists it. */
   const taken = split.strays.length

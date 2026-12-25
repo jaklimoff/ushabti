@@ -966,8 +966,13 @@
     row-gap: 6px;
   }
 
+  /* One line of a fixed height: with the font's own line height a row came
+     out 16 px tall on a Mac and 18 on Linux, and the archive guesses a row's
+     height before it draws it. */
   .taskLineName {
     flex: 1 0 100%;
+    height: 18px;
+    line-height: 18px;
   }
 
   .taskLineMeta {

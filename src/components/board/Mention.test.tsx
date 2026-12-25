@@ -1,3 +1,4 @@
+import { byTestId } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { newProject, renderWithBoard, withAgent, withTask } from "@/test/board";
@@ -12,7 +13,6 @@ import { BoardShell } from "./BoardApp";
  */
 
 const AGENT = "Night Builder";
-const byTestId = (id: string) => page.getByTestId(id);
 const list = () => byTestId("mention-list");
 const rows = () => byTestId("mention-item");
 

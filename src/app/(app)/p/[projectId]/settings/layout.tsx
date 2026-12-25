@@ -1,5 +1,7 @@
 import { notFound, redirect } from "next/navigation";
-import { getCurrentUser, requireMembership, HttpError } from "@/lib/auth";
+import { loginFor } from "@/lib/next-path";
+import { HttpError } from "@/lib/auth";
+import { renderMembership, renderUser } from "@/lib/auth-render";
 import { loadSettings } from "@/lib/queries";
 import { SettingsShell } from "@/components/settings/SettingsShell";
 import { version } from "../../../../../../package.json";
@@ -15,14 +17,14 @@ export default async function SettingsLayout({
   params: Promise<{ projectId: string }>;
   children: React.ReactNode;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-
+  const user = await renderUser();
   const { projectId } = await params;
+  // A layout is not told which page is under it, so the way back is the settings, which open on their first page.
+  if (!user) redirect(loginFor(`/p/${encodeURIComponent(projectId)}/settings`));
 
   let role: string;
   try {
-    role = (await requireMembership(user.id, projectId)).role;
+    role = (await renderMembership(user.id, projectId)).role;
   } catch (err) {
     if (err instanceof HttpError) notFound();
     throw err;

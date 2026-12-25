@@ -1663,6 +1663,16 @@ label.act > input {
   flex: 0 0 auto;
 }
 
+.connectObey {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--muted);
+}
+
+.connectObey a {
+  color: var(--text);
+}
+
 .waiting {
   display: flex;
   align-items: center;
@@ -1960,17 +1970,17 @@ label.act > input {
 }
 
 /* Every box says where it is by being there. The letters are only a reminder
-   which end of the row is which. */
+   which end of the row is which, and words somebody reads: the sans, in
+   sentence case, at the meta grey. */
 .placeBox,
 .placeWide,
 .placeEdge {
   border-radius: var(--r-xs);
   background: var(--bg-card-hover);
   box-shadow: inset 0 0 0 1px var(--line-dash);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--t-label);
-  letter-spacing: 0.1em;
-  color: var(--icon);
+  color: var(--text-meta);
   transition:
     background 140ms var(--ease),
     box-shadow 140ms var(--ease);
@@ -2099,43 +2109,21 @@ label.act > input {
   color: var(--text-meta);
 }
 
+/* A filled chip paints its fill and ink inline, so grey alone would leave
+   grey words on a grey fill. It steps back onto the ground every other chip
+   stands on. */
+.previewCards[data-lighting] [data-testid="card-chip"][data-fill]:not([data-lit]),
+.sampleCard[data-lighting] [data-testid="card-chip"][data-fill]:not([data-lit]) {
+  background: var(--bg-chip) !important;
+  color: var(--text-meta) !important;
+}
+
 .previewCards [data-testid="card-chip"],
 .sampleCard [data-testid="card-chip"] {
   transition:
     filter 140ms var(--ease),
-    color 140ms var(--ease);
-}
-
-/* ---- a page under another page --------------------------------------- */
-
-.subHead {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.backLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--t-small);
-  color: var(--muted);
-}
-
-.backLink:hover {
-  color: var(--text);
-}
-
-.backChevron {
-  transform: rotate(90deg);
-}
-
-.cardTitleRow {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
+    color 140ms var(--ease),
+    background-color 140ms var(--ease);
 }
 
 /* ---- danger --------------------------------------------------------- */
@@ -3087,6 +3075,54 @@ div.hookRow {
 
 /* The popover of a chip hangs below the card it sits on. */
 .cardLayout .drawingCard {
+  overflow: visible;
+}
+
+/* The board's Layout drawer: a section headed Card, its switch at the right. */
+.layoutHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.layoutHeadName {
+  flex: 1;
+  margin: 0;
+  font-size: var(--t-ui);
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* The sample stays in view while the drawing scrolls under it. It spans the
+   drawer, so nothing shows past its sides, and says it is held with a
+   hairline rather than a shadow. */
+.sampleHeld {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: -12px -16px;
+  padding: 12px 16px;
+  background: var(--bg-top);
+  border-bottom: 1px solid transparent;
+}
+
+.sampleHeld[data-stuck] {
+  border-bottom-color: var(--line);
+}
+
+.sampleHeld .sampleCard {
+  margin-bottom: 0;
+}
+
+/* A window this low has no room to hold it: it scrolls away with the rest. */
+@media (max-height: 679.98px) {
+  .sampleHeld {
+    position: static;
+  }
+}
+
+/* A lifted chip rides over the held sample, so the drawing must not clip it. */
+.drawingCardHeld {
   overflow: visible;
 }
 

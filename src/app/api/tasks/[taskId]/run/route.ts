@@ -2,11 +2,11 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { agentRuns, projects } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import { agentOnly, body, broadcast, clientIdOf, guard, json, optionalStr, route } from "@/lib/api";
+import { agentOnly, body, broadcast, clientIdOf, json, optionalStr, route } from "@/lib/api";
 import { rulesHash } from "@/lib/agent-rules-hash";
 import { logActivityIn, type Ring } from "@/lib/activity";
-import { taskProjectId } from "@/lib/queries";
 import { addLog, closeHandOver, loadRun, replaceSteps, sweepLostOn } from "@/lib/runs";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -16,10 +16,7 @@ type Ctx = { params: Promise<{ taskId: string }> };
  */
 export const POST = route<Ctx>(async (req, ctx) => {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openTask(taskId);
   agentOnly(user);
 
   const input = await body<{ goal?: string; step?: string; steps?: unknown }>(req);

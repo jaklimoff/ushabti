@@ -1,11 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { viewLenses, views } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import { broadcast, clientIdOf, guard, humanOnly, json, route } from "@/lib/api";
+import { broadcast, clientIdOf, humanOnly, json, route } from "@/lib/api";
 import { clashOf, clashSaid, mergeFilters, readFilters, RULES_MAX } from "@/lib/filters";
+import { BOARD_WIDTH_DEFAULT, readLensBoardWidth } from "@/lib/board-width";
 import { readLensWidths } from "@/lib/list-view";
-import { loadProperties, viewProjectId, withProjectLock } from "@/lib/queries";
+import { loadProperties, withProjectLock } from "@/lib/queries";
 import { readLensSort } from "@/lib/sort";
+import { openView } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ viewId: string }> };
 
@@ -19,8 +21,9 @@ type Ctx = { params: Promise<{ viewId: string }> };
  * this screen, so it is the one the team now gets, and a lens with no order
  * leaves the view's where it is. The lens is emptied in the same transaction: with the rules on the
  * view, keeping them twice would ask the same question twice and leave a
- * "Clear" that appeared to do nothing. The widths stay in it: they fit one
- * person's screen, so they are never the team's.
+ * "Clear" that appeared to do nothing. The widths, of a list's columns and of
+ * a board's, stay in it: they fit one person's screen, so they are never the
+ * team's.
  *
  * Any member may press it. Writing a view's filters is a person's act, not an
  * agent's, which is what `humanOnly` says here as it does on the view route.
@@ -31,9 +34,7 @@ type Ctx = { params: Promise<{ viewId: string }> };
  */
 export const POST = route<Ctx>(async (req, ctx) => {
   const { viewId } = await ctx.params;
-  const projectId = await viewProjectId(viewId);
-  if (!projectId) throw new HttpError(404, "View not found.");
-  const { user } = await guard(projectId);
+  const { projectId, user } = await openView(viewId);
   humanOnly(user);
 
   const properties = await loadProperties(projectId);
@@ -73,12 +74,17 @@ export const POST = route<Ctx>(async (req, ctx) => {
       .set({ config: { ...config, filters, ...(sort ? { sort } : {}) } })
       .where(eq(views.id, viewId));
     const widths = readLensWidths(lens?.filters, properties);
+    const boardWidth = readLensBoardWidth(lens?.filters);
+    const wide = Object.keys(widths).length > 0;
+    const sized = boardWidth !== BOARD_WIDTH_DEFAULT;
     const mineOnly = and(eq(viewLenses.userId, user.id), eq(viewLenses.viewId, viewId));
-    if (Object.keys(widths).length > 0) {
-      await tx
-        .update(viewLenses)
-        .set({ filters: { rules: [], widths }, updatedAt: new Date() })
-        .where(mineOnly);
+    if (wide || sized) {
+      const kept = {
+        rules: [],
+        ...(wide ? { widths } : {}),
+        ...(sized ? { board: { width: boardWidth } } : {}),
+      };
+      await tx.update(viewLenses).set({ filters: kept, updatedAt: new Date() }).where(mineOnly);
     } else {
       await tx.delete(viewLenses).where(mineOnly);
     }

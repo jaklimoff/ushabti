@@ -1,3 +1,4 @@
+import { byTestId, gone, says } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import type { BoardData, TaskDTO } from "@/lib/types";
@@ -18,18 +19,10 @@ const BLOCKER = /^\/api\/tasks\/[0-9a-f-]+\/blockers\/[0-9a-f-]+$/;
 const PARENT = /^\/api\/tasks\/[0-9a-f-]+\/parent$/;
 const LENS = /^\/api\/views\/[0-9a-f-]+\/lens$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
 const close = () => page.getByRole("button", { name: "Close task" }).click();
 
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
-
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
 
 async function draw(data: BoardData, fake = linking(data)) {
   const drawn = await renderWithBoard(<BoardShell initialTask={null} />, data, fake.answer);

@@ -1295,3 +1295,15 @@
 .chartWaiting {
   height: 96px;
 }
+
+/* A chart's own line under it, and a row of the new chart form. */
+.hint {
+  font-size: var(--t-small);
+  color: var(--text-meta);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}

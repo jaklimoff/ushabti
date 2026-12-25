@@ -1,9 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { taskFollowers } from "@/db/schema";
-import { HttpError } from "@/lib/auth";
-import { guard, humanOnly, json, route } from "@/lib/api";
-import { taskProjectId } from "@/lib/queries";
+import { humanOnly, json, route } from "@/lib/api";
+import { openTask } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -16,9 +15,7 @@ type Ctx = { params: Promise<{ taskId: string }> };
 
 async function reader(ctx: Ctx) {
   const { taskId } = await ctx.params;
-  const projectId = await taskProjectId(taskId);
-  if (!projectId) throw new HttpError(404, "Task not found.");
-  const { user } = await guard(projectId);
+  const { user } = await openTask(taskId);
   humanOnly(user);
   return { taskId, userId: user.id };
 }

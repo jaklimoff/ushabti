@@ -214,6 +214,15 @@ export function markdownLine(id: string, name: string): string {
   return `![${label}](/api/attachments/${id})`;
 }
 
+/* A side is stored in a Postgres `integer`. A PNG header can claim up to
+   2^32 - 1, which no screen draws and the column refuses. */
+export const MAX_IMAGE_SIDE = 2 ** 31 - 1;
+
+/** Whether a size read from a header claims a side the column cannot hold. */
+export function sideTooLong(size: { width: number | null; height: number | null }): boolean {
+  return (size.width ?? 0) > MAX_IMAGE_SIDE || (size.height ?? 0) > MAX_IMAGE_SIDE;
+}
+
 /** How many bytes from the start of an image `imageSize` needs at most. */
 export const IMAGE_HEAD_BYTES = 256 * 1024;
 

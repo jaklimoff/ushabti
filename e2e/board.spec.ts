@@ -260,6 +260,7 @@ test.describe("Ushabti board", () => {
     // lifts, which no person can do, and it then reads rectangles that are not
     // there yet. Against `next dev` the server was slow enough to hide it; the
     // production build is not. So wait as a person waits.
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- a lifted card's columns are measured after the lift, and nothing says when
     await page.waitForTimeout(150);
     await page.keyboard.press("ArrowRight");
     // the board shows the card in its new column before the drop is committed
@@ -292,6 +293,7 @@ test.describe("Ushabti board", () => {
     await page.keyboard.press("Space");
     await expect(page.getByTestId("card-overlay")).toBeVisible();
     // the columns are measured in an effect after the lift; see the test above
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- a lifted card's columns are measured after the lift, and nothing says when
     await page.waitForTimeout(150);
 
     // Todo holds no cards. Scored by its corners it is as tall as the board, so
@@ -469,6 +471,7 @@ test.describe("Ordering a board", () => {
       await card(page, "Aardvark").first().focus();
       await page.keyboard.press("Space");
       await expect(page.getByTestId("card-overlay")).toBeVisible();
+      // eslint-disable-next-line playwright/no-wait-for-timeout -- a lifted card's columns are measured after the lift, and nothing says when
       await page.waitForTimeout(150);
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press("Space");

@@ -1,3 +1,5 @@
+import { byTestId } from "@/test/locate";
+import { optionOf } from "@/test/dto";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { defaultCardView } from "@/lib/card-view";
@@ -12,7 +14,6 @@ import { BoardShell } from "./BoardApp";
  * `card-view.test.ts`; these draw it.
  */
 
-const byTestId = (id: string) => page.getByTestId(id);
 const pane = () => byTestId("search-pane");
 const labels = () =>
   byTestId("search-pane-label")
@@ -69,17 +70,16 @@ function everyType(order: string[]): BoardData {
     config: {},
     options:
       type === "select" || type === "multi_select" || type === "iteration"
-        ? ["One", "Two", "Three", "Four"].map((o, j) => ({
-            id: `20000000-0000-4000-8000-${String(i * 10 + j).padStart(12, "0")}`,
-            name: `${name} ${o}`,
-            color: "#4b8fbe",
-            icon: null,
-            position: `a${j}`,
-            startAt: type === "iteration" ? "2026-10-01" : null,
-            targetAt: type === "iteration" ? "2026-10-14" : null,
-            shippedAt: null,
-            note: null,
-          }))
+        ? ["One", "Two", "Three", "Four"].map((o, j) =>
+            optionOf({
+              id: `20000000-0000-4000-8000-${String(i * 10 + j).padStart(12, "0")}`,
+              name: `${name} ${o}`,
+              color: "#4b8fbe",
+              position: `a${j}`,
+              startAt: type === "iteration" ? "2026-10-01" : null,
+              targetAt: type === "iteration" ? "2026-10-14" : null,
+            }),
+          )
         : [],
   }));
   data.properties = order.map((name, i) => ({
@@ -337,6 +337,22 @@ describe("The pane beside the hits", () => {
     await expect.element(byTestId("search-pane-made")).not.toBeInTheDocument();
   });
 
+  /* From e2e/search-pane.spec.ts, "the palette shows the task under the
+     cursor beside the hits". */
+  test("wide, the list keeps 400 px and the pane takes the rest of 940", async () => {
+    const data = newProject();
+    withTask(data, "Log in with a passkey", { Status: "Todo" });
+    await draw(data);
+    await find("log");
+    await expect.element(pane()).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Search or jump to" }).element();
+    await expect.poll(() => Math.round(dialog.getBoundingClientRect().width)).toBe(940);
+    const hits = page.getByRole("listbox").element().getBoundingClientRect();
+    const beside = pane().element().getBoundingClientRect();
+    expect(Math.round(hits.width)).toBe(400);
+    expect(beside.x).toBeGreaterThan(hits.x + hits.width - 1);
+  });
+
   test("under 900 px, and with no hits, there is no pane", async () => {
     const data = newProject();
     withTask(data, "Log in with a passkey", { Status: "Todo" });
@@ -369,17 +385,14 @@ describe("The pane beside the hits", () => {
       type: "multi_select",
       position: "z0",
       config: {},
-      options: names.map((name, j) => ({
-        id: `40000000-0000-4000-8000-0000000001${String(j).padStart(2, "0")}`,
-        name,
-        color: "#4b8fbe",
-        icon: null,
-        position: `a${j}`,
-        startAt: null,
-        targetAt: null,
-        shippedAt: null,
-        note: null,
-      })),
+      options: names.map((name, j) =>
+        optionOf({
+          id: `40000000-0000-4000-8000-0000000001${String(j).padStart(2, "0")}`,
+          name,
+          color: "#4b8fbe",
+          position: `a${j}`,
+        }),
+      ),
     });
     withTask(data, "Many topics on it", { Topics: names });
     await draw(data);
@@ -438,8 +451,9 @@ describe("The description, the run and the parent in the pane", () => {
     const box = md.element();
     expect(box.querySelector("strong")).not.toBeNull();
     expect(box.querySelector("li")).not.toBeNull();
-    // A key reads as the page reads it: a link to its task.
-    expect(box.querySelector("a[data-task-key]")?.textContent).toBe("TST-1");
+    // A key reads as the page reads it: a chip that links to its task.
+    expect(box.querySelector("a[data-task-key] [data-key-code]")?.textContent).toBe("TST-1");
+    expect(box.querySelector("a[data-task-key] [data-key-title]")?.textContent).toBe("The guide");
     // Marked where it stands, and never inside code.
     await expect
       .poll(() => [...box.querySelectorAll("mark")].map((m) => m.textContent?.toLowerCase()))

@@ -1,29 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { createProject, gotoSettings, register, unique } from "./helpers";
-
-/** The calls an agent makes, with the token in place of a session cookie. */
-function agentApi(request: APIRequestContext, token: string) {
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-  return {
-    get: (url: string) => request.get(url, { headers }),
-    post: (url: string, data: unknown = {}) => request.post(url, { headers, data }),
-    patch: (url: string, data: unknown = {}) => request.patch(url, { headers, data }),
-  };
-}
-
-async function connectAgent(page: Page, projectId: string, name: string): Promise<string> {
-  await gotoSettings(page, projectId, "people");
-  await page.getByLabel("Name of the new agent").fill(name);
-  await page.getByRole("button", { name: "Add agent" }).click();
-  const box = page.getByTestId("agent-box").filter({ hasText: name });
-  await box.getByRole("button", { name: "Connect" }).click();
-  await box.getByRole("button", { name: "Make token" }).click();
-  const token = (
-    (await page.getByTestId("agent-secret").first().locator("code").first().textContent()) ?? ""
-  ).trim();
-  expect(token).toMatch(/^ush_/);
-  return token;
-}
+import { createProject, register, unique, connectAgent, agentApi } from "./helpers";
 
 /**
  * A project where an agent asked three questions, then one of those tasks was

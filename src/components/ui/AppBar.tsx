@@ -3,7 +3,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { BrandMark, Chevron } from "./Marks";
-import { useSidebar } from "./SidebarProvider";
+import { useSidebar, useSidebarShown } from "./SidebarProvider";
 import { UserMenu, type SessionUser } from "./UserMenu";
 import styles from "./ui.module.css";
 
@@ -66,8 +66,8 @@ export function AppBar({
  * sidebar, and then the mark is the only way back.
  */
 export function useHomeInBar(): boolean {
-  const sidebar = useSidebar();
-  return sidebar !== null && !sidebar.shown;
+  const shown = useSidebarShown();
+  return shown !== null && !shown;
 }
 
 /** Ushabti's mark, the way Home. */

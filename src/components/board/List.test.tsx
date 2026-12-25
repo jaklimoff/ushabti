@@ -1,3 +1,5 @@
+import { byTestId, gone, says } from "@/test/locate";
+import { taskOf } from "@/test/dto";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { defaultCardView } from "@/lib/card-view";
@@ -50,24 +52,16 @@ function serving(data: BoardData): Answer {
       const sent = body as { title: string; values: Record<string, string> };
       made += 1;
       const last = [...server.tasks].sort((a, b) => (a.position < b.position ? -1 : 1)).at(-1);
-      const task: TaskDTO = {
+      const task: TaskDTO = taskOf({
         id: `00000000-0000-4000-8000-000000000${made}`,
         number: made,
         key: `${data.project.key}-${made}`,
         title: sent.title,
-        description: "",
         position: rankBetween(last?.position, null),
         createdAt: "2026-10-08T10:00:00.000Z",
         updatedAt: "2026-10-08T10:00:00.000Z",
-        archivedAt: null,
         values: sent.values ?? {},
-        checklistTotal: 0,
-        checklistDone: 0,
-        commentCount: 0,
-        blockedBy: [],
-        parts: null,
-        parentId: null,
-      };
+      });
       server = { ...server, tasks: [...server.tasks, task] };
       return { body: { task } };
     }
@@ -107,6 +101,7 @@ function serving(data: BoardData): Answer {
         sort: null,
         lensSort: null,
         lensWidths: {},
+        lensBoardWidth: 272,
         startFolded: [],
         cardView: null,
       };
@@ -140,7 +135,6 @@ function draw(data: BoardData) {
   return renderWithBoard(<BoardShell initialTask={null} />, data, serving(data));
 }
 
-const byTestId = (id: string) => page.getByTestId(id);
 const listRow = (title: string) => byTestId("list-row").filter({ hasText: title });
 const listHead = (name: string) =>
   byTestId("list-head-cell").filter({
@@ -173,19 +167,12 @@ const middle = (locator: Locator) => {
 const headOrder = () => texts(byTestId("list-head-name"));
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
-
 /** Waits until `count` requests of one kind have gone out. */
 async function wrote(sent: () => Sent[], count: number) {
   await expect.poll(() => sent().length).toBe(count);
 }
 
 /** The element's words hold `text`. `toHaveTextContent` asks for all of them. */
-async function says(locator: Locator, text: string) {
-  await expect.poll(() => locator.element().textContent ?? "").toContain(text);
-}
 
 /** A heading pressed, and the lens it writes. */
 async function press(sent: () => Sent[], name: string) {
@@ -391,6 +378,73 @@ describe("A list view", () => {
     await expect.element(listRow("Born urgent")).toBeVisible();
     // Both pass, so the strip has no "of" to report.
     await expect.element(byTestId("task-count")).toHaveTextContent("2 tasks");
+  });
+
+  test("the composer does not name a value that Shown when hides", async () => {
+    const data = newProject();
+    const priority = propertyOf(data, "Priority");
+    const type = {
+      ...priority,
+      id: "00000000-0000-4000-8000-00000000a001",
+      name: "Type",
+      position: "a0000099",
+      options: ["Bug", "Story"].map((name, i) => ({
+        ...priority.options[0],
+        id: `00000000-0000-4000-8000-00000000b00${i}`,
+        name,
+        position: `a000000${i}`,
+      })),
+      config: {},
+    };
+    data.properties.push(type);
+    const bug = type.options[0].id;
+    priority.config = { when: { propertyId: type.id, optionIds: [bug] } };
+    withTask(data, "Already here", { Status: "Todo", Priority: "Urgent" }).values[type.id] = bug;
+    withList(data, "Urgent only");
+    data.views.find((v) => v.id === LIST_ID)!.filters = {
+      rules: [
+        { propertyId: priority.id, op: "is", values: [optionOf(data, "Priority", "Urgent")] },
+      ],
+    };
+    const { sent } = await draw(data);
+
+    // A new task has no Type, so Priority does not show on it: the server
+    // would drop the value, and the composer neither says it nor sends it.
+    await byTestId("list-add").click();
+    const input = page.getByPlaceholder("What needs doing?");
+    await expect.element(input).toHaveFocus();
+    expect(document.body.textContent).not.toContain("sets Priority Urgent");
+    await input.fill("No type yet");
+    await userEvent.keyboard("{Enter}");
+    await wrote(() => sent("POST", TASKS), 1);
+    const values = (sent("POST", TASKS)[0].body as { values: Record<string, string> }).values;
+    expect(values).not.toHaveProperty(priority.id);
+  });
+
+  test("an Enter that ends a composed word makes no task", async () => {
+    const data = newProject();
+    withTask(data, "One row", { Status: "Todo" });
+    withList(data, "Rows");
+    const { sent } = await draw(data);
+
+    await byTestId("list-add").click();
+    const input = page.getByPlaceholder("What needs doing?");
+    await expect.element(input).toHaveFocus();
+    await input.fill("日本語");
+    // The Enter a Japanese keyboard takes to settle the word, and the one
+    // Safari sends just after it, with only the key code to say so.
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+      html(input).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }),
+      );
+    }
+    await pause(200);
+    expect(sent("POST", TASKS)).toEqual([]);
+    await expect.element(input).toHaveValue("日本語");
+
+    // A plain Enter after it still sends the box.
+    await userEvent.keyboard("{Enter}");
+    await wrote(() => sent("POST", TASKS), 1);
   });
 
   test("still offers a row to add when a filter hides everything", async () => {
@@ -904,6 +958,51 @@ describe("A list of parts under their parents", () => {
     await expect
       .element(listRow("Read sub-issues"))
       .not.toHaveAccessibleName(/a part of the task above$/);
+  });
+
+  test("a part that the filter hides is picked under its open parent, and a fold lets it go", async () => {
+    const data = newProject();
+    const { epic, a, b } = epics(data);
+    data.views.find((v) => v.id === LIST_ID)!.filters = {
+      rules: [
+        {
+          propertyId: propertyOf(data, "Status").id,
+          op: "is",
+          values: [optionOf(data, "Status", "Todo")],
+        },
+      ],
+    };
+    await draw(data);
+    await toggle(epic.key).click();
+
+    // Read sub-issues is Done, so only its open parent draws it.
+    await expect.element(listRow("Read sub-issues")).toBeVisible();
+    html(listRow("Read sub-issues")).focus();
+    await userEvent.keyboard("x");
+    await expect.element(byTestId("pick-count")).toHaveTextContent("1 selected");
+
+    // The box picks a part as well, and Shift takes the run between them.
+    await listRow("Bring Priority across")
+      .getByRole("button", { name: `Select ${b.key}` })
+      .click();
+    await expect.element(byTestId("pick-count")).toHaveTextContent("2 selected");
+    await listRow("Read sub-issues")
+      .getByRole("button", { name: `Select ${a.key}` })
+      .click();
+    await expect.element(byTestId("pick-count")).toHaveTextContent("1 selected");
+    await userEvent.keyboard("{Shift>}");
+    await listRow("Read sub-issues")
+      .getByRole("button", { name: `Select ${a.key}` })
+      .click();
+    await userEvent.keyboard("{/Shift}");
+    await expect.element(byTestId("pick-count")).toHaveTextContent("2 selected");
+
+    // Folding the parent lets go of both, and opening it again picks nothing.
+    await toggle(epic.key).click();
+    await gone(byTestId("pick-bar"));
+    await toggle(epic.key).click();
+    await expect.element(listRow("Read sub-issues")).toBeVisible();
+    await gone(byTestId("pick-bar"));
   });
 
   test("a sorted tree holds still: no drag, and Space lifts nothing", async () => {

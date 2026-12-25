@@ -124,6 +124,33 @@ describe("A view's own card view", () => {
     const answer = await me.patch(`/api/views/${view("Phases").id}/card-view`, { cardView: {} });
     expect(answer.status).toBe(400);
   });
+
+  /* The kept half of e2e/card-panel.spec.ts, "a list opens its Columns, and
+     a board its card", which read the list again after a reload. What the
+     drawer sends is `ColumnsPanel.test.tsx`. */
+  it("keeps a list's column taken off and a look picked, and leaves the project's card alone", async () => {
+    const { owner, project: p, me } = await setUp();
+    const made = await ok<{ view: View }>(
+      me.post(`/api/projects/${p.id}/views`, { name: "Rows", kind: "list" }),
+    );
+    type Rows = Record<string, { place: string; mode: string }>;
+    const before = await board(owner, p.id);
+    const props = before.properties as Property[];
+    const priority = props.find((x) => x.name === "Priority")!;
+    const status = props.find((x) => x.name === "Status")!;
+    const rows: Rows = structuredClone(before.cardView.rows);
+    rows[priority.id] = { ...rows[priority.id], place: "off" };
+    rows[status.id] = { ...rows[status.id], mode: "fill" };
+    await ok(me.patch(`/api/views/${made.view.id}/card-view`, { cardView: { rows } }));
+
+    const after = await board(owner, p.id);
+    const list = (after.views as (View & { cardView: { rows: Rows } | null })[]).find(
+      (v) => v.id === made.view.id,
+    )!;
+    expect(list.cardView!.rows[priority.id].place).toBe("off");
+    expect(list.cardView!.rows[status.id].mode).toBe("fill");
+    expect((after.cardView.rows as Rows)[priority.id]).toEqual(before.cardView.rows[priority.id]);
+  });
 });
 
 describe("A timeline view", () => {

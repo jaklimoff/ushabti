@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { createProject, settled, register, unique } from "./helpers";
 
 /*
  * Settings is opened from a view, and the way back names that view and lands
@@ -49,6 +49,7 @@ test.describe("Back from Settings", () => {
       `/p/${projectId}/settings/people?from=00000000-0000-0000-0000-000000000000`,
     ]) {
       await page.goto(path);
+      await settled(page);
       await expect(page.getByRole("link", { name: "Back to board" }), path).toHaveAttribute(
         "href",
         `/p/${projectId}`,

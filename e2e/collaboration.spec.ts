@@ -7,12 +7,13 @@ import {
   columnOrder,
   createProject,
   dragCard,
+  dragOnto,
   expectBoxValue,
   fillBox,
+  holdsStill,
   addMember,
   putFilterOnView,
   register,
-  settles,
   signIn,
   sortBoard,
   type Account,
@@ -209,7 +210,14 @@ test.describe("Two people on one board", () => {
 
     /* The friend's board must not move. A shared write arrives in well under
        this, so a board that was going to narrow would have narrowed by now. */
-    await friend.page.waitForTimeout(2500);
+    await holdsStill(
+      friend.page,
+      async () => [
+        await card(friend.page, "Ordinary work").count(),
+        await friend.page.getByTestId("filter-row").count(),
+      ],
+      2500,
+    );
     await expect(card(friend.page, "Ordinary work")).toBeVisible();
     await expect(friend.page.getByTestId("filter-row")).toHaveCount(0);
 
@@ -275,9 +283,15 @@ test.describe("An order one person picks", () => {
 
     /* The friend's board must not move, and it must still drag. A shared
        write arrives in well under this. */
-    await friend.page.waitForTimeout(2500);
-    await expect(friend.page.getByTestId("sort-chip")).toHaveCount(0);
-    expect(await columnOrder(friend.page, "Todo")).toEqual(["Ordinary work", "Urgent work"]);
+    const still = await holdsStill(
+      friend.page,
+      async () => ({
+        chips: await friend.page.getByTestId("sort-chip").count(),
+        order: await columnOrder(friend.page, "Todo"),
+      }),
+      2500,
+    );
+    expect(still).toEqual({ chips: 0, order: ["Ordinary work", "Urgent work"] });
 
     const ordinary = (await card(friend.page, "Ordinary work").boundingBox())!;
     await dragCard(friend.page, "Urgent work", {
@@ -325,22 +339,15 @@ test.describe("Columns", () => {
     expect(await names()).toEqual(["LATER", "BACKLOG", "TODO", "IN PROGRESS", "READY", "DONE"]);
 
     const grip = page.getByRole("button", { name: "Reorder the column Backlog" });
-    const from = (await grip.boundingBox())!;
-    const target = (await column(page, "In Progress").boundingBox())!;
+    await dragOnto(page, grip, column(page, "In Progress"), /^\/api\/options\/[0-9a-f-]+$/);
 
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-    await page.mouse.down();
-    for (let i = 1; i <= 20; i += 1) {
-      await page.mouse.move(from.x + ((target.x + 60 - from.x) * i) / 20, from.y + from.height / 2);
-      if (i % 5 === 0) await page.waitForTimeout(30);
-    }
-    await page.waitForTimeout(160);
-    await settles(page, /^\/api\/options\/[0-9a-f-]+$/, () => page.mouse.up());
-    await page.waitForTimeout(400);
-
+    // The drop puts Backlog behind In Progress, and the board redraws it so.
+    const behind = async () => {
+      const now = await names();
+      return now.indexOf("BACKLOG") > now.indexOf("IN PROGRESS");
+    };
+    await expect.poll(behind).toBe(true);
     const after = await names();
-    expect(after[0]).not.toBe("BACKLOG");
-    expect(after).toContain("BACKLOG");
 
     await page.goto(`/p/${projectId}`);
     expect(await names()).toEqual(after);

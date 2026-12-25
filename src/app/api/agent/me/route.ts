@@ -2,6 +2,7 @@ import { HttpError, requireActor, requireMembership } from "@/lib/auth";
 import { agentOnly, json, route } from "@/lib/api";
 import { agentProject } from "@/lib/queries";
 import { actsOff, AGENT_ACT_WORDS } from "@/lib/roles";
+import type { AgentMeDTO } from "@/lib/types";
 
 /**
  * The first call an agent makes. It answers "who am I and which board am I
@@ -18,7 +19,7 @@ export const GET = route(async () => {
   const membership = await requireMembership(actor.id, projectId);
   const project = await agentProject(projectId);
 
-  return json({
+  const answer: AgentMeDTO = {
     agent: { id: actor.id, name: actor.name, color: actor.color, emoji: actor.emoji },
     project: {
       id: project.id,
@@ -28,5 +29,6 @@ export const GET = route(async () => {
       waiting: project.waiting,
       off: actsOff(membership.acts).map((act) => ({ act, words: AGENT_ACT_WORDS[act].verb })),
     },
-  });
+  };
+  return json(answer);
 });

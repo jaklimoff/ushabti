@@ -1,5 +1,6 @@
+import { byTestId, gone } from "@/test/locate";
 import { describe, expect, test } from "vitest";
-import { page, userEvent, type Locator } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type {
   AgentRunDetailDTO,
   AgentRunDTO,
@@ -36,12 +37,7 @@ import { BoardShell } from "./BoardApp";
 const TASK = /^\/api\/tasks\/([0-9a-f-]+)$/;
 const RUN = /^\/api\/runs\/([0-9a-f-]+)$/;
 
-const byTestId = (id: string) => page.getByTestId(id);
 const card = (title: string) => byTestId("card").filter({ hasText: title });
-
-async function gone(locator: Locator) {
-  await expect.element(locator).not.toBeInTheDocument();
-}
 
 /** A log in the order it was written, oldest first. */
 function logOf(texts: string[], from = 0): AgentRunLogDTO[] {
@@ -528,6 +524,21 @@ describe("The Agent tab", () => {
     await page.getByRole("tab", { name: /^Activity/ }).click();
     await expect.element(page.getByText("Line Owner set Assignee to Reis")).toBeVisible();
     await gone(page.getByText(reis.id));
+  });
+
+  test("a run's elapsed time ticks every second", async () => {
+    const data = newProject();
+    const task = withTask(data, "Being timed", { Status: "Todo" });
+    const startedAt = new Date(Date.now() - 5_000).toISOString();
+    const run = withRun(data, task, agentIn(data, "Worker"), { startedAt, updatedAt: startedAt });
+    const fake: Fake = { task, open: run, past: [], plans: {}, logs: {} };
+    await draw(data, serve(fake), task.key);
+
+    const since = byTestId("panel-run").getByText(/^started \d+s ago$/);
+    await expect.element(since).toBeVisible();
+    const first = since.element().textContent;
+    // A second later the words have moved, well before a quarter minute.
+    await expect.poll(() => since.element().textContent, { timeout: 2500 }).not.toBe(first);
   });
 });
 

@@ -27,24 +27,42 @@ report:
 
 - **The rate limit is one process deep.** Ten failed sign-ins, sign-ups, agent
   tokens, reset links or password changes in ten minutes are answered `429`,
-  counted per address and, for sign-in, per email, and for a password change,
-  per account. The count is held in memory, at most 10,000 keys, so a restart
+  counted per address and, for a password change, per account. Sign-in counts
+  ten failures per address and thirty per email, three addresses' worth, so a
+  guesser on one or two addresses cannot shut the owner out. A guesser with
+  three or more addresses still can: thirty failures for one email refuse it,
+  the right password included, for ten minutes at a time, and the owner's way
+  back in is a reset link. A sign-in and a password change hold a try before
+  the password is checked, so tries sent all at once stop at the same cap as
+  slow ones; a right password gives its try back, and a caller that finds
+  the cap full of tries still being checked waits for them rather than being
+  refused, so people signing in right at once from one address never refuse
+  each other. A sign-in or a new personal token that crossed a change of
+  password is refused. The count is held in memory, at most 10,000 keys, so a restart
   forgets it and a second process counts separately. It slows a guess; it does
   not stop a botnet. Put Ushabti behind a proxy that limits requests as well.
-- **Nothing in the app caps the size of a request body.** Next reads a route's
-  body whole. Cap it at the proxy: 10 MB fits the largest thing anybody sends,
-  a 5 MB import, with room to spare — `client_max_body_size 10m;` in nginx,
-  `request_body { max_size 10MB }` in Caddy. Attachments go straight to the
-  bucket and never cross it.
+- **The app caps a request body, but only once a route reads it.** A JSON
+  body stops at 1 MiB and an import at 5 MB plus its envelope: the server
+  reads the stream and answers 413 at the cap, whether or not the request
+  says its length. What reaches the server before a route reads it, and the
+  number of such requests at once, is the proxy's to cap: 10 MB fits the
+  largest thing anybody sends, a 5 MB import, with room to spare. The
+  Caddyfile and the nginx block in the self-host guide both do. Attachments
+  go straight to the bucket and never cross it.
 - **One address is often many people.** Behind one NAT — an office, a VPN, a
   school — everybody shares the address, so ten failures from one desk block
   sign-in, sign-up, agent tokens and reset links for all of them for ten
   minutes. A sign-in that works clears the count for that email and not for
   the address.
-- **The address comes from `x-forwarded-for`.** Ushabti believes it, because
-  in production a proxy writes it. Make that proxy replace the header rather
-  than add to it, or a caller names its own address and the limit means
-  nothing.
+- **The address comes from `x-forwarded-for`, read from the right.** Next
+  passes a header the caller sent untouched, and a proxy that appends keeps
+  it in front, so Ushabti takes the value `USHABTI_TRUSTED_PROXIES` places
+  from the end: the one the outermost of your proxies wrote. Unset, that is
+  one proxy, which is right whether it replaces the header or appends to it.
+  Set it to the number of proxies in front of the server that write the
+  header. Set too low behind two, everybody shares the outer proxy's
+  address; set too high, a caller's own value counts again. A value that is
+  not a whole number of 1 or more reads as 1, with a warning at start.
 - **A link the server emails starts with `USHABTI_URL`.** A reset link and an
   invite go out by mail only when `SMTP_URL`, `MAIL_FROM` and `USHABTI_URL` are
   all set, and the link is built from `USHABTI_URL` whatever the request's
@@ -88,8 +106,31 @@ report:
   per calling address, and a refused send is written as "Could not email". That
   slows a relay; it does not stop one made of many addresses. Close sign-up
   (`USHABTI_SIGNUP=closed`) once your team is in, before you set `SMTP_URL`.
+- **Sign-up says when an email already has an account.** Sign-in and
+  **Forgot password?** never say whether an email is known, but sign-up
+  answers `409` for one that is taken, because a person who mistyped or forgot
+  they joined needs to be told. So a stranger can learn whether an address
+  has an account. Every refused sign-up spends one of the address's ten tries
+  in ten minutes, which slows a walk through a list of emails; it does not
+  stop one made of many addresses. Close sign-up once your team is in.
+- **A file's bytes are checked once, when the uploader says it is ready.**
+  The browser puts a file straight into the bucket with a link good for ten
+  minutes, signed for one key, one type and one length. The server checks
+  the bytes when the uploader reports the upload done, and not again. Until
+  the link runs out, the uploader can put other bytes of the same type and
+  size under the same key, past that check. Only the uploader holds the
+  link, and they can already change the task's text.
 - **Every member of a project sees everything in it.** There are no per-field or
   per-task permissions.
+- **A woken agent obeys what members write.** `board.mjs watch` hands the
+  agent a prompt made of a task's title, description and comments, and any
+  member writes those, so a member can steer the agent. The command the
+  Connect panel shows allows `Bash(node:*)`, which is code execution on the
+  watcher's machine. `--allowedTools` is the operator's limit on the harness,
+  not a promise that a prompt cannot go around it, and the server cannot
+  reach the machine to guard it. Run the watcher in a container or a
+  throwaway account, and add only members you trust. See
+  [What the agent will obey](https://ushabti.dev/agents/connect/#what-the-agent-will-obey).
 - **The session cookie is marked `secure` in production.** Serve the app over
   HTTPS, or a browser will not send the cookie back.
 - **A gateway that admits machines admits them to sign-up too.** Behind

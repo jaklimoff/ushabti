@@ -1,19 +1,18 @@
+import { optionOf } from "@/test/dto";
 import { describe, expect, it } from "vitest";
-import { carriesValue, isShown, missedWhenHidden, readWhen, readWhens, whenSaid } from "../when";
+import {
+  carriesValue,
+  isShown,
+  keptSeeds,
+  missedWhenHidden,
+  readWhen,
+  readWhens,
+  whenSaid,
+} from "../when";
 import { NO_VALUE_KEY, type PropertyDTO, type PropertyOptionDTO } from "../types";
 
 function option(id: string, name: string): PropertyOptionDTO {
-  return {
-    id,
-    name,
-    color: "#9aa0aa",
-    icon: null,
-    position: "V",
-    startAt: null,
-    targetAt: null,
-    shippedAt: null,
-    note: null,
-  };
+  return optionOf({ id, name, color: "#9aa0aa", position: "V" });
 }
 
 const type: PropertyDTO = {
@@ -257,5 +256,27 @@ describe("the rule in words", () => {
     expect(whenSaid({ propertyId: "p-type", optionIds: [NO_VALUE_KEY] }, all)).toBe(
       "Shown when Type is No type",
     );
+  });
+});
+
+describe("the seeds a new task keeps", () => {
+  const bugOnly = { ...severity, config: { when: { propertyId: "p-type", optionIds: ["o-bug"] } } };
+  const props = [type, sprint, tags, bugOnly];
+
+  it("drops a seed the new task's type hides", () => {
+    expect(keptSeeds({ "p-sev": "High", "p-tags": ["o-ui"] }, {}, "p-type", props)).toEqual({
+      "p-tags": ["o-ui"],
+    });
+  });
+
+  it("keeps it when another seed or the column shows it", () => {
+    expect(keptSeeds({ "p-sev": "High", "p-type": "o-bug" }, {}, "p-type", props)).toEqual({
+      "p-sev": "High",
+      "p-type": "o-bug",
+    });
+    expect(keptSeeds({ "p-sev": "High" }, { "p-type": "o-bug" }, "p-type", props)).toEqual({
+      "p-sev": "High",
+    });
+    expect(keptSeeds({ "p-sev": "High" }, { "p-type": "o-story" }, "p-type", props)).toEqual({});
   });
 });

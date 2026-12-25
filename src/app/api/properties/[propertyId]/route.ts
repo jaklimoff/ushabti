@@ -6,36 +6,19 @@ import { GROUPED_KINDS, type TaskValue } from "@/lib/types";
 import { readCadenceInput } from "@/lib/cadence";
 import { readIconInput } from "@/lib/option-icons";
 import { HEX_COLOR } from "@/lib/colors";
-import {
-  body,
-  broadcast,
-  clientIdOf,
-  guard,
-  json,
-  adminOnly,
-  mayOnly,
-  route,
-  str,
-} from "@/lib/api";
+import { body, broadcast, clientIdOf, json, adminOnly, mayOnly, route, str } from "@/lib/api";
 import { fallbackRow, KIND_OF_TYPE, readCardView, setCardPlace } from "@/lib/card-view";
-import {
-  defaultGroupById,
-  loadProperties,
-  propertyProjectId,
-  withProjectLock,
-  type Tx,
-} from "@/lib/queries";
+import { defaultGroupById, loadProperties, withProjectLock, type Tx } from "@/lib/queries";
 import { dropHidden, lockTasks, projectTaskIds } from "@/lib/hidden";
 import { moveRow } from "@/lib/row-order-write";
 import { canStartAs, carriesValue, readDefault, readTypeBy, readWhen, readWhens } from "@/lib/when";
+import { openProperty } from "@/lib/open-route";
 
 type Ctx = { params: Promise<{ propertyId: string }> };
 
 export const PATCH = route<Ctx>(async (req, ctx) => {
   const { propertyId } = await ctx.params;
-  const projectId = await propertyProjectId(propertyId);
-  if (!projectId) throw new HttpError(404, "Property not found.");
-  const { user, membership } = await guard(projectId);
+  const { projectId, user, membership } = await openProperty(propertyId);
   // All an agent may write here is a name, a place and showing on the card.
   mayOnly(user, membership, "structure");
 
@@ -60,6 +43,14 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     config = next(config);
     configChanged = true;
   };
+  /* The type, read once and only when a part of the request asks it. */
+  let typeRead: Promise<string | undefined> | null = null;
+  const typeOf = () =>
+    (typeRead ??= db
+      .select({ type: properties.type })
+      .from(properties)
+      .where(eq(properties.id, propertyId))
+      .then(([row]) => row?.type));
 
   if (input.name !== undefined) patch.name = str(input.name, "Property name", { max: 40 });
 
@@ -69,12 +60,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   if (input.dated !== undefined) {
     adminOnly(user, membership, "say whether options carry dates");
     if (typeof input.dated !== "boolean") throw new HttpError(400, "Dated must be true or false.");
-    const [row] = await db
-      .select({ type: properties.type })
-      .from(properties)
-      .where(eq(properties.id, propertyId));
     // An iteration always carries dates, so the switch is a plain select's alone.
-    if (row?.type !== "select") {
+    if ((await typeOf()) !== "select") {
       throw new HttpError(400, "Only the options of a select can carry dates.");
     }
     mergeConfig((c) => sql`${c} || ${JSON.stringify({ dated: input.dated })}::jsonb`);
@@ -89,11 +76,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     }
     const read = readCadenceInput(input.cadence);
     if ("error" in read) throw new HttpError(400, read.error);
-    const [row] = await db
-      .select({ type: properties.type })
-      .from(properties)
-      .where(eq(properties.id, propertyId));
-    if (row?.type !== "iteration")
+    if ((await typeOf()) !== "iteration")
       throw new HttpError(400, "Only a sprint property has a cadence.");
     mergeConfig(
       (c) => sql`${c} || jsonb_build_object('cadence',
@@ -107,11 +90,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   if (input.icon !== undefined) {
     const read = readIconInput(input.icon);
     if ("error" in read) throw new HttpError(400, read.error);
-    const [row] = await db
-      .select({ type: properties.type })
-      .from(properties)
-      .where(eq(properties.id, propertyId));
-    if (row?.type !== "checkbox") throw new HttpError(400, "Only a checkbox carries an icon.");
+    if ((await typeOf()) !== "checkbox")
+      throw new HttpError(400, "Only a checkbox carries an icon.");
     mergeConfig((c) => sql`${c} || ${JSON.stringify({ icon: read.icon })}::jsonb`);
   }
 
@@ -121,11 +101,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     if (input.color !== null && (typeof input.color !== "string" || !HEX_COLOR.test(input.color))) {
       throw new HttpError(400, "The colour must look like #3fb0c8.");
     }
-    const [row] = await db
-      .select({ type: properties.type })
-      .from(properties)
-      .where(eq(properties.id, propertyId));
-    if (row?.type !== "checkbox") throw new HttpError(400, "Only a checkbox carries a colour.");
+    if ((await typeOf()) !== "checkbox")
+      throw new HttpError(400, "Only a checkbox carries a colour.");
     mergeConfig((c) => sql`${c} || ${JSON.stringify({ color: input.color })}::jsonb`);
   }
 
@@ -138,11 +115,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     }
     const said = (input.reverseName ?? "").trim();
     if (said.length > 40) throw new HttpError(400, "The reverse name is at most 40 characters.");
-    const [row] = await db
-      .select({ type: properties.type })
-      .from(properties)
-      .where(eq(properties.id, propertyId));
-    if (row?.type !== "relation") {
+    if ((await typeOf()) !== "relation") {
       throw new HttpError(400, "Only a Tasks property has a reverse name.");
     }
     mergeConfig((c) =>
@@ -328,9 +301,7 @@ async function setShownOnCard(projectId: string, propertyId: string, shown: bool
 
 export const DELETE = route<Ctx>(async (req, ctx) => {
   const { propertyId } = await ctx.params;
-  const projectId = await propertyProjectId(propertyId);
-  if (!projectId) throw new HttpError(404, "Property not found.");
-  const { user, membership } = await guard(projectId);
+  const { projectId, user, membership } = await openProperty(propertyId);
   adminOnly(user, membership, "delete a property");
 
   /* A rule that named this property goes with it, which can let another rule

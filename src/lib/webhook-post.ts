@@ -2,6 +2,7 @@ import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
+import { log } from "./log";
 import { isPrivateIp, privateSentence } from "./webhook-address";
 
 /**
@@ -49,7 +50,11 @@ export function guardedLookup(
         const wanted = options.family ? all.filter((a) => a.family === options.family) : all;
         const inside = allowPrivate ? undefined : wanted.find((a) => isPrivate(a.address));
         if (inside) {
-          callback(new PrivateAddressError(privateSentence(`${host} (${inside.address})`)), "", 4);
+          /* The address stays in the server's log. The sentence goes on a row
+             any admin of the project reads, and naming the address would make
+             the webhook a way to look up the names inside the network. */
+          log("warn", "webhooks", { refused: host, address: inside.address });
+          callback(new PrivateAddressError(privateSentence(host, true)), "", 4);
         } else if (wanted.length === 0) {
           const err = Object.assign(new Error(`no address for ${host}`), { code: "ENOTFOUND" });
           callback(err, "", 4);
