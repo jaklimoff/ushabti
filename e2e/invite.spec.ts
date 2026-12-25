@@ -541,3 +541,93 @@ test.describe("Invites", () => {
     await admin.context.close();
   });
 });
+
+/* USH-748. A lost link is made again on the invite's own row. The words of
+   each case and the link that only opens here are `PeoplePanel.test.tsx`. */
+test.describe("New link", () => {
+  /** Presses New link on a row, says yes when it asks, and answers what the route said. */
+  async function newLink(page: Page, email: string, asks: boolean) {
+    const answer = page.waitForResponse(
+      (res) =>
+        res.request().method() === "POST" && /\/invites\/[^/]+$/.test(new URL(res.url()).pathname),
+    );
+    const row = page.getByTestId("invite-row").filter({ hasText: email });
+    await row.getByRole("button", { name: `New link for ${email}` }).click();
+    if (asks) {
+      await expect(page.getByText(/The old link stops working\.$/)).toBeVisible();
+      await page.getByRole("button", { name: "Yes, make a link" }).click();
+    } else {
+      await expect(page.getByRole("button", { name: "Yes, make a link" })).toHaveCount(0);
+    }
+    const res = await answer;
+    expect(res.status()).toBe(201);
+    return ((await res.json()) as { link: string }).link;
+  }
+
+  test("after a reload, an invited row asks, then shows a link that opens the project, and the old one is dead", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { projectName } = await ownerOnPeople(page, "New link");
+    const email = freshEmail("lost-link");
+    const old = (await add(page, email)).link!;
+
+    // The link of the add is gone with the reload; the row makes a new one.
+    await reloadSettings(page);
+    await expect(page.locator("code", { hasText: old })).toHaveCount(0);
+    const fresh = await newLink(page, email, true);
+    expect(fresh).not.toBe(old);
+    expect(fresh).toMatch(/\/invite\/ushi_[\w-]{43}$/);
+
+    const box = page.getByTestId("invite-link");
+    await expect(box.locator("code", { hasText: fresh })).toBeVisible();
+    await expect(
+      box.getByText(/The old link does not work any more\. This one works once, for 7 days\.$/),
+    ).toBeVisible();
+    // The test server is on localhost, so the link says where it opens.
+    await expect(
+      box.getByText(
+        "This link opens only on this computer: first give the board an address your team can reach.",
+      ),
+    ).toBeVisible();
+    const row = page.getByTestId("invite-row").filter({ hasText: email });
+    await expect(row.getByText("Invited", { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("seen-new-link-1440.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(row.getByRole("button", { name: `New link for ${email}` })).toBeInViewport();
+    await expect(row.getByText("Invited", { exact: true })).toBeInViewport();
+    await box.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("seen-new-link-390.png") });
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const them = await stranger(browser);
+    await them.page.goto(old);
+    await expect(them.page.getByTestId("invite-dead")).toContainText(DEAD);
+    await signUpOn(them.page, fresh, null, "Found Person");
+    await expect(them.page.getByTestId("board-crumb")).toHaveText(projectName);
+    await them.context.close();
+  });
+
+  test("an expired invite gets a new link in one press, and its tag turns to Invited", async ({
+    page,
+  }) => {
+    const { projectId } = await ownerOnPeople(page, "Expired link");
+    const email = freshEmail("expired");
+    await add(page, email);
+    await inDatabase((client) =>
+      client.query(
+        `update project_invites set expires_at = now() - interval '1 minute'
+           where project_id = $1 and email = $2`,
+        [projectId, email],
+      ),
+    );
+
+    await reloadSettings(page);
+    const row = page.getByTestId("invite-row").filter({ hasText: email });
+    await expect(row.getByText("Link expired", { exact: true })).toBeVisible();
+    await newLink(page, email, false);
+    await expect(row.getByText("Invited", { exact: true })).toBeVisible();
+    await expect(row.getByText("Link expired", { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("invite-link").locator("code")).toBeVisible();
+  });
+});

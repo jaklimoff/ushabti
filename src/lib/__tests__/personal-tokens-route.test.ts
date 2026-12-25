@@ -167,6 +167,7 @@ describe("Personal tokens", () => {
     await refused(t.del(`${base}/members/${member.id}`));
     await refused(t.post(`${base}/members/${member.id}/reset`, {}));
     await refused(t.del(`${base}/invites/${encodeURIComponent("new@example.com")}`));
+    await refused(t.post(`${base}/invites/${encodeURIComponent("new@example.com")}`, {}));
     await refused(t.get(`${base}/webhooks`));
     await refused(t.post(`${base}/webhooks`, { url: "https://example.com/hook" }));
     const hook = await ok<{ webhook: { id: string } }>(

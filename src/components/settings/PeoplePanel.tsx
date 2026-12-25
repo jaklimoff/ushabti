@@ -7,6 +7,7 @@ import { api, ApiError } from "@/lib/client";
 import { NOBODY } from "@/lib/colors";
 import { emailedLine } from "@/lib/emailed";
 import { INVITE_DAYS, invitesEndSaid } from "@/lib/invite-link";
+import { opensOnlyHere, REACHABLE_ADDRESS_HELP } from "@/lib/local-link";
 import { editedText } from "@/lib/leave";
 import {
   AGENT_ACTS,
@@ -152,9 +153,29 @@ function Members({ mail }: { mail: boolean }) {
   const [invited, setInvited] = useState<{ email: string; link: string; emailed: boolean } | null>(
     null,
   );
+  /**
+   * The link New link made for each invite, under its row, held as the link
+   * of an Add is. Never beside an older one of the same email: each act that
+   * makes or ends a link takes away the one shown before.
+   */
+  const [newLinks, setNewLinks] = useState<ReadonlyMap<string, Made>>(new Map());
+  /** The emails whose New link is on its way, so a second press does nothing. */
+  const making = useRef(new Set<string>());
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const emailBox = useRef<HTMLInputElement>(null);
   const canEdit = canManage(data.project.role);
+
+  /** Takes away every link the page shows for this email. */
+  function forget(email: string) {
+    setInvited((shown) => (shown?.email === email ? null : shown));
+    setNewLinks((shown) => {
+      if (!shown.has(email)) return shown;
+      const next = new Map(shown);
+      next.delete(email);
+      return next;
+    });
+  }
 
   async function invite() {
     const value = email.trim();
@@ -176,6 +197,7 @@ function Members({ mail }: { mail: boolean }) {
       );
       // Every email waits as an invite until its person says yes.
       if (answer.invite && answer.link) {
+        forget(answer.invite.email);
         setInvited({
           email: answer.invite.email,
           link: answer.link,
@@ -217,9 +239,34 @@ function Members({ mail }: { mail: boolean }) {
       await send.del(
         `/api/projects/${data.project.id}/invites/${encodeURIComponent(invite.email)}`,
       );
+      forget(invite.email);
       await refresh();
     } catch (err) {
       notify(errorText(err, "Could not withdraw that invite."));
+    }
+  }
+
+  async function newLink(invite: InviteDTO) {
+    const email = invite.email;
+    if (making.current.has(email)) return;
+    making.current.add(email);
+    setPending(new Set(making.current));
+    try {
+      const answer = await send.post<{ link: string; emailed?: boolean }>(
+        `/api/projects/${data.project.id}/invites/${encodeURIComponent(email)}`,
+      );
+      forget(email);
+      setNewLinks((shown) =>
+        new Map(shown).set(email, { link: answer.link, emailed: answer.emailed === true }),
+      );
+      await refresh();
+    } catch (err) {
+      notify(errorText(err, "Could not make a new link."));
+      // Used or withdrawn meanwhile: the list says so once it is read again.
+      if (err instanceof ApiError && err.status === 404) await refresh();
+    } finally {
+      making.current.delete(email);
+      setPending(new Set(making.current));
     }
   }
 
@@ -277,7 +324,11 @@ function Members({ mail }: { mail: boolean }) {
           <InviteRow
             key={invite.email}
             invite={invite}
-            canWithdraw={canEdit}
+            canEdit={canEdit}
+            mail={mail}
+            made={newLinks.get(invite.email) ?? null}
+            pending={pending.has(invite.email)}
+            onNewLink={() => void newLink(invite)}
             onWithdraw={() => void withdraw(invite)}
           />
         ))}
@@ -334,6 +385,7 @@ function Members({ mail }: { mail: boolean }) {
                   )}
                 </Note>
                 <CopyField value={invited.link} label="the invite link" />
+                <OnlyHere link={invited.link} />
               </FootNote>
             ) : (
               <FootNote>
@@ -511,16 +563,30 @@ function MemberRow({
   );
 }
 
+/** A link New link made, and whether the server emailed it. */
+type Made = { link: string; emailed: boolean };
+
 function InviteRow({
   invite,
-  canWithdraw,
+  canEdit,
+  mail,
+  made,
+  pending,
+  onNewLink,
   onWithdraw,
 }: {
   invite: InviteDTO;
-  canWithdraw: boolean;
+  canEdit: boolean;
+  mail: boolean;
+  /** The link the last New link made here, until the page is left. */
+  made: Made | null;
+  /** True while a New link of this row is on its way. */
+  pending: boolean;
+  onNewLink: () => void;
   onWithdraw: () => void;
 }) {
   const confirm = useConfirm();
+  const again = useConfirm();
 
   if (confirm.asking) {
     return (
@@ -533,36 +599,104 @@ function InviteRow({
     );
   }
 
+  if (again.asking) {
+    return (
+      <ConfirmRow
+        question={
+          mail
+            ? `Email ${invite.email} a new link? The old link stops working.`
+            : `Make a new link for ${invite.email}? The old link stops working.`
+        }
+        confirmLabel="Yes, make a link"
+        onConfirm={() => again.confirm(onNewLink)}
+        onCancel={again.cancel}
+      />
+    );
+  }
+
+  const line = made && emailedLine(mail, made.emailed, invite.email);
+
   return (
-    <Row data-testid="invite-row" className={styles.memberRow}>
-      <span className={styles.memberFace}>
-        <Avatar name={invite.email} color={NOBODY} size={32} />
-      </span>
-      <span className={styles.memberWho}>
-        <span className={styles.memberMail}>{invite.email}</span>
-      </span>
-      {/* A dead invite stays listed so its email still reads as asked for;
-          adding the email again gives it a new link. */}
-      <span className={styles.memberMeta}>
-        <span className={styles.memberRole}>
-          <span className={styles.roleText}>{roleWord(invite.role)}</span>
+    <>
+      <Row data-testid="invite-row" className={styles.memberRow}>
+        <span className={styles.memberFace}>
+          <Avatar name={invite.email} color={NOBODY} size={32} />
         </span>
-        <span className={styles.memberReset}>
-          <Tag tone={invite.live ? "live" : "warn"}>{invite.live ? "Invited" : "Link expired"}</Tag>
+        <span className={styles.memberWho}>
+          <span className={styles.memberNameLine}>
+            <span className={styles.memberMail}>{invite.email}</span>
+            <span className={styles.memberTag}>
+              <Tag tone={invite.live ? "live" : "warn"}>
+                {invite.live ? "Invited" : "Link expired"}
+              </Tag>
+            </span>
+          </span>
         </span>
-      </span>
-      {canWithdraw && (
-        <IconButton
-          danger
-          label={`Withdraw the invite for ${invite.email}`}
-          title="Withdraw the invite"
-          className={styles.memberRemove}
-          onClick={confirm.ask}
-        >
-          ✕
-        </IconButton>
+        {/* A dead invite stays listed so its email still reads as asked for,
+            and New link mends it in one press: its old link opens nothing,
+            so there is nothing to ask about. */}
+        <span className={styles.memberMeta}>
+          <span className={styles.memberRole}>
+            <span className={styles.roleText}>{roleWord(invite.role)}</span>
+          </span>
+          {canEdit && (
+            <span className={styles.memberReset}>
+              <Button
+                variant="text"
+                busy={pending}
+                aria-label={`New link for ${invite.email}`}
+                onClick={invite.live ? again.ask : onNewLink}
+              >
+                New link
+              </Button>
+            </span>
+          )}
+        </span>
+        {canEdit && (
+          <IconButton
+            danger
+            label={`Withdraw the invite for ${invite.email}`}
+            title="Withdraw the invite"
+            className={styles.memberRemove}
+            onClick={confirm.ask}
+          >
+            ✕
+          </IconButton>
+        )}
+      </Row>
+      {made && (
+        <div className={styles.resetLink} data-testid="invite-link" role="status">
+          <Note>
+            {line ?? `Send this link to ${invite.email}.`} The old link does not work any more. This
+            one works once, for {INVITE_DAYS} days.
+          </Note>
+          <CopyField value={made.link} label="the invite link" loud />
+          <OnlyHere link={made.link} />
+        </div>
       )}
-    </Row>
+    </>
+  );
+}
+
+/**
+ * Said under a link that opens only on the computer that made it. It stops
+ * nothing: the person may still mean to open it there.
+ */
+function OnlyHere({ link }: { link: string }) {
+  if (!opensOnlyHere(link)) return null;
+  return (
+    <Note>
+      This link opens only on this computer: first give the board{" "}
+      <a
+        className={styles.onlyHereLink}
+        href={REACHABLE_ADDRESS_HELP}
+        target="_blank"
+        rel="noreferrer"
+      >
+        an address your team can reach
+      </a>
+      .
+    </Note>
   );
 }
 

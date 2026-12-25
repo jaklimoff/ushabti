@@ -1273,6 +1273,20 @@ div.memberHead {
   min-width: 0;
 }
 
+/* The email gives way to its dots before the tag beside it does. */
+.memberTag {
+  display: flex;
+  flex-shrink: 0;
+}
+
+/* Inside a note, so it keeps the note's size and colour and says it is a
+   link only by its line. */
+.onlyHereLink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .inviteRole {
   display: flex;
   width: 120px;

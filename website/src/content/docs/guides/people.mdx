@@ -84,11 +84,28 @@ An invited email gets through a closed board (`USHABTI_SIGNUP=closed`). That is 
 before, a closed board told the owner *"ask them to register"* and the person *"ask the owner"*, and
 nobody could break the circle. The owner or an admin withdraws an invite from its row, which asks first.
 
+**A lost link is made again on the row.** The page shows a link only until you leave or reload it,
+and the server keeps only its hash, so it never shows that link again. Each invited row has **New
+link**, for the owner and admins, in the place a member's row has **Reset password**. For an invite
+that still works it asks first — *"Make a new link for ada@example.com? The old link stops
+working."*, or *"Email ada@example.com a new link?"* with mail on — because the old link may be in
+somebody's inbox. An invite whose link expired takes a new one at once. The old link stops working in
+the same moment; the new one works once, for seven days from the press, with the same email and
+role. It shows under the row, and with mail on it is also emailed, as an added member's link is.
+Adding an email whose invite still works is refused, so a second **Add member** never kills a link
+by accident.
+
+**A link made on `localhost` opens only on that computer.** The quick start serves on `127.0.0.1`,
+so the page says so under such a link. Give the board [an address your team can
+reach](/start/self-host/#the-proxy-in-front) first, then make the link there.
+
 **An invite lasts only as long as its sender may invite.** Removing somebody, somebody leaving, and
 an admin made a member each end the open invites that person sent in this project. Their links then
 say *"This invite does not work any more"*, as any dead link does. Invites sent by other people, and
 invites to other projects, stay. Handing the project over keeps the old owner's invites, because
-they are an admin after it. People who already joined through such a link stay members. The question
+they are an admin after it. Whoever presses **New link** becomes the invite's sender, so from then
+on it ends with them, not with the person who sent it first. People who already joined through such
+a link stay members. The question
 before a removal, and before you leave, says how many open invites will stop working.
 
 ## A forgotten password
@@ -227,7 +244,7 @@ always exactly one owner. The owner's own row has no select.
 **The owner and admins** — and, in every case, a person rather than an agent:
 
 - delete a property, delete an option, delete a view, pick the main view
-- add a member, withdraw an invite, remove a member, make a member a reset link, make a member an
+- add a member, make an invite a new link, withdraw an invite, remove a member, make a member a reset link, make a member an
   admin
 - create an agent, remove an agent, issue a token, revoke a token
 - change an agent's face, and its **May** switches

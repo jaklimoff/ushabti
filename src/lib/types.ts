@@ -941,7 +941,7 @@ export type ProjectDTO = {
 export type InviteDTO = {
   email: string;
   createdAt: string;
-  /** False once its link is old, or for an invite made before links: inviting again mends it. */
+  /** False once its link is old, or for an invite made before links: New link mends it in one press. */
   live: boolean;
   /** The role the person joins with. */
   role: "member" | "admin";
