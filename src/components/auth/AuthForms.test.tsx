@@ -4,6 +4,7 @@ import { newProject, renderWithBoard } from "@/test/board";
 import { AuthForm } from "./AuthForm";
 import { ResetForm } from "./ResetForm";
 import { replaced } from "@/test/next-navigation";
+import { seen } from "@/test/shots";
 
 /*
  * The eye beside a password box, and a password a manager filled with no
@@ -155,6 +156,106 @@ describe("What the outside offers", () => {
     await expect
       .element(page.getByRole("button", { name: "Create account and join" }))
       .toBeVisible();
+  });
+});
+
+describe("An invite's two forms", () => {
+  const invite = { token: "ushi_abc", email: "ada@example.com", project: "Engine" };
+
+  test("opens on making an account, with the cursor in Name, on a closed board too", async () => {
+    await draw(<AuthForm mode="register" signupOpen={false} invite={invite} />);
+    await expect.element(page.getByText(/This board is closed/)).not.toBeInTheDocument();
+    await expect.element(page.getByLabelText("Your name")).toHaveFocus();
+    await expect
+      .element(page.getByText("Have an account?"))
+      .toHaveTextContent("Have an account? Sign in instead");
+  });
+
+  test("a switch to sign in and back keeps the name and the password", async () => {
+    const { sent } = await draw(<AuthForm mode="register" invite={invite} />);
+    const name = page.getByLabelText("Your name");
+    const password = page.getByLabelText("Your password");
+    await name.fill("Ada");
+    await password.fill("a-long-secret");
+
+    await page.getByRole("button", { name: "Sign in instead" }).click();
+    await expect.element(page.getByRole("button", { name: "Sign in and join" })).toBeVisible();
+    await expect.element(name).not.toBeInTheDocument();
+    await expect.element(password).toHaveValue("a-long-secret");
+    await expect.element(password).toHaveFocus();
+
+    await page.getByRole("button", { name: "Create an account" }).click();
+    await expect.element(name).toHaveValue("Ada");
+    await expect.element(password).toHaveValue("a-long-secret");
+    // The name is there, so the first box that needs the cursor is the password.
+    await expect.element(password).toHaveFocus();
+    // The switches are plain buttons and never send the form.
+    expect(sent("POST")).toEqual([]);
+  });
+
+  test("back to making an account with no name, the cursor goes to Name", async () => {
+    await draw(<AuthForm mode="register" invite={invite} />);
+    await page.getByLabelText("Your password").fill("a-long-secret");
+    await page.getByRole("button", { name: "Sign in instead" }).click();
+    await page.getByRole("button", { name: "Create an account" }).click();
+    await expect.element(page.getByLabelText("Your name")).toHaveFocus();
+    await expect.element(page.getByLabelText("Your password")).toHaveValue("a-long-secret");
+  });
+
+  test("an email with an account offers sign in on the box, and keeps the password", async () => {
+    // A phone, where the error and its button have the least room.
+    await page.viewport(390, 844);
+    await renderWithBoard(<AuthForm mode="register" invite={invite} />, newProject(), ({ path }) =>
+      path === "/api/auth/register"
+        ? { status: 409, body: { error: "An account with that email already exists." } }
+        : undefined,
+    );
+    await page.getByLabelText("Your name").fill("Ada");
+    await page.getByLabelText("Your password").fill("a-long-secret");
+    await page.getByRole("button", { name: "Create account and join" }).click();
+
+    const alert = page.getByRole("alert");
+    await expect
+      .element(alert)
+      .toHaveTextContent("An account with that email already exists. Sign in instead");
+    const signIn = alert.getByRole("button", { name: "Sign in instead" });
+    await expect.element(signIn).toHaveFocus();
+    await expect.element(signIn).toHaveAttribute("type", "button");
+    const card = (page.getByRole("heading").element() as HTMLElement).closest("section")!;
+    const inside = card.getBoundingClientRect();
+    const said = (alert.element() as HTMLElement).getBoundingClientRect();
+    expect(said.right).toBeLessThanOrEqual(inside.right);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    await seen();
+    await page.viewport(1440, 900);
+
+    await signIn.click();
+    const password = page.getByLabelText("Your password");
+    await expect.element(page.getByRole("button", { name: "Sign in and join" })).toBeVisible();
+    await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+    await expect.element(password).toHaveFocus();
+    await expect.element(password).toHaveValue("a-long-secret");
+    const box = password.element() as HTMLInputElement;
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, "a-long-secret".length]);
+  });
+
+  test("without an invite, a taken email stays on the email box", async () => {
+    await renderWithBoard(<AuthForm mode="register" />, newProject(), ({ path }) =>
+      path === "/api/auth/register"
+        ? { status: 409, body: { error: "An account with that email already exists." } }
+        : undefined,
+    );
+    await page.getByLabelText("Your name").fill("Ada");
+    await page.getByLabelText("Your email").fill("ada@example.com");
+    await page.getByLabelText("Your password").fill("a-long-secret");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect
+      .element(page.getByText("An account with that email already exists.", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "Sign in instead" }))
+      .not.toBeInTheDocument();
+    await expect.element(page.getByLabelText("Your email")).toHaveFocus();
   });
 });
 

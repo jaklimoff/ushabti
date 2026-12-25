@@ -66,8 +66,11 @@ left, is not drawn, and nothing deletes it. **✕** asks before it deletes the c
 Everybody who is not a member yet is **invited**, whether they already have an account or not:
 nobody is put in a project without saying yes. The email waits in the list with an *invited* tag, and
 the page hands you a copyable link, `/invite/<token>`, to send them. It works once, for seven days.
-Opening it, somebody with an account signs in as that email and presses the **Join** button; somebody without
-one signs up with that email. Either way they join with the role you picked.
+The link opens on making an account with that email, because most people you invite have none yet:
+they type a name and a password, press **Create account and join**, and are in. Somebody who has an
+account presses **Sign in instead** under the card, or under the email when the board says the account
+already exists, and signs in as that email. Somebody already signed in as that email presses the
+**Join** button. Either way they join with the role you picked.
 
 When the server has mail set up ([`SMTP_URL`,
 `MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from) and

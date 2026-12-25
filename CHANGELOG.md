@@ -8,6 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- An invite link opens on making an account, so a new teammate types a name and a password and is in. It opens the same way for an email that has an account; that person presses Sign in instead, which keeps the typed password. When the email has an account, the error under it offers Sign in instead, in focus, so Enter goes on and the same link still joins.
 - A quick second edit of a task is the one that is saved. Two quick picks of one value, or a drag and a pick, used to leave the server on the first while the card showed the second. An edit made just before the tab closes is still sent. A checklist tick or a comment followed at once by a close, or by another task, reaches the card's counts. A board with a run a few seconds old no longer draws its cards twice as it loads.
 - A big board or list opened from a link answers the first click as soon as it is drawn. A board of 500 tasks whose options wear icons used to stay frozen for a second or more after it looked ready, and a list of 1,000 for half a minute. The icons now come with the board's first load.
 
