@@ -59,9 +59,13 @@ export function RunRow({
       <span className={styles.runText} data-testid="card-run-step" title={line}>
         {line}
       </span>
+      {/* The server and the browser each read their own clock, so a run
+          under a minute old says another second on each. The tick puts it
+          right a second later. */}
       <span
         className={`${styles.runTime} ${clock.stale ? styles.runTimeStale : ""}`}
         data-testid="card-run-time"
+        suppressHydrationWarning
       >
         {clock.text}
       </span>

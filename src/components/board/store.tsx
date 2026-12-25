@@ -55,7 +55,7 @@ import { rankBetween } from "@/lib/rank";
 import { backoff, keepOpen } from "@/lib/reopen";
 import { loginFor } from "@/lib/next-path";
 import { oneRead } from "@/lib/one-read";
-import { trackWrites } from "@/lib/writes";
+import { trackWrites, writeLine } from "@/lib/writes";
 import { listTree } from "@/lib/list-tree";
 import { openPartsOf, subscribeFolded } from "@/lib/fold";
 import { shareEqual } from "@/lib/share";
@@ -99,10 +99,16 @@ const NO_WIDTHS: ColumnWidths = {};
 const NO_OPEN_PARTS: string[] = [];
 const noneOpenParts = () => NO_OPEN_PARTS;
 
+/* The key of the lens's line. A task's line is keyed by its id. */
+const LENS = "lens";
+
+/** A write the store's line sends as the tab goes. */
+type Leaving = { keepalive?: boolean };
+
 /** A write sent through the one rule of `trackWrites`. */
 export type Send = {
-  post: <T = unknown>(url: string, payload?: unknown) => Promise<T>;
-  put: <T = unknown>(url: string, payload?: unknown) => Promise<T>;
+  post: <T = unknown>(url: string, payload?: unknown, options?: Leaving) => Promise<T>;
+  put: <T = unknown>(url: string, payload?: unknown, options?: Leaving) => Promise<T>;
   patch: <T = unknown>(url: string, payload?: unknown) => Promise<T>;
   del: <T = unknown>(url: string) => Promise<T>;
 };
@@ -848,14 +854,32 @@ export function BoardProvider({
   const [single] = useState(() => oneRead(() => refreshRef.current()));
   const wrote = useCallback(() => writes.begin(), [writes]);
   const tracked = useMemo<Send>(() => {
-    const out = <T,>(request: Promise<T>): Promise<T> => request.finally(writes.begin());
+    const out = <T,>(request: Promise<T>): Promise<T> => request.finally(writes.sending());
     return {
-      post: <T,>(url: string, payload?: unknown) => out(api.post<T>(url, payload)),
-      put: <T,>(url: string, payload?: unknown) => out(api.put<T>(url, payload)),
+      post: <T,>(url: string, payload?: unknown, options?: Leaving) =>
+        out(api.post<T>(url, payload, options)),
+      put: <T,>(url: string, payload?: unknown, options?: Leaving) =>
+        out(api.put<T>(url, payload, options)),
       patch: <T,>(url: string, payload?: unknown) => out(api.patch<T>(url, payload)),
       del: <T,>(url: string) => out(api.del<T>(url)),
     };
   }, [writes]);
+
+  /*
+   * The values and moves of one task go out one at a time, in the order they
+   * were made, and the lens has a line of its own. `writeLine` holds the rule.
+   * A tab that closes sends what still waits there with `keepalive`, since
+   * the screen already shows it.
+   */
+  const [line] = useState(() => writeLine(writes.begin));
+  useEffect(() => {
+    const leave = () => line.leave();
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, [line]);
+  /* The newest move of each task. An earlier move's answer must not put the
+     card back while a later one waits. */
+  const moves = useRef(new Map<string, number>());
 
   /*
    * A read that failed is owed, as one dropped for a write is: a refused
@@ -1567,19 +1591,22 @@ export function BoardProvider({
         };
       });
 
+      const move = (moves.current.get(taskId) ?? 0) + 1;
+      moves.current.set(taskId, move);
       await guarded(async () => {
-        const res = await tracked.post<{ position: string }>(`/api/tasks/${taskId}/move`, {
-          beforeId,
-          afterId,
-          values: values ?? {},
+        const body = { beforeId, afterId, values: values ?? {} };
+        const res = await line.run(taskId, {
+          send: (keepalive) =>
+            tracked.post<{ position: string }>(`/api/tasks/${taskId}/move`, body, { keepalive }),
+          leaves: true,
         });
-        patchLocalTask(taskId, { position: res.position });
+        if (moves.current.get(taskId) === move) patchLocalTask(taskId, { position: res.position });
       });
       /* A card carried into another column writes that column's value, which
          may be the one the project calls done. */
       if (Object.keys(values ?? {}).some(saysDone)) await refresh();
     },
-    [guarded, patchLocalTask, refresh, saysDone, tracked],
+    [guarded, line, patchLocalTask, refresh, saysDone, tracked],
   );
 
   const setValue = useCallback<Store["setValue"]>(
@@ -1596,12 +1623,17 @@ export function BoardProvider({
         ),
       }));
       const saved = await guarded(async () => {
-        await tracked.put(`/api/tasks/${taskId}/values/${propertyId}`, { value });
+        await line.run(taskId, {
+          send: (keepalive) =>
+            tracked.put(`/api/tasks/${taskId}/values/${propertyId}`, { value }, { keepalive }),
+          slot: propertyId,
+          leaves: true,
+        });
       });
       if (saved && saysDone(propertyId)) await refresh();
       return saved;
     },
-    [guarded, refresh, saysDone, tracked],
+    [guarded, line, refresh, saysDone, tracked],
   );
 
   const linkBlocker = useCallback<Store["linkBlocker"]>(
@@ -1814,7 +1846,6 @@ export function BoardProvider({
    * board width always go together: a write that left one out would take it
    * away.
    */
-  const lensLine = useRef<Promise<unknown>>(Promise.resolve());
   /* The promotes pressed and not yet answered. A lens write made while one is
      out was made from a screen that still showed the rules it moves, so it
      leaves those out once the promote has gone through. */
@@ -1836,30 +1867,24 @@ export function BoardProvider({
       }));
       /* One at a time, in the order they were made. A slider walked with the
          arrows puts a lens a key, and two puts in flight can land the wrong
-         way round and keep a width the screen has already left. */
-      /* The write is out from the moment it is drawn, not from when its turn
-         comes: a read that lands while it waits in the line, as the one a
-         promote asks for does, would draw the lens without it. */
-      const done = writes.begin();
-      const turn = lensLine.current.then(() =>
-        guarded(async () => {
-          const left = withoutMoved(behind, rules, lensSort);
-          await tracked.put(`/api/views/${id}/lens`, {
-            filters: { rules: left.rules },
-            sort: left.sort,
-            widths: lensWidths,
-            board: { width: lensBoardWidth },
-          });
-        }),
-      );
-      lensLine.current = turn.catch(() => undefined);
-      try {
-        await turn;
-      } finally {
-        done();
-      }
+         way round and keep a width the screen has already left. The line
+         counts the write as out from the moment it is drawn: a read that
+         lands while it waits, as the one a promote asks for does, would draw
+         the lens without it. */
+      await line.run(LENS, {
+        send: () =>
+          guarded(async () => {
+            const left = withoutMoved(behind, rules, lensSort);
+            await tracked.put(`/api/views/${id}/lens`, {
+              filters: { rules: left.rules },
+              sort: left.sort,
+              widths: lensWidths,
+              board: { width: lensBoardWidth },
+            });
+          }),
+      });
     },
-    [guarded, tracked, writes],
+    [guarded, line, tracked],
   );
 
   const setLens = useCallback<Store["setLens"]>(
@@ -1895,40 +1920,40 @@ export function BoardProvider({
        rather than the ones that had reached the server. */
     const promote: Promote = { id, rules: view.lens.rules, sort: view.lensSort, moved: false };
     promotes.current = [...promotes.current, promote];
-    const turn = lensLine.current.then(() =>
-      guarded(async () => {
-        await tracked.post(`/api/views/${id}/lens/promote`);
-        promote.moved = true;
-        /* What the route just did, said here as well, from the board as it is
+    const turn = line.run(LENS, {
+      send: () =>
+        guarded(async () => {
+          await tracked.post(`/api/views/${id}/lens/promote`);
+          promote.moved = true;
+          /* What the route just did, said here as well, from the board as it is
            now: a lens write made after this press reads the view it draws,
            and a view that still held the moved rules in its lens would put
            them back. The board then comes back from the server, which says
            it again. Nothing flashes, because this write waited for its
            answer. */
-        setData((current) => ({
-          ...current,
-          views: current.views.map((v) => {
-            if (v.id !== id) return v;
-            const left = withoutMoved([promote], v.lens.rules, v.lensSort);
-            return {
-              ...v,
-              filters: mergeFilters(v.filters, { rules: promote.rules }),
-              sort: promote.sort ?? v.sort,
-              lens: { rules: left.rules },
-              lensSort: left.sort,
-            };
-          }),
-        }));
-        await refresh();
-      }),
-    );
-    lensLine.current = turn.catch(() => undefined);
+          setData((current) => ({
+            ...current,
+            views: current.views.map((v) => {
+              if (v.id !== id) return v;
+              const left = withoutMoved([promote], v.lens.rules, v.lensSort);
+              return {
+                ...v,
+                filters: mergeFilters(v.filters, { rules: promote.rules }),
+                sort: promote.sort ?? v.sort,
+                lens: { rules: left.rules },
+                lensSort: left.sort,
+              };
+            }),
+          }));
+          await refresh();
+        }),
+    });
     try {
       await turn;
     } finally {
       promotes.current = promotes.current.filter((p) => p !== promote);
     }
-  }, [data.properties, guarded, notify, refresh, tracked, view]);
+  }, [data.properties, guarded, line, notify, refresh, tracked, view]);
 
   /* Clear takes away what narrows and orders the screen. The widths, of a
      list's columns and of a board's, stay: they hide nothing, and nobody pressing Clear on a filter meant to lose

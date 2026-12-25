@@ -338,21 +338,29 @@ export function TaskPanel({
     return api
       .get<{ task: TaskDetailDTO | null }>(`/api/tasks/${taskId}`)
       .then((res) => {
-        if (!mounted.current || showing.current !== taskId) return;
+        const counts = res.task && {
+          checklistTotal: res.task.checklist.length,
+          checklistDone: res.task.checklist.filter((c) => c.done).length,
+          commentCount: res.task.comments.length,
+        };
+        /* The panel closed or moved on while the read was out, as it does
+           when somebody ticks an item and closes at once. The tab skips its
+           own echo, so the card hears the new count only here. The answer
+           changes nothing else: it opens, closes and says nothing. */
+        if (!mounted.current || showing.current !== taskId) {
+          if (counts && writes.clean(reading)) syncTaskCounts(taskId, counts);
+          return;
+        }
         if (asked.current !== taskId || !writes.keep(reading)) return;
         retryRead.current.attempt = 0;
         setFailed(null);
         setLoaded({ taskId, task: res.task });
-        if (!res.task) {
+        if (!res.task || !counts) {
           onGone();
           return;
         }
         shownFor.current = taskId;
-        syncTaskCounts(taskId, {
-          checklistTotal: res.task.checklist.length,
-          checklistDone: res.task.checklist.filter((c) => c.done).length,
-          commentCount: res.task.comments.length,
-        });
+        syncTaskCounts(taskId, counts);
       })
       .catch((err) => {
         /* A read that was overtaken must not close the panel either: the task

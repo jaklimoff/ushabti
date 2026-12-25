@@ -293,6 +293,7 @@ function RowRun({ run }: { run: AgentRunDTO }) {
       data-testid="list-row-run"
       data-life={life}
       title={`${run.agent.name} · ${runLine(run)} · ${word}`}
+      suppressHydrationWarning
     >
       {run.agent.name}
     </span>
@@ -310,7 +311,10 @@ function RunLine({ run }: { run: AgentRunDTO }) {
 
   return (
     <span className={styles.listRowRun} aria-hidden>
-      <span className={`${styles.listRowRunFill} ${still ? styles.runScanPaused : ""}`} />
+      <span
+        className={`${styles.listRowRunFill} ${still ? styles.runScanPaused : ""}`}
+        suppressHydrationWarning
+      />
     </span>
   );
 }

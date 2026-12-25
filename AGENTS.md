@@ -194,6 +194,22 @@ the full rule before you touch those files.
   asked again once no write is out, so a drop never leaves the screen behind
   for good. Of two reads only the newer lands; the older one is dropped and
   owed nothing, because the newer one is still coming.
+- **The writes of one task go in a line.** A value and a move of one task
+  go out one at a time, in the order they were made, through `writeLine()` in
+  `src/lib/writes.ts`, keyed by the task's id; the lens has a line of its
+  own. Two writes of one task on their way at once can land the wrong way
+  round, and the tab skips its own echo, so nothing would correct it. The
+  screen draws an edit at once, and a write counts as out for `trackWrites`
+  from the moment it joins the line. A value that still waits gives its
+  place to a newer value of the same property, which goes to the end; both
+  callers get its answer. The next write goes when the one before is
+  answered either way, never after the read a refusal asks for. The answer
+  of a move puts its rank on the card only if it is the newest move of it.
+  On `pagehide` what still waits goes at once with `keepalive`, and it is
+  marked as it goes, so a page shown again sends none of it twice. Writes of
+  different tasks do not wait for each other: when two requests sent through
+  `tracked` were on their way at once, the board is read once after the last
+  answer. A bulk set stays out of the line, and that read puts it right.
 - **Who a line concerns is decided in the funnel, and a pointer is an index.**
   `logActivityIn` calls `writeConcerns()` in `src/lib/concerns-write.ts`
   inside the change's own transaction, which reads what the line is about
