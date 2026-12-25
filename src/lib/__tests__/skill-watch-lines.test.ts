@@ -53,7 +53,9 @@ async function watch(lines: Line[]) {
           project: { id: "p1", name: "Demo", key: "T" },
         };
       } else if (url === "/api/projects/p1/board") {
-        boardReads++;
+        // The start reads the board once, before any line, to name what
+        // nobody works on. Only the reads a line costs are counted.
+        if (pages > 0) boardReads++;
         body = BOARD;
       } else if (url === "/api/projects/p1/activity") {
         body = { entries: [], now: "2026-10-08T10:00:00.000Z" };

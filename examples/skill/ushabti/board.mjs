@@ -2431,9 +2431,11 @@ commands.watch = async function watch() {
         temporary,
         JSON.stringify({
           projectId,
+          agentId,
           cursor,
           seen: seenOrder.slice(-500),
           owed: [...owed.values()],
+          work: savedWork(),
           ...(view
             ? { viewId: view.id, held: [...held.values()], aside: [...setAside.values()] }
             : {}),
@@ -2530,10 +2532,58 @@ commands.watch = async function watch() {
   /** A claim refused, by task id: { at, conflict, sawRun }. */
   const refused = new Map();
 
+  /* The work in hand, as the file keeps it: the jobs that wait for a slot,
+     the ones whose session runs, and what a person wrote during a run. It is
+     the memory of the list this watcher already holds, and decides nothing:
+     every one of them is claimed again like any other work. Jobs kept for
+     another project or another agent are not this watcher's. Under the view's
+     pass an assigned job is never kept: the pass is the one thing that takes
+     it. */
+  const EVENTS = ["created", "assigned", "mention", "reply"];
+  const stamp = (v) => (typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null);
+  const savedJobs = [];
+  if (saved?.projectId === projectId && saved.agentId === agentId && Array.isArray(saved.work)) {
+    for (const w of saved.work) {
+      if (typeof w?.taskId !== "string") continue;
+      const running = Boolean(w.running && typeof w.runId === "string");
+      const kept = (Array.isArray(w.kept) ? w.kept : [])
+        .filter((k) => (k?.what === "mention" || k?.what === "assigned") && stamp(k.at))
+        .map((k) => ({
+          what: k.what,
+          place: typeof k.place === "string" ? k.place : null,
+          at: k.at,
+        }));
+      let event = EVENTS.includes(w.event) ? w.event : null;
+      if (levels && event === "assigned") {
+        if (!running || !kept.length) continue;
+        event = null;
+      }
+      if (!event && !(running && kept.length)) continue;
+      if (event === "reply" && typeof w.runId !== "string") continue;
+      savedJobs.push({
+        taskId: w.taskId,
+        key: typeof w.key === "string" ? w.key : w.taskId,
+        event,
+        place: typeof w.place === "string" ? w.place : null,
+        runId: typeof w.runId === "string" ? w.runId : undefined,
+        running,
+        kept,
+        reclaim: Boolean(w.reclaim),
+        cutRun: typeof w.cutRun === "string" ? w.cutRun : undefined,
+        cutAt: stamp(w.cutAt),
+      });
+    }
+  }
+
   /* --- the work ------------------------------------------------------ */
 
   const queue = [];
   const active = new Map();
+  /* Jobs from the file whose own run is still open, as after a kill -9: the
+     old harness may still be at work, so they wait for that run to end. */
+  const parked = new Map();
+  /* What a stop cut short, kept for the file once it left `active`. */
+  const cut = new Map();
   let stopping = false;
   let finishedOne = false;
 
@@ -2541,15 +2591,96 @@ commands.watch = async function watch() {
     console.log(`[watch] ${line}`);
   }
 
-  function wake(taskId, key, event, place) {
-    if (active.has(taskId) || queue.some((job) => job.taskId === taskId)) return;
+  /**
+   * One wake. A task with a session at work keeps what a person wrote until
+   * that run ends. One that waits for a slot stays one job: an assignment
+   * turns a mention or a refine into the assigned job.
+   * @param {{ at: string; human: boolean }} [heard]
+   */
+  function wake(taskId, key, event, place, heard) {
+    const running = active.get(taskId) ?? parked.get(taskId);
+    if (running) return keep(running, event, place, heard);
+    if (queue.some((job) => job.taskId === taskId)) return void upgrade(taskId, event);
     say(place ? `${key}: ${event} in the ${place}` : `${key}: ${event}`);
-    queue.push({ taskId, key, event, place });
+    enqueue({ taskId, key, event, place });
+  }
+
+  function upgrade(taskId, event) {
+    const waiting = queue.find((job) => job.taskId === taskId);
+    if (!waiting || event !== "assigned") return;
+    if (waiting.event !== "mention" && waiting.event !== "created") return;
+    say(`${waiting.key}: assigned, so the ${waiting.event} that waits is assigned now`);
+    waiting.event = "assigned";
+    saveState();
+  }
+
+  function enqueue(job) {
+    if (queue.some((j) => j.taskId === job.taskId)) return void upgrade(job.taskId, job.event);
+    queue.push(job);
+    saveState();
     pump();
   }
 
+  /* Words heard before the session's command started are not kept: the
+     session reads the whole task after that. Only a person's are kept, and
+     an assignment only when an assignment did not start the session. */
+  /** @param {{ at: string; human: boolean }} [heard] */
+  function keep(job, event, place, heard) {
+    if (!heard?.human || !job.started) return;
+    if (event !== "mention" && event !== "assigned") return;
+    if (event === "assigned" && job.event === "assigned") return;
+    (job.kept ??= []).push({ what: event, place: place ?? null, at: heard.at });
+    say(
+      event === "mention"
+        ? `${job.key}: mention in the ${place}, kept until this run ends`
+        : `${job.key}: assigned, kept until this run ends`,
+    );
+    saveState();
+  }
+
+  /* A run ended: what was kept during it wakes the agent once. A question
+     lets it go, because the answer wakes the agent and that session reads
+     the comments. A Stop or a Take over lets go of what was written before
+     it, or a session that starts seconds later would undo the press. */
+  function followUp(job) {
+    const kept = job.kept ?? [];
+    job.kept = [];
+    if (!kept.length) return;
+    const { status, endedAt } = job.closedAs ?? {};
+    if (status === "waiting") {
+      return say(
+        `${job.key}: it waits for an answer, so the answer wakes me and not what was kept`,
+      );
+    }
+    let left = kept;
+    if (status === "stopped" || status === "taken_over") {
+      const end = endedAt ? Date.parse(endedAt) : Infinity;
+      left = kept.filter((k) => Date.parse(k.at) > end);
+      if (left.length < kept.length) {
+        const who = status === "stopped" ? "stopped" : "taken over";
+        say(`${job.key}: ${who} by a person, so what was written before that is let go`);
+      }
+    }
+    if (!left.length) return;
+    const mentions = left.filter((k) => k.what === "mention");
+    const newest = mentions.sort((a, z) => Date.parse(a.at) - Date.parse(z.at)).at(-1);
+    const assigned = left.some((k) => k.what === "assigned");
+    const event = assigned ? "assigned" : "mention";
+    say(`${job.key}: ${event}, kept while the run was on`);
+    // An assigned one starts only if the task still names the agent.
+    enqueue({
+      taskId: job.taskId,
+      key: job.key,
+      event,
+      place: newest?.place ?? null,
+      vet: assigned,
+    });
+  }
+
   function pump() {
-    while (!stopping && active.size < jobs && queue.length) start(queue.shift());
+    // With --once, nothing new starts after the first piece of work.
+    while (!stopping && !(once && finishedOne) && active.size < jobs && queue.length)
+      start(queue.shift());
   }
 
   function start(job) {
@@ -2563,13 +2694,49 @@ commands.watch = async function watch() {
          resumes the same run, so it counts too. */
       const aside = setAside.get(job.taskId);
       if (aside && job.end && job.runId === aside.runId) Object.assign(aside, job.end);
-      if (stopping) return;
+      if (stopping) {
+        // The file keeps it: the next start reads how its run ended.
+        if (!job.dropped) cut.set(job.taskId, job);
+        return;
+      }
+      followUp(job);
+      // A session that ended by itself leaves the file.
+      saveState();
       if (once && finishedOne) return void leave(0);
       if (job.asked) void answered(job);
       pump();
       // A free slot is a reason to look at the view again.
       if (levels) rang();
     });
+  }
+
+  /** The work in hand, in the order it came, as the file keeps it. */
+  function savedWork() {
+    const entries = new Map();
+    const add = (job, running) => {
+      if (entries.has(job.taskId) || job.dropped) return;
+      const kept = job.kept ?? [];
+      let event = job.event ?? null;
+      if (levels && event === "assigned") {
+        if (!running || !kept.length) return;
+        event = null;
+      }
+      entries.set(job.taskId, {
+        taskId: job.taskId,
+        key: job.key,
+        event,
+        place: job.place ?? null,
+        running,
+        runId: running || event === "reply" ? (job.runId ?? null) : null,
+        kept,
+        ...(job.reclaim ? { reclaim: true } : {}),
+        ...(job.cutRun ? { cutRun: job.cutRun, cutAt: job.cutAt ?? null } : {}),
+      });
+    };
+    for (const job of parked.values()) add(job, true);
+    for (const job of [...active.values(), ...cut.values()]) add(job, Boolean(job.opened));
+    for (const job of queue) add(job, false);
+    return [...entries.values()];
   }
 
   /* --- a write that must land ------------------------------------- */
@@ -2699,9 +2866,15 @@ commands.watch = async function watch() {
     );
 
   async function work(job) {
+    if (job.vet) {
+      job.vet = false;
+      if (!(await vet(job))) return void (job.dropped = true);
+    }
+    if (stopping) return;
     let runId;
     try {
-      if (job.event === "reply") {
+      // A reply that was cut short claims anew: its waiting run is over.
+      if (job.event === "reply" && !job.reclaim) {
         runId = job.runId;
         await reopen(runId, job.key);
       } else if (job.runId) {
@@ -2715,11 +2888,13 @@ commands.watch = async function watch() {
     } catch (err) {
       // 409: somebody else holds it, or the run closed. Either way, not ours.
       say(`${job.key}: left alone (${err.message})`);
+      if (!stopping) job.dropped = true;
       return;
     }
     // A watcher that is stopping starts nothing: its claims are closed as lost.
     if (stopping) return void (await opened(letGo(runId)));
     job.runId = runId;
+    job.opened = true;
     finishedOne = true;
 
     const prompt = promptFor(job.event, job.key, jobFor(job.event), job.place, job.rules);
@@ -2750,6 +2925,9 @@ commands.watch = async function watch() {
       },
     });
     job.child = child;
+    // From here on, what a person writes is kept until the run ends.
+    job.started = true;
+    saveState();
     const prefix = (stream, out) => {
       let rest = "";
       stream.on("data", (chunk) => {
@@ -2770,7 +2948,7 @@ commands.watch = async function watch() {
     /* While the harness works: a beat every two minutes, and a look at the
        run every ten seconds, so a Take over or a Stop ends the work within
        seconds and not at the harness's next report. */
-    /** @type {{ status: string; log?: string; closed?: boolean } | null} */
+    /** @type {{ status: string; log?: string; closed?: boolean; endedAt?: string | null } | null} */
     let why = null;
     let beatDue = Date.now() + 120_000;
     const deadline = Date.now() + timeout;
@@ -2788,7 +2966,7 @@ commands.watch = async function watch() {
         /** @type {RunAnswer} */
         const { run } = await request("GET", `/api/runs/${runId}`);
         if (run.endedAt) {
-          why = { closed: true, status: run.status };
+          why = { closed: true, status: run.status, endedAt: run.endedAt };
           say(`${job.key}: the run ended (${run.status}), so the harness is stopped`);
           return stop(child);
         }
@@ -2819,6 +2997,7 @@ commands.watch = async function watch() {
     try {
       if (why?.closed) {
         job.end = { runOpen: false, ended: why.status };
+        job.closedAs = { status: why.status, endedAt: why.endedAt ?? null };
         return;
       }
       /** @type {RunAnswer} */
@@ -2826,6 +3005,7 @@ commands.watch = async function watch() {
       if (run.endedAt || WAITING.has(run.status)) {
         say(`${job.key}: ${run.endedAt ? run.status : waitingWord(run)}`);
         job.end = run.endedAt ? { runOpen: false, ended: run.status } : { runOpen: true };
+        job.closedAs = { status: run.status, endedAt: run.endedAt };
         // An answer can come while the session is still ending, and its line was skipped then.
         if (!run.endedAt && run.status === "waiting") job.asked = true;
         return;
@@ -2837,9 +3017,15 @@ commands.watch = async function watch() {
           : { status: "failed", log: `the session exited with ${signal ?? `code ${code}`}` });
       await request("PATCH", `/api/runs/${runId}`, close);
       job.end = { runOpen: false, ended: close.status };
+      // A Stop lets go of what was written before the run ended, by the board's clock.
+      const ended = job.kept?.length
+        ? /** @type {RunAnswer | null} */ (await tryRead(`/api/runs/${runId}`))?.run?.endedAt
+        : null;
+      job.closedAs = { status: close.status, endedAt: ended ?? new Date().toISOString() };
       say(`${job.key}: ${close.status}`);
     } catch (err) {
       say(`${job.key}: could not close the run: ${err.message}`);
+      job.closedAs = { status: "unknown", endedAt: null };
     }
   }
 
@@ -2939,13 +3125,14 @@ commands.watch = async function watch() {
   /** A created task: started when the view shows it, held when not. An
       assigned one is the view's pass to start; a line only says, once, that
       it waits for the view. */
-  async function take(taskId, key, event) {
-    if (!view) return wake(taskId, key, event);
+  /** @param {{ at: string; human: boolean }} [heard] */
+  async function take(taskId, key, event, heard) {
+    if (!view) return wake(taskId, key, event, undefined, heard);
     const queue = await freshQueue();
     if (queue?.order.has(taskId)) {
       if (event === "assigned") return;
       held.delete(taskId);
-      return wake(taskId, key, event);
+      return wake(taskId, key, event, undefined, heard);
     }
     if (held.has(taskId)) return;
     const hold = { taskId, key, event, told: false };
@@ -3161,6 +3348,7 @@ commands.watch = async function watch() {
     if (stopping || active.has(taskId) || queue.some((job) => job.taskId === taskId)) return;
     queue.push({ taskId, key, event: "reply", runId });
     say(`${key}: reply`);
+    saveState();
     pump();
   };
 
@@ -3183,11 +3371,190 @@ commands.watch = async function watch() {
     }
   }
 
+  /* --- work from before a restart ---------------------------------- */
+
+  /**
+   * Read before a job from the file, or an assignment kept during a run,
+   * starts: false lets it go, and says why. A read that fails goes on, since
+   * the claim is the lock anyway.
+   */
+  async function vet(job) {
+    /** @type {TaskDetail} */
+    let task;
+    try {
+      ({ task } = /** @type {TaskAnswer} */ (await request("GET", `/api/tasks/${job.taskId}`)));
+    } catch (err) {
+      if (err.status !== 404) return true;
+      say(`${job.key}: archived or deleted, so I let it go`);
+      return false;
+    }
+    if (task.archivedAt) {
+      say(`${job.key}: archived or deleted, so I let it go`);
+      return false;
+    }
+    if (job.cutRun) {
+      const cutAt = job.cutAt ? Date.parse(job.cutAt) : -Infinity;
+      const since =
+        (task.run && task.run.id !== job.cutRun) ||
+        (task.pastRuns ?? []).some((r) => r.id !== job.cutRun && Date.parse(r.startedAt) > cutAt);
+      if (since) {
+        say(`${job.key}: somebody had a run on it after mine was cut short, so I let it go`);
+        return false;
+      }
+    }
+    if (job.event === "assigned") {
+      /** @type {BoardAnswer | null} */
+      const b = await tryRead(`/api/projects/${projectId}/board`);
+      if (b && !assignedToMe(b, job.taskId)) {
+        if (!job.place) {
+          say(`${job.key}: it no longer names me, so I let it go`);
+          return false;
+        }
+        say(`${job.key}: it no longer names me, so I answer the mention`);
+        job.event = "mention";
+      }
+    }
+    if (job.event === "created" && view) {
+      /** @type {Queue | null} */
+      const shown = await tryRead(`/api/views/${view.id}/tasks`);
+      if (shown && !shown.tasks.some((t) => t.id === job.taskId)) {
+        const hold = { taskId: job.taskId, key: job.key, event: "created", told: false };
+        held.set(job.taskId, hold);
+        say(`${job.key}: created, held until it is in the view "${view.name}"`);
+        await tell(hold);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /* A session the file says was at work. Its run decides: one a clean stop
+     closed as lost starts again; one still open is left alone, since the old
+     harness may still be at work, and looked at again on each pass; one
+     that ended any other way does not start again, and what was kept during
+     it is weighed as at the end of any run. The task is read first, because
+     that read closes a run that is past its lease. */
+  async function settle(job) {
+    const letItGo = (why) => {
+      parked.delete(job.taskId);
+      say(`${job.key}: ${why}, so I let it go`);
+      saveState();
+    };
+    try {
+      const { task } = /** @type {TaskAnswer} */ (await request("GET", `/api/tasks/${job.taskId}`));
+      if (task.archivedAt) return letItGo("archived or deleted");
+    } catch (err) {
+      if (err.status === 404) return letItGo("archived or deleted");
+      return park(job);
+    }
+    /** @type {RunDetail} */
+    let run;
+    try {
+      ({ run } = /** @type {RunAnswer} */ (await request("GET", `/api/runs/${job.runId}`)));
+    } catch (err) {
+      if (err.status === 404) return letItGo("its run is gone");
+      return park(job);
+    }
+    if (!run.endedAt && !WAITING.has(run.status)) return park(job);
+    parked.delete(job.taskId);
+    if (run.endedAt && run.status === "lost" && job.event) {
+      say(`${job.key}: my run from before was cut short, so I take it up again`);
+      let event = job.event;
+      const assigned = job.kept?.some((k) => k.what === "assigned");
+      if (assigned && !levels && (event === "mention" || event === "created")) event = "assigned";
+      enqueue({
+        taskId: job.taskId,
+        key: job.key,
+        event,
+        place: job.place,
+        vet: true,
+        cutRun: run.id,
+        cutAt: run.startedAt,
+        reclaim: event === "reply",
+      });
+      return;
+    }
+    say(
+      `${job.key}: my run from before ${run.endedAt ? `ended (${run.status})` : `is ${waitingWord(run)}`}, so I do not start it again`,
+    );
+    job.closedAs = { status: run.status, endedAt: run.endedAt };
+    followUp(job);
+    saveState();
+  }
+
+  function park(job) {
+    if (!parked.has(job.taskId)) {
+      parked.set(job.taskId, job);
+      say(`${job.key}: my run from before is still open, so I leave it alone and look again`);
+    }
+    saveState();
+  }
+
+  /* Before new work, in their old order: what the file kept. */
+  async function resume() {
+    for (const s of savedJobs) {
+      if (stopping) return;
+      const job = {
+        taskId: s.taskId,
+        key: s.key,
+        event: s.event,
+        place: s.place,
+        kept: s.kept,
+        vet: true,
+        reclaim: s.reclaim,
+        cutRun: s.cutRun,
+        cutAt: s.cutAt,
+      };
+      if (s.running) {
+        await settle({ ...job, runId: s.runId, started: true });
+        continue;
+      }
+      say(`${s.key}: ${s.event}, from before the restart`);
+      enqueue(s.event === "reply" ? { ...job, runId: s.runId } : job);
+    }
+  }
+
+  /* Once a start: the tasks that name this agent and that nobody works on.
+     It names them and starts none: one that is finished but still assigned
+     would start again. The board is read before the first pass, and what
+     that pass took is left out after it. */
+  /** @type {Promise<BoardAnswer | null> | null} */
+  let namedRead = null;
+  function sayNamed(/** @type {BoardAnswer | null} */ b) {
+    // A board that answers only part of the shape names nobody: the line is a hint.
+    if (!b || !Array.isArray(b.properties) || !Array.isArray(b.tasks)) return;
+    const people = b.properties.filter((p) => p.type === "person");
+    const over = b.project?.doneWhen ?? null;
+    const open = new Set((b.runs ?? []).map((r) => r.taskId));
+    const busy = (id) =>
+      active.has(id) || parked.has(id) || held.has(id) || queue.some((j) => j.taskId === id);
+    const idle = b.tasks.filter(
+      (t) =>
+        Boolean(t.values) &&
+        people.some((p) => t.values[p.id] === agentId) &&
+        !open.has(t.id) &&
+        !busy(t.id) &&
+        !t.archivedAt &&
+        !(over && over.optionIds.includes(/** @type {string} */ (t.values[over.propertyId]))),
+    );
+    if (!idle.length) return;
+    const n = idle.length;
+    const keys = idle.slice(0, 10).map((t) => t.key);
+    const list = keys.join(", ") + (n > 10 ? ` and ${n - 10} more` : "");
+    say(
+      `${n} ${n === 1 ? "task names me and nobody works on it" : "tasks name me and nobody works on them"}: ` +
+        `${list}. I start one when it is assigned again` +
+        `${triggers.has("mention") ? " or somebody mentions me on it" : ""}.`,
+    );
+  }
+
   /** @param {FeedEntry} entry */
   async function consider(entry) {
     const actor = entry.actor;
     if (!entry.taskId || !actor || actor.id === agentId) return;
     const key = entry.taskKey ?? entry.taskId;
+    /** Only a person's words are kept during a run. */
+    const heard = { at: entry.createdAt, human: actor.kind === "human" };
 
     if (entry.kind === "created") {
       // A task an agent wrote is not a reason for another agent to wake:
@@ -3197,15 +3564,15 @@ commands.watch = async function watch() {
          wins over the plain `created` wake: the prompt then says where the
          name is and that the agent may take it out when it is done. */
       if (byPerson && triggers.has("mention") && mention.test(String(entry.data.title ?? "")))
-        return wake(entry.taskId, key, "mention", "title");
-      if (byPerson && triggers.has("created")) return take(entry.taskId, key, "created");
+        return wake(entry.taskId, key, "mention", "title", heard);
+      if (byPerson && triggers.has("created")) return take(entry.taskId, key, "created", heard);
       if (!triggers.has("assigned")) return;
       /* A newer board names the assignees on the line; an older one does
          not, and then the board is read to find out. */
       const named = Array.isArray(entry.data?.assigneeIds)
         ? entry.data.assigneeIds.includes(agentId)
         : assignedToMe(await freshBoard(), entry.taskId);
-      if (named) return take(entry.taskId, key, "assigned");
+      if (named) return take(entry.taskId, key, "assigned", heard);
       return;
     }
 
@@ -3218,9 +3585,9 @@ commands.watch = async function watch() {
       if (actor.kind !== "human") return;
       /** @type {TaskAnswer} */
       const { task } = await request("GET", `/api/tasks/${entry.taskId}`);
-      if (mention.test(task.title ?? "")) return wake(entry.taskId, key, "mention", "title");
+      if (mention.test(task.title ?? "")) return wake(entry.taskId, key, "mention", "title", heard);
       if (mention.test(task.description ?? ""))
-        return wake(entry.taskId, key, "mention", "description");
+        return wake(entry.taskId, key, "mention", "description", heard);
       return;
     }
 
@@ -3233,7 +3600,7 @@ commands.watch = async function watch() {
       if (typeof entry.data?.type === "string") {
         if (entry.data.type !== "person") return;
         if ("personId" in entry.data) {
-          if (entry.data.personId === agentId) return take(entry.taskId, key, "assigned");
+          if (entry.data.personId === agentId) return take(entry.taskId, key, "assigned", heard);
           return;
         }
       }
@@ -3241,7 +3608,7 @@ commands.watch = async function watch() {
       const property = b.properties.find((p) => p.id === entry.data.propertyId);
       if (property?.type !== "person") return;
       const task = b.tasks.find((t) => t.id === entry.taskId);
-      if (task?.values[property.id] === agentId) return take(entry.taskId, key, "assigned");
+      if (task?.values[property.id] === agentId) return take(entry.taskId, key, "assigned", heard);
       return;
     }
 
@@ -3265,7 +3632,7 @@ commands.watch = async function watch() {
       if (asked !== null && Date.parse(comment.createdAt) >= asked)
         return replyTo(entry.taskId, key, task.run.id);
       if (triggers.has("mention") && mention.test(comment.body)) {
-        return wake(entry.taskId, key, "mention", "comment");
+        return wake(entry.taskId, key, "mention", "comment", heard);
       }
     }
   }
@@ -3357,6 +3724,20 @@ commands.watch = async function watch() {
           }
           await review().catch((err) => say(`could not look at what waits: ${err.message}`));
           await level().catch((err) => say(`could not take from the view: ${err.message}`));
+          // A job whose own run was still open is looked at again on each pass.
+          for (const job of [...parked.values()]) {
+            if (stopping) break;
+            await settle(job).catch((err) => say(`${job.key}: could not look: ${err.message}`));
+          }
+          if (namedRead) {
+            const read = namedRead;
+            namedRead = null;
+            try {
+              sayNamed(await read);
+            } catch (err) {
+              say(`could not say which tasks name me: ${err.message}`);
+            }
+          }
           saveState();
         } catch (err) {
           say(`could not read the feed: ${err.message}`);
@@ -3366,8 +3747,9 @@ commands.watch = async function watch() {
       syncing = null;
       // A line that failed is tried again without waiting for the next ring.
       owedSoon();
-      // A rule that flips with the clock lets a task in with no ring.
-      if (levels) {
+      /* A rule that flips with the clock lets a task in with no ring, and a
+         run left open by a killed watcher ends with none. */
+      if (levels || parked.size) {
         clearTimeout(idlePass);
         idlePass = setTimeout(() => void sync(), PASS_MS);
       }
@@ -3490,8 +3872,13 @@ commands.watch = async function watch() {
     // The children are asked to end at once, and waited for at the end.
     // A child that ends leaves `active` meanwhile, and its run is still ours.
     const working = [...active.values()];
+    for (const job of working) cut.set(job.taskId, job);
     const gone = working.filter((job) => job.child).map((job) => stop(job.child));
+    /** What this stop leaves undone. */
+    const undone = [];
+    const waiting = queue.map((job) => job.key);
     for (const job of working) {
+      if (job.kept?.length || !job.runId) undone.push(job.key);
       if (!job.runId) continue;
       // The same rule as the heartbeat's: a run the harness finished, handed
       // over or left waiting for an answer is not this watcher's to close.
@@ -3503,6 +3890,12 @@ commands.watch = async function watch() {
       });
       // The watcher cut the work short, so the next start takes it again.
       setAside.delete(job.taskId);
+      // The view's pass takes an assigned one again by itself.
+      if (!(levels && job.event === "assigned")) undone.push(job.key);
+    }
+    if (!flags.state && (undone.length || waiting.length)) {
+      const keys = [...new Set([...undone, ...waiting])].join(", ");
+      say(`not finished: ${keys}. With --state <file> I take them up on the next start.`);
     }
     saveState();
     await Promise.all(gone);
@@ -3513,6 +3906,14 @@ commands.watch = async function watch() {
 
   say(`on ${[...triggers].join(", ")}, up to ${jobs} at a time: ${template}`);
   if (view) say(`takes only what the view "${view.name}" shows; ${held.size} held`);
+  if (triggers.has("assigned") && !view) {
+    namedRead = /** @type {Promise<BoardAnswer | null>} */ (
+      tryRead(`/api/projects/${projectId}/board`)
+    );
+    // Read before the first pass, so that one is the only read a start adds.
+    await namedRead;
+  }
+  await resume();
   await listen();
 };
 

@@ -417,6 +417,27 @@ again only after it has left the view and come back. A mention and an answer
 still wake it on any task. If you are started on a task, it is yours to do;
 the view was already asked.
 
+What a person writes while a session works on that task is kept, not lost:
+a mention, and an assignment unless an assignment started that session. When
+the run ends as done, failed or lost, or hands the task on, the watcher wakes
+the agent once more for the task, however much was kept: `assigned` when an
+assignment was kept and the task still names it, `mention` otherwise. A run
+that ends on a question lets it go, because the answer wakes the agent. A Stop
+or a Take over lets go of what was written before it. So when you are woken
+after a run on the same task, read the newest comments first.
+
+With `--state <file>` the file also keeps the jobs that wait for a slot, the
+ones whose session is running, and what was kept. The next start takes them
+up again first, each with its own claim. It lets one go when the task is
+archived, no longer names the agent, or somebody else had a run on it since.
+After a `kill -9` it waits for the old run to end: lost, it takes the task;
+any other way, it lets it go. Without `--state` nothing is kept across a
+restart, and a stop names what it leaves undone. Two watchers must not share
+one file. Under `--view` with `--on assigned`, an assigned job is never kept:
+the view's pass takes it. On a start with `--on assigned` and no view, the
+watcher names the tasks that name the agent and that nobody works on, and
+starts none of them.
+
 ## The rest of the API
 
 The agent guide at https://ushabti.dev/agents/ has the raw HTTP calls, the

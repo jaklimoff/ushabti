@@ -297,6 +297,20 @@ the full rule before you touch those files.
   second watcher gets a 409 and leaves the task alone. Do not add a queue or a
   lock beside it. A task an agent created never wakes `--on created`, or two
   agents refine each other's work for ever.
+- **What a person says during a run is kept, and the state file is memory,
+  not a queue.** A mention, and an assignment unless one started the session,
+  heard while a session works on that task is kept on that job. When the run
+  ends as done, failed or lost, or hands the task on, it wakes the agent once;
+  a question lets it go, since the answer wakes the agent; a Stop or a Take
+  over lets go of what was written before it. Only a person's words are kept,
+  and the self-skip line in `consider()` stays whole. With `--state` the file
+  keeps the waiting jobs, the running ones and what was kept, written as each
+  is added, starts and ends. It reserves nothing: each is claimed again on the
+  next start, and a run that is open is never adopted, closed or reported on
+  because the file names it. After a `kill -9` the job waits until that run
+  ends, and starts again only when it ended as `lost`. Two watchers never share
+  one file. Under `--view` with `--on assigned` an assigned job is never kept:
+  the view's pass stays the one thing that takes it.
 - **Pause and Stop are requests, not commands.** The server cannot reach into
   another machine. It writes a word on the run; the agent reads it in the answer
   to its next report and obeys because it said it would. Only **Take over**
