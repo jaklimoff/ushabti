@@ -66,6 +66,43 @@ const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'));
 console.log('standalone-check: ' + journal.entries.length + ' migrations, none applied twice');
 "
 
+# The reset command is run by hand in the container (USH-756). An email nobody
+# uses proves that it loads, reaches the database and reads the table, and it
+# writes nothing.
+set +e
+node scripts/reset-password.mjs nobody@standalone-check.invalid >reset.log 2>&1
+reset=$?
+set -e
+cat reset.log
+if [ "$reset" != 1 ] || ! grep -q "^No account uses nobody@standalone-check.invalid.$" reset.log; then
+  echo "standalone-check: scripts/reset-password.mjs did not answer that there is no account" >&2
+  exit 1
+fi
+# And it makes a link for an account that has a password. The account goes
+# again after, with its link, so the tests that follow find the database as
+# the migration left it.
+sql() {
+  node --input-type=module -e "
+import pg from 'pg';
+const client = new pg.Client({ connectionString: process.env.DATABASE_DIRECT_URL || process.env.DATABASE_URL });
+await client.connect();
+await client.query(process.argv[1]);
+await client.end();
+" "$1"
+}
+sql "insert into users (email, name, password_hash) values ('reset@standalone-check.invalid', 'Standalone check', 'x')"
+set +e
+USHABTI_URL=https://board.standalone-check.invalid node scripts/reset-password.mjs reset@standalone-check.invalid >reset.log 2>&1
+reset=$?
+set -e
+sql "delete from users where email = 'reset@standalone-check.invalid'"
+cat reset.log
+if [ "$reset" != 0 ] || ! grep -q "^  https://board.standalone-check.invalid/reset/ushr_" reset.log; then
+  echo "standalone-check: scripts/reset-password.mjs made no link for an account" >&2
+  exit 1
+fi
+echo "standalone-check: the reset command outside the repo makes a link, and names an unknown email"
+
 NODE_ENV=production PORT="$port" HOSTNAME=127.0.0.1 node server.js >server.log 2>&1 &
 pid=$!
 

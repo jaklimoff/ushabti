@@ -78,7 +78,7 @@ report:
   to the account's own address. The link is built from `USHABTI_URL` and never
   from the request's `Host`, which anybody can forge; the answer is one
   sentence for every email and goes out before the email is looked up. Without
-  them there is no such page. The owner or an admin of a project makes a member a one-time
+  them the page asks for no email and sends nothing. The owner or an admin of a project makes a member a one-time
   link, good for 24 hours; the token is stored as a SHA-256 digest and using it
   ends every session and revokes every personal token that account had. A link
   opens the whole account, not one project, so the rule is about every project
@@ -91,7 +91,11 @@ report:
   when they outrank the member in every project the member is in; anybody
   else is refused. Otherwise a role in a project made for the purpose would
   reach every other project the member is in. Whoever can read that link can
-  take the account, so send it the way you would send a password.
+  take the account, so send it the way you would send a password. Whoever can
+  run a command in the container can make a link for any account, with
+  `node scripts/reset-password.mjs <email>`, and the link follows the same
+  rules. That gives them nothing new: such a person can read the database
+  already. There is no way to do it over the web.
 - **A password change and "sign out everywhere" revoke every personal token.**
   Each says somebody else may hold the account, and a token they made would
   outlive the sessions. Make new tokens after.

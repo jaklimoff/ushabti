@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { page, type Locator } from "vitest/browser";
+import { page, userEvent, type Locator } from "vitest/browser";
 import { newProject, renderWithBoard } from "@/test/board";
 import { AuthForm } from "./AuthForm";
+import { ForgotForm, FROM_THE_SERVER } from "./ForgotForm";
 import { ResetForm } from "./ResetForm";
 import { replaced } from "@/test/next-navigation";
 import { seen } from "@/test/shots";
@@ -121,6 +122,46 @@ describe("A form that says what is wrong on the box", () => {
     await draw(<AuthForm mode="login" />);
     await page.getByText("Password", { exact: true }).click();
     await expect.element(page.getByLabelText("Your password")).toHaveFocus();
+  });
+});
+
+describe("Forgot password without mail", () => {
+  const ASK = "This board cannot email you a link. Ask an admin of your project to make you one.";
+  const LINK = "make a link from its command line";
+
+  test("names the way from the server, and its link opens the guide in a new tab", async () => {
+    await draw(<ForgotForm on={false} />);
+    await expect.element(page.getByText(ASK)).toBeVisible();
+    await expect
+      .element(page.getByText("Do you run this server? You can make a link from its command line."))
+      .toBeVisible();
+    const guide = page.getByRole("link", { name: LINK });
+    await expect.element(guide).toHaveAttribute("href", FROM_THE_SERVER);
+    await expect.element(guide).toHaveAttribute("target", "_blank");
+    await expect.element(guide).toHaveAttribute("rel", "noreferrer");
+    await expect.element(page.getByLabelText("Your email")).not.toBeInTheDocument();
+
+    // Tab reaches the guide first, then the way back.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.tab();
+    await expect.element(guide).toHaveFocus();
+    await userEvent.tab();
+    await expect.element(page.getByRole("link", { name: "Back to sign in" })).toHaveFocus();
+  });
+
+  test("wraps inside the card on a phone", async () => {
+    await page.viewport(390, 844);
+    await draw(<ForgotForm on={false} />);
+    const guide = page.getByRole("link", { name: LINK });
+    await expect.element(guide).toBeVisible();
+    const card = (page.getByRole("heading").element() as HTMLElement).closest("section")!;
+    const inside = card.getBoundingClientRect();
+    const said = (guide.element() as HTMLElement).closest("p")!.getBoundingClientRect();
+    expect(said.left).toBeGreaterThanOrEqual(inside.left);
+    expect(said.right).toBeLessThanOrEqual(inside.right);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    await seen();
+    await page.viewport(1440, 900);
   });
 });
 

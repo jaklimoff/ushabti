@@ -112,10 +112,10 @@ before a removal, and before you leave, says how many open invites will stop wor
 
 ### Forgot password?
 
-When the server has [mail set up](/start/configuration/#smtp_url-and-mail_from) **and**
-[`USHABTI_URL`](/start/configuration/#ushabti_url) names its public address, the sign-in
-page shows **Forgot password?** under the password box. It opens `/forgot`, which asks for one
-email. Whatever you type, it answers the same sentence:
+The sign-in page always shows **Forgot password?** under the password box, and it opens
+`/forgot`. When the server has [mail set up](/start/configuration/#smtp_url-and-mail_from) **and**
+[`USHABTI_URL`](/start/configuration/#ushabti_url) names its public address, that page asks for
+one email. Whatever you type, it answers the same sentence:
 
 > If an account uses that email, a link is on its way. It works once, for 24 hours.
 
@@ -130,15 +130,24 @@ One address, and one typed email, may ask ten times in ten minutes; after that t
 *"Too many tries. Wait … minutes and try again."*, exactly as sign-in does. The count is the same
 for an email with an account and one without.
 
-Without mail or without `USHABTI_URL`, there is no **Forgot password?** link, and `/forgot` says to
-ask an admin of your project for a link. That is the way below.
+Without mail or without `USHABTI_URL`, `/forgot` asks for no email. It says *"This board cannot
+email you a link. Ask an admin of your project to make you one."*, which is the way below, and
+under it: *"Do you run this server? You can make a link from its command line."*, which is
+[From the server](#from-the-server).
 
 ### A link from the owner
 
-The way back that always works is a person who can vouch for you: **the owner or an admin of any project you are in**. Any of them will
-do — the link is about your account and not about their board — and that holds even if you own a
-project yourself. Owning one does not stop the owner or an admin of another project making you a
-link, where you are a member there.
+The usual way back is a person who can vouch for you: **the owner or an admin of a project you
+are in**. The link is about your account and not about their board, so who may make it depends on
+where the link goes.
+
+**With mail**, any of them will do, even if you own a project yourself: the link goes only to your
+own email, so it opens nothing for the person who pressed the button.
+
+**Without mail**, the link is shown on their screen, so it is made only by somebody who outranks
+you in **every** project you are in. If you own a project of your own, or are an admin of one they
+do not run, nobody on the web may make you a link. The ways back are then
+[the command on the server](#from-the-server), or mail.
 
 In **Settings → People**, the owner or an admin presses **Reset password** on that member's row. An
 admin makes one for a member; a link for an admin is the owner's to make, and nobody makes one for
@@ -172,7 +181,7 @@ A link **works once and lasts 24 hours**. Making a new one for the same person p
 out of use at that moment. A link that is used, old, replaced or invented shows one sentence and
 nothing else:
 
-> This link does not work any more. Ask the owner of your project for a new one.
+> This link does not work any more. Ask an admin of your project for a new one.
 
 While **Forgot password?** is on, the sentence points there instead: *"Ask for a new one with
 Forgot password? on the sign-in page."* It never says whether an account exists — the page is open to anybody with a URL.
@@ -181,10 +190,12 @@ Forgot password? on the sign-in page."* It never says whether an account exists 
 Whoever made the link never learns the new password, and never sees the old one; the link sets a password, it
 does not read one.
 
-And without **Forgot password?**, **one person must have somebody to ask**. Every project you
-are a member of is a way back — ask the owner or an admin of any of them, whether or not you own a project of
-your own. Only a person who is in no project but their own has nobody to ask, and their password is
-the one to keep somewhere safe.
+And without mail, **a link from a person needs somebody who outranks you everywhere**. An owner or
+an admin may make you one only when they outrank you in every project you are in, so the owner of a
+project, and a member who once made a project of their own, have nobody on the web to ask. There
+are two ways back for them, and both are on the server: run
+[the command](#from-the-server), or turn mail on — set `SMTP_URL`, `MAIL_FROM` and `USHABTI_URL`,
+restart the server, and press **Forgot password?** on the sign-in page.
 </Aside>
 
 Making a link is written to the project's **activity feed** — who made it, and who it was for. The
@@ -196,6 +207,43 @@ agent, or anything that reads the API, gets it from `GET /api/projects/{projectI
 session. The owner's row never offers *Reset password* for that reason, and an agent's row never
 does either: an agent has no password, only [tokens](/agents/). Each of the two password
 boxes at `/account` has the same **eye** as the sign-in page.
+
+### From the server
+
+Whoever runs the server can make a link for any account with a password, with one command in the
+container. This is the way back for a sole owner on a server without mail, and for anybody nobody
+on the web may make a link for. With the production compose file:
+
+```sh
+docker compose -f docker-compose.prod.yml exec app node scripts/reset-password.mjs ada@example.com
+```
+
+The email is read as sign-in reads it: spaces around it are dropped, and capitals do not matter. It
+prints the account and the link:
+
+```
+A reset link for Ada Lovelace <ada@example.com>:
+
+  https://your-board.example.com/reset/ushr_…
+
+It works once, for 24 hours.
+The old password works until the link is used.
+```
+
+The link starts with [`USHABTI_URL`](/start/configuration/#ushabti_url). When that is not set, it
+starts with `http://localhost:3000`, and one more line says to put the address of the board in its
+place, because a container cannot know it.
+
+It is the same link the owner makes in Settings: once, for 24 hours, and the newest link for a
+person ends the older ones. Opening it ends every session and every personal token of the account.
+Nobody's name is on it, and it writes no line to any feed, because it belongs to no project, as a
+link from **Forgot password?** does.
+
+For an email that no account uses, for an agent, and for an account with no password, the command
+says so, makes nothing, and exits with 1. It names an unknown email plainly, which the web never
+does: **whoever can run a command in the container can read the database already**, so it tells
+them nothing new. That is also why there is no way to do this over the web. The command never
+takes a password, so none stands in the shell's history.
 
 ## Owner, admin and member
 

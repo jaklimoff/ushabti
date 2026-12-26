@@ -55,12 +55,17 @@ const nextConfig = {
   // package to read its `exports` map, and it then reaches back into the rest
   // of the package. 16 MB is a small price for a start that cannot fail.
   //
+  // `scripts/reset-password.mjs` is run by hand in the container, to make a
+  // reset link for an account nobody may make one for on the web. It loads
+  // only `pg`, which the server brings.
+  //
   // `examples/skill/ushabti` is the same story: /skill/[file] reads those two
   // files off disk so the settings page can hand somebody a working install
   // command, and nothing imports them either.
   outputFileTracingIncludes: {
     "/**": [
       "./scripts/migrate.mjs",
+      "./scripts/reset-password.mjs",
       "./drizzle/**",
       "./node_modules/drizzle-orm/**",
       "./examples/skill/ushabti/**",
