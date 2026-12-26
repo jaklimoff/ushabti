@@ -34,6 +34,7 @@ import { concerns, REMOTE_CHANGE, type RemoteChange } from "@/lib/board-live";
 import type { Counted, PanelProject, Saved } from "./panel/shared";
 import { HeadRun } from "./panel/HeadRun";
 import { type PanelTab, PanelTabs } from "./panel/PanelTabs";
+import { bringTabs } from "./panel/tab-row";
 import { type LinkWay, LINK_LISTS, type PanelLinks, Links } from "./panel/Links";
 import { AgentRunBlock } from "./panel/AgentRun";
 import { ActivityFeed } from "./panel/ActivityFeed";
@@ -1076,13 +1077,9 @@ export function TaskPanel({
             onAnswer={goAnswer}
             onOpen={() => {
               setTab("agent");
-              /* The tabs sit under the fields, a scroll away, and the press
-                 is a way there. */
-              requestAnimationFrame(() =>
-                document
-                  .getElementById(`${ids}-tab-agent`)
-                  ?.scrollIntoView({ block: "start", behavior: "smooth" }),
-              );
+              /* The tabs' content sits under the fields, a scroll away,
+                 and the press is a way there. */
+              requestAnimationFrame(() => bringTabs(ids, true));
             }}
           />
         )}
