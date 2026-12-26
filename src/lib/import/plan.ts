@@ -189,11 +189,33 @@ function groupProperty(shape: ProjectShape, ask: MappingAsk): PlanProperty {
   return found(chosen, "Status");
 }
 
-/** The option of this property that already carries this name, or null. */
-function optionNamed(property: PlanProperty, shape: ProjectShape, name: string) {
-  if (!property.id) return null;
-  const options = shape.properties.find((p) => p.id === property.id)?.options ?? [];
-  return options.find((o) => same(o.name, name)) ?? null;
+/**
+ * A name with case, spaces and hyphens taken out, so "To Do", "to-do" and
+ * "TODO" all read "todo". A space or a hyphen between two digits stays: "1-1"
+ * and "11" are two versions, not one. A name of only spaces and hyphens reads
+ * empty, and an empty word meets nothing.
+ */
+export function looseName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, (gap, at: number, all: string) =>
+      /\d/.test(all[at - 1] ?? "") && /\d/.test(all[at + gap.length] ?? "") ? gap : "",
+    );
+}
+
+/**
+ * The option of this property that already carries this name, or null.
+ *
+ * The same name wins over one that is only the same without spaces and
+ * hyphens, so a board with both "Todo" and "To Do" keeps each list apart.
+ */
+export function optionNamed(options: { id: string; name: string }[], name: string) {
+  const exact = options.find((o) => same(o.name, name));
+  if (exact) return exact;
+  const word = looseName(name);
+  if (!word) return null;
+  return options.find((o) => looseName(o.name) === word) ?? null;
 }
 
 /**
@@ -221,7 +243,7 @@ function landing(
     const option = options.find((o) => o.id === pick);
     if (option) return { optionId: option.id, optionName: option.name };
   }
-  const match = optionNamed(property, shape, name);
+  const match = optionNamed(options, name);
   return match
     ? { optionId: match.id, optionName: match.name }
     : { optionId: null, optionName: name };

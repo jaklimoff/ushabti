@@ -33,8 +33,11 @@ This file brings:
 - every other single select, such as Priority, as a select of the same name.
   A select of that name is found, or it is made. The preview shows a block
   for each such select, with a row for every option and where it lands: an
-  option of the same name is proposed, and you can point any option at
-  another one, such as P0 at Urgent, rather than add it;
+  option of the same name, without case, spaces and hyphens, is proposed,
+  and you can point any option at another one, such as P0 at Urgent, rather
+  than add it. A new option stands before the first option that the
+  project's Done when names, or at the end when Done when names none of
+  this property;
 - each sub-issue under its parent, when the parent is an item of the same
   project. A board holds one level, so a sub-issue of a sub-issue comes in on
   its own, and so does one whose parent is not in the project. The preview

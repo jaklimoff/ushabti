@@ -18,7 +18,7 @@ import {
 import { batches } from "@/lib/batches";
 import { byPos } from "@/lib/order";
 import { nextPaletteColor } from "@/lib/colors";
-import { rankAfter, rankSpread } from "@/lib/rank";
+import { rankBetween, rankSpread } from "@/lib/rank";
 import {
   defaultGroupById,
   loadProperties,
@@ -28,7 +28,7 @@ import {
 } from "@/lib/queries";
 import type { ActivityEntry } from "@/lib/activity";
 import { dropHidden } from "@/lib/hidden";
-import { PARENT } from "@/lib/links";
+import { PARENT, readDoneWhen, type DoneWhen } from "@/lib/links";
 import type { ImportMadeDTO } from "@/lib/types";
 import {
   alreadyOf,
@@ -139,8 +139,14 @@ async function ensureProperty(
 }
 
 /**
- * Adds the options a plan asks for, each one after the ones already there, and
- * answers which option each asker landed on.
+ * Adds the options a plan asks for, in the order of the file, and answers
+ * which option each asker landed on.
+ *
+ * When the project's Done when names options of this property, the new ones
+ * stand directly before the first of them, so a board that moves over keeps
+ * its work left of Done. Otherwise they go after the ones already there. No
+ * name is guessed: with no Done when, an option called Done is just a name.
+ * Only new rows are written, so no option that exists moves.
  *
  * The answer is keyed by the id the list or the label has in the file and
  * never by its name. A board may hold two lists called Done, and a map
@@ -156,18 +162,29 @@ async function addOptions(
   tx: Tx,
   propertyId: string,
   wants: { key: string; name: string }[],
+  doneWhen: DoneWhen | null,
 ): Promise<Map<string, string>> {
   const landed = new Map<string, string>();
   if (wants.length === 0) return landed;
 
   const siblings = await tx
-    .select({ color: propertyOptions.color, position: propertyOptions.position })
+    .select({
+      id: propertyOptions.id,
+      color: propertyOptions.color,
+      position: propertyOptions.position,
+    })
     .from(propertyOptions)
     .where(eq(propertyOptions.propertyId, propertyId))
     .orderBy(byPos(propertyOptions.position));
 
   const used = siblings.map((s) => s.color);
-  let position = siblings.at(-1)?.position ?? null;
+  const done =
+    doneWhen?.propertyId === propertyId
+      ? siblings.findIndex((s) => doneWhen.optionIds.includes(s.id))
+      : -1;
+  let position =
+    done < 0 ? (siblings.at(-1)?.position ?? null) : (siblings[done - 1]?.position ?? null);
+  const upper = done < 0 ? null : siblings[done].position;
   const rows: { id: string; propertyId: string; name: string; color: string; position: string }[] =
     [];
   const byName = new Map<string, string>();
@@ -176,7 +193,7 @@ async function addOptions(
     const word = want.name.trim().toLowerCase();
     let id = byName.get(word);
     if (!id) {
-      position = rankAfter(position);
+      position = rankBetween(position, upper);
       const color = nextPaletteColor(used);
       used.push(color);
       id = randomUUID();
@@ -218,6 +235,13 @@ export async function applyImport(input: {
     const nothing = { importId, tasks: 0, options: 0, already: plan.already };
     if (plan.tasks.length === 0) return { made: nothing, ring: null };
 
+    /* Read under the lock, as the plan is: it says which options are over. */
+    const [own] = await tx
+      .select({ doneWhen: projects.doneWhen })
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    const doneWhen = readDoneWhen(own?.doneWhen, await loadProperties(projectId, tx));
+
     /* A list is a column, so every list comes, empty or not: a board has to
        arrive looking like the board it left. A label nobody put on a card is
        not on the board at all, so it is not made. A file with no lists at all
@@ -225,7 +249,7 @@ export async function applyImport(input: {
     const groupId =
       plan.lists.length > 0 ? await ensureProperty(tx, projectId, plan.group, "select") : null;
     const listOptions = groupId
-      ? await addOptions(tx, groupId, asked(plan.lists))
+      ? await addOptions(tx, groupId, asked(plan.lists), doneWhen)
       : new Map<string, string>();
     const optionOfList = new Map<string, string>();
     for (const list of plan.lists) {
@@ -239,7 +263,7 @@ export async function applyImport(input: {
     let labelOptions = new Map<string, string>();
     if (wornLabels.length) {
       labelsId = await ensureProperty(tx, projectId, plan.labelsProperty, "multi_select");
-      labelOptions = await addOptions(tx, labelsId, asked(wornLabels));
+      labelOptions = await addOptions(tx, labelsId, asked(wornLabels), doneWhen);
       for (const label of wornLabels) {
         const id = label.optionId ?? labelOptions.get(label.sourceId);
         if (id) optionOfLabel.set(label.sourceId, id);
@@ -265,7 +289,7 @@ export async function applyImport(input: {
     for (const select of plan.selects) {
       if (select.cards === 0) continue;
       const propertyId = await ensureProperty(tx, projectId, select.property, "select");
-      const added = await addOptions(tx, propertyId, asked(select.options));
+      const added = await addOptions(tx, propertyId, asked(select.options), doneWhen);
       selectOptions.push(...added.values());
       const optionOf = new Map<string, string>();
       for (const option of select.options) {

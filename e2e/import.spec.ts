@@ -78,15 +78,17 @@ test("a Trello export becomes columns and cards, and only once", async ({ page }
 
   // A list whose name matches an option is proposed against it, either case.
   await expect(mapping(page, "in progress")).toHaveAttribute("data-value", /[0-9a-f-]{36}/);
-  // One nothing matches is proposed as a new column.
-  await expect(mapping(page, "To do")).toHaveAttribute("data-value", "");
+  // "To do" meets Todo, as a name without case, spaces and hyphens.
+  const todo = await mapping(page, "To do").getAttribute("data-value");
+  expect(todo).toMatch(/[0-9a-f-]{36}/);
 
-  /* The owner points that list at an option the board already has. This is
+  /* The owner points that list at another option the board has. This is
      the one thing the preview exists for. */
   await settles(page, /\/import\/preview$/, async () => {
-    await choose(mapping(page, "To do"), "Todo");
+    await choose(mapping(page, "To do"), "Backlog");
   });
   await expect(mapping(page, "To do")).toHaveAttribute("data-value", /[0-9a-f-]{36}/);
+  await expect(mapping(page, "To do")).not.toHaveAttribute("data-value", todo!);
 
   await settles(page, /\/import$/, () =>
     page.getByRole("button", { name: "Import 4 tasks" }).click(),
@@ -96,8 +98,8 @@ test("a Trello export becomes columns and cards, and only once", async ({ page }
   // The board has the columns and the cards, in the order the file had them.
   await page.goto(`/p/${projectId}`);
   await expect(column(page, "Done")).toBeVisible();
-  await showColumn(page, "Todo");
-  expect(await columnOrder(page, "Todo")).toEqual(["Write the launch note", "Talk to the team"]);
+  await showColumn(page, "Backlog");
+  expect(await columnOrder(page, "Backlog")).toEqual(["Write the launch note", "Talk to the team"]);
   await showColumn(page, "In Progress");
   await expect(card(page, "Fix the sign-in loop")).toBeVisible();
   await showColumn(page, "Done");
@@ -112,7 +114,7 @@ test("a Trello export becomes columns and cards, and only once", async ({ page }
   await expect(page.getByRole("button", { name: "Nothing new to bring in" })).toBeDisabled();
 
   await page.goto(`/p/${projectId}`);
-  await showColumn(page, "Todo");
+  await showColumn(page, "Backlog");
   await expect(card(page, "Write the launch note")).toHaveCount(1);
   await expect(page.getByTestId("card")).toHaveCount(4);
 });

@@ -45,9 +45,16 @@ twice, so closing the tab is how you cancel.
 
 **A list becomes an option, never a property.** Where the name matches something your board already
 has, the import writes into that: a Trello list called *in progress* lands on your **In Progress**
-column, because a name matches whatever its case. Where nothing matches, one new option is added
-beside the others, in the next colour of the palette. The preview shows both, and you can point any
-list at any option before you press the button.
+column, because a name matches whatever its case. Spaces and hyphens do not count either, so *To
+Do*, *to-do* and *TODO* all land on **Todo**, and *In-progress* on **In Progress**. An option of
+exactly the same name still wins, so a board that has both **Todo** and **To Do** keeps them apart,
+and a space or a hyphen between two digits does count: *Release 1-1* is not **Release 11**. The same
+rule holds for labels, statuses and every other select. Where nothing matches, one new option is
+added in the next colour of the palette, in the order of the file. When your project's **Done
+when** names options of that property, the new ones stand just before the first of them, so your
+work arrives left of **Done**; otherwise they go at the end. Nothing is guessed from a name such as
+*Done*, and no option you already have moves. The preview shows every match, and you can point any
+list at any option, or add it as a new one, before you press the button.
 
 **A property that is missing is made.** A board with no **Due** date gets one the moment a file
 carries due dates — an ordinary property you can rename, move or delete afterwards. Nothing about a

@@ -146,8 +146,9 @@ CHANGELOG says which.
   kept on the server in between: the browser holds the file and posts it
   twice.
   **A list becomes an option, never a property.** A name that matches an
-  option the board already has is proposed against it, whatever its case, and
-  the owner can point any list or label anywhere else before anything is
+  option the board already has is proposed against it, whatever its case,
+  spaces and hyphens (an exact name wins, and a gap between two digits
+  counts), and the owner can point any list or label anywhere else before anything is
   written. A property the file needs and the project has not got — Labels, Due,
   Assignee — is made as an ordinary property, because nothing on a task is
   hardcoded and an import cannot write a field.
