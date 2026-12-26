@@ -215,6 +215,39 @@ carried to another column, because that writes the column's value and no rank. O
 inside a column is the sort's to give.
 </Aside>
 
+## Changing a value in its cell
+
+A Status, a Priority, a person, a sprint, a release or a date changes where you read it. Press the
+cell and its choices open right under it: the same menu the task panel opens for that property,
+with the find box first and the rows under it. A date opens as the panel's date box, ready to type.
+The task does not open, so whoever tidies a backlog goes down the list a cell at a time.
+
+With a mouse, a cell that changes this way wears a soft ground while the pointer is on it, and an
+empty one wears the same ground. A cell that wears none opens the task: labels, a checkbox, text, a
+number, a link, Tasks, and the parts that are not properties, such as Checklist and Comments. So do
+the key and the title.
+
+<div class="keys-table">
+
+| How | What it does |
+| --- | ------------ |
+| Typing | Narrows the rows. **Add “…”** makes an option, as in the panel. |
+| `↑` `↓` and `Enter`, or a press | Picks, writes that one task and closes the box. The highlight starts on the task's value. |
+| `Enter` or a press outside, in a date | Saves the day you typed. An emptied box clears it. |
+| `Escape` | Closes the box and saves nothing. An open task, the Columns drawer and the selection stay. |
+| A second press on the cell | Closes the box. A press on another such cell opens that one instead. |
+
+</div>
+
+A value that would hide other values asks first, inside the box, as the panel does: **Yes, change**
+or **Cancel**. In a sorted list the row moves to its new place and the cursor goes with it, and
+the list does not scroll. When a filter hides the row, the cursor moves to the row that took its
+place.
+
+The box changes only its own row, also while rows are selected: **Set…** in the bar is the way to
+change them all. A drag that starts on a cell still moves the row, and `Shift` with a press still
+selects the range. On a phone a tap does the same, and the box stays inside the screen.
+
 ## Selecting several rows
 
 A list selects exactly as a board does, with the same bar and the same one write. Hover a row and a
@@ -231,7 +264,8 @@ selected every row shows its check, so the way out is where the way in was.
 
 </div>
 
-A plain click still opens the task, and a selected row wears a border and nothing more. The bar in the
+A plain click on the title, or on a cell that does not [change in place](#changing-a-value-in-its-cell),
+still opens the task, and a selected row wears a border and nothing more. The bar in the
 top bar then reads *3 selected*, with **Set…**, **Archive** and **✕** — all of it described under
 [Selecting several cards](/guides/board/#selecting-several-cards).
 
@@ -268,6 +302,11 @@ The list has exactly **one tab stop**, and it is the row the cursor is on.
 | `Escape`           | cancel the lift, or close the panel            |
 
 </div>
+
+A cell's [value box](#changing-a-value-in-its-cell) has its keys: typing narrows, `↑` `↓` move,
+`Enter` picks, and `Escape` closes the box and nothing else, with the focus back on the row. While
+it is open the keys of the list do nothing. A cell is not a tab stop; from the keyboard, `Enter`
+opens the task, and `x` with **Set…** changes the row.
 
 In a flat list `←` and `→` do nothing, so a wide list still scrolls sideways with them. In a
 list that shows the parts under each parent, `→` opens a folded parent and steps from an open one

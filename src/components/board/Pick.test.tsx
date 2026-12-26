@@ -474,7 +474,7 @@ describe("Picking on a list", () => {
     withList(data, "Everything");
     await draw(data);
 
-    await listRow("Aardvark").click();
+    await listRow("Aardvark").getByTestId("list-row-title").click();
     await expect.element(byTestId("task-panel")).toBeVisible();
     await gone(byTestId("pick-bar"));
     await listRow("Cricket").click(shift);
@@ -482,7 +482,7 @@ describe("Picking on a list", () => {
     await page.getByRole("button", { name: "Close task" }).click();
     await byTestId("pick-clear").click();
 
-    await listRow("Dingo").click();
+    await listRow("Dingo").getByTestId("list-row-title").click();
     await listRow("Beetle").click(shift);
     await count("3 selected");
     await expect.element(listRow("Aardvark")).not.toHaveAttribute("data-picked", "true");

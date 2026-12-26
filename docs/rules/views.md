@@ -107,6 +107,15 @@ AGENTS.md keeps the first sentence of each and the files it governs.
   card and nobody arranging columns is thinking of one. Every column but the
   key and the title has a grip, in the one order, and the grip calls
   `moveRow`, like the heading drag.
+  A cell of a select, a sprint, a person or a date opens the panel's own
+  control under it, drawn open with no trigger (`bare` on `PropertyControl`),
+  so there is one menu and one date box on the board. `cellsInPlace()` in
+  `src/lib/cell-change.ts` says which cells do, and leaves out a property the
+  task does not carry; the row is told, draws those cells as buttons outside
+  the Tab order, and calls a handler. The list draws the one box, `CellBox`,
+  which comes in a lazy chunk, writes the one task through `setValue`, and
+  asks first inside itself when the value would hide others. A cell changes
+  only its own row: **Set…** is the way to change the picked ones.
 - **One view is the main one, and it is named rather than unnamed.** The word
   says two things at once: which view a board opens on when nobody has picked
   one, and which view cannot be deleted. So the route takes `isDefault: true`

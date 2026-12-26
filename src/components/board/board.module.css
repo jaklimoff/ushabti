@@ -2843,6 +2843,40 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 /*
+ * A cell whose value changes in place. At rest it is the cell it always was;
+ * under a mouse, and while its box is open, it wears the ground a value in
+ * the panel wears, so the eye sees which cells answer and which open the
+ * task. The ground reaches a little left of the words, which stay where the
+ * heading starts.
+ */
+.listCellChange {
+  position: relative;
+  margin-left: -6px;
+  padding-left: 6px;
+}
+
+.listCellChange::before {
+  content: "";
+  position: absolute;
+  /* It ends where the cell's fade starts. */
+  inset: 5px 8px 5px 0;
+  z-index: -1;
+  border-radius: var(--r-sm);
+  background: transparent;
+  transition: background 140ms var(--ease);
+}
+
+@media (hover: hover) {
+  .listCellChange:hover::before {
+    background: var(--bg-menu-hover);
+  }
+}
+
+.listCellChange[data-open="true"]::before {
+  background: var(--bg-menu-hover);
+}
+
+/*
  * Who is working on this row. The card names the agent, its step and its age;
  * a line has room for the name, and the rest is one hover away.
  */

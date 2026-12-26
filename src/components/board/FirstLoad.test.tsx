@@ -150,4 +150,21 @@ describe("What opens on a press, on a cold board", () => {
     await byTestId("sort-button").click();
     await expect.element(byTestId("sort-menu")).toBeVisible();
   });
+
+  test("a list's cell opens its value box on the first press, from a chunk of its own", async () => {
+    holdIdle();
+    const data = newProject();
+    withTask(data, "Write the copy");
+    for (const view of data.views) view.isDefault = view.kind === "list";
+    await renderWithBoard(<BoardShell initialTask={null} />, data, undefined, { cold: true });
+    delete loaded.cellBox;
+    await expect.element(byTestId("list-row")).toBeVisible();
+    expect(loaded.cellBox).toBeUndefined();
+
+    await byTestId("list-row")
+      .getByRole("button", { name: /^Priority of / })
+      .click();
+    await expect.element(byTestId("cell-box").getByRole("combobox")).toHaveFocus();
+    expect(loaded.cellBox).toBeDefined();
+  });
 });

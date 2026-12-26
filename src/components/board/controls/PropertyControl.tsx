@@ -43,6 +43,13 @@ type Props = {
   taskIds?: readonly string[];
   /** Opens another task's panel, which a picked task does on a press. */
   onOpenTask?: (task: { id: string; key: string }) => void;
+  /**
+   * Drawn open and with no trigger, as a list's cell opens it: the menu of a
+   * select or a person, or the date box. Whoever draws it places it and puts
+   * it away; `onDone` says a pick or an Enter ended it, after any `onChange`.
+   * Only a select, an iteration, a person and a date are drawn this way.
+   */
+  bare?: { onDone: () => void };
 };
 
 /**
@@ -101,7 +108,8 @@ export function PropertyControl(props: Props) {
         property: { ...props.property, options: pickableOptions(props.property, props.value) },
         taken: props.property.options,
       };
-      return fitsSegmented(picked.property) ? (
+      /* Open, a select is always its menu: one look and one set of keys. */
+      return fitsSegmented(picked.property) && !props.bare ? (
         <SelectSegmented {...picked} />
       ) : (
         <SelectMenu {...picked} />
@@ -320,20 +328,33 @@ function EntryRow({
   );
 }
 
-function SelectMenu({ property, value, onChange, onAddOption, labelId, taken, today }: Props) {
-  const [open, setOpen] = useState(false);
+function SelectMenu({
+  property,
+  value,
+  onChange,
+  onAddOption,
+  labelId,
+  taken,
+  today,
+  bare,
+}: Props) {
+  const [shut, setOpen] = useState(false);
+  const open = shut || !!bare;
   const [draft, setDraft] = useState("");
-  const [rawAt, setAt] = useState(0);
+  // A dated select is not asked: "current" there is the filter's word only.
+  const now = property.type === "iteration" ? currentOption(property, today) : null;
+  /* Drawn open, the highlight starts where a press on the trigger starts it. */
+  const [rawAt, setAt] = useState(() =>
+    bare ? openingAt(property.options, typeof value === "string" ? value : null, now) : 0,
+  );
   const triggerId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const ref = useDismiss<HTMLDivElement>(() => {
     focusBack(trigger.current);
     setOpen(false);
-  }, open);
+  }, shut);
   const once = useOneAtATime();
   const current = property.options.find((o) => o.id === value);
-  // A dated select is not asked: "current" there is the filter's word only.
-  const now = property.type === "iteration" ? currentOption(property, today) : null;
 
   const { matches, add } = optionMenu(property.options, draft, taken);
   // A search shows what matches, so the empty row steps aside while somebody types.
@@ -347,6 +368,7 @@ function SelectMenu({ property, value, onChange, onAddOption, labelId, taken, to
   const menu = useHighlightInView(at, open);
 
   function close() {
+    if (bare) return bare.onDone();
     focusBack(trigger.current);
     setOpen(false);
     setDraft("");
@@ -356,8 +378,11 @@ function SelectMenu({ property, value, onChange, onAddOption, labelId, taken, to
     if (entry.kind === "add") {
       return void once(async () => {
         const id = await onAddOption?.(entry.name);
+        /* Open with no trigger, the value goes before the box is put away,
+           because whoever put it out may ask about the value first. */
+        if (bare && id) onChange(id);
         close();
-        if (id) onChange(id);
+        if (!bare && id) onChange(id);
       });
     }
     onChange(entry.kind === "option" ? entry.option.id : null);
@@ -371,6 +396,26 @@ function SelectMenu({ property, value, onChange, onAddOption, labelId, taken, to
     }
     setOpen((v) => !v);
   }
+
+  const list = (
+    <div className={`${styles.menu} ${bare ? styles.menuBare : ""}`} ref={menu}>
+      <OptionMenu
+        property={property}
+        entries={entries}
+        at={at}
+        setAt={setAt}
+        draft={draft}
+        setDraft={setDraft}
+        canAdd={!!onAddOption}
+        isOn={(entry) =>
+          entry.kind === "option" ? value === entry.option.id : entry.kind === "empty" && !value
+        }
+        pick={pick}
+        current={now}
+      />
+    </div>
+  );
+  if (bare) return list;
 
   return (
     <div className={styles.wrap} ref={ref}>
@@ -396,24 +441,7 @@ function SelectMenu({ property, value, onChange, onAddOption, labelId, taken, to
         </span>
         <Chevron className={styles.caret} />
       </button>
-      {open && (
-        <div className={styles.menu} ref={menu}>
-          <OptionMenu
-            property={property}
-            entries={entries}
-            at={at}
-            setAt={setAt}
-            draft={draft}
-            setDraft={setDraft}
-            canAdd={!!onAddOption}
-            isOn={(entry) =>
-              entry.kind === "option" ? value === entry.option.id : entry.kind === "empty" && !value
-            }
-            pick={pick}
-            current={now}
-          />
-        </div>
-      )}
+      {open && list}
     </div>
   );
 }
@@ -536,11 +564,17 @@ const NOBODY = (
  * the eight rows the menu shows, so finding somebody takes a few keys, and the
  * reader sits first because they are who is picked most.
  */
-function PersonMenu({ value, members, former = [], onChange, labelId }: Props) {
+function PersonMenu({ value, members, former = [], onChange, labelId, bare }: Props) {
   const me = useBoard().user.id;
-  const [open, setOpen] = useState(false);
+  const [shut, setOpen] = useState(false);
+  const open = shut || !!bare;
   const [draft, setDraft] = useState("");
-  const [rawAt, setAt] = useState(0);
+  /* Drawn open, the highlight starts where a press on the trigger starts it. */
+  const [rawAt, setAt] = useState(() =>
+    bare
+      ? personOpeningAt(personMenu(members, me, ""), typeof value === "string" ? value : null, me)
+      : 0,
+  );
   const triggerId = useId();
   const listId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -548,7 +582,7 @@ function PersonMenu({ value, members, former = [], onChange, labelId }: Props) {
     focusBack(trigger.current);
     setOpen(false);
     setDraft("");
-  }, open);
+  }, shut);
   /* Somebody who left is read as the value and drawn as gone. The rows below
      offer only members, so picking anyone hands the task on. */
   const current = personOf(value, members, former);
@@ -577,6 +611,7 @@ function PersonMenu({ value, members, former = [], onChange, labelId }: Props) {
 
   function pick(id: string | null) {
     onChange(id);
+    if (bare) return bare.onDone();
     focusBack(trigger.current);
     setOpen(false);
     setDraft("");
@@ -586,6 +621,66 @@ function PersonMenu({ value, members, former = [], onChange, labelId }: Props) {
     if (!open) setAt(personOpeningAt(people, typeof value === "string" ? value : null, me));
     setOpen((v) => !v);
   }
+
+  const list = (
+    <div className={`${styles.menu} ${bare ? styles.menuBare : ""}`} ref={menu}>
+      <input
+        className={styles.menuInput}
+        autoFocus
+        role="combobox"
+        aria-expanded
+        aria-controls={listId}
+        aria-activedescendant={rows.length ? `${listId}-${at}` : undefined}
+        aria-label="Find a person"
+        value={draft}
+        placeholder="Find…"
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setAt(0);
+        }}
+        onKeyDown={walkKeys(rows.length, at, setAt, (i) => pick(rows[i].id))}
+      />
+      <div
+        className={styles.menuList}
+        role="listbox"
+        id={listId}
+        {...(labelId ? { "aria-labelledby": labelId } : { "aria-label": "People" })}
+      >
+        {rows.map((row, i) => {
+          const on = (value ?? null) === row.id;
+          return (
+            <div
+              key={row.id ?? "nobody"}
+              id={`${listId}-${i}`}
+              className={`${styles.menuItem} ${on && row.id ? styles.menuItemOn : ""} ${
+                i === at ? styles.menuItemAt : ""
+              }`}
+              role="option"
+              aria-selected={on}
+              data-at={i === at}
+              // The box must keep the focus, so the press must not move it.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(row.id)}
+            >
+              <span aria-hidden="true" style={{ display: "contents" }}>
+                {row.face}
+              </span>
+              {row.name}
+              <span style={{ flex: 1 }} />
+              <span
+                className={styles.tick}
+                aria-hidden="true"
+                style={{ color: on ? "var(--accent)" : "transparent" }}
+              >
+                ✓
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+  if (bare) return list;
 
   return (
     <div className={styles.wrap} ref={ref}>
@@ -620,64 +715,7 @@ function PersonMenu({ value, members, former = [], onChange, labelId }: Props) {
         </span>
         <Chevron className={styles.caret} />
       </button>
-      {open && (
-        <div className={styles.menu} ref={menu}>
-          <input
-            className={styles.menuInput}
-            autoFocus
-            role="combobox"
-            aria-expanded
-            aria-controls={listId}
-            aria-activedescendant={rows.length ? `${listId}-${at}` : undefined}
-            aria-label="Find a person"
-            value={draft}
-            placeholder="Find…"
-            onChange={(e) => {
-              setDraft(e.target.value);
-              setAt(0);
-            }}
-            onKeyDown={walkKeys(rows.length, at, setAt, (i) => pick(rows[i].id))}
-          />
-          <div
-            className={styles.menuList}
-            role="listbox"
-            id={listId}
-            {...(labelId ? { "aria-labelledby": labelId } : { "aria-label": "People" })}
-          >
-            {rows.map((row, i) => {
-              const on = (value ?? null) === row.id;
-              return (
-                <div
-                  key={row.id ?? "nobody"}
-                  id={`${listId}-${i}`}
-                  className={`${styles.menuItem} ${on && row.id ? styles.menuItemOn : ""} ${
-                    i === at ? styles.menuItemAt : ""
-                  }`}
-                  role="option"
-                  aria-selected={on}
-                  data-at={i === at}
-                  // The box must keep the focus, so the press must not move it.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pick(row.id)}
-                >
-                  <span aria-hidden="true" style={{ display: "contents" }}>
-                    {row.face}
-                  </span>
-                  {row.name}
-                  <span style={{ flex: 1 }} />
-                  <span
-                    className={styles.tick}
-                    aria-hidden="true"
-                    style={{ color: on ? "var(--accent)" : "transparent" }}
-                  >
-                    ✓
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {open && list}
     </div>
   );
 }
@@ -697,7 +735,7 @@ function CheckboxToggle({ value, onChange, labelId }: Props) {
   );
 }
 
-function DateField({ property, value, onChange, labelId }: Props) {
+function DateField({ property, value, onChange, labelId, bare }: Props) {
   const [editing, setEditing] = useState(false);
   /* Escape closes the box in the same breath as the blur, which reads this. */
   const thrown = useRef(false);
@@ -705,24 +743,29 @@ function DateField({ property, value, onChange, labelId }: Props) {
   const held = typeof value === "string" ? value : "";
   const text = held ? formatDate(held) : "";
 
-  if (editing) {
-    return (
+  if (editing || bare) {
+    const input = (
       <input
         className={`${styles.textInput} ${styles.dateInput}`}
         type="date"
         autoFocus
         {...named(labelId)}
+        aria-label={labelId ? undefined : property.name}
         defaultValue={held}
         onFocus={() => {
           thrown.current = false;
         }}
         onBlur={(e) => {
+          /* Open with no trigger, the box is left only by a press, Enter or
+             Escape. A window that loses the focus blurs the box too, and the
+             focus comes back to it with the window. */
+          if (bare && !document.hasFocus()) return;
           setEditing(false);
           if (thrown.current) return;
           /* A box opened and left again is no answer: the same day written
              again would still ring every tab. */
-          if (e.target.value === held) return;
-          onChange(e.target.value || null);
+          if (e.target.value !== held) onChange(e.target.value || null);
+          bare?.onDone();
         }}
         onKeyDown={(e) => {
           if (isEnter(e)) (e.target as HTMLInputElement).blur();
@@ -733,6 +776,7 @@ function DateField({ property, value, onChange, labelId }: Props) {
         }}
       />
     );
+    return bare ? <div className={`${styles.menu} ${styles.menuBare}`}>{input}</div> : input;
   }
 
   return (

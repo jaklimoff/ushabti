@@ -258,7 +258,10 @@ describe("The Columns drawer", () => {
 
     // A row is not outside: it opens its task in the drawer's place.
     await openDrawer();
-    await byTestId("list-row").filter({ hasText: "Wears a priority" }).click();
+    await byTestId("list-row")
+      .filter({ hasText: "Wears a priority" })
+      .getByTestId("list-row-title")
+      .click();
     await expect.element(byTestId("task-panel")).toBeVisible();
     await gone(drawer());
     await byTestId("board-crumb").click();

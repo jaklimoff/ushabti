@@ -127,6 +127,8 @@ const KEEPS_DRAWER = [
   "[data-task-id]",
   '[data-testid="roadmap-bar"]',
   '[data-testid="toast"]',
+  /* The box a list's cell opens changes one row and leaves the drawer be. */
+  "[data-cell-box]",
   /* Search opens over the drawer and leaves it open until a hit replaces it. */
   '[data-testid="search-button"]',
 ].join(", ");
