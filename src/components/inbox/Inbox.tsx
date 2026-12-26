@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { askLink } from "@/lib/ask-mail";
+import { taskLink } from "@/lib/question";
 import { fullTime, longAgo } from "@/lib/board";
 import { api } from "@/lib/client";
 import {
@@ -372,7 +372,8 @@ function InboxItem({
       {lineBefore && lineSaid && <TheLine seenAt={lineSaid} now={now} nothingNew={first} />}
       <li className={styles.item} data-unfollowed={unfollowed || undefined}>
         <Link
-          href={askLink("", row.projectId, row.key)}
+          /* A question that still waits opens to its answer box. */
+          href={taskLink(row.projectId, row.key, { answer: row.waitingSince !== null })}
           className={styles.row}
           data-testid="inbox-row"
           data-new={fresh || undefined}

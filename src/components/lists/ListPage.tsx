@@ -13,6 +13,7 @@ import { AppBar, AppCrumb } from "@/components/ui/AppBar";
 import { useNow } from "@/components/ui/useElapsed";
 import { useRingReader } from "@/components/ui/SidebarProvider";
 import styles from "./lists.module.css";
+import { taskLink } from "@/lib/question";
 
 /**
  * One list, grouped by project. A row is a link to the task on its own
@@ -99,7 +100,7 @@ export function ListPage({
                     data-testid="list-row"
                     taskKey={row.key}
                     title={row.title}
-                    href={`/p/${row.projectId}?task=${row.key}`}
+                    href={taskLink(row.projectId, row.key, { answer: row.waiting })}
                     meta={
                       <>
                         {row.waiting && (

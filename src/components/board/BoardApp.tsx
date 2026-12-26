@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { taskByAddress } from "@/lib/board";
+import { WAITS } from "@/lib/filters";
 import { saveRecent } from "@/lib/jumps";
 import { waitingCount } from "@/lib/waiting";
 import { drawsCards, type BoardData } from "@/lib/types";
@@ -45,13 +46,15 @@ import styles from "./board.module.css";
     else on the board is. A `quiet` write corrects the address in place: Back
     must not walk into a task that has gone. An older link names the task by
     its uuid, so a task the address already names by either takes no step.
-    A comment the address points at belonged to the link that opened the
-    task, so every write takes it away, and taking only it takes no step. */
+    A comment the address points at, and `answer`, belonged to the link that
+    opened the task, so every write takes them away, and taking only them
+    takes no step. */
 function writeAddress(task: Openable | null, quiet = false) {
   const url = new URL(window.location.href);
   const was = url.searchParams.get("task");
-  const pointed = url.searchParams.has("comment");
+  const pointed = url.searchParams.has("comment") || url.searchParams.has("answer");
   url.searchParams.delete("comment");
+  url.searchParams.delete("answer");
   if (task ? was === task.key || was === task.id : was === null) {
     if (pointed) window.history.replaceState(null, "", url.toString());
     return;
@@ -72,11 +75,28 @@ function blurDrawer() {
 /** The comment a link points at, and which reading of the address asked. */
 type Pointed = { taskId: string; commentId: string; n: number };
 
+/** A link with `answer=1` asks for the answer box only while the task's run
+    waits for an answer: a hand-over is not a question, and a question that
+    was answered leaves a plain link. A link that points at a comment wins. */
+function asksAnswer(
+  runs: readonly { taskId: string; status: string; endedAt: string | null }[],
+  taskId: string,
+  answer: string | null,
+  comment: string | null,
+): boolean {
+  return (
+    answer === "1" &&
+    !comment &&
+    runs.some((run) => run.taskId === taskId && run.status === WAITS && !run.endedAt)
+  );
+}
+
 export function BoardApp({
   initial,
   user,
   initialTask,
   initialComment = null,
+  initialAnswer = false,
   initialView = null,
 }: {
   initial: BoardData;
@@ -85,12 +105,18 @@ export function BoardApp({
   initialTask: string | null;
   /** The comment of that task the link points at. */
   initialComment?: string | null;
+  /** The link asks for the answer box: `answer=1`. */
+  initialAnswer?: boolean;
   /** The view the link names. One this project does not have is ignored. */
   initialView?: string | null;
 }) {
   return (
     <BoardProvider initial={initial} user={user} initialView={initialView}>
-      <BoardShell initialTask={initialTask} initialComment={initialComment} />
+      <BoardShell
+        initialTask={initialTask}
+        initialComment={initialComment}
+        initialAnswer={initialAnswer}
+      />
     </BoardProvider>
   );
 }
@@ -112,9 +138,11 @@ const CARD_BUTTON = '[data-testid="card-button"]';
 export function BoardShell({
   initialTask,
   initialComment = null,
+  initialAnswer = false,
 }: {
   initialTask: string | null;
   initialComment?: string | null;
+  initialAnswer?: boolean;
 }) {
   const { data, user, view, live, groupProperty, filters, lens, visibleTasks, setLens } =
     useBoard();
@@ -164,10 +192,17 @@ export function BoardShell({
   useOwnProject(data.project.id, counts.waiting, counts.handedOver, ownRuns);
   const homeInBar = useHomeInBar();
 
-  /* A task opened from the waiting list opens to be answered, so the focus
-     goes to the comment box and not the title. The count tells one pick from
-     the next, so picking the same task again asks for the focus again. */
-  const [answering, setAnswering] = useState<{ taskId: string; n: number } | null>(null);
+  /* A task opened from the waiting list, or by a link that asks for it,
+     opens to be answered: the question in view and the focus in the comment
+     box, never the title. The count tells one pick from the next, so picking
+     the same task again asks again. A link is read on the first paint, as a
+     linked comment is, so the title never takes the focus first. */
+  const [answering, setAnswering] = useState<{ taskId: string; n: number } | null>(() =>
+    selected && asksAnswer(data.runs, selected, initialAnswer ? "1" : null, initialComment)
+      ? { taskId: selected, n: 1 }
+      : null,
+  );
+  const answerings = useRef(1);
 
   /* The task itself arrives, not its id, because the query carries the key a
      person reads on the card and only the task knows it. An archived task is
@@ -198,7 +233,7 @@ export function BoardShell({
     setCardOpen(false);
     setSelected(task.id);
     setPointed(null);
-    setAnswering((was) => ({ taskId: task.id, n: (was?.n ?? 0) + 1 }));
+    setAnswering({ taskId: task.id, n: ++answerings.current });
     writeAddress(task);
   }, []);
 
@@ -283,6 +318,8 @@ export function BoardShell({
      still names the old one, so the address takes the open view back. */
   const tasksRef = useRef([data.tasks, data.archived] as const);
   tasksRef.current = [data.tasks, data.archived];
+  const runsRef = useRef(data.runs);
+  runsRef.current = data.runs;
   const viewRef = useRef(view?.id ?? null);
   viewRef.current = view?.id ?? null;
   const projectId = data.project.id;
@@ -303,10 +340,20 @@ export function BoardShell({
       const [tasks, archived] = tasksRef.current;
       const task = address ? taskByAddress([...tasks, ...archived], address) : null;
       const comment = task ? url.searchParams.get("comment") : null;
+      const answers =
+        !!task && asksAnswer(runsRef.current, task.id, url.searchParams.get("answer"), comment);
       if (stepped || task) {
         if (task) setCardOpen(false);
         setSelected(task?.id ?? null);
-        setAnswering(null);
+        /* As with a comment: the first paint already asked, a step asks anew. */
+        const a = ++answerings.current;
+        setAnswering((was) =>
+          !task || !answers
+            ? null
+            : !stepped && was?.taskId === task.id
+              ? was
+              : { taskId: task.id, n: a },
+        );
         const n = ++pointings.current;
         /* The first paint already read this address; reading it again here
            would point twice. A step reads it anew. */
@@ -319,7 +366,10 @@ export function BoardShell({
         );
       }
       if (address && !task) url.searchParams.delete("task");
-      if (!task) url.searchParams.delete("comment");
+      if (!task) {
+        url.searchParams.delete("comment");
+        url.searchParams.delete("answer");
+      }
       const viewId = viewRef.current;
       if (stepped && viewId) url.searchParams.set("view", viewId);
       if (url.href !== window.location.href) window.history.replaceState(null, "", url.toString());

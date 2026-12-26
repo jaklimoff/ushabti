@@ -173,6 +173,7 @@ describe("The questions that wait on a person", () => {
       const newer = data.tasks.find((t) => t.title === "Newer question")!;
       await expect.poll(() => window.location.search).toMatch(new RegExp(`task=${newer.key}$`));
       await expect.element(byTestId("comment-box")).toHaveFocus();
+      await boxInWindow();
     } finally {
       leaveTask();
     }
@@ -197,12 +198,23 @@ describe("The questions that wait on a person", () => {
 
       await rows.first().click();
       await expect.element(byTestId("comment-box")).toHaveFocus();
+      await boxInWindow();
     } finally {
       leaveTask();
       await page.viewport(1440, 900);
     }
   });
 });
+
+/** The whole comment box is inside the window, not only focused. */
+async function boxInWindow() {
+  await expect
+    .poll(() => {
+      const at = byTestId("comment-composer").element().getBoundingClientRect();
+      return at.top >= 0 && at.bottom <= window.innerHeight + 0.5;
+    })
+    .toBe(true);
+}
 
 /* Opening a task writes its key into the address, and the next test's page
    must not start with one. */

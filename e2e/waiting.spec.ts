@@ -169,3 +169,130 @@ test.describe("The questions that wait on a person", () => {
     await page.screenshot({ path: info.outputPath("seen-agent-tab-waiting.png") });
   });
 });
+
+/** Thirty lines of description, so the comments start well below a window. */
+const LONG = Array.from(
+  { length: 30 },
+  (_, i) => `Line ${i + 1} of the description, long enough to read as a line.`,
+).join("\n\n");
+
+const QUESTION = [
+  "Which store should the queue use? Both of the ones we run can carry the load we expect this year, so the choice is about what we keep up, and I would rather you choose it than guess.",
+  "",
+  "1. **Postgres**, with a table and `SKIP LOCKED`",
+  "2. **SQLite**, in a file beside the server",
+].join("\n");
+
+/**
+ * A task with a long description, where Asker asked QUESTION the way
+ * `board.mjs ask` does: the comment, then the run waits with the step cut.
+ */
+async function askedOnLong(page: Page, request: APIRequestContext) {
+  await register(page, "Answers It");
+  const projectId = await createProject(page, unique("Answer"));
+  const made = await page.request.post(`/api/projects/${projectId}/tasks`, {
+    data: { title: "Pick a queue" },
+  });
+  expect(made.status()).toBe(201);
+  const task = (await made.json()).task as { id: string; key: string };
+  const patched = await page.request.patch(`/api/tasks/${task.id}`, {
+    data: { description: LONG },
+  });
+  expect(patched.ok()).toBe(true);
+  const api = agentApi(request, await connectAgent(page, projectId, "Asker"));
+  const run = (await (await api.post(`/api/tasks/${task.id}/run`, { goal: "Pick it" })).json()).run
+    .id as string;
+  await api.post(`/api/tasks/${task.id}/comments`, { body: "Starting on the queue." });
+  await api.post(`/api/tasks/${task.id}/comments`, { body: QUESTION });
+  const line = QUESTION.replace(/\s+/g, " ").trim();
+  await api.patch(`/api/runs/${run}`, { status: "waiting", step: `${line.slice(0, 197)}…` });
+  return { projectId, task, api, run };
+}
+
+/** The question and the whole box are inside the window, and the box has the focus. */
+async function landsOnQuestion(page: Page) {
+  const box = page.getByTestId("comment-box");
+  await expect(box).toBeFocused();
+  const question = page.getByTestId("comment").filter({ hasText: "Which store should" });
+  await expect(question).toHaveAttribute("data-marked", "");
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const inside = (el: Element | null) => {
+          const at = el?.getBoundingClientRect();
+          return !!at && at.top >= 0 && at.bottom <= window.innerHeight + 0.5;
+        };
+        return [
+          inside(document.querySelector('[data-testid="comment-composer"]')),
+          inside(
+            [...document.querySelectorAll('[data-testid="comment"]')].find((c) =>
+              c.textContent?.includes("Which store should"),
+            ) ?? null,
+          ),
+        ];
+      }),
+    )
+    .toEqual([true, true]);
+}
+
+for (const [name, use] of [
+  ["a wide window", { viewport: { width: 1440, height: 900 } }],
+  ["a phone", { viewport: { width: 390, height: 780 }, hasTouch: true }],
+] as const) {
+  test.describe(`Going to a question, on ${name}`, () => {
+    test.use(use);
+
+    test("from N for you and from the head strip lands on the question and the box", async ({
+      page,
+      request,
+    }, info) => {
+      await askedOnLong(page, request);
+      await page.getByTestId("waiting-count").click();
+      const row = page.getByTestId("waiting-row");
+      if ("hasTouch" in use) await row.first().tap();
+      else await row.first().click();
+      await landsOnQuestion(page);
+
+      /* From the Agent tab, the amber strip goes back to the question. */
+      await page.getByTestId("agent-tab").click();
+      await expect(page.getByTestId("comment-box")).toHaveCount(0);
+      const address = page.url();
+      const head = page.getByTestId("panel-head-run");
+      if ("hasTouch" in use) await head.tap();
+      else await head.click();
+      await landsOnQuestion(page);
+      expect(page.url()).toBe(address);
+      await page.screenshot({ path: info.outputPath("seen-answer-box.png") });
+    });
+  });
+}
+
+test.describe("An address with answer=1", () => {
+  test("lands in the answer box while the run waits, and opens plainly once it is answered", async ({
+    page,
+    request,
+  }) => {
+    const { projectId, task, api, run } = await askedOnLong(page, request);
+    const link = `/p/${projectId}?task=${task.key}&answer=1`;
+    await page.goto(link);
+    await landsOnQuestion(page);
+
+    /* Closing takes the parameter away, in one step Back can take again. */
+    const steps = await page.evaluate(() => history.length);
+    await page.getByRole("button", { name: "Close task" }).click();
+    await expect(page.getByTestId("task-panel")).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.has("answer")).toBe(false);
+    expect(new URL(page.url()).searchParams.has("task")).toBe(false);
+    expect(await page.evaluate(() => history.length)).toBe(steps + 1);
+    await page.goBack();
+    expect(new URL(page.url()).searchParams.get("answer")).toBe("1");
+    await landsOnQuestion(page);
+
+    /* Answered: the same old link opens as the plain one does. */
+    await api.patch(`/api/runs/${run}`, { status: "running", step: "Reading the answer" });
+    await page.goto(link);
+    await expect(page.getByTestId("agent-tab")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("comment-box")).toHaveCount(0);
+    await expect(page.getByTestId("task-title")).toBeFocused();
+  });
+});

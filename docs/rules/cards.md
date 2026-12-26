@@ -9,7 +9,13 @@ AGENTS.md keeps the first sentence of each and the files it governs.
   readable, which is why the step count and the log ticker never reached the
   card. The panel head carries the card's one line and nothing more, drawn by
   the same `RunRow`, as a button to that tab: the tab sits under the fields,
-  and a task an agent is working on must not open on fields alone.
+  and a task an agent is working on must not open on fields alone. While a
+  run waits for an answer, the head line shows the whole question instead, in
+  plain words and up to eight lines, and leads to the answer box: the
+  Comments tab, the question in view and the focus in the comment box. The
+  card itself keeps its two lines. Going to the question is one act in
+  `TaskPanel`, and the waiting list, a link with `answer=1` and the head
+  line all ask for it.
 - **A card draws the card view and decides nothing.** What a card carries is
   `projects.card_view`, one object of `rows` that everybody on the board shares:
   where each row sits and how it reads. `TaskCard` knows how to draw a chip and

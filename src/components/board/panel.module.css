@@ -139,6 +139,13 @@
   padding: 6px 8px;
 }
 
+/* A question is read here whole, a line for each of its lines. The head does
+   not scroll, so eight lines is as far as it goes. */
+.head .headRun[data-status="waiting"] [data-testid="card-run-step"] {
+  -webkit-line-clamp: 8;
+  white-space: pre-line;
+}
+
 .headRow {
   position: relative;
   display: flex;

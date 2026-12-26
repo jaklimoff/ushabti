@@ -41,6 +41,7 @@ export const Comments = memo(function Comments({
   focus,
   onFocused,
   marked,
+  place = null,
   onCopyLink,
   project,
 }: {
@@ -56,7 +57,12 @@ export const Comments = memo(function Comments({
   focus: boolean;
   onFocused: () => void;
   /** The comment a link opened the task at, and which reading asked. */
-  marked: { id: string; n: number } | null;
+  marked: { id: string; n: number; still?: boolean } | null;
+  /**
+   * The panel goes to an agent's question: it and the box come into view.
+   * A new number is a new act; no question leaves the box alone.
+   */
+  place?: { n: number; questionId: string | null } | null;
   onCopyLink: (commentId: string) => Promise<void>;
   project: PanelProject;
 }) {
@@ -81,10 +87,16 @@ export const Comments = memo(function Comments({
   const [focusOnDraw, setFocusOnDraw] = useState(false);
   useEffect(() => {
     if (!focus) return;
-    if (box.current) box.current.focus();
-    else setFocusOnDraw(true);
+    const el = box.current;
+    if (el) {
+      el.focus();
+      /* After the words already there, so an answer goes on from them. */
+      el.setSelectionRange(el.value.length, el.value.length);
+    } else setFocusOnDraw(true);
     onFocused();
   }, [focus, onFocused]);
+  const composer = useRef<HTMLDivElement>(null);
+  usePlaceAnswer(composer, place?.n ?? 0, place?.questionId ?? null);
   const agentAtWork = detail.run !== null;
   const waitingFor = detail.run?.status === "waiting" ? detail.run.agent.name : null;
 
@@ -120,12 +132,13 @@ export const Comments = memo(function Comments({
           counted={counted}
           onError={onError}
           marked={marked?.id === comment.id ? marked.n : 0}
+          still={marked?.id === comment.id && !!marked.still}
           onCopyLink={onCopyLink}
           project={project}
         />
       ))}
 
-      <div className={styles.composer}>
+      <div className={styles.composer} ref={composer} data-testid="comment-composer">
         <Avatar name={me.name} color={me.color} emoji={me.emoji} size={24} />
         <div className={styles.composerBox}>
           {/* A name picked from the list and an upload line are typing, so
@@ -182,6 +195,60 @@ export const Comments = memo(function Comments({
   );
 });
 
+/** What the person does that ends the panel's own moving. */
+const HANDS_ON = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
+/** How long the panel may go on placing, at most, while things still draw. */
+const PLACING_MS = 10_000;
+
+/**
+ * The question and the box, in the panel's scrolling part: the question at
+ * its top, under the tab row, when the two fit; else the whole box. It is
+ * done again each time something above draws and moves them — the editor,
+ * the description, a file — until the person scrolls, types or presses.
+ */
+function usePlaceAnswer(
+  composer: React.RefObject<HTMLDivElement | null>,
+  n: number,
+  questionId: string | null,
+) {
+  useEffect(() => {
+    const box = composer.current;
+    const scroller = box?.closest<HTMLElement>("[data-panel-scroll]");
+    if (!n || !box || !scroller) return;
+    const question = questionId
+      ? scroller.querySelector<HTMLElement>(`[data-comment-id="${CSS.escape(questionId)}"]`)
+      : null;
+    const put = () => {
+      const view = scroller.getBoundingClientRect();
+      const tabs = scroller.querySelector<HTMLElement>('[role="tablist"]');
+      const top = view.top + scroller.clientTop + (tabs?.offsetHeight ?? 0);
+      const bottom = view.top + scroller.clientTop + scroller.clientHeight;
+      const b = box.getBoundingClientRect();
+      const q = question?.isConnected ? question.getBoundingClientRect() : null;
+      let by = 0;
+      if (q && b.bottom - q.top <= bottom - top) by = q.top - top;
+      else if (b.height > bottom - top || b.top < top) by = b.top - top;
+      else if (b.bottom > bottom) by = b.bottom - bottom;
+      if (Math.abs(by) >= 1) scroller.scrollTop += by;
+    };
+    put();
+    const seen = new ResizeObserver(put);
+    seen.observe(scroller);
+    for (const part of scroller.children) seen.observe(part);
+    seen.observe(box);
+    const stop = () => {
+      seen.disconnect();
+      clearTimeout(timer);
+      for (const kind of HANDS_ON) window.removeEventListener(kind, stop, true);
+    };
+    const timer = setTimeout(stop, PLACING_MS);
+    for (const kind of HANDS_ON)
+      window.addEventListener(kind, stop, { capture: true, passive: true });
+    return stop;
+  }, [composer, n, questionId]);
+}
+
 /**
  * One comment. A comment is a comment: the description is edited in its own
  * box, so nothing here writes it.
@@ -201,6 +268,7 @@ const CommentItem = memo(function CommentItem({
   counted,
   onError,
   marked,
+  still = false,
   onCopyLink,
   project,
 }: {
@@ -214,6 +282,8 @@ const CommentItem = memo(function CommentItem({
   onError: (message: string) => void;
   /** Above zero while a link points here; a new number points again. */
   marked: number;
+  /** The mark is the question the panel went to, which places it itself. */
+  still?: boolean;
   onCopyLink: (commentId: string) => Promise<void>;
   project: PanelProject;
 }) {
@@ -222,8 +292,10 @@ const CommentItem = memo(function CommentItem({
   const self = useRef<HTMLDivElement>(null);
   const [faded, setFaded] = useState(0);
   const lit = marked !== 0 && faded !== marked;
+  const stillRef = useRef(still);
+  stillRef.current = still;
   useEffect(() => {
-    if (marked !== 0) self.current?.scrollIntoView({ block: "center" });
+    if (marked !== 0 && !stillRef.current) self.current?.scrollIntoView({ block: "center" });
   }, [marked]);
   // A comment the project wrote names the project; a null author otherwise left.
   const author = comment.byProject ? project.name : (comment.author?.name ?? "Removed user");

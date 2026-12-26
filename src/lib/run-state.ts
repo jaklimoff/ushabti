@@ -1,5 +1,6 @@
 import { longAgo } from "./board";
 import { formatterFor, todayIn } from "./day";
+import { plainQuestion } from "./plain-words";
 import { CLOSED_STATUSES, type AgentRunDTO, type AgentRunRowDTO, type RunStatus } from "./types";
 
 /** A run is open until it is done, failed, stopped, taken over or lost. */
@@ -225,7 +226,8 @@ export function runLine(run: Pick<AgentRunDTO, "step" | "goal" | "status">): str
   // the only thing left to say. The sentence is built here so that the card,
   // the panel and anything else read the same words.
   if (run.status === "handed_over") return `Waiting for ${run.step.trim() || "the next agent"}`;
-  if (run.status === "waiting") return run.step.trim() || "Waiting for an answer";
+  /* A question is read as plain words, because a strip draws no Markdown. */
+  if (run.status === "waiting") return plainQuestion(run.step) || "Waiting for an answer";
   return run.step.trim() || run.goal.trim() || "Working";
 }
 

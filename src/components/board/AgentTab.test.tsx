@@ -292,25 +292,41 @@ describe("The Agent tab", () => {
     expect(line.getByRole("button").elements()).toHaveLength(0);
   });
 
-  test("a waiting run's line in the head says what the card says", async () => {
+  test("a waiting run's line in the head says what the card says, and leads to the answer box", async () => {
     const data = newProject();
     const task = withTask(data, "Make the queue retry", { Status: "Todo" });
     const run = withRun(data, task, agentIn(data, "Asker"), {
       status: "waiting",
-      step: "Which service owns the queue?",
+      step: "Which service owns the **queue**?",
     });
     const fake = { task, open: run, past: [], plans: {}, logs: {} };
     await draw(data, serve(fake));
     const held = card("Make the queue retry");
+    await expect
+      .element(held.getByTestId("card-run-step"))
+      .toHaveTextContent("Which service owns the queue?");
     await held.click();
     const line = byTestId("panel-head-run");
     await expect.element(line).toHaveAttribute("data-status", "waiting");
+    // A short question reads in the card's own words, plain.
     await expect
       .element(line.getByTestId("card-run-step"))
-      .toHaveTextContent("Which service owns the queue?");
+      .toHaveTextContent(held.getByTestId("card-run-step").element().textContent!);
     await expect
       .element(line.getByTestId("card-run-time"))
       .toHaveTextContent(held.getByTestId("card-run-time").element().textContent!);
+    await expect
+      .element(line)
+      .toHaveAccessibleName(
+        /^Asker asks: Which service owns the queue\?, waiting .+\. Go to the answer box$/,
+      );
+
+    // From the Agent tab, a press goes to the comment box, not the tab.
+    await byTestId("agent-tab").click();
+    await expect.element(byTestId("panel-run")).toBeVisible();
+    await line.click();
+    await expect.element(byTestId("comment-box")).toHaveFocus();
+    await gone(byTestId("panel-run"));
   });
 
   test("a task with no open run has no line in the head", async () => {
