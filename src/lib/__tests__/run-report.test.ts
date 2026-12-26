@@ -10,8 +10,11 @@ import { describe, expect, it, vi } from "vitest";
  */
 const fake = vi.hoisted(() => {
   const sets: Record<string, unknown>[] = [];
+  /** What the report did, in order: the lock, the read of the words, the write. */
+  const order: string[] = [];
   const chain = {
     set: (values: Record<string, unknown>) => {
+      order.push("update run");
       sets.push(values);
       return chain;
     },
@@ -33,6 +36,7 @@ const fake = vi.hoisted(() => {
   const ring = vi.fn(async () => undefined);
   return {
     sets,
+    order,
     db,
     ring,
     runs: (next: string) => {
@@ -52,6 +56,15 @@ const fake = vi.hoisted(() => {
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => ({ db: fake.db }));
+vi.mock("@/lib/task-locks", () => ({
+  lockTasks: vi.fn(async (_tx: unknown, ids: string[]) => void fake.order.push(`lock ${ids}`)),
+}));
+vi.mock("@/lib/run-said", () => ({
+  readSaid: vi.fn(async () => {
+    fake.order.push("read said");
+    return { said: [], saidMore: 0 };
+  }),
+}));
 vi.mock("@/lib/activity", () => ({ logActivityIn: vi.fn(async () => fake.ring) }));
 vi.mock("@/lib/runs", () => ({
   addLog: vi.fn(),
@@ -186,5 +199,33 @@ describe("a report on a run whose task is deleted", () => {
     expect(fake.sets).toEqual([]);
     expect(logActivityIn).not.toHaveBeenCalled();
     expect(fake.ring).not.toHaveBeenCalled();
+  });
+});
+
+describe("a report and the words it hands over", () => {
+  it("takes the task's row, then reads what was said, then writes the run", async () => {
+    fake.runs("running");
+    fake.order.length = 0;
+    fake.sets.length = 0;
+    const res = await report({ step: "Writing the tests" });
+    expect(fake.order).toEqual(["lock task-1", "read said", "update run"]);
+    expect(res.body).toMatchObject({ control: null, said: [], saidMore: 0 });
+    // The database's clock, which the comment route reads too.
+    expect(fake.sets[0].updatedAt).not.toBeInstanceOf(Date);
+  });
+
+  it("a beat takes no lock, reads nothing and answers with no said", async () => {
+    fake.runs("running");
+    fake.order.length = 0;
+    const res = await report({ beat: true });
+    expect(fake.order).toEqual([]);
+    expect(res.body).not.toHaveProperty("said");
+  });
+
+  it("a refused report reads nothing", async () => {
+    fake.runs("running");
+    fake.order.length = 0;
+    expect((await report({ stepIndex: 1e12 })).status).toBe(400);
+    expect(fake.order).toEqual([]);
   });
 });

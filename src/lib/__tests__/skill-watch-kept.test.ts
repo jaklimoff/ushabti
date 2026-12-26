@@ -62,6 +62,9 @@ type World = {
   claims: string[];
   /** Each PATCH of a run, as `<run id> <what it said>`. */
   patches: string[];
+  /** A report the first session sends once `gate` opens. */
+  report?: Record<string, unknown>;
+  gate?: boolean;
 };
 
 const made = new Set<string>();
@@ -90,6 +93,16 @@ function sessionScript() {
     `const url = process.env.USHABTI_URL;
 const q = "task=" + process.argv[2] + "&event=" + process.argv[3] + "&run=" + process.env.USHABTI_RUN;
 const plan = await (await fetch(url + "/test/session?" + q, { method: "POST" })).json();
+if (plan.report) {
+  // Waits for the test to open the gate, then reports as the session's own step would.
+  while (!(await (await fetch(url + "/test/gate")).json()).open)
+    await new Promise((done) => setTimeout(done, 50));
+  await fetch(url + "/api/runs/" + process.env.USHABTI_RUN, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(plan.report),
+  });
+}
 await new Promise((done) => setTimeout(done, plan.sleep));
 `,
   );
@@ -273,9 +286,9 @@ async function fakeBoard(w: World) {
         const patch = JSON.parse(raw || "{}");
         w.patches.push(`${run.id} ${patch.status ?? (patch.beat ? "beat" : "?")}`);
         if (run.endedAt) return json(res, 409, { error: "The run is over." });
+        if (!patch.beat) run.updatedAt = now();
         if (patch.status) {
           run.status = patch.status;
-          run.updatedAt = now();
           if (["done", "failed", "lost", "stopped"].includes(patch.status)) run.endedAt = now();
         }
         return json(res, 200, { run, control: null });
@@ -287,8 +300,10 @@ async function fakeBoard(w: World) {
           event: q.get("event") ?? "",
           run: q.get("run") ?? "",
         });
-        return json(res, 200, { sleep: w.sleep });
+        const report = w.sessions.length === 1 ? w.report : undefined;
+        return json(res, 200, { sleep: w.sleep, report });
       }
+      if (where === "/test/gate") return json(res, 200, { open: Boolean(w.gate) });
       json(res, 404, { error: `No ${method} ${url}` });
     });
   });
@@ -396,6 +411,54 @@ describe("board.mjs watch keeps what a person says during a run", () => {
       "t2 assigned",
       "t1 assigned",
     ]);
+  }, 30_000);
+
+  it("a comment's mention that a step handed over wakes no second session", async () => {
+    const w = world([{}], { sleep: 1_500, report: { step: "Going on" } });
+    mention(w, "t1");
+    const board = await fakeBoard(w);
+    const { log } = startWatch(board, ["--on", "assigned,mention"]);
+    await until(() => w.sessions.length === 1, log);
+    await pause(20);
+    mention(w, "t1", "@Reis use Postgres instead");
+    board.ring();
+    await until(
+      () => log.out.includes("T-1: mention in the comment, kept until this run ends"),
+      log,
+    );
+    await pause(20);
+    w.gate = true;
+    await until(
+      () => log.out.includes("T-1: a report handed the comment over, so it wakes nobody"),
+      log,
+    );
+    await until(() => w.runs[0]?.status === "done", log);
+    await pause(1_200);
+    expect(w.sessions).toHaveLength(1);
+    expect(w.patches).toContain("r1 ?");
+  }, 30_000);
+
+  it("a comment's mention first handed over by the closing report wakes one session", async () => {
+    const w = world([{}], { sleep: 600, report: { status: "done", log: "done" } });
+    mention(w, "t1");
+    const board = await fakeBoard(w);
+    const { log } = startWatch(board, ["--on", "assigned,mention"]);
+    await until(() => w.sessions.length === 1, log);
+    await pause(20);
+    mention(w, "t1", "@Reis one more thing");
+    board.ring();
+    await until(
+      () => log.out.includes("T-1: mention in the comment, kept until this run ends"),
+      log,
+    );
+    await pause(20);
+    w.gate = true;
+    await until(() => w.sessions.length === 2, log);
+    expect(w.sessions[1]).toMatchObject({ taskId: "t1", event: "mention" });
+    expect(log.out).not.toContain("a report handed the comment over");
+    await until(() => w.runs.length === 2 && w.runs.every((r) => r.endedAt), log);
+    await pause(800);
+    expect(w.sessions).toHaveLength(2);
   }, 30_000);
 
   it("a mention from before a Stop starts nothing", async () => {

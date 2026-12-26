@@ -62,12 +62,14 @@ node board.mjs beat USH-14 &
 node board.mjs step USH-14 --index 1 --say "Writing the tests" \
   --log "write tests/queue.spec.ts"
 # -> control: none
+#    (then any comment a person wrote since your last report)
 
 node board.mjs check USH-14 "Retries stop after five tries" --done
 node board.mjs comment USH-14 "Tests pass. PR #124."
 # a screenshot: prints the Markdown line to paste into a comment
 node board.mjs attach USH-14 after.png
 node board.mjs set USH-14 Status "In review"   # the option the board's rules name
+node board.mjs step USH-14 --say "Wrapping up"   # one last step, for late words
 node board.mjs finish USH-14
 
 # ...or, if the task is now somebody else's, hand it on instead of closing it:
@@ -302,12 +304,28 @@ Blocked by and Blocks.
     waits, and returns `resumed` when a person presses Resume. If it returns
     `still paused`, run it again. If it prints `control: stop`, finish with
     `--status stopped`. Exit code 9 means the card is not yours any more.
+- **People steer you with comments.** A person writes on the task, and the
+  answer to your next report brings it: `step` prints, after `control`,
+  `New on USH-14 since your last report. Read it before you go on:` and each
+  new comment. Read them and follow them before you go on. When you do
+  something else than a comment asks, say so in a comment. Each comment comes
+  once, only a person's, and the words need not name you. A report gives at
+  most the ten newest, each cut at 2,000 characters; when one was cut or left
+  out, a last line says `The rest is in: task USH-14`. `pause` prints them for
+  each report it sends, so words written during a pause come when it ends.
+  `ask` and `finish` print them under `Written on USH-14 before you ended:`.
+  A beat brings none.
+- **Send one last `step` before `finish`,** so late words come while the card
+  is still yours, and you can still act on them. What `finish` prints comes
+  after the run is over.
 - **Exit code 9 means the card is not yours any more.** Somebody pressed Take
   over or dragged the card. Stop work, do not re-claim it, tell the person.
 - **One open run per task.** Claiming a held task fails with 9. Pick another.
 - **"did not answer" on a write may still have landed.** A read is already
   sent twice when the connection drops. A write is not, so run `task` first,
-  and send it again only if the change is not there.
+  and send it again only if the change is not there. A report whose answer
+  was lost may have carried new comments, which no later report gives again:
+  `task` shows them.
 - **A busy board is waited out for reads only.** A `503` with `Retry-After`
   is asked again after that many seconds, twice at most, for a read and for
   `check-edit`, which carries the words it replaces. Every other write fails

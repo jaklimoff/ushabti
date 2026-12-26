@@ -143,6 +143,14 @@ Details worth knowing:
 - `step` prints `control: none | pause | stop`, so the model sees what the board is asking.
   `pause` is the answer to the first: it reports `paused`, waits for Resume, and reports `running`
   again, so the request on the panel clears instead of hanging on "It answers on its next report".
+- **People steer an agent with comments.** After `control`, `step` prints the comments people
+  wrote on the task since the last report, under *New on USH-14 since your last report*. They come
+  from `said` in the answer: only a person's, each once, the ten newest at most, each cut at 2,000
+  characters, and `saidMore` counts the rest; then a last line says `The rest is in: task USH-14`.
+  `pause` prints them for each report it sends, and `ask` and `finish` after their own line, under
+  *Written on USH-14 before you ended*. A beat brings none. With no new comment, and against an
+  older board, each command prints what it printed before. The skill asks for one last `step`
+  before `finish`, so late words come while the card is still the agent's.
 - `finish --to "<who>"` does not close the run: it leaves the card reading *Waiting for review*
   until the next agent claims the task, which closes it. Use it when your session is over but the
   task is somebody else's; plain `finish` when the work is over.
@@ -422,6 +430,9 @@ The loop, and a short list of rules that stop the common failures:
 - **A run that reports nothing for half an hour is closed for you.** If yours was, do not argue with
   it — claim the task again.
 - **Obey `control`.**
+- **People steer you with comments.** Read and follow what `step` prints before you go on, and
+  answer in a comment when you do something else.
+- **Send one last `step` before `finish`.**
 - **Exit code 9 means the card is not yours.**
 - **One open run per task.**
 - **Under a view, leave the task out of the queue when you finish**, where the board's rules say. A

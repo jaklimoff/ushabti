@@ -14,7 +14,9 @@ import {
   runContext,
   setCurrentStep,
 } from "@/lib/runs";
-import { CLOSED_STATUSES, RUN_STATUSES, type RunStatus } from "@/lib/types";
+import { lockTasks } from "@/lib/task-locks";
+import { readSaid } from "@/lib/run-said";
+import { CLOSED_STATUSES, RUN_STATUSES, type RunReportDTO, type RunStatus } from "@/lib/types";
 import {
   isOpen,
   LOST_ON_WAITING,
@@ -98,8 +100,10 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
    * deadline the last one may have named. A report that names one stretches
    * the lease once, for the step it is starting and no longer.
    */
+  /* The database's clock, read under the task's row: the moment that says
+     which comments this report hands over, as `readSaid` explains. */
   const patch: Record<string, unknown> = {
-    updatedAt: new Date(),
+    updatedAt: sql`clock_timestamp()`,
     beatAt: new Date(),
     reportDueAt: null,
   };
@@ -181,7 +185,13 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
    * lease can close it in between, and a report that wrote anyway would
    * leave a row both ended and running, which `isOpen` would then accept.
    */
-  const rings = await db.transaction(async (tx) => {
+  const { rings, said } = await db.transaction(async (tx) => {
+    /* The task's row first, then the run's, as the comment route takes it.
+       What people wrote since the last report is read before this report
+       moves that moment, and is given only if the report commits. */
+    await lockTasks(tx, [context.taskId]);
+    const said = await readSaid(tx, runId, context.taskId);
+
     /* The door above read the status a moment ago, and a hand-over can
        commit in between. So a `lost` asks the same question again in the
        statement that writes it, or it would overwrite that hand-over. */
@@ -248,7 +258,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     if (status === "handed_over") {
       await runLine({ action: "handed_over", to: (step ?? "").trim() });
     }
-    return rings;
+    return { rings, said };
   });
 
   for (const ring of rings) await ring();
@@ -263,6 +273,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     clientId: clientIdOf(req),
   });
 
-  // The control word is the answer to the report, not a field of the run.
-  return json({ run, control: run.control });
+  /* The control word and what people wrote are the answer to the report,
+     not fields of the run. */
+  const answer: RunReportDTO = { run, control: run.control, ...said };
+  return json(answer);
 });

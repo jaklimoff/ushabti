@@ -26,6 +26,7 @@
  * @typedef {import("../../../src/lib/queue").QueueTaskDTO["run"]} QueueRun
  * @typedef {{ entries: FeedEntry[]; now: string }} Feed
  * @typedef {{ run: RunDetail }} RunAnswer
+ * @typedef {import("../../../src/lib/types").RunReportDTO} Reported
  * @typedef {{ run: RunDetail; rules: { text: string; hash: string } }} Claimed
  * @typedef {{ task: TaskDetail }} TaskAnswer
  *
@@ -1749,8 +1750,9 @@ finish and watch need an agent token.`);
         .split("|")
         .map((s) => s.trim());
 
-    const answer = await call("PATCH", `/api/runs/${run.id}`, patch);
+    const answer = /** @type {Reported} */ (await call("PATCH", `/api/runs/${run.id}`, patch));
     console.log(`control: ${answer.control ?? "none"}`);
+    printSaid(task, answer);
   },
 
   /**
@@ -2005,12 +2007,15 @@ finish and watch need an agent token.`);
 
     await call("POST", `/api/tasks/${task.id}/comments`, { body: question });
     const line = question.replace(/\s+/g, " ").trim();
-    await call("PATCH", `/api/runs/${run.id}`, {
-      status: "waiting",
-      step: line.length > 200 ? `${line.slice(0, 197)}…` : line,
-      log: "asked a question",
-    });
+    const answer = /** @type {Reported} */ (
+      await call("PATCH", `/api/runs/${run.id}`, {
+        status: "waiting",
+        step: line.length > 200 ? `${line.slice(0, 197)}…` : line,
+        log: "asked a question",
+      })
+    );
     console.log(`${task.key}: waiting for an answer. End your session now.`);
+    printSaid(task, answer, ENDED);
   },
 
   /**
@@ -2036,16 +2041,20 @@ finish and watch need an agent token.`);
     );
 
     const first = run.status !== "paused";
-    const answer = await call(
-      "PATCH",
-      `/api/runs/${run.id}`,
-      first ? { status: "paused", step: "Paused", log: "paused" } : { status: "paused" },
+    const answer = /** @type {Reported} */ (
+      await call(
+        "PATCH",
+        `/api/runs/${run.id}`,
+        first ? { status: "paused", step: "Paused", log: "paused" } : { status: "paused" },
+      )
     );
     if (answer.control === "stop") {
       console.log("control: stop");
+      printSaid(task, answer);
       return;
     }
     console.log(`${task.key}: paused. Waiting for Resume.`);
+    printSaid(task, answer);
 
     const until = Date.now() + minutes * 60_000;
     while (Date.now() < until) {
@@ -2059,17 +2068,26 @@ finish and watch need an agent token.`);
       }
       // A person took the card, or the board closed the run. Either way it is not ours.
       if (current.endedAt) fail(`${task.key}: the run is over. Stop work, do not re-claim it.`, 9);
+      /* A Stop is not obeyed by this report, which says paused again: it
+         only hands over what people wrote during the pause. */
       if (current.control === "stop") {
+        const stopped = /** @type {Reported} */ (
+          await call("PATCH", `/api/runs/${run.id}`, { status: "paused" })
+        );
         console.log("control: stop");
+        printSaid(task, stopped);
         return;
       }
       if (current.control === "resume") {
-        await call("PATCH", `/api/runs/${run.id}`, {
-          status: "running",
-          step: "Resumed",
-          log: "resumed",
-        });
+        const resumed = /** @type {Reported} */ (
+          await call("PATCH", `/api/runs/${run.id}`, {
+            status: "running",
+            step: "Resumed",
+            log: "resumed",
+          })
+        );
         console.log(`${task.key}: resumed. control: none`);
+        printSaid(task, resumed);
         return;
       }
     }
@@ -2098,20 +2116,53 @@ finish and watch need an agent token.`);
     if (flags.to !== undefined) {
       const to = String(flags.to).replace(/\s+/g, " ").trim();
       if (!to || to === "true") fail('Give who has the task: finish USH-14 --to "review"');
-      await call("PATCH", `/api/runs/${run.id}`, {
-        status: "handed_over",
-        step: to.slice(0, 200),
-        log: flags.log ?? `handed over to ${to}`,
-      });
+      const handed = /** @type {Reported} */ (
+        await call("PATCH", `/api/runs/${run.id}`, {
+          status: "handed_over",
+          step: to.slice(0, 200),
+          log: flags.log ?? `handed over to ${to}`,
+        })
+      );
       console.log(`${task.key}: waiting for ${to}. End your session now.`);
+      printSaid(task, handed, ENDED);
       return;
     }
 
     const status = flags.status ?? "done";
-    await call("PATCH", `/api/runs/${run.id}`, { status, log: flags.log ?? status });
+    const closed = /** @type {Reported} */ (
+      await call("PATCH", `/api/runs/${run.id}`, { status, log: flags.log ?? status })
+    );
     console.log(`${task.key}: run ${status}`);
+    printSaid(task, closed, ENDED);
   },
 };
+
+/**
+ * The heading of the words a session's last report brought.
+ * @param {string} key
+ */
+function ENDED(key) {
+  return `Written on ${key} before you ended:`;
+}
+
+/**
+ * What people wrote on the task since the run's last report. The board gives
+ * it with the answer to each report, once, and only a person's words. An
+ * older board gives none, and then this prints nothing.
+ * @param {{ key: string }} task
+ * @param {Partial<Reported> | null | undefined} answer
+ * @param {(key: string) => string} [heading]
+ */
+function printSaid(task, answer, heading) {
+  const said = Array.isArray(answer?.said) ? answer.said : [];
+  if (!said.length) return;
+  console.log(
+    heading?.(task.key) ?? `New on ${task.key} since your last report. Read it before you go on:`,
+  );
+  for (const c of said) console.log(`  ${c.author?.name ?? "?"}: ${c.body}`);
+  if ((answer?.saidMore ?? 0) > 0 || said.some((c) => c.cut))
+    console.log(`The rest is in: task ${task.key}`);
+}
 
 async function removeItem(task, item) {
   await call("DELETE", `/api/checklist/${item.id}`);
@@ -2677,6 +2728,27 @@ commands.watch = async function watch() {
     });
   }
 
+  /* A report's answer hands the session what people wrote since the one
+     before, so a comment's mention that a report of the still open run came
+     after has been read. It wakes no second session. A close is not looked
+     at here: a mention it handed over first still wakes the agent once,
+     since nobody may have read that answer. Equal moments cannot tell, so
+     they keep it. */
+  /** @param {RunDetail} run */
+  function handedOver(job, run) {
+    if (!job.kept?.length || run.endedAt || WAITING.has(run.status)) return;
+    const reported = Date.parse(run.updatedAt);
+    // The claim stamps the same moment, and a claim hands over nothing.
+    if (!(reported > Date.parse(run.startedAt))) return;
+    const read = (k) =>
+      k.what === "mention" && k.place === "comment" && reported > Date.parse(k.at);
+    const left = job.kept.filter((k) => !read(k));
+    if (left.length === job.kept.length) return;
+    job.kept = left;
+    say(`${job.key}: a report handed the comment over, so it wakes nobody`);
+    saveState();
+  }
+
   function pump() {
     // With --once, nothing new starts after the first piece of work.
     while (!stopping && !(once && finishedOne) && active.size < jobs && queue.length)
@@ -2974,6 +3046,7 @@ commands.watch = async function watch() {
           why = { status: "stopped", log: "stopped, as asked" };
           return stop(child);
         }
+        handedOver(job, run);
         if (Date.now() > beatDue) {
           beatDue = Date.now() + 120_000;
           await request("PATCH", `/api/runs/${runId}`, { beat: true });
@@ -3632,7 +3705,9 @@ commands.watch = async function watch() {
       if (asked !== null && Date.parse(comment.createdAt) >= asked)
         return replyTo(entry.taskId, key, task.run.id);
       if (triggers.has("mention") && mention.test(comment.body)) {
-        return wake(entry.taskId, key, "mention", "comment", heard);
+        /* The comment's own moment, which the run's reports are measured
+           against: the line's is taken earlier in the same write. */
+        return wake(entry.taskId, key, "mention", "comment", { ...heard, at: comment.createdAt });
       }
     }
   }

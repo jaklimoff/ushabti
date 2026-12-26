@@ -807,6 +807,28 @@ export type AgentRunDetailDTO = AgentRunDTO & {
   logMore: boolean;
 };
 
+/** A comment a person wrote on the task since the run's last report. */
+export type SaidDTO = {
+  id: string;
+  author: { id: string; name: string };
+  /** Cut at 2,000 characters, ending in "…", when `cut` is true. */
+  body: string;
+  cut: boolean;
+  createdAt: string;
+};
+
+/**
+ * The answer to a report. `said` is what people wrote since the last report,
+ * oldest first and at most ten; `saidMore` counts the older ones left out. A
+ * beat answers with `run` and `control` only.
+ */
+export type RunReportDTO = {
+  run: AgentRunDetailDTO;
+  control: RunControl | null;
+  said: SaidDTO[];
+  saidMore: number;
+};
+
 export type AgentTokenDTO = {
   id: string;
   name: string;

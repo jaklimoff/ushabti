@@ -322,6 +322,17 @@ the full rule before you touch those files.
   silent run counts reports and never beats. Let a beat write `updated_at` and
   a heartbeat left behind by a killed session holds a card open all day, which
   is the exact fault the lease exists to fix.
+- **A person's words reach an agent as the answer to its own report.** The
+  answer to `PATCH /api/runs/{id}` carries `said`: the comments people wrote
+  on the task since the run's `updated_at`, which `readSaid()` in
+  `src/lib/run-said.ts` reads. Never in a stream event, which stays a
+  doorbell, and never an agent's words, or two agents would steer each other.
+  Exactly once comes from the task's row and one clock: the report and the
+  comment route both take `lockTasks` before anything else in their
+  transaction and stamp `clock_timestamp()` under it, and the two are
+  compared in SQL. No column marks a comment as given, and the panel shows no
+  "read by", which people would read as obeyed. A beat takes no lock, gives
+  nothing and still never writes `updated_at`.
 
 ## Files
 
