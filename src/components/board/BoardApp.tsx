@@ -14,7 +14,7 @@ import { SidebarMark } from "@/components/ui/Sidebar";
 import { useOwnProject, type OwnRun } from "@/components/ui/SidebarProvider";
 import { AppAction, AppHome, AppSep, useHomeInBar } from "@/components/ui/AppBar";
 import { ProjectMark } from "@/components/ui/Marks";
-import { UserMenu, type SessionUser } from "@/components/ui/UserMenu";
+import { UserMenu, type ProjectLink, type SessionUser } from "@/components/ui/UserMenu";
 import { useBlurOnStep } from "@/components/ui/stepAway";
 import { BoardCanvas } from "./BoardCanvas";
 /* The sheet the Card drawer's editor draws with, here and not in its chunk.
@@ -191,6 +191,39 @@ export function BoardShell({
   const counts = waitingCount(data.tasks, data.runs);
   useOwnProject(data.project.id, counts.waiting, counts.handedOver, ownRuns);
   const homeInBar = useHomeInBar();
+
+  /* One list for the bar and for a phone's menu, so the two never lead to
+     different places. Settings keeps the view it was opened from. */
+  const { id: barProject, releaseBy } = data.project;
+  const viewId = view?.id ?? null;
+  const projectLinks = useMemo<ProjectLink[]>(
+    () => [
+      {
+        href: `/p/${barProject}/archived`,
+        label: "Archived",
+        title: "The tasks that are archived",
+      },
+      ...(releaseBy
+        ? [
+            {
+              href: `/p/${barProject}/changelog`,
+              label: "Changelog",
+              title: "The options that shipped, and their tasks",
+            },
+          ]
+        : []),
+      {
+        href: `/p/${barProject}/settings/properties${viewId ? `?from=${encodeURIComponent(viewId)}` : ""}`,
+        label: "Settings",
+        title: "Project settings",
+      },
+    ],
+    [barProject, releaseBy, viewId],
+  );
+  const menuProject = useMemo(
+    () => ({ name: data.project.name, links: projectLinks }),
+    [data.project.name, projectLinks],
+  );
 
   /* A task opened from the waiting list, or by a link that asks for it,
      opens to be answered: the question in view and the focus in the comment
@@ -470,40 +503,24 @@ export function BoardShell({
             />
             <span className={styles.liveWord}>{live ? "Live" : "Offline"}</span>
           </span>
-          {/* The two project pages, beside each other because they are the
-              two places off the board. A 26 px ⚙ was the only route to
-              settings, and the only pictograph in an otherwise geometric
-              set. */}
+          {/* The project's pages off the board. A 26 px ⚙ was the only route
+              to settings, and the only pictograph in an otherwise geometric
+              set. With releases off the changelog is not found, so no link
+              leads to it. On a phone they leave the bar by CSS, so the first
+              paint is right, and the menu under the picture draws them. */}
           <div className={styles.barActions}>
-            <AppAction
-              className={styles.iconLink}
-              href={`/p/${data.project.id}/archived`}
-              title="The tasks that are archived"
-            >
-              Archived
-            </AppAction>
-            {/* The changelog reads the same record the archive does: a ship
-              archives what it shipped and dates the option. A phone reaches
-              it from Project settings, because the bar is full there. With
-              releases off the page is not found, so no link leads to it. */}
-            {data.project.releaseBy && (
+            {projectLinks.map((link) => (
               <AppAction
-                className={`${styles.iconLink} ${styles.changelogLink}`}
-                href={`/p/${data.project.id}/changelog`}
-                title="The options that shipped, and their tasks"
+                key={link.label}
+                className={styles.iconLink}
+                href={link.href}
+                title={link.title}
               >
-                Changelog
+                {link.label}
               </AppAction>
-            )}
-            <AppAction
-              className={styles.iconLink}
-              href={`/p/${data.project.id}/settings/properties${view ? `?from=${encodeURIComponent(view.id)}` : ""}`}
-              title="Project settings"
-            >
-              Settings
-            </AppAction>
+            ))}
           </div>
-          <UserMenu user={user} />
+          <UserMenu user={user} project={menuProject} />
         </header>
 
         <ViewStrip

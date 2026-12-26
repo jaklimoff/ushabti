@@ -227,7 +227,8 @@ CHANGELOG says which.
   columns, and nothing in it drags. A pill, a 60 px swipe and the arrow keys
   all reach another column through one piece of state, and the arrows use the
   cursor the board already has rather than a second walker. A phone opens on
-  the first column every time. Dragging a card, dragging a column and folding
+  the first column that is not folded, every time, and on the first column
+  when all are. Dragging a card, dragging a column and folding
   are out: a card moves by the grouping property in its panel, or by **Set…**
   on several at once, which is the one value a drop across a board writes.
   Where there is no hover, the check that picks a card is simply drawn.

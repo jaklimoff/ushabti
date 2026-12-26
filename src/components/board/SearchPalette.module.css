@@ -700,3 +700,20 @@
     padding-left: 26px;
   }
 }
+
+/*
+ * A screen with no hover has no keyboard to read keys off either, so the
+ * caps would name keys that are not there. They go by hover and not by width:
+ * a narrow window on a laptop still has the keys. The keys work everywhere.
+ * The foot keeps only its sentence, and goes with it while something is typed.
+ */
+@media (hover: none) {
+  .ask > .cap,
+  .foot .hint {
+    display: none;
+  }
+
+  .foot:not(:has(.footSays)) {
+    display: none;
+  }
+}

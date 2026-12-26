@@ -425,8 +425,10 @@ export function BoardCanvas({
   }, [preview, base, folded, phone]);
 
   /* What the canvas draws. A phone draws one column, full width; every other
-     width draws them all, exactly as it always did. */
-  const shownId = shownColumn(columns, shown);
+     width draws them all, exactly as it always did. A phone opens on the first
+     column this browser has not folded, so the folds it otherwise ignores
+     still say where it starts. */
+  const shownId = shownColumn(columns, shown, folded);
   const drawn = useMemo(
     () => (phone ? columns.filter((c) => c.id === shownId) : columns),
     [phone, columns, shownId],

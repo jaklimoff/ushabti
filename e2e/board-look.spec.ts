@@ -250,10 +250,39 @@ test.describe("A column header under a finger", () => {
 
   test("keeps its buttons in the row, with no hover", async ({ page }, testInfo) => {
     await project(page);
-    const head = column(page, "Later");
-    const set = head.getByRole("button", { name: "Add a task to the top of Later" }).locator("..");
+    /* A phone opens on Backlog: a new board starts with Later folded. */
+    const head = column(page, "Backlog");
+    const set = head
+      .getByRole("button", { name: "Add a task to the top of Backlog" })
+      .locator("..");
     await expect(set).toHaveCSS("opacity", "1");
     await expect(set).toHaveCSS("position", "static");
     await page.screenshot({ path: testInfo.outputPath("seen-column-touch.png") });
+  });
+});
+
+test.describe("A new board on a phone", () => {
+  test.use({ viewport: { width: 390, height: 780 } });
+
+  test("opens on Backlog, and the menu leads off the board", async ({ page }, testInfo) => {
+    await project(page);
+    /* A new board starts with Later folded, so the phone opens past it. */
+    await expect(page.getByTestId("column")).toHaveCount(1);
+    await expect(column(page, "Backlog")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Show the column Later" })).toBeVisible();
+
+    /* And again after a reload: nothing is remembered. */
+    await page.getByRole("button", { name: "Show the column Todo" }).click();
+    await expect(column(page, "Todo")).toBeVisible();
+    await page.reload();
+    await expect(column(page, "Backlog")).toBeVisible();
+
+    await expect(page.getByTitle("Project settings")).toBeHidden();
+    await page.getByTestId("user-menu").click();
+    const items = page.getByRole("menuitem");
+    await expect(items).toHaveText(["Archived", "Settings", "Account", "Sign out"]);
+    await page.screenshot({ path: testInfo.outputPath("seen-phone-menu.png") });
+    await page.getByRole("menuitem", { name: "Archived" }).click();
+    await page.waitForURL(/\/archived$/);
   });
 });

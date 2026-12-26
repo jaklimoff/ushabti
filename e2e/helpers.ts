@@ -55,9 +55,11 @@ export async function createProject(page: Page, name: string): Promise<string> {
   await input.fill(name);
   await page.getByRole("button", { name: "Create project" }).click();
   await page.waitForURL(/\/p\/[0-9a-f-]{36}/);
-  /* By the first column and not by the words: a phone draws only that one,
-     and its name twice, once on the column and once on its pill above. */
-  await expect(column(page, "Later")).toBeVisible();
+  /* By a column and not by the words: a phone draws only one, and its name
+     twice, once on the column and once on its pill above. Backlog is on
+     screen at every width: a phone opens on the first column that is not
+     folded, and a new board starts with Later folded. */
+  await expect(column(page, "Backlog")).toBeVisible();
   return page.url().split("/p/")[1].split("?")[0];
 }
 

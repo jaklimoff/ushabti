@@ -572,9 +572,9 @@ describe("Picking on a phone", () => {
     expect(overflow()).toBe(0);
     expect(topBarEnds()).toBeLessThanOrEqual(390);
 
-    /* What gave the room, and what kept its place. */
+    /* What gave the room, and what kept its place. The links to the
+       project's pages are in the menu under the picture on a phone. */
     await expect.element(byTestId("search-button")).not.toBeVisible();
-    await expect.element(page.getByTitle("Project settings")).not.toBeVisible();
     await expect.element(byTestId("board-mark")).toBeVisible();
     await expect.element(byTestId("pick-set")).toBeVisible();
 
@@ -597,7 +597,7 @@ describe("Picking on a phone", () => {
     await byTestId("pick-clear").click();
     await gone(byTestId("pick-bar"));
     await expect.element(byTestId("search-button")).toBeVisible();
-    await expect.element(page.getByTitle("Project settings")).toBeVisible();
+    await expect.element(page.getByTitle("Project settings")).not.toBeVisible();
     expect(topBarEnds()).toBeLessThanOrEqual(390);
   });
 });

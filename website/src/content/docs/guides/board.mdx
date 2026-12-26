@@ -294,9 +294,8 @@ the bar reads *2 selected* — and **Set…** writes two. The third is not lost;
 it is on the board behind. Nothing you cannot see is quietly written to.
 </Aside>
 
-On a phone the bar takes the room it needs: the project name goes, and below 560 px so do **Find a
-task** and the two links off the board. <kbd>/</kbd> still opens search, and lets the selection go
-first. The question is longer than the count, so while it stands the
+On a phone the bar takes the room it needs: the project name goes, and below 900 px so do **Find a
+task** and the links off the board. <kbd>/</kbd> still opens search, and lets the selection go first. The question is longer than the count, so while it stands the
 project mark goes too. Everything comes back the moment nothing is selected.
 
 A [list](/guides/list/) selects the same way, with the same bar.
@@ -325,8 +324,20 @@ Three ways reach another column, and all three move the same one thing:
 
 </div>
 
-A board **opens on the first column every time**. Which column you were on is not remembered: it
-would be a second hidden state, and the strip above says where you are in one glance.
+A board **opens on the first column you have not folded**, by the same folds a wider window draws:
+yours in this browser, or the view's starting fold if you never folded here. A new board starts with
+**Later** folded, so a phone opens on **Backlog**. When every column is folded it opens on the first
+one. A folded column keeps its pill and its place in the strip, and a tap, a swipe or an arrow still
+shows it whole. Which column you were on is not remembered: it would be a second hidden state, and
+the strip above says where you are in one glance.
+
+The top bar is shorter down here. **Archived**, **Changelog** and **Settings** move from the bar
+into the menu under your picture, in a group headed by the project's name, above your account.
+**Changelog** is there only while releases are on. **Find a task** takes the room they left.
+
+Where there is no hover, as on a phone or a tablet, the key hints are not drawn: not the <kbd>/</kbd>
+on **Find a task**, and not the <kbd>esc</kbd> and the move, open and close hints in the search
+palette. The keys themselves still work on a keyboard you plug in.
 
 What is different down here, and why:
 
@@ -335,8 +346,8 @@ What is different down here, and why:
   writes. **Set…** in the [selection bar](#selecting-several-cards) does several at once. With the drag
   sensors off, a finger going sideways belongs to the board.
 - **No column drag**, for the same reason, and **no folding**: a fold gives width back, and there is
-  no width here to give. A fold you made on a wider window is ignored rather than cleared, so the
-  wider window gets it back.
+  no width here to give. A fold you made on a wider window is not drawn, only read to choose the
+  column a board opens on, and it is never cleared, so the wider window gets it back.
 - **The check that selects a card is always drawn**, on a card and on a list row, because a finger
   cannot hover.
 
@@ -402,7 +413,8 @@ project mark in the top bar opens it as a menu.
   </Card>
   <Card title="Archive and Settings" icon="setting">
     The two pages of a project that are not the board. **Archive** lists what has been archived;
-    **Settings** holds the properties, the card, the views, the people and the project itself.
+    **Settings** holds the properties, the card, the views, the people and the project itself. On a
+    phone both are in the menu under your picture.
   </Card>
   <Card title="The view strip" icon="list-format">
     Every view, the `+` to add one, the **Sort** and **Filter** pills, and a count. Drag a pill to

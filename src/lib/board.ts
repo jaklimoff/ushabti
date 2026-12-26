@@ -208,14 +208,23 @@ export function buildColumns(
  * The one column a phone draws.
  *
  * One piece of state names it, and a rule can take that column away while it
- * is named — so a name nothing answers falls back to the first column, exactly
- * as a cursor whose card left the board falls back to the first card. A board
- * opens on the first column every time: a remembered one is a second hidden
- * state, and the strip above says where you are in one glance anyway.
+ * is named — so a name nothing answers falls back, exactly as a cursor whose
+ * card left the board falls back to the first card. It falls back to the first
+ * column that is not folded, by the same folds a wide window reads, because a
+ * folded column is the one somebody parked: a new board would otherwise open
+ * on an empty Later. When every column is folded, it is the first one. A fold
+ * only chooses where the board opens: a pill still reaches a folded column and
+ * draws it whole. Nothing is remembered, so a reload opens here again: a
+ * remembered column is a second hidden state, and the strip above says where
+ * you are in one glance anyway.
  */
-export function shownColumn(columns: BoardColumn[], columnId: string | null): string | null {
+export function shownColumn(
+  columns: BoardColumn[],
+  columnId: string | null,
+  folded: readonly string[] = [],
+): string | null {
   if (columnId && columns.some((c) => c.id === columnId)) return columnId;
-  return columns[0]?.id ?? null;
+  return (columns.find((c) => !folded.includes(c.id)) ?? columns[0])?.id ?? null;
 }
 
 /** Where one press of an arrow, Home or End takes the board cursor. */

@@ -431,3 +431,56 @@ describe("Finding an archived task", () => {
     await expect.element(byTestId("task-title")).toHaveTextContent("Queue two");
   });
 });
+
+/*
+ * A page with hover keeps every key hint, also in a window as narrow as a
+ * phone: the hints go by hover and not by width. `Search.touch.test.tsx` is
+ * the same screen with no hover.
+ */
+describe("Key hints with hover", () => {
+  /* The hints are aria-hidden, so they are read off the page itself. */
+  const drawn = (el: Element) => getComputedStyle(el).display !== "none";
+  const caps = (root: Element) =>
+    [...root.querySelectorAll("span[aria-hidden], [aria-hidden] span")]
+      .filter((el) => /^(\/|esc|↑|↓|↵)$/.test(el.textContent?.trim() ?? "") && drawn(el))
+      .map((el) => el.textContent?.trim());
+
+  for (const width of [390, 1440]) {
+    test(`are all drawn, at ${width} px`, async () => {
+      await page.viewport(width, 800);
+      try {
+        expect(matchMedia("(hover: hover)").matches).toBe(true);
+        const data = newProject();
+        withTask(data, "Aardvark", { Status: "Todo" });
+        await renderWithBoard(<BoardShell initialTask={null} />, data);
+
+        const button = page.getByTestId("search-button");
+        await expect.element(button).toBeVisible();
+        expect(caps(button.element())).toEqual(["/"]);
+
+        await button.click();
+        const box = page.getByTestId("search-box");
+        await expect.element(box).toBeVisible();
+        const dialog = box.element().closest("[role=dialog]")!;
+        expect(caps(dialog)).toEqual(["esc", "↑", "↓", "↵", "esc"]);
+        const foot = page.getByTestId("search-foot").element() as HTMLElement;
+        expect(foot.innerText.replace(/\s+/g, " ").trim()).toBe(
+          "↑ ↓ move ↵ open esc close Type to search this project",
+        );
+
+        /* While something is typed the hints stay, and only the sentence goes. */
+        await userEvent.keyboard("Aard");
+        await expect
+          .poll(() =>
+            (page.getByTestId("search-foot").element() as HTMLElement).innerText
+              .replace(/\s+/g, " ")
+              .trim(),
+          )
+          .toBe("↑ ↓ move ↵ open esc close");
+        await userEvent.keyboard("{Escape}");
+      } finally {
+        await page.viewport(1440, 900);
+      }
+    });
+  }
+});

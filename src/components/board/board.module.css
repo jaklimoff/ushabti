@@ -179,25 +179,17 @@
 }
 
 /*
- * A small tablet. The bar is exactly full once both names are on it, and a
- * name one pixel short of its box loses three letters to the ellipsis. So
- * every gap gives two pixels: twelve nobody sees, and the names stay whole.
- * The two links give five pixels a side as well, which pays for the letter
- * "Archived" has over "Archive" with room to spare for a wider font.
+ * A phone, where the board becomes one column. The ways off the board leave
+ * the bar for the menu under the picture, which draws them only here. They go
+ * by CSS, so the first paint is right before the browser knows its width. The
+ * room they took goes to the box that finds a task.
  */
 @media (max-width: 560px) {
   .top {
     gap: 10px;
   }
 
-  /* `.top` first, so these win over the shared bar's own padding. */
-  .top .iconLink {
-    padding: 0 4px;
-  }
-
-  /* The bar was full with two links, and no gap pays for a third word.
-     Project settings links to the changelog instead. */
-  .top .changelogLink {
+  .barActions {
     display: none;
   }
 }
@@ -3478,6 +3470,19 @@ button.listHeadCell:focus-visible .listHeadHint {
   color: var(--text-meta);
 }
 
+/* A screen with no hover has no "/" to press, so the key is not drawn and
+   the words take its room. It goes by hover and not by width: a narrow window
+   on a laptop keeps it. */
+@media (hover: none) {
+  .searchSlash {
+    display: none;
+  }
+
+  .searchButton {
+    padding-right: 10px;
+  }
+}
+
 .searchPop {
   top: 32px;
   left: auto;
@@ -3642,6 +3647,14 @@ button.listHeadCell:focus-visible .listHeadHint {
 
   .searchPop {
     width: 280px;
+  }
+}
+
+/* A phone. The links have left the bar, so the box grows back to its width
+   on a desk wherever the bar has the room, and gives it first when it has not. */
+@media (max-width: 560px) {
+  .searchAnchor {
+    flex-basis: 208px;
   }
 }
 

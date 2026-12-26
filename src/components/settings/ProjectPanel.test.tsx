@@ -108,15 +108,18 @@ describe("Changelog", () => {
     await page.viewport(1440, 900);
   });
 
-  test("is reached from Project settings on a phone", async () => {
+  test("is reached from the menu and from Project settings on a phone", async () => {
     await page.viewport(390, 844);
-    // The bar is full on a phone, so the link is off it.
+    // The links are off the bar on a phone, and in the menu under the picture.
     const data = releasesOn();
     const board = await renderWithBoard(<BoardShell initialTask={null} />, data);
-    await expect.element(page.getByTitle("Project settings")).toBeVisible();
     const off = page.getByTitle("The options that shipped, and their tasks");
     expect(off.elements()).toHaveLength(1);
     await expect.element(off).not.toBeVisible();
+    await page.getByTestId("user-menu").click();
+    const item = page.getByRole("menuitem", { name: "Changelog" });
+    await expect.element(item).toBeVisible();
+    await expect.element(item).toHaveAttribute("href", `/p/${data.project.id}/changelog`);
     await board.screen.unmount();
 
     await renderWithBoard(<ProjectPanel files={false} />, data);
