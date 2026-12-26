@@ -25,7 +25,7 @@ agents:
   po-chat:
     mode: interactive
     setup: person
-    model: claude-opus-5-6
+    model: opus
     about: The person's own product owner session, with the person's setup
     page: docs/product-owner.md
 programs:
@@ -57,11 +57,11 @@ programs:
       setup: cp -Rc "$SETMAAT_ROOT/node_modules" node_modules
     agents:
       builder:
-        model: claude-opus-5-6
+        model: opus
         tools: [Bash, Edit, Write, NotebookEdit, WebFetch, WebSearch]
         sees: [setmaat] # to ask the Setmaat PO for a change (USH-399)
       reviewer:
-        model: claude-opus-5-6
+        model: opus
         effort: high
         tools: [Read, Grep, Glob, "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)"]
   # A release ships what is in Ready: the check, the tag, the push, the deploy,
@@ -123,7 +123,7 @@ programs:
         autostart: true
         max: 1
         idle_stop: 30m
-        model: claude-opus-5-6
+        model: opus
         tools: [Read, Grep, Glob]
         page: .setmaat/po.md
   # The state of the GitHub Actions, for the custom page CI of Setmaat
