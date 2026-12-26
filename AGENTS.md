@@ -246,6 +246,8 @@ the full rule before you touch those files.
   happens while a socket is down, so putting the change itself in an event
   makes a watcher that silently misses work. `ready` goes out after the
   subscription, so a client that reads on `ready` misses nothing in between.
+  A tab hidden for ten seconds gives its stream back, through `keepOpen()` in
+  `src/lib/reopen.ts`, and reads on the next stream's `ready` when shown.
   A `change` may name an agent whose name changed, as `renamed`. That is
   still a where: a hint to read `/api/agent/me` again, never the name itself.
   A watcher that misses it reads its name again on the next `ready`.

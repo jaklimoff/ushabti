@@ -12,7 +12,7 @@ import {
 } from "react";
 import { api } from "@/lib/client";
 import { NO_INBOX, type InboxCount } from "@/lib/inbox";
-import { keepOpen } from "@/lib/reopen";
+import { keepOpen, tabSeen, type Seen } from "@/lib/reopen";
 import { homeReader, SILENCE_CHECK_MS, type HomeReader } from "@/lib/home-live";
 import { agentsNamed } from "@/lib/agents-at-work";
 import type { ProjectNow } from "@/lib/queries";
@@ -31,6 +31,30 @@ type Hear = (ring: Ring) => void;
 
 /** How long a stream given back waits for the next page to lend one. */
 const GIVE_BACK_MS = 1500;
+
+/*
+ * Home's stream hears the tab shown a task later than everything else. A
+ * board that gave its stream back opens a new one in the same event, and
+ * lends it at once, which stops Home's before it would open a second one.
+ * Which listener the event calls first then no longer matters.
+ */
+const AFTER_THE_PAGE: Seen = {
+  hidden: tabSeen.hidden,
+  listen(changed) {
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const off = tabSeen.listen(() => {
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        changed();
+      }, 0);
+      timers.add(timer);
+    });
+    return () => {
+      off();
+      for (const timer of timers) clearTimeout(timer);
+    };
+  },
+};
 
 /** Home's drag says so, because a person's own order broadcasts nothing. */
 export const PROJECTS_MOVED = "ushabti:projects-moved";
@@ -167,6 +191,8 @@ export function SidebarProvider({
      loading frame stands in for a moment, and that is no time to open
      Home's stream only to close it again. */
   const gaveBack = useRef(false);
+  /* Stops Home's stream, while it is the one held. */
+  const homeStop = useRef<(() => void) | null>(null);
   const asked = useRef(0);
   const reader = useRef<HomeReader | null>(null);
   /* How many open pages read the layout again on a ring themselves. */
@@ -259,8 +285,8 @@ export function SidebarProvider({
         for (const [ring, on] of heard) held.removeEventListener(ring, on);
       };
     };
-    const home = () =>
-      keepOpen(
+    const home = () => {
+      const stop = keepOpen(
         () => new EventSource("/api/home/stream"),
         (held) => {
           const unhear = hold(held);
@@ -269,7 +295,18 @@ export function SidebarProvider({
             held.close();
           };
         },
+        { seen: AFTER_THE_PAGE },
       );
+      let stopped = false;
+      const once = () => {
+        if (stopped) return;
+        stopped = true;
+        if (homeStop.current === once) homeStop.current = null;
+        stop();
+      };
+      homeStop.current = once;
+      return once;
+    };
     if (borrowed) {
       gaveBack.current = false;
       const unhear = hold(borrowed);
@@ -309,6 +346,8 @@ export function SidebarProvider({
 
   const lend = useCallback((source: EventSource) => {
     lentNow.current = source;
+    /* A page's stream is the tab's one: Home's goes now, not on the render. */
+    homeStop.current?.();
     setLent(source);
     return () => {
       if (lentNow.current === source) lentNow.current = null;

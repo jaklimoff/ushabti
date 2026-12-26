@@ -203,11 +203,14 @@ describe("The Inbox", () => {
     expect(readsOf("/api/inbox")).toBe(1);
   });
 
+  /* Under ten seconds hidden, the tab keeps its stream and hears its rings. */
   test("a hidden tab reads nothing, and reads once when it is shown", async () => {
-    let state: DocumentVisibilityState = "hidden";
+    let state: DocumentVisibilityState = "visible";
     const seen = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => state);
     try {
       await render(<Inbox user={ME} first={firstPage} />);
+      state = "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
       reads = [];
       for (let i = 0; i < 10; i++) ring();
       await pause(BURST_MS * 3);

@@ -75,6 +75,34 @@ describe("when an open board reads itself again", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it("answers what it owed with the one read of the new stream's ready, after the stream went", () => {
+    const { read, rung, state, live } = reader();
+    state.hidden = true;
+    live.ring("a");
+    live.gone();
+    vi.advanceTimersByTime(RING_MAX_WAIT_MS * 10);
+
+    state.hidden = false;
+    live.shown();
+    vi.advanceTimersByTime(RING_MAX_WAIT_MS * 10);
+    expect(read).not.toHaveBeenCalled();
+
+    live.ready();
+    vi.advanceTimersByTime(READY_JITTER_MS);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(rung).toHaveBeenCalledWith(null);
+    vi.advanceTimersByTime(RING_MAX_WAIT_MS * 10);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    /* With a stream again, being shown reads what was rung while hidden. */
+    state.hidden = true;
+    live.ring("b");
+    state.hidden = false;
+    live.shown();
+    vi.advanceTimersByTime(0);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it("reads nothing when shown if nothing rang", () => {
     const { read, state, live } = reader();
     state.hidden = true;

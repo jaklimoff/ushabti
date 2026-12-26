@@ -158,11 +158,14 @@ describe("Home, live", () => {
     await expect.poll(names).toEqual(["Lighthouse", "Harbour", "Quay"]);
   });
 
+  /* Under ten seconds hidden, the tab keeps its stream and hears its rings. */
   test("a hidden tab reads nothing, and reads once when shown", async () => {
-    let state: DocumentVisibilityState = "hidden";
+    let state: DocumentVisibilityState = "visible";
     const seen = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => state);
     try {
       await render(<ProjectList user={ME} projects={rows} />);
+      state = "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
       for (let i = 0; i < 5; i++) ring();
       await pause(BURST_MS * 3);
       expect(refresh).not.toHaveBeenCalled();
@@ -172,6 +175,34 @@ describe("Home, live", () => {
       await expect.poll(() => refresh.mock.calls.length).toBe(1);
       await pause(BURST_MS * 2);
       expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      seen.mockRestore();
+    }
+  });
+
+  /* A link opened in a background tab holds none of the browser's six
+     connections until somebody looks at it. */
+  test("a tab opened hidden opens no stream until it is shown, and reads on its ready", async () => {
+    let state: DocumentVisibilityState = "hidden";
+    const seen = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => state);
+    try {
+      await render(
+        <SidebarProvider projects={[]} lists={[]} folded>
+          <ProjectList user={ME} projects={rows} />
+        </SidebarProvider>,
+      );
+      await pause(BURST_MS * 2);
+      expect(open()).toEqual([]);
+
+      state = "visible";
+      document.dispatchEvent(new Event("visibilitychange"));
+      await expect.poll(open).toEqual(["/api/home/stream"]);
+      expect(refresh).not.toHaveBeenCalled();
+      ring("ready");
+      await expect.poll(() => refresh.mock.calls.length).toBe(1);
+      await pause(BURST_MS * 2);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(open()).toEqual(["/api/home/stream"]);
     } finally {
       seen.mockRestore();
     }

@@ -548,6 +548,8 @@ type Presence = {
   heard: (said: PresenceSaid) => void;
   /** Says it again, so the tabs that are already here answer a new stream. */
   announce: () => void;
+  /** The tab gave its stream back: it says nothing until the next `announce`. */
+  away: () => void;
   /** The lease: says it again while a task is open, and drops who went quiet. */
   tick: () => void;
   touch: () => void;
@@ -559,6 +561,9 @@ function makePresence(projectId: string): Presence {
   const watchers = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let line: Promise<unknown> = Promise.resolve();
+  /* A tab with no stream is not looking. The stream's goodbye took its face
+     away, and a touch would put it back. */
+  let quiet = false;
 
   const tell = () => {
     for (const fn of watchers) fn();
@@ -572,8 +577,11 @@ function makePresence(projectId: string): Presence {
    */
   const send = (after: number) => {
     if (timer) clearTimeout(timer);
+    timer = null;
+    if (quiet) return;
     timer = setTimeout(() => {
       timer = null;
+      if (quiet) return;
       line = line.then(() =>
         api.post(`/api/projects/${projectId}/presence`, mine).catch(() => undefined),
       );
@@ -609,7 +617,15 @@ function makePresence(projectId: string): Presence {
          to several strangers into one. */
       if (merged.stranger && mine.taskId) send(300);
     },
-    announce: () => send(0),
+    announce() {
+      quiet = false;
+      send(0);
+    },
+    away() {
+      quiet = true;
+      if (timer) clearTimeout(timer);
+      timer = null;
+    },
     tick() {
       const kept = expirePresence(room);
       if (kept !== room) {
@@ -1054,6 +1070,12 @@ export function BoardProvider({
     const stop = keepOpen(
       () => new EventSource(`/api/projects/${projectId}/stream?client=${CLIENT_ID}`),
       attach,
+      {
+        away: () => {
+          reader.gone();
+          presence.away();
+        },
+      },
     );
 
     return () => {

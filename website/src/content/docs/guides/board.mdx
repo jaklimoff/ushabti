@@ -386,11 +386,14 @@ project mark in the top bar opens it as a menu.
     the first line of the question and how long it has waited. A row this view does not draw says
     *not in this view*, as a search does. Pick a row and the task opens with the cursor in the
     answer box. The row goes when the agent goes back to work. The browser tab says `(2)` in front
-    of its title, so a tab in the background shows it too.
+    of its title. A tab in the background reads nothing, so its title keeps the count it had when
+    you left it, and catches up as soon as you look at it again.
   </Card>
   <Card title="The live dot" icon="rocket">
     On: *"Live: changes from others arrive by themselves."* Off: *"Not live right now."* It is the
-    state of one server-sent-events connection per tab.
+    state of one server-sent-events connection per tab. A tab in the background lets that
+    connection go after ten seconds and opens a new one when you look at it again. That is not
+    being offline, so the dot stays on: it goes off only when the new connection fails.
   </Card>
   <Card title="The listening agents" icon="star">
     A ◆ for every agent that holds the board's stream open, which is an agent that hears a new
@@ -434,6 +437,13 @@ refetches because of you.
 
 The board also re-syncs whenever the stream connects — first open, and after every reconnect. Events
 have no replay, so anything broadcast while you were reconnecting would otherwise be lost for good.
+
+A browser opens at most six connections to one address over plain `http`, and every tab's stream
+holds one, so a seventh tab used to hang and stop the others with it. So a tab that has been in the
+background for ten seconds gives its stream back, and a task opened in a new background tab opens
+none until you look at it. When you come back, the tab opens a new stream and reads the board once,
+with everything that changed meanwhile. The open task, the caret and a half-written comment stay as
+you left them.
 
 <Aside type="tip" title="One database connection for live updates">
 Each Ushabti process holds one `LISTEN` connection outside the pool, shared by every open board. It

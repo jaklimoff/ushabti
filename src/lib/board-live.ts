@@ -8,7 +8,8 @@
  * otherwise keep a debounce waiting until it stopped.
  *
  * A hidden tab reads nothing, as Home's does. It remembers it was rung and
- * reads once when it is shown again.
+ * reads once when it is shown again. A tab that gave its stream back reads on
+ * the new stream's `ready` instead, and that one read answers what it owed.
  *
  * `ready` reads after a small random wait: after a restart every tab gets it
  * in the same moment, and would all read the board at once. A burst of rings
@@ -51,6 +52,8 @@ export type BoardReader = {
   ready: () => void;
   /** The tab was shown or hidden. */
   shown: () => void;
+  /** The tab gave its stream back: the next `ready` answers what is owed. */
+  gone: () => void;
   stop: () => void;
 };
 
@@ -87,6 +90,9 @@ export function boardReader({
   let pending = false;
   /* The ready read, apart from rings, so a ring does not put it off. */
   let readyTimer: ReturnType<typeof setTimeout> | null = null;
+  /* No stream since it was given back. Being shown then opens a new one,
+     whose `ready` reads, so being shown reads nothing of its own. */
+  let away = false;
 
   const fire = () => {
     timer = null;
@@ -117,6 +123,7 @@ export function boardReader({
       timer = setTimeout(fire, Math.max(0, Math.min(burst + extra, first + most - at)));
     },
     ready() {
+      away = false;
       /* What was missed may be anything, so it names no task. */
       note();
       if (hidden()) return;
@@ -131,9 +138,12 @@ export function boardReader({
       );
     },
     shown() {
-      if (hidden() || !pending || timer) return;
+      if (away || hidden() || !pending || timer) return;
       first = now();
       timer = setTimeout(fire, 0);
+    },
+    gone() {
+      away = true;
     },
     stop() {
       if (timer) clearTimeout(timer);
