@@ -6,7 +6,17 @@ import { GROUPED_KINDS, type TaskValue } from "@/lib/types";
 import { readCadenceInput } from "@/lib/cadence";
 import { readIconInput } from "@/lib/option-icons";
 import { HEX_COLOR } from "@/lib/colors";
-import { body, broadcast, clientIdOf, json, adminOnly, mayOnly, route, str } from "@/lib/api";
+import {
+  body,
+  broadcast,
+  clientIdOf,
+  json,
+  adminOnly,
+  mayOnly,
+  optionalBool,
+  route,
+  str,
+} from "@/lib/api";
 import { fallbackRow, KIND_OF_TYPE, readCardView, setCardPlace } from "@/lib/card-view";
 import { defaultGroupById, loadProperties, withProjectLock, type Tx } from "@/lib/queries";
 import { dropHidden, lockTasks, projectTaskIds } from "@/lib/hidden";
@@ -24,7 +34,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
 
   const input = await body<{
     name?: string;
-    showOnCard?: boolean;
+    showOnCard?: unknown;
     dated?: boolean;
     cadence?: { length?: unknown };
     icon?: unknown;
@@ -34,6 +44,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     reverseName?: unknown;
     afterId?: string | null;
   }>(req);
+  // Asked before the first write, so a good name beside a bad switch renames nothing.
+  const showOnCard = optionalBool(input.showOnCard, "showOnCard");
   const patch: Record<string, unknown> = {};
   /* Each part of the config is merged onto what the part before it left, so a
      request that carries two of them keeps both. */
@@ -250,8 +262,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   /* Where a property sits on a card belongs to the card view, so this writes
      there. It is the short way to say it: off the card, or back where its kind
      belongs. The card view page says the rest. */
-  if (input.showOnCard !== undefined) {
-    await setShownOnCard(projectId, propertyId, !!input.showOnCard);
+  if (showOnCard !== undefined) {
+    await setShownOnCard(projectId, propertyId, showOnCard);
   }
 
   await broadcast({ projectId, scope: "board", clientId: clientIdOf(req) });

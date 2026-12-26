@@ -44,7 +44,8 @@ footer, where its type belongs — except a `link` and a `relation`, which start
 
 All optional and applied independently.
 
-- `showOnCard` writes the project's **card view**, not the property: `false` puts the property in
+- `showOnCard` is `true` or `false`; anything else is `400 showOnCard must be true or false.`, and
+  then nothing of the request is written, the name included. It writes the project's **card view**, not the property: `false` puts the property in
   `off`, `true` puts it back where its type belongs. See
   [`PATCH /api/projects/{projectId}/card-view`](/api/projects/#patch-apiprojectsprojectidcard-view-)
   for the long form.
@@ -359,7 +360,15 @@ way, in a different order.
 </Aside>
 
 Rules are read and cleaned **on the way in** as well as on the way out, so what you send is not
-necessarily what is stored.
+necessarily what is stored. A rule inside the list that cannot be read is dropped, but `filters`
+itself must be an object holding a `rules` list: anything else, `null` and a bare list included, is
+`400 Send filters as { "rules": [ … ] }. An empty list clears them.` and changes nothing. Send
+`{ "rules": [] }` to clear them. A list's source takes `filters` the same way.
+
+`"isDefault": true` makes the view the project's main one, and takes the word off the one before;
+only the owner or an admin sends it. `false` is
+`400 Make another view the main one instead. A project always has one.`, and anything other than
+`true` or `false` is `400 isDefault must be true or false.`
 
 ### `DELETE /api/views/{viewId}` <Badge text="owner and admins" variant="caution" size="small" />
 
