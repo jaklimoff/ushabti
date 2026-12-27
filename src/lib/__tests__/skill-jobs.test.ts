@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 /**
  * With no --goal the watcher gives each wake the job its event asks for: an
  * assigned task is done, a mention is answered, only a created task is
- * refined. The run on the board carries the same words as the prompt.
+ * refined. A claim puts the same words on the run as in the prompt. An answer
+ * puts none: the run keeps the goal of the work that asked.
  */
 const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
 
@@ -82,8 +83,10 @@ afterEach(() => {
   server = null;
 });
 
+type Write = { method: string; body: unknown };
+
 /** A board that wakes the watcher once for `event`, and keeps each run write. */
-async function fakeBoard(event: Event, writes: { method: string; body: unknown }[]) {
+async function fakeBoard(event: Event, writes: Write[]) {
   server = createServer((req: IncomingMessage, res: ServerResponse) => {
     let raw = "";
     req.on("data", (chunk) => (raw += chunk));
@@ -130,11 +133,14 @@ function watch(url: string, args: string[]) {
   });
 }
 
-/** What the run on the board was told its goal is, by the claim or the wake. */
-const goalsOf = (writes: { method: string; body: unknown }[]) =>
+/** Each goal the run on the board was told, in order. The last one shows. */
+const goalsOf = (writes: Write[]) =>
   writes
     .map((w) => (w.body as { goal?: string } | null)?.goal)
     .filter((goal): goal is string => typeof goal === "string");
+
+/** The report that wakes the waiting run. */
+const WAKE = { method: "PATCH", body: { status: "running", step: "Reading the answer" } };
 
 /** The trigger that hears each event; a reply is heard whatever --on says. */
 const ON: Record<Event, string> = {
@@ -146,8 +152,8 @@ const ON: Record<Event, string> = {
 
 describe("the job of a wake with no --goal", () => {
   for (const event of Object.keys(JOBS) as Event[]) {
-    it(`${event}: the prompt and the run hold its own job`, async () => {
-      const writes: { method: string; body: unknown }[] = [];
+    it(`${event}: the prompt holds its own job, and a claim puts it on the run`, async () => {
+      const writes: Write[] = [];
       const url = await fakeBoard(event, writes);
       const result = await watch(url, ["--on", ON[event]]);
       expect(result.code).toBe(0);
@@ -156,21 +162,35 @@ describe("the job of a wake with no --goal", () => {
       for (const other of Object.keys(JOBS) as Event[]) {
         if (other !== event) expect(result.out).not.toContain(JOBS[other]);
       }
-      expect(goalsOf(writes)).toEqual([JOBS[event]]);
+      expect(goalsOf(writes)).toEqual(event === "reply" ? [] : [JOBS[event]]);
+      if (event === "reply") expect(writes[0]).toEqual(WAKE);
     }, 20_000);
   }
+
+  it("a run claimed for an assignment still shows the assigned job after its answer", async () => {
+    const writes: Write[] = [];
+    await watch(await fakeBoard("assigned", writes), ["--on", "assigned"]);
+    server?.closeAllConnections();
+    server?.close();
+    const claimed = writes.length;
+    const result = await watch(await fakeBoard("reply", writes), ["--on", "assigned"]);
+    expect(result.out).toContain(`Your job: ${JOBS.reply}. Read `);
+    expect(writes[claimed]).toEqual(WAKE);
+    expect(goalsOf(writes).at(-1)).toBe(JOBS.assigned);
+  }, 20_000);
 });
 
 describe("a --goal that is given", () => {
   for (const event of Object.keys(JOBS) as Event[]) {
-    it(`${event}: wins in the prompt and on the run`, async () => {
-      const writes: { method: string; body: unknown }[] = [];
+    it(`${event}: wins in the prompt, and on the run a claim opens`, async () => {
+      const writes: Write[] = [];
       const url = await fakeBoard(event, writes);
       const result = await watch(url, ["--on", ON[event], "--goal", "write the release notes"]);
       expect(result.code).toBe(0);
       expect(result.out).toContain("Your job: write the release notes. Read ");
       for (const job of Object.values(JOBS)) expect(result.out).not.toContain(job);
-      expect(goalsOf(writes)).toEqual(["write the release notes"]);
+      expect(goalsOf(writes)).toEqual(event === "reply" ? [] : ["write the release notes"]);
+      if (event === "reply") expect(writes[0]).toEqual(WAKE);
     }, 20_000);
   }
 });

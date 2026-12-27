@@ -2919,7 +2919,8 @@ commands.watch = async function watch() {
       })(),
     );
 
-  /** Wakes a waiting run for its answer. */
+  /* Wakes a waiting run for its answer. It sends no goal: the run keeps the
+     one it was claimed with, which says whose question was answered. */
   const reopen = (runId, key) =>
     opened(
       (async () => {
@@ -2927,7 +2928,6 @@ commands.watch = async function watch() {
           request("PATCH", `/api/runs/${runId}`, {
             status: "running",
             step: "Reading the answer",
-            goal: runGoal(jobFor("reply")),
           }),
         );
         if (stopping) {

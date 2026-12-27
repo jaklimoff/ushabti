@@ -278,7 +278,7 @@ What it does for each one:
 | Flag        | Default              | What it does |
 | ----------- | -------------------- | ------------ |
 | `--on`      | `assigned,mention`   | What wakes it |
-| `--goal`    | one for each event   | The job, in the prompt and on the run. With none, `assigned` does the task as its description and checklist ask, `mention` does what the person who mentioned it asks, `created` refines the task and gives it a title, and `reply` goes on with the task, using the answer. A `--goal` replaces each of them |
+| `--goal`    | one for each event   | The job, in the prompt and on the run it claims. With none, `assigned` does the task as its description and checklist ask, `mention` does what the person who mentioned it asks, `created` refines the task and gives it a title, and `reply` goes on with the task, using the answer. A `--goal` replaces each of them. An answered run keeps the goal it was claimed with; only the prompt names the job of `reply` |
 | `--jobs`    | `1`                  | How many harness sessions run at once |
 | `--timeout` | `30`                 | Minutes before a session is stopped as failed |
 | `--state`   | none                 | A file that keeps the cursor, the jobs that wait for a slot, the jobs whose session runs and what was kept during a run, across restarts. One file per watcher |
