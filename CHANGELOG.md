@@ -8,7 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
-- An answer goes on with the work that asked the question, whichever watcher of the agent hears it. `board.mjs watch` with `--goal` now gives a reply the goal of the run that asked, not its own `--goal`, and a run claimed again after a restart keeps that goal. With `--state`, an answer also survives a second stop before its new run is claimed; it used to be lost with no word. Run `node board.mjs update` to get it.
+- An answer goes on with the work that asked the question, whichever watcher of the agent hears it. `board.mjs watch` now gives a reply the goal of the run that asked, with or without `--goal`, so an agent that asked while it refined a task goes on refining and does not start to build it. Only a run with an empty goal gives "go on with the task, using the answer". A run claimed again after a restart keeps that goal. With `--state`, an answer also survives a second stop before its new run is claimed; it used to be lost with no word. Run `node board.mjs update` to get it.
 
 ## 0.87.0 — 2026-12-27
 

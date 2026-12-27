@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
  * With no --goal the watcher gives each wake the job its event asks for: an
  * assigned task is done, a mention is answered, only a created task is
  * refined. A claim puts the same words on the run as in the prompt. An answer
- * puts none: the run keeps the goal of the work that asked, and with --goal
- * the prompt names that goal too.
+ * puts none: the run keeps the goal of the work that asked, and the prompt
+ * names that goal, with and without --goal.
  */
 const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
 
@@ -159,7 +159,8 @@ describe("the job of a wake with no --goal", () => {
   for (const event of Object.keys(JOBS) as Event[]) {
     it(`${event}: the prompt holds its own job, and a claim puts it on the run`, async () => {
       const writes: Write[] = [];
-      const url = await fakeBoard(event, writes);
+      // For a reply: only a run that asked with an empty goal gives its default job.
+      const url = await fakeBoard(event, writes, "");
       const result = await watch(url, ["--on", ON[event]]);
       expect(result.code).toBe(0);
       expect(result.out).toContain(`[T-1] ${FIRST[event]}`);
@@ -172,16 +173,31 @@ describe("the job of a wake with no --goal", () => {
     }, 20_000);
   }
 
-  it("a run claimed for an assignment still shows the assigned job after its answer", async () => {
+  for (const event of ["created", "assigned", "mention"] as const) {
+    it(`the answer to a run claimed for ${event} goes on with that job`, async () => {
+      const writes: Write[] = [];
+      await watch(await fakeBoard(event, writes), ["--on", event]);
+      server?.closeAllConnections();
+      server?.close();
+      const claimed = writes.length;
+      const goal = goalsOf(writes).at(-1);
+      expect(goal).toBe(JOBS[event]);
+      const result = await watch(await fakeBoard("reply", writes, goal), ["--on", event]);
+      expect(result.out).toContain(
+        `[T-1] ${FIRST.reply} Read the newest comments before anything else. Your job: ${JOBS[event]}. Read `,
+      );
+      expect(result.out).not.toContain(JOBS.reply);
+      expect(writes[claimed]).toEqual(WAKE);
+      expect(goalsOf(writes).at(-1)).toBe(JOBS[event]);
+    }, 20_000);
+  }
+
+  it("the answer to a run claimed with a --goal gives that goal", async () => {
     const writes: Write[] = [];
-    await watch(await fakeBoard("assigned", writes), ["--on", "assigned"]);
-    server?.closeAllConnections();
-    server?.close();
-    const claimed = writes.length;
-    const result = await watch(await fakeBoard("reply", writes), ["--on", "assigned"]);
-    expect(result.out).toContain(`Your job: ${JOBS.reply}. Read `);
-    expect(writes[claimed]).toEqual(WAKE);
-    expect(goalsOf(writes).at(-1)).toBe(JOBS.assigned);
+    const result = await watch(await fakeBoard("reply", writes), ["--on", "mention"]);
+    expect(result.out).toContain(`Your job: ${ASKED}. Read `);
+    expect(result.out).not.toContain(JOBS.reply);
+    expect(goalsOf(writes)).toEqual([]);
   }, 20_000);
 });
 

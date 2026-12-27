@@ -2313,7 +2313,8 @@ const PROMPTS = {
 };
 
 /* What each wake asks for when --goal names nothing. Every key of PROMPTS has
-   one, and each stays under the 200 characters the run's goal keeps. */
+   one, and each stays under the 200 characters the run's goal keeps. The one
+   of `reply` is only for a run that asked with an empty goal. */
 const JOBS = {
   created:
     "refine the task so that a developer or an agent can start it, and give it a title that says what it is",
@@ -2408,12 +2409,13 @@ commands.watch = async function watch() {
   /** The job of one wake: --goal for every event but a reply, or the event's own. */
   const jobFor = (event) => String(flags.goal ?? JOBS[event]);
   const runGoal = (job) => (job.length > 200 ? `${job.slice(0, 197)}…` : job);
-  /* An answer goes on with the job of the run that asked: another watcher of
-     this agent, with another --goal, may have asked. The run holds its goal
-     cut, so this watcher's own is given in full. */
+  /* An answer goes on with the job of the run that asked, with or without
+     --goal: the session is a new one and cannot tell what it was doing, and
+     another watcher of this agent may have asked. The run holds its goal cut,
+     so this watcher's own is given in full. */
   const replyJob = (asked) => {
-    if (flags.goal === undefined || !asked) return JOBS.reply;
-    const own = String(flags.goal);
+    if (!asked) return JOBS.reply;
+    const own = String(flags.goal ?? "");
     return asked === runGoal(own).trim() ? own : asked;
   };
   const jobs = Math.max(1, Math.floor(numberFlag("jobs", 1)));

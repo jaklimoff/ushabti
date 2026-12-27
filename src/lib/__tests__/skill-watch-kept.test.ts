@@ -758,9 +758,9 @@ describe("board.mjs watch gives an answer the job of the run that asked", () => 
     expect(calls.slice(wake + 1, session).filter((call) => call.includes("/runs/"))).toEqual([]);
   }, 30_000);
 
-  for (const [name, more, prompt] of [
-    ["another --goal", ["--goal", OWN], ASKED],
-    ["no --goal", [], DEFAULT],
+  for (const [name, more] of [
+    ["another --goal", ["--goal", OWN]],
+    ["no --goal", []],
   ] as const) {
     it(`a reply cut short and taken up with ${name}: the new run has the goal of the cut one`, async () => {
       const state = path.join(tempDir(), "watch.json");
@@ -770,7 +770,7 @@ describe("board.mjs watch gives an answer the job of the run that asked", () => 
       const one = startWatch(await fakeBoard(w), args(state, ...more));
       await until(() => w.sessions.length === 1 && workIn(state)[0]?.running === true, one.log);
       expect(w.sessions[0]).toMatchObject({ event: "reply", run: "r0" });
-      expect(w.sessions[0].prompt).toContain(job(prompt));
+      expect(w.sessions[0].prompt).toContain(job(ASKED));
       one.child.kill("SIGTERM");
       await one.exited;
       expect(w.runs).toMatchObject([{ id: "r0", status: "lost" }]);
@@ -780,7 +780,7 @@ describe("board.mjs watch gives an answer the job of the run that asked", () => 
       await until(() => w.sessions.length === 2, two.log);
       expect(w.runs[1]).toMatchObject({ id: "r1", goal: ASKED });
       expect(w.sessions[1]).toMatchObject({ event: "reply", run: "r1" });
-      expect(w.sessions[1].prompt).toContain(job(prompt));
+      expect(w.sessions[1].prompt).toContain(job(ASKED));
     }, 40_000);
   }
 

@@ -170,12 +170,12 @@ which of those it was.
   are at the end of the prompt. A `reply` claims nothing, so it carries none.
 - **The prompt names your job.** Without `--goal`, the job follows the event:
   `assigned` asks you to do the task as its description and checklist ask,
-  `mention` to do what the person who mentioned you asks, `created` to refine
-  the task, and `reply` to go on with the task, using the answer. A `--goal`
-  the person gave replaces it for every event but `reply`. On a `reply` the
-  goal of the run that asked wins over the `--goal` of the watcher that woke
-  you, since another watcher of yours may have asked, and the run on the board
-  keeps it. A run keeps 200 characters of a goal, so a longer one reaches
+  `mention` to do what the person who mentioned you asks, and `created` to
+  refine the task. A `--goal` the person gave replaces each of them. On a
+  `reply`, with or without `--goal`, the job is the goal of the run that
+  asked, whichever watcher of yours claimed it: go on with that work, using
+  the answer. Only a run with an empty goal gives "go on with the task, using
+  the answer". A run keeps 200 characters of a goal, so a longer one reaches
   another watcher's prompt cut short. "Refining a task" below applies when the
   job says refine.
 - **Read it first**: `node board.mjs task $USHABTI_TASK`. On a `reply`, the
