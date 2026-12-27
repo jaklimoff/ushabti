@@ -18,6 +18,7 @@ import { withoutUploadLines, type FileFacts } from "@/lib/uploads";
 import type { TextBox } from "../Mentions";
 import { useCardLook } from "../store";
 import styles from "../panel.module.css";
+import { keepPlacing } from "./keep-placing";
 import { ConfirmRow } from "@/components/ui/ConfirmRow";
 import { canManage } from "@/lib/roles";
 import {
@@ -195,12 +196,6 @@ export const Comments = memo(function Comments({
   );
 });
 
-/** What the person does that ends the panel's own moving. */
-const HANDS_ON = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
-
-/** How long the panel may go on placing, at most, while things still draw. */
-const PLACING_MS = 10_000;
-
 /**
  * The question and the box, in the panel's scrolling part: the question at
  * its top, under the tab row, when the two fit; else the whole box. It is
@@ -232,20 +227,7 @@ function usePlaceAnswer(
       else if (b.bottom > bottom) by = b.bottom - bottom;
       if (Math.abs(by) >= 1) scroller.scrollTop += by;
     };
-    put();
-    const seen = new ResizeObserver(put);
-    seen.observe(scroller);
-    for (const part of scroller.children) seen.observe(part);
-    seen.observe(box);
-    const stop = () => {
-      seen.disconnect();
-      clearTimeout(timer);
-      for (const kind of HANDS_ON) window.removeEventListener(kind, stop, true);
-    };
-    const timer = setTimeout(stop, PLACING_MS);
-    for (const kind of HANDS_ON)
-      window.addEventListener(kind, stop, { capture: true, passive: true });
-    return stop;
+    return keepPlacing(scroller, put, { also: [box] });
   }, [composer, n, questionId]);
 }
 

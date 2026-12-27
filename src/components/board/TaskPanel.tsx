@@ -34,7 +34,7 @@ import { concerns, REMOTE_CHANGE, type RemoteChange } from "@/lib/board-live";
 import type { Counted, PanelProject, Saved } from "./panel/shared";
 import { HeadRun } from "./panel/HeadRun";
 import { type PanelTab, PanelTabs } from "./panel/PanelTabs";
-import { bringTabs } from "./panel/tab-row";
+import { useBringTabs } from "./panel/tab-row";
 import { type LinkWay, LINK_LISTS, type PanelLinks, Links } from "./panel/Links";
 import { AgentRunBlock } from "./panel/AgentRun";
 import { ActivityFeed } from "./panel/ActivityFeed";
@@ -218,6 +218,7 @@ export function TaskPanel({
   /* The names the fields and the tabs point at. One stem for the panel, so an
      id never has to be made inside a loop. */
   const ids = useId();
+  const bringTabs = useBringTabs(ids, taskId);
   const [menuOpen, setMenuOpen] = useState(false);
   /* Which list is taking a key, and on which task. A task with no links draws
      nothing here at all, so the way in is the menu — the panel stays as quiet
@@ -1079,7 +1080,7 @@ export function TaskPanel({
               setTab("agent");
               /* The tabs' content sits under the fields, a scroll away,
                  and the press is a way there. */
-              requestAnimationFrame(() => bringTabs(ids, true));
+              bringTabs(true);
             }}
           />
         )}
@@ -1205,6 +1206,7 @@ export function TaskPanel({
               ids={ids}
               shown={shownTab}
               onPick={setTab}
+              bringTabs={bringTabs}
               tabs={[
                 { id: "comments", label: "Comments", count: detail?.comments.length },
                 { id: "activity", label: "Activity" },

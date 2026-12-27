@@ -1,7 +1,7 @@
 "use client";
 
 import styles from "../panel.module.css";
-import { bringTabs } from "./tab-row";
+import type { BringTabs } from "./tab-row";
 
 export type PanelTab = "comments" | "activity" | "agent";
 
@@ -27,12 +27,14 @@ export function PanelTabs({
   tabs,
   shown,
   onPick,
+  bringTabs,
   agentDot,
 }: {
   ids: string;
   tabs: { id: PanelTab; label: string; count?: number }[];
   shown: PanelTab;
   onPick: (tab: PanelTab) => void;
+  bringTabs: BringTabs;
   agentDot: React.ReactNode;
 }) {
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -49,8 +51,7 @@ export function PanelTabs({
     /* A click focuses no button in Safari, and a focus in the comment box
        would open a phone's keyboard. */
     document.getElementById(`${ids}-tab-${tab}`)?.focus({ preventScroll: true });
-    /* After the tab's content is drawn, so the scroll ends where it ends. */
-    requestAnimationFrame(() => bringTabs(ids));
+    bringTabs();
   }
 
   return (
