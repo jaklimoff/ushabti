@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.87.0 — 2026-12-27
+
 - An import from Trello or GitHub now puts its new columns before your done ones, in the file's order, so the work no longer arrives to the right of Done. Which columns are done comes from the project's Done when; with none, new columns go to the end as before. A name now meets an option without case, spaces and hyphens, so a list called To Do lands in Todo; an option of exactly that name still wins, and "Release 1-1" stays apart from "Release 11".
 - A board on a phone now opens on the first column you have not folded, so a new board opens on Backlog rather than on an empty Later. On a phone, Archived, Changelog and Settings are in the menu under your picture, under the project's name, and Find a task takes the room they left in the top bar, so it reads whole beside "1 for you". Where there is no hover, the search draws no key hints: no `/`, no `esc` and no move, open and close keys in the palette's foot.
 - Comments, Activity and Agent stay on screen in an open task, however long its description is. Until you scroll down to them, the tabs wait at the bottom edge of the panel, and a press on one there scrolls to its content. A short task looks as before.
