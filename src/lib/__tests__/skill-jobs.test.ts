@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
  * With no --goal the watcher gives each wake the job its event asks for: an
  * assigned task is done, a mention is answered, only a created task is
  * refined. A claim puts the same words on the run as in the prompt. An answer
- * puts none: the run keeps the goal of the work that asked.
+ * puts none: the run keeps the goal of the work that asked, and with --goal
+ * the prompt names that goal too.
  */
 const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
 
@@ -85,8 +86,11 @@ afterEach(() => {
 
 type Write = { method: string; body: unknown };
 
+/** The goal of the run that asked, which another watcher claimed. */
+const ASKED = "answer the people who mention you";
+
 /** A board that wakes the watcher once for `event`, and keeps each run write. */
-async function fakeBoard(event: Event, writes: Write[]) {
+async function fakeBoard(event: Event, writes: Write[], asked = ASKED) {
   server = createServer((req: IncomingMessage, res: ServerResponse) => {
     let raw = "";
     req.on("data", (chunk) => (raw += chunk));
@@ -108,7 +112,8 @@ async function fakeBoard(event: Event, writes: Write[]) {
       else if (url === "/api/projects/p1/agent-rules") body = { rules: null };
       else if (url === "/api/tasks/t1") body = { task: WAITING_TASK };
       else if (url === "/api/tasks/t1/run") body = { run: { id: "r1" }, rules: null };
-      else if (url === "/api/runs/r1") body = { run: { id: "r1", status: "done", endedAt: "x" } };
+      else if (url === "/api/runs/r1")
+        body = { run: { id: "r1", goal: asked, status: "done", endedAt: "x" } };
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(body));
     });
@@ -181,7 +186,7 @@ describe("the job of a wake with no --goal", () => {
 });
 
 describe("a --goal that is given", () => {
-  for (const event of Object.keys(JOBS) as Event[]) {
+  for (const event of ["assigned", "mention", "created"] as const) {
     it(`${event}: wins in the prompt, and on the run a claim opens`, async () => {
       const writes: Write[] = [];
       const url = await fakeBoard(event, writes);
@@ -189,10 +194,37 @@ describe("a --goal that is given", () => {
       expect(result.code).toBe(0);
       expect(result.out).toContain("Your job: write the release notes. Read ");
       for (const job of Object.values(JOBS)) expect(result.out).not.toContain(job);
-      expect(goalsOf(writes)).toEqual(event === "reply" ? [] : ["write the release notes"]);
-      if (event === "reply") expect(writes[0]).toEqual(WAKE);
+      expect(goalsOf(writes)).toEqual(["write the release notes"]);
     }, 20_000);
   }
+
+  const answerWith = async (goal: string, asked: string) => {
+    const writes: Write[] = [];
+    const url = await fakeBoard("reply", writes, asked);
+    const result = await watch(url, ["--on", "mention", "--goal", goal]);
+    expect(result.code).toBe(0);
+    expect(writes[0]).toEqual(WAKE);
+    expect(goalsOf(writes)).toEqual([]);
+    return result.out;
+  };
+
+  it("reply: the goal of the run that asked wins in the prompt, and nothing is put on the run", async () => {
+    const out = await answerWith("write the release notes", ASKED);
+    expect(out).toContain(`Your job: ${ASKED}. Read `);
+    expect(out).not.toContain("write the release notes");
+  }, 20_000);
+
+  it("reply: a goal over 200 characters reaches its own watcher in full", async () => {
+    const goal = ` ${"write the notes of the release ".repeat(10)}to the end `;
+    // As the claim cuts it and the server trims it.
+    const out = await answerWith(goal, `${goal.slice(0, 197)}…`.trim());
+    expect(out).toContain(`Your job: ${goal}. Read `);
+  }, 20_000);
+
+  it("reply: a run that asked with no goal gives the default job", async () => {
+    const out = await answerWith("write the release notes", "");
+    expect(out).toContain(`Your job: ${JOBS.reply}. Read `);
+  }, 20_000);
 });
 
 describe("the jobs", () => {

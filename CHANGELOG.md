@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- An answer goes on with the work that asked the question, whichever watcher of the agent hears it. `board.mjs watch` with `--goal` now gives a reply the goal of the run that asked, not its own `--goal`, and a run claimed again after a restart keeps that goal. With `--state`, an answer also survives a second stop before its new run is claimed; it used to be lost with no word. Run `node board.mjs update` to get it.
+
 ## 0.87.0 — 2026-12-27
 
 - An import from Trello or GitHub now puts its new columns before your done ones, in the file's order, so the work no longer arrives to the right of Done. Which columns are done comes from the project's Done when; with none, new columns go to the end as before. A name now meets an option without case, spaces and hyphens, so a list called To Do lands in Todo; an option of exactly that name still wins, and "Release 1-1" stays apart from "Release 11".

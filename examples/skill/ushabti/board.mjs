@@ -2405,9 +2405,17 @@ commands.watch = async function watch() {
   for (const t of triggers) {
     if (!TRIGGERS.includes(t)) fail(`--on takes ${TRIGGERS.join(", ")}. "${t}" is not one.`);
   }
-  /** The job of one wake: --goal for every event, or the event's own. */
+  /** The job of one wake: --goal for every event but a reply, or the event's own. */
   const jobFor = (event) => String(flags.goal ?? JOBS[event]);
   const runGoal = (job) => (job.length > 200 ? `${job.slice(0, 197)}…` : job);
+  /* An answer goes on with the job of the run that asked: another watcher of
+     this agent, with another --goal, may have asked. The run holds its goal
+     cut, so this watcher's own is given in full. */
+  const replyJob = (asked) => {
+    if (flags.goal === undefined || !asked) return JOBS.reply;
+    const own = String(flags.goal);
+    return asked === runGoal(own).trim() ? own : asked;
+  };
   const jobs = Math.max(1, Math.floor(numberFlag("jobs", 1)));
   const timeout = Math.max(1, numberFlag("timeout", 30)) * 60_000;
   const once = flags.once === "true";
@@ -2610,7 +2618,9 @@ commands.watch = async function watch() {
         event = null;
       }
       if (!event && !(running && kept.length)) continue;
-      if (event === "reply" && typeof w.runId !== "string") continue;
+      // A reply that waits to be claimed anew has no run, only the one that was cut.
+      const anew = event === "reply" && typeof w.runId !== "string";
+      if (anew && typeof w.cutRun !== "string") continue;
       savedJobs.push({
         taskId: w.taskId,
         key: typeof w.key === "string" ? w.key : w.taskId,
@@ -2619,7 +2629,7 @@ commands.watch = async function watch() {
         runId: typeof w.runId === "string" ? w.runId : undefined,
         running,
         kept,
-        reclaim: Boolean(w.reclaim),
+        reclaim: anew || Boolean(w.reclaim),
         cutRun: typeof w.cutRun === "string" ? w.cutRun : undefined,
         cutAt: stamp(w.cutAt),
       });
@@ -2635,6 +2645,9 @@ commands.watch = async function watch() {
   const parked = new Map();
   /* What a stop cut short, kept for the file once it left `active`. */
   const cut = new Map();
+  /* The job from the file whose run a start is reading: in no other list yet,
+     so a save meanwhile would forget it. */
+  let settling = null;
   let stopping = false;
   let finishedOne = false;
 
@@ -2805,9 +2818,12 @@ commands.watch = async function watch() {
         ...(job.cutRun ? { cutRun: job.cutRun, cutAt: job.cutAt ?? null } : {}),
       });
     };
+    if (settling) add(settling, true);
     for (const job of parked.values()) add(job, true);
     for (const job of [...active.values(), ...cut.values()]) add(job, Boolean(job.opened));
     for (const job of queue) add(job, false);
+    // A stop while a start still reads the first of them keeps the rest.
+    for (const job of savedJobs) add(job, job.running);
     return [...entries.values()];
   }
 
@@ -2890,8 +2906,11 @@ commands.watch = async function watch() {
     });
   };
 
-  /** @returns {Promise<Claimed>} */
-  const claim = (taskId, key, event) =>
+  /**
+   * `reply` is the job of an answer that claims anew, when it is one.
+   * @returns {Promise<Claimed>}
+   */
+  const claim = (taskId, key, goal, reply = null) =>
     opened(
       (async () => {
         const claimed = await persist(
@@ -2899,7 +2918,7 @@ commands.watch = async function watch() {
           "claim it",
           () =>
             request("POST", `/api/tasks/${taskId}/run`, {
-              goal: runGoal(jobFor(event)),
+              goal: runGoal(goal),
               step: "Starting",
             }),
           // A claim whose answer was lost and that landed: the open run is this agent's.
@@ -2912,6 +2931,8 @@ commands.watch = async function watch() {
           },
         );
         if (stopping) {
+          // The next start must not read this run as somebody else's.
+          if (reply) Object.assign(reply, { cutRun: claimed.run.id, cutAt: claimed.run.startedAt });
           await letGo(claimed.run.id);
           throw new Error("the watcher is stopping");
         }
@@ -2921,10 +2942,12 @@ commands.watch = async function watch() {
 
   /* Wakes a waiting run for its answer. It sends no goal: the run keeps the
      one it was claimed with, which says whose question was answered. */
+  /** @returns {Promise<string>} the goal of that run */
   const reopen = (runId, key) =>
     opened(
       (async () => {
-        await persist(key, "say it reads the answer", () =>
+        /** @type {Reported} */
+        const answer = await persist(key, "say it reads the answer", () =>
           request("PATCH", `/api/runs/${runId}`, {
             status: "running",
             step: "Reading the answer",
@@ -2934,8 +2957,20 @@ commands.watch = async function watch() {
           await letGo(runId);
           throw new Error("the watcher is stopping");
         }
+        return (answer?.run?.goal ?? "").trim();
       })(),
     );
+
+  /* The goal of the run that was cut short, which the server keeps after it
+     closed. Sent once a try, so that each retry is said, as a claim's is. */
+  /** @returns {Promise<string>} */
+  const cutGoal = async (job) => {
+    /** @type {RunAnswer} */
+    const { run } = await persist(job.key, "read the goal of the run that was cut short", () =>
+      requestOnce("GET", `/api/runs/${job.cutRun}`),
+    );
+    return (run.goal ?? "").trim();
+  };
 
   async function work(job) {
     if (job.vet) {
@@ -2944,16 +2979,24 @@ commands.watch = async function watch() {
     }
     if (stopping) return;
     let runId;
+    let goal = jobFor(job.event);
     try {
-      // A reply that was cut short claims anew: its waiting run is over.
       if (job.event === "reply" && !job.reclaim) {
         runId = job.runId;
-        await reopen(runId, job.key);
+        goal = replyJob(await reopen(runId, job.key));
+      } else if (job.event === "reply") {
+        // A reply that was cut short claims anew: its waiting run is over.
+        const asked = await cutGoal(job);
+        if (stopping) return;
+        const { run, rules } = await claim(job.taskId, job.key, asked || JOBS.reply, job);
+        runId = run.id;
+        job.rules = rules;
+        goal = replyJob(asked);
       } else if (job.runId) {
         // The view's pass claimed it already, at the moment it read the view.
         runId = job.runId;
       } else {
-        const { run, rules } = await claim(job.taskId, job.key, job.event);
+        const { run, rules } = await claim(job.taskId, job.key, goal);
         runId = run.id;
         job.rules = rules;
       }
@@ -2969,7 +3012,7 @@ commands.watch = async function watch() {
     job.opened = true;
     finishedOne = true;
 
-    const prompt = promptFor(job.event, job.key, jobFor(job.event), job.place, job.rules);
+    const prompt = promptFor(job.event, job.key, goal, job.place, job.rules);
     const command = fillCommand(template, {
       key: job.key,
       id: job.taskId,
@@ -3367,7 +3410,7 @@ commands.watch = async function watch() {
       /** @type {Claimed} */
       let claimed;
       try {
-        claimed = await claim(id, row.key, "assigned");
+        claimed = await claim(id, row.key, jobFor("assigned"));
       } catch (err) {
         say(`${row.key}: left alone (${err.message})`);
         refused.set(id, { at: Date.now(), conflict: err.status === 409, sawRun: false });
@@ -3509,6 +3552,7 @@ commands.watch = async function watch() {
      that read closes a run that is past its lease. */
   async function settle(job) {
     const letItGo = (why) => {
+      settling = null;
       parked.delete(job.taskId);
       say(`${job.key}: ${why}, so I let it go`);
       saveState();
@@ -3529,6 +3573,7 @@ commands.watch = async function watch() {
       return park(job);
     }
     if (!run.endedAt && !WAITING.has(run.status)) return park(job);
+    settling = null;
     parked.delete(job.taskId);
     if (run.endedAt && run.status === "lost" && job.event) {
       say(`${job.key}: my run from before was cut short, so I take it up again`);
@@ -3556,6 +3601,7 @@ commands.watch = async function watch() {
   }
 
   function park(job) {
+    settling = null;
     if (!parked.has(job.taskId)) {
       parked.set(job.taskId, job);
       say(`${job.key}: my run from before is still open, so I leave it alone and look again`);
@@ -3565,8 +3611,9 @@ commands.watch = async function watch() {
 
   /* Before new work, in their old order: what the file kept. */
   async function resume() {
-    for (const s of savedJobs) {
+    while (savedJobs.length) {
       if (stopping) return;
+      const s = savedJobs.shift();
       const job = {
         taskId: s.taskId,
         key: s.key,
@@ -3579,7 +3626,8 @@ commands.watch = async function watch() {
         cutAt: s.cutAt,
       };
       if (s.running) {
-        await settle({ ...job, runId: s.runId, started: true });
+        settling = { ...job, runId: s.runId, started: true };
+        await settle(settling);
         continue;
       }
       say(`${s.key}: ${s.event}, from before the restart`);

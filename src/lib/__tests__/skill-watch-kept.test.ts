@@ -28,6 +28,7 @@ type Run = {
   id: string;
   taskId: string;
   agentId: string;
+  goal: string;
   status: string;
   control: string | null;
   startedAt: string;
@@ -58,13 +59,15 @@ type World = {
   view: string[];
   /** How long each session works, in ms. */
   sleep: number;
-  sessions: { taskId: string; event: string; run: string }[];
+  sessions: { taskId: string; event: string; run: string; prompt: string }[];
   claims: string[];
   /** Each PATCH of a run, as `<run id> <what it said>`. */
   patches: string[];
   /** A report the first session sends once `gate` opens. */
   report?: Record<string, unknown>;
   gate?: boolean;
+  /** Runs before each answer: a status it gives is a refusal, a promise holds the answer. */
+  before?: (call: string) => number | undefined | Promise<undefined>;
 };
 
 const made = new Set<string>();
@@ -92,7 +95,7 @@ function sessionScript() {
     file,
     `const url = process.env.USHABTI_URL;
 const q = "task=" + process.argv[2] + "&event=" + process.argv[3] + "&run=" + process.env.USHABTI_RUN;
-const plan = await (await fetch(url + "/test/session?" + q, { method: "POST" })).json();
+const plan = await (await fetch(url + "/test/session?" + q, { method: "POST", body: process.env.USHABTI_PROMPT })).json();
 if (plan.report) {
   // Waits for the test to open the gate, then reports as the session's own step would.
   while (!(await (await fetch(url + "/test/gate")).json()).open)
@@ -182,9 +185,11 @@ async function fakeBoard(w: World) {
   const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (chunk) => (raw += chunk));
-    req.on("end", () => {
+    req.on("end", async () => {
       const url = req.url ?? "";
       const method = req.method ?? "GET";
+      const refusal = await w.before?.(`${method} ${url}`);
+      if (refusal) return json(res, refusal, { error: "Not now." });
       const [where, query = ""] = url.split("?");
       if (where.endsWith("/stream")) {
         res.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -246,6 +251,7 @@ async function fakeBoard(w: World) {
           id: `r${w.claims.length}`,
           taskId: id,
           agentId: AGENT.id,
+          goal: JSON.parse(raw).goal ?? "",
           status: "running",
           control: null,
           startedAt: now(),
@@ -299,6 +305,7 @@ async function fakeBoard(w: World) {
           taskId: q.get("task") ?? "",
           event: q.get("event") ?? "",
           run: q.get("run") ?? "",
+          prompt: raw,
         });
         const report = w.sessions.length === 1 ? w.report : undefined;
         return json(res, 200, { sleep: w.sleep, report });
@@ -628,6 +635,7 @@ describe("board.mjs watch names what nobody works on", () => {
       id: "x1",
       taskId: "t2",
       agentId: "u-bot",
+      goal: "",
       status: "running",
       control: null,
       startedAt: now(),
@@ -671,5 +679,270 @@ describe("board.mjs watch names what nobody works on", () => {
     expect(log.out).toContain(
       "not finished: T-1, T-2. With --state <file> I take them up on the next start.",
     );
+  }, 20_000);
+});
+
+describe("board.mjs watch gives an answer the job of the run that asked", () => {
+  const ASKED = "answer the people who mention you";
+  const OWN = "build the task";
+  const DEFAULT = "go on with the task, using the answer";
+  const job = (goal: string) => `Your job: ${goal}. Read `;
+
+  /** The run that asked, and a person's answer to it. */
+  function asked(w: World, goal: string, over: Partial<Run> = {}) {
+    const at = new Date(Date.now() - 5_000).toISOString();
+    w.runs.push({
+      id: "r0",
+      taskId: "t1",
+      agentId: AGENT.id,
+      goal,
+      status: "waiting",
+      control: null,
+      startedAt: at,
+      updatedAt: at,
+      endedAt: null,
+      ...over,
+    });
+  }
+
+  /** A reply cut short, whose stop left it to be claimed anew, as 0.87.0 wrote it. */
+  function cutReply(goal: string, over: Partial<World> = {}) {
+    const w = world([{}], over);
+    asked(w, goal, { status: "lost", endedAt: now() });
+    const state = path.join(tempDir(), "watch.json");
+    const reply = {
+      taskId: "t1",
+      key: "T-1",
+      event: "reply",
+      place: null,
+      running: false,
+      runId: null,
+      kept: [],
+      reclaim: true,
+      cutRun: "r0",
+      cutAt: w.runs[0].startedAt,
+    };
+    const write = (work: unknown[]) =>
+      writeFileSync(
+        state,
+        JSON.stringify({ projectId: "p1", agentId: AGENT.id, cursor: now(), seen: [], work }),
+      );
+    write([reply]);
+    return { w, state, reply, write };
+  }
+  const args = (state: string, ...more: string[]) => ["--on", "mention", "--state", state, ...more];
+
+  it("two watchers with different goals: the one that hears the answer names the other's", async () => {
+    const w = world([{}], { report: { status: "waiting" }, gate: true });
+    mention(w, "t1");
+    const board = await fakeBoard(w);
+    const one = startWatch(board, ["--on", "mention", "--goal", ASKED, "--once"]);
+    await one.exited;
+    expect(w.runs).toMatchObject([{ id: "r1", goal: ASKED, status: "waiting" }]);
+
+    const two = startWatch(board, ["--on", "assigned", "--goal", OWN]);
+    await until(() => two.log.out.includes("listening on"), two.log);
+    const calls: string[] = [];
+    w.before = (call) => void calls.push(call);
+    mention(w, "t1", "The blue one.");
+    board.ring();
+    await until(() => w.sessions.length === 2, two.log);
+    expect(w.sessions[1]).toMatchObject({ event: "reply", run: "r1" });
+    expect(w.sessions[1].prompt).toContain(job(ASKED));
+    expect(w.sessions[1].prompt).not.toContain(OWN);
+    expect(w.runs).toMatchObject([{ id: "r1", goal: ASKED }]);
+    // The goal comes with the wake's own answer, and no read is added for it.
+    const wake = calls.indexOf("PATCH /api/runs/r1");
+    const session = calls.findIndex((call) => call.startsWith("POST /test/session"));
+    expect(wake).toBeGreaterThan(-1);
+    expect(calls.slice(wake + 1, session).filter((call) => call.includes("/runs/"))).toEqual([]);
+  }, 30_000);
+
+  for (const [name, more, prompt] of [
+    ["another --goal", ["--goal", OWN], ASKED],
+    ["no --goal", [], DEFAULT],
+  ] as const) {
+    it(`a reply cut short and taken up with ${name}: the new run has the goal of the cut one`, async () => {
+      const state = path.join(tempDir(), "watch.json");
+      const w = world([{}], { sleep: 30_000 });
+      asked(w, ASKED);
+      mention(w, "t1", "The blue one.");
+      const one = startWatch(await fakeBoard(w), args(state, ...more));
+      await until(() => w.sessions.length === 1 && workIn(state)[0]?.running === true, one.log);
+      expect(w.sessions[0]).toMatchObject({ event: "reply", run: "r0" });
+      expect(w.sessions[0].prompt).toContain(job(prompt));
+      one.child.kill("SIGTERM");
+      await one.exited;
+      expect(w.runs).toMatchObject([{ id: "r0", status: "lost" }]);
+
+      w.sleep = 200;
+      const two = startWatch(await fakeBoard(w), args(state, ...more));
+      await until(() => w.sessions.length === 2, two.log);
+      expect(w.runs[1]).toMatchObject({ id: "r1", goal: ASKED });
+      expect(w.sessions[1]).toMatchObject({ event: "reply", run: "r1" });
+      expect(w.sessions[1].prompt).toContain(job(prompt));
+    }, 40_000);
+  }
+
+  it("a cut run with no goal gives the default job, in the prompt and on the new run", async () => {
+    const { w, state } = cutReply("");
+    const { log } = startWatch(await fakeBoard(w), args(state, "--goal", OWN));
+    await until(() => w.sessions.length === 1, log);
+    expect(w.runs[1].goal).toBe(DEFAULT);
+    expect(w.sessions[0].prompt).toContain(job(DEFAULT));
+  }, 20_000);
+
+  it("a failed read of the cut run is tried again, and said, before the claim", async () => {
+    let reads = 0;
+    const { w, state } = cutReply(ASKED, {
+      before: (call) => (call === "GET /api/runs/r0" && ++reads <= 2 ? 503 : undefined),
+    });
+    const { log } = startWatch(await fakeBoard(w), args(state, "--goal", OWN));
+    await until(() => w.sessions.length === 1, log);
+    expect(reads).toBe(3);
+    expect(log.out.match(/could not read the goal of the run .*; trying again/g)).toHaveLength(2);
+    expect(w.runs[1].goal).toBe(ASKED);
+  }, 20_000);
+
+  for (const [name, status, tries] of [
+    ["refused", 403, 1],
+    ["that fails to the last try", 500, 6],
+  ] as const) {
+    it(`a read of the cut run ${name} claims nothing and lets the reply go`, async () => {
+      let reads = 0;
+      const { w, state } = cutReply(ASKED, {
+        before: (call) => (call === "GET /api/runs/r0" ? (reads++, status) : undefined),
+      });
+      const { log } = startWatch(await fakeBoard(w), args(state, "--goal", OWN), {
+        USHABTI_WATCH_RETRY_MS: "10",
+      });
+      await until(() => log.out.includes(`T-1: left alone (${status}: Not now.)`), log);
+      await until(() => workIn(state).length === 0, log);
+      await pause(500);
+      expect(reads).toBe(tries);
+      expect(w.claims).toEqual([]);
+      expect(w.sessions).toEqual([]);
+    }, 20_000);
+  }
+
+  for (const [name, call] of [
+    ["its claim", "POST /api/tasks/t1/run"],
+    ["the read of its goal", "GET /api/runs/r0"],
+  ] as const) {
+    it(`a second stop while ${name} is tried again keeps the reply for the next start`, async () => {
+      const { w, state } = cutReply(ASKED, { before: (c) => (c === call ? 503 : undefined) });
+      const one = startWatch(await fakeBoard(w), args(state, "--goal", OWN));
+      await until(() => one.log.out.includes("trying again"), one.log);
+      one.child.kill("SIGTERM");
+      await one.exited;
+      expect(w.sessions).toEqual([]);
+      expect(workIn(state)).toMatchObject([{ event: "reply", runId: null, cutRun: "r0" }]);
+
+      w.before = undefined;
+      const two = startWatch(await fakeBoard(w), args(state, "--goal", OWN));
+      await until(() => w.sessions.length === 1, two.log);
+      expect(w.sessions[0].prompt).toContain(job(ASKED));
+      expect(w.runs[1].goal).toBe(ASKED);
+      await until(() => workIn(state).length === 0, two.log);
+    }, 30_000);
+  }
+
+  it("a claim that lands as the watcher stops is let go, and the next start claims again", async () => {
+    let land = () => {};
+    let claiming = false;
+    const { w, state } = cutReply(ASKED, {
+      before: (call) => {
+        if (call !== "POST /api/tasks/t1/run") return undefined;
+        claiming = true;
+        return new Promise((done) => (land = () => done(undefined)));
+      },
+    });
+    const one = startWatch(await fakeBoard(w), args(state));
+    await until(() => claiming, one.log);
+    one.child.kill("SIGTERM");
+    await pause(300);
+    land();
+    await one.exited;
+    expect(w.runs[1]).toMatchObject({ id: "r1", status: "lost" });
+    expect(w.sessions).toEqual([]);
+
+    w.before = undefined;
+    const two = startWatch(await fakeBoard(w), args(state));
+    await until(() => w.sessions.length === 1, two.log);
+    expect(w.sessions[0]).toMatchObject({ event: "reply", run: "r2" });
+    expect(w.runs[2].goal).toBe(ASKED);
+  }, 30_000);
+
+  it("a stop while the start still reads another job keeps both in the file", async () => {
+    const { w, state, reply, write } = cutReply(ASKED);
+    w.tasks.push({ id: "t2", key: "T-2", comments: [] });
+    write([
+      { taskId: "t2", key: "T-2", event: "mention", running: true, runId: "r9", kept: [] },
+      reply,
+    ]);
+    let reading = false;
+    w.before = (call) => {
+      if (call !== "GET /api/tasks/t2") return undefined;
+      reading = true;
+      return new Promise(() => {});
+    };
+    const one = startWatch(await fakeBoard(w), args(state));
+    await until(() => reading, one.log);
+    one.child.kill("SIGTERM");
+    await one.exited;
+    expect(workIn(state)).toMatchObject([
+      { taskId: "t2", event: "mention", running: true, runId: "r9" },
+      { taskId: "t1", event: "reply", running: false, cutRun: "r0" },
+    ]);
+  }, 20_000);
+
+  for (const call of ["GET /api/tasks/t1", "GET /api/runs/r0"]) {
+    it(`a stop while the start waits for ${call} keeps the reply that was cut short`, async () => {
+      const { w, state, write } = cutReply(ASKED);
+      write([{ taskId: "t1", key: "T-1", event: "reply", running: true, runId: "r0", kept: [] }]);
+      let reading = false;
+      w.before = (c) => {
+        if (c !== call) return undefined;
+        reading = true;
+        return new Promise(() => {});
+      };
+      const one = startWatch(await fakeBoard(w), args(state, "--goal", OWN));
+      await until(() => reading, one.log);
+      one.child.kill("SIGTERM");
+      await one.exited;
+      expect(w.claims).toEqual([]);
+      expect(workIn(state)).toMatchObject([
+        { taskId: "t1", event: "reply", running: true, runId: "r0" },
+      ]);
+
+      w.before = undefined;
+      const two = startWatch(await fakeBoard(w), args(state, "--goal", OWN));
+      await until(() => w.sessions.length === 1, two.log);
+      await until(() => workIn(state).length === 0, two.log);
+      expect(w.claims).toEqual(["t1"]);
+      expect(w.runs[1].goal).toBe(ASKED);
+      expect(w.sessions[0].prompt).toContain(job(ASKED));
+    }, 30_000);
+  }
+
+  it("a reply whose cut run is gone is let go, and leaves the file", async () => {
+    const { w, state, write } = cutReply(ASKED);
+    write([{ taskId: "t1", key: "T-1", event: "reply", running: true, runId: "r9", kept: [] }]);
+    const { log } = startWatch(await fakeBoard(w), args(state));
+    await until(() => log.out.includes("T-1: its run is gone, so I let it go"), log);
+    await until(() => workIn(state).length === 0, log);
+    expect(w.claims).toEqual([]);
+  }, 20_000);
+
+  it("a cut run that is still open is said once, and stays in the file", async () => {
+    const { w, state, write } = cutReply(ASKED);
+    Object.assign(w.runs[0], { status: "running", endedAt: null });
+    write([{ taskId: "t1", key: "T-1", event: "reply", running: true, runId: "r0", kept: [] }]);
+    const { log } = startWatch(await fakeBoard(w), args(state), { USHABTI_WATCH_PASS_MS: "200" });
+    await until(() => log.out.includes("listening on"), log);
+    await pause(1_000);
+    expect(log.out.match(/my run from before is still open/g)).toHaveLength(1);
+    expect(workIn(state)).toMatchObject([{ taskId: "t1", running: true, runId: "r0" }]);
+    expect(w.claims).toEqual([]);
   }, 20_000);
 });

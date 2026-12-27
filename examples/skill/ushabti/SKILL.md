@@ -172,8 +172,11 @@ which of those it was.
   `assigned` asks you to do the task as its description and checklist ask,
   `mention` to do what the person who mentioned you asks, `created` to refine
   the task, and `reply` to go on with the task, using the answer. A `--goal`
-  the person gave replaces it for every event. On a `reply` the run on the board
-  keeps the goal it was claimed with. "Refining a task" below applies when the
+  the person gave replaces it for every event but `reply`. On a `reply` the
+  goal of the run that asked wins over the `--goal` of the watcher that woke
+  you, since another watcher of yours may have asked, and the run on the board
+  keeps it. A run keeps 200 characters of a goal, so a longer one reaches
+  another watcher's prompt cut short. "Refining a task" below applies when the
   job says refine.
 - **Read it first**: `node board.mjs task $USHABTI_TASK`. On a `reply`, the
   newest comments hold the answer.
