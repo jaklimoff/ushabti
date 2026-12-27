@@ -84,6 +84,20 @@ const row = () => scroller().querySelector<HTMLElement>(':scope > [role="tablist
 const tabPanel = () => scroller().querySelector<HTMLElement>('[role="tabpanel"]')!;
 const tab = (name: RegExp) => byTestId("task-panel").getByRole("tab", { name });
 
+/**
+ * Presses a tab where it stands. Not Playwright's `click()`: that scrolls its
+ * target into view first, which moves the panel under the stuck row, a step
+ * for each try. On a slow machine the row then no longer stands at the bottom
+ * when the press lands, and the panel rightly does not scroll.
+ */
+function press(name: RegExp) {
+  const el = tab(name).element() as HTMLElement;
+  const r = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  expect(el.contains(hit), "something covers the tab").toBe(true);
+  el.click();
+}
+
 function edges(el: Element) {
   const r = el.getBoundingClientRect();
   return { top: r.top, bottom: r.bottom };
@@ -190,7 +204,7 @@ describe("The tab row stays in reach", () => {
 
       const address = window.location.href;
       const steps = window.history.length;
-      await tab(/^Activity/).click();
+      press(/^Activity/);
       await expect.element(tab(/^Activity/)).toHaveAttribute("aria-selected", "true");
       await expect.element(tab(/^Activity/)).toHaveFocus();
       await wentToTabs();
@@ -199,7 +213,7 @@ describe("The tab row stays in reach", () => {
 
       // At the top, a press only changes the tab.
       const at = scroller().scrollTop;
-      await tab(/^Comments/).click();
+      press(/^Comments/);
       await expect.element(tab(/^Comments/)).toHaveAttribute("aria-selected", "true");
       await expect.element(tab(/^Comments/)).toHaveFocus();
       await settle();
@@ -211,7 +225,7 @@ describe("The tab row stays in reach", () => {
   test("a press on the tab already selected, at the bottom, goes to it too", async () => {
     await open(longTask());
     standsAtBottom();
-    await tab(/^Comments/).click();
+    press(/^Comments/);
     await wentToTabs();
     await expect.element(tab(/^Comments/)).toHaveFocus();
   });
@@ -230,7 +244,9 @@ describe("The tab row stays in reach", () => {
 
   test("the head strip of a running run brings the Agent tab's content into view from the bottom", async () => {
     await open(longTask({ run: true }));
-    await tab(/^Comments/).click();
+    press(/^Comments/);
+    // The scroll of this press ends first, or it would undo the next line.
+    await wentToTabs();
     scroller().scrollTo({ top: 0 });
     await settle();
     standsAtBottom();
