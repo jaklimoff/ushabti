@@ -873,6 +873,114 @@ describe("board.mjs watch gives an answer the job of the run that asked", () => 
     expect(w.runs[2].goal).toBe(ASKED);
   }, 30_000);
 
+  /** Stops a watcher while the PATCH that wakes r0 is held, then lets that PATCH through. */
+  async function stoppedInWake(w: World, state: string, land: "lands" | "is refused") {
+    asked(w, ASKED);
+    mention(w, "t1", "The blue one.");
+    let release = () => {};
+    let waking = false;
+    w.before = (call) => {
+      if (call !== "PATCH /api/runs/r0" || waking) return undefined;
+      waking = true;
+      const held = new Promise<void>((done) => (release = done));
+      return held.then(() => (land === "lands" ? undefined : 503)) as Promise<undefined>;
+    };
+    const one = startWatch(await fakeBoard(w), args(state, "--goal", OWN));
+    await until(() => waking, one.log);
+    one.child.kill("SIGTERM");
+    await pause(300);
+    release();
+    await one.exited;
+    w.before = undefined;
+    expect(w.sessions).toEqual([]);
+    expect(w.claims).toEqual([]);
+  }
+
+  it("a wake that lands as the watcher stops: the next start claims once, with the goal of the run that asked", async () => {
+    const w = world([{}]);
+    const state = path.join(tempDir(), "watch.json");
+    await stoppedInWake(w, state, "lands");
+    expect(w.runs).toMatchObject([{ id: "r0", status: "lost" }]);
+    expect(workIn(state)).toMatchObject([
+      { event: "reply", running: false, runId: null, reclaim: true, cutRun: "r0" },
+    ]);
+
+    const two = startWatch(await fakeBoard(w), args(state, "--goal", OWN));
+    await until(() => w.sessions.length > 0 && workIn(state).length === 0, two.log);
+    await pause(500);
+    expect(w.claims).toEqual(["t1"]);
+    expect(w.sessions).toHaveLength(1);
+    expect(w.sessions[0]).toMatchObject({ event: "reply", run: "r1" });
+    expect(w.sessions[0].prompt).toContain(job(ASKED));
+    expect(w.runs[1].goal).toBe(ASKED);
+  }, 30_000);
+
+  it("a wake that lands as the watcher stops, and somebody else's run since: the reply is let go", async () => {
+    const w = world([{}]);
+    const state = path.join(tempDir(), "watch.json");
+    await stoppedInWake(w, state, "lands");
+    asked(w, "their work", {
+      id: "r-other",
+      agentId: "u-other",
+      status: "done",
+      startedAt: now(),
+      endedAt: now(),
+    });
+
+    const two = startWatch(await fakeBoard(w), args(state));
+    await until(() => two.log.out.includes("T-1: somebody had a run on it after mine"), two.log);
+    await until(() => workIn(state).length === 0, two.log);
+    await pause(500);
+    expect(w.claims).toEqual([]);
+    expect(w.sessions).toEqual([]);
+  }, 30_000);
+
+  it("a wake that never landed as the watcher stops: the next start wakes the waiting run", async () => {
+    const w = world([{}]);
+    const state = path.join(tempDir(), "watch.json");
+    await stoppedInWake(w, state, "is refused");
+    expect(w.runs).toMatchObject([{ id: "r0", status: "waiting" }]);
+    expect(workIn(state)).toMatchObject([{ event: "reply", runId: "r0" }]);
+
+    const two = startWatch(await fakeBoard(w), args(state, "--goal", OWN));
+    await until(() => w.sessions.length === 1, two.log);
+    expect(w.sessions[0]).toMatchObject({ event: "reply", run: "r0" });
+    expect(w.sessions[0].prompt).toContain(job(ASKED));
+    expect(w.claims).toEqual([]);
+  }, 30_000);
+
+  it("a woken run that the stop could not close is woken again, and no new one is claimed", async () => {
+    const { w, state } = cutReply(ASKED);
+    Object.assign(w.runs[0], { status: "running", endedAt: null });
+    const { log } = startWatch(await fakeBoard(w), args(state));
+    await until(() => w.sessions.length === 1, log);
+    expect(w.sessions[0]).toMatchObject({ event: "reply", run: "r0" });
+    expect(w.claims).toEqual([]);
+  }, 20_000);
+
+  it("a run that a person took over before the stop closed it is left alone", async () => {
+    const { w, state } = cutReply(ASKED);
+    w.runs[0].status = "taken_over";
+    const { log } = startWatch(await fakeBoard(w), args(state));
+    await until(() => log.out.includes("T-1: left alone (its run ended as taken_over)"), log);
+    await until(() => workIn(state).length === 0, log);
+    expect(w.claims).toEqual([]);
+    expect(w.sessions).toEqual([]);
+  }, 20_000);
+
+  it("a wake refused with no stop leaves the task alone", async () => {
+    const w = world([{}]);
+    asked(w, ASKED);
+    w.before = (call) => (call === "PATCH /api/runs/r0" ? 409 : undefined);
+    mention(w, "t1", "The blue one.");
+    const state = path.join(tempDir(), "watch.json");
+    const { log } = startWatch(await fakeBoard(w), args(state));
+    await until(() => log.out.includes("T-1: left alone (409"), log);
+    await until(() => workIn(state).length === 0, log);
+    expect(w.claims).toEqual([]);
+    expect(w.sessions).toEqual([]);
+  }, 20_000);
+
   it("a stop while the start still reads another job keeps both in the file", async () => {
     const { w, state, reply, write } = cutReply(ASKED);
     w.tasks.push({ id: "t2", key: "T-2", comments: [] });

@@ -2898,22 +2898,26 @@ commands.watch = async function watch() {
     return promise;
   };
 
+  /** A stop closes the run of this answer, so the next start claims anew for it. */
+  const cutShort = (job, run) =>
+    Object.assign(job, { runId: undefined, reclaim: true, cutRun: run.id, cutAt: run.startedAt });
+
   /** A run a watcher that is stopping got anyway: closed as lost at once. */
-  const letGo = async (runId) => {
+  const letGo = async (runId, job) => {
     const now = await tryRead(`/api/runs/${runId}`);
     if (now?.run?.status !== "running") return;
+    // Before the close, whose answer may never come: the next start reads how it went.
+    if (job.event === "reply") cutShort(job, now.run);
     await trySend("PATCH", `/api/runs/${runId}`, {
       status: "lost",
       log: "the watcher was stopped as it claimed the task",
     });
   };
 
-  /**
-   * `reply` is the job of an answer that claims anew, when it is one.
-   * @returns {Promise<Claimed>}
-   */
-  const claim = (taskId, key, goal, reply = null) =>
-    opened(
+  /** @returns {Promise<Claimed>} */
+  const claim = (job, goal) => {
+    const { taskId, key } = job;
+    return opened(
       (async () => {
         const claimed = await persist(
           key,
@@ -2934,44 +2938,52 @@ commands.watch = async function watch() {
         );
         if (stopping) {
           // The next start must not read this run as somebody else's.
-          if (reply) Object.assign(reply, { cutRun: claimed.run.id, cutAt: claimed.run.startedAt });
-          await letGo(claimed.run.id);
+          if (job.event === "reply") cutShort(job, claimed.run);
+          await letGo(claimed.run.id, job);
           throw new Error("the watcher is stopping");
         }
         return claimed;
       })(),
     );
+  };
 
   /* Wakes a waiting run for its answer. It sends no goal: the run keeps the
      one it was claimed with, which says whose question was answered. */
   /** @returns {Promise<string>} the goal of that run */
-  const reopen = (runId, key) =>
+  const reopen = (runId, job) =>
     opened(
       (async () => {
         /** @type {Reported} */
-        const answer = await persist(key, "say it reads the answer", () =>
-          request("PATCH", `/api/runs/${runId}`, {
-            status: "running",
-            step: "Reading the answer",
-          }),
+        const answer = await persist(
+          job.key,
+          "say it reads the answer",
+          () =>
+            request("PATCH", `/api/runs/${runId}`, {
+              status: "running",
+              step: "Reading the answer",
+            }),
+          // A wake whose answer was lost and that landed: the run is at work.
+          async () => {
+            const read = await request("GET", `/api/runs/${runId}`);
+            return read.run.status === "running" ? read : null;
+          },
         );
         if (stopping) {
-          await letGo(runId);
+          await letGo(runId, job);
           throw new Error("the watcher is stopping");
         }
         return (answer?.run?.goal ?? "").trim();
       })(),
     );
 
-  /* The goal of the run that was cut short, which the server keeps after it
+  /* The run that was cut short, which the server keeps with its goal after it
      closed. Sent once a try, so that each retry is said, as a claim's is. */
-  /** @returns {Promise<string>} */
-  const cutGoal = async (job) => {
+  const readCut = async (job) => {
     /** @type {RunAnswer} */
     const { run } = await persist(job.key, "read the goal of the run that was cut short", () =>
       requestOnce("GET", `/api/runs/${job.cutRun}`),
     );
-    return (run.goal ?? "").trim();
+    return run;
   };
 
   async function work(job) {
@@ -2985,20 +2997,30 @@ commands.watch = async function watch() {
     try {
       if (job.event === "reply" && !job.reclaim) {
         runId = job.runId;
-        goal = replyJob(await reopen(runId, job.key));
+        goal = replyJob(await reopen(runId, job));
       } else if (job.event === "reply") {
         // A reply that was cut short claims anew: its waiting run is over.
-        const asked = await cutGoal(job);
+        const before = await readCut(job);
         if (stopping) return;
-        const { run, rules } = await claim(job.taskId, job.key, asked || JOBS.reply, job);
-        runId = run.id;
-        job.rules = rules;
-        goal = replyJob(asked);
+        if (!before.endedAt) {
+          // The stop could not close it, so it is woken as a run that waits is.
+          runId = before.id;
+          goal = replyJob(await reopen(runId, job));
+        } else if (before.status !== "lost") {
+          // A person ended it before the stop did.
+          throw new Error(`its run ended as ${before.status}`);
+        } else {
+          const asked = (before.goal ?? "").trim();
+          const { run, rules } = await claim(job, asked || JOBS.reply);
+          runId = run.id;
+          job.rules = rules;
+          goal = replyJob(asked);
+        }
       } else if (job.runId) {
         // The view's pass claimed it already, at the moment it read the view.
         runId = job.runId;
       } else {
-        const { run, rules } = await claim(job.taskId, job.key, goal);
+        const { run, rules } = await claim(job, goal);
         runId = run.id;
         job.rules = rules;
       }
@@ -3009,7 +3031,7 @@ commands.watch = async function watch() {
       return;
     }
     // A watcher that is stopping starts nothing: its claims are closed as lost.
-    if (stopping) return void (await opened(letGo(runId)));
+    if (stopping) return void (await opened(letGo(runId, job)));
     job.runId = runId;
     job.opened = true;
     finishedOne = true;
@@ -3412,7 +3434,7 @@ commands.watch = async function watch() {
       /** @type {Claimed} */
       let claimed;
       try {
-        claimed = await claim(id, row.key, jobFor("assigned"));
+        claimed = await claim({ taskId: id, key: row.key, event: "assigned" }, jobFor("assigned"));
       } catch (err) {
         say(`${row.key}: left alone (${err.message})`);
         refused.set(id, { at: Date.now(), conflict: err.status === 409, sawRun: false });
@@ -4009,7 +4031,10 @@ commands.watch = async function watch() {
       // over or left waiting for an answer is not this watcher's to close.
       const now = await tryRead(`/api/runs/${job.runId}`);
       if (now?.run?.status !== "running") continue;
-      await trySend("PATCH", `/api/runs/${job.runId}`, {
+      // A wake that landed and never answered: no session started for it.
+      const { runId } = job;
+      if (job.event === "reply" && !job.opened) cutShort(job, now.run);
+      await trySend("PATCH", `/api/runs/${runId}`, {
         status: "lost",
         log: "the watcher was stopped",
       });
