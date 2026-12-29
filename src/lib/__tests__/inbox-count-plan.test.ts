@@ -10,8 +10,8 @@ const { rankSpread } = await import("@/lib/rank");
 const { PgDialect } = await import("drizzle-orm/pg-core");
 const { sql } = await import("drizzle-orm");
 type SQL = import("drizzle-orm").SQL;
-const { countSql, inboxCount } = await import("@/lib/inbox-read");
-const { join, person, project, task } = await import("@/test/route");
+const { askedSql, countSql, inboxCount, linesSql } = await import("@/lib/inbox-read");
+const { agent, api, board, join, ok, person, project, task } = await import("@/test/route");
 
 /** A long history before the cursor, enough that a walk of it would show. */
 const BEFORE = 3_000;
@@ -84,7 +84,7 @@ async function seeded() {
        from users where id = $1`,
     [val.id],
   )) as { rows: { seenAt: string }[] };
-  return { val, seenAt };
+  return { owner, val, p, seenAt };
 }
 
 describe("The Inbox count", { timeout: 60_000 }, () => {
@@ -105,5 +105,31 @@ describe("The Inbox count", { timeout: 60_000 }, () => {
     const touched = [...plan.matchAll(/actual rows=(\d+)/g)].map((m) => Number(m[1]));
     expect(touched.length).toBeGreaterThan(0);
     expect(Math.max(...touched)).toBeLessThanOrEqual(AFTER);
+  });
+
+  it("finds the waiting questions from the open runs, not from every pointer", async () => {
+    const { owner, val, p } = await seeded();
+    const props = ((await board(owner, p.id)) as { properties: { id: string; type: string }[] })
+      .properties;
+    const assignee = props.find((x) => x.type === "person")!;
+    const asked = await task(owner, p.id, "Asked");
+    await ok(api(owner).put(`/api/tasks/${asked.id}/values/${assignee.id}`, { value: val.id }));
+    const bot = await agent(owner, p.id, "Asker");
+    const { run } = await ok<{ run: { id: string } }>(
+      bot.api.post(`/api/tasks/${asked.id}/run`, { goal: "Work" }),
+    );
+    await ok(bot.api.patch(`/api/runs/${run.id}`, { status: "waiting", step: "Which?" }));
+    await pool.query("analyze activity");
+    await pool.query("analyze activity_concerns");
+    await pool.query("analyze agent_runs");
+
+    const dialect = new PgDialect();
+    for (const query of [askedSql(val.id), linesSql(val.id, [asked.id], sql`true`)]) {
+      const plan = await planOf(dialect.sqlToQuery(query));
+      const touched = [...plan.matchAll(/actual rows=(\d+)/g)].map((m) => Number(m[1]));
+      expect(touched.length).toBeGreaterThan(0);
+      // The history holds thousands of pointers; one task's few lines are read.
+      expect(Math.max(...touched), plan).toBeLessThanOrEqual(10);
+    }
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  belowGroup,
   cursorAfter,
   excerptOf,
   isNew,
@@ -9,6 +10,7 @@ import {
   unbold,
   shortAgo,
   waitedFor,
+  waitingFirst,
   whyOf,
 } from "@/lib/inbox";
 import type { InboxRow } from "@/lib/inbox";
@@ -93,6 +95,17 @@ describe("rows", () => {
     const held = [row("a", "2026-12-03T09:00:00.000Z"), row("b", "2026-12-03T08:00:00.000Z")];
     const fresh = [row("b", "2026-12-03T11:00:00.000Z"), row("c", "2026-12-03T10:00:00.000Z")];
     expect(joinRows(fresh, held).map((r) => r.taskId)).toEqual(["b", "c", "a"]);
+  });
+
+  it("that wait stand apart, the longest wait first, and not in the list", () => {
+    const rows = [
+      { ...row("a", "2026-12-03T11:00:00.000Z"), waitingSince: null },
+      { ...row("b", "2026-12-03T10:00:00.000Z"), waitingSince: "2026-12-03T10:00:00.000Z" },
+      { ...row("c", "2026-12-03T09:30:00.000Z"), waitingSince: "2026-12-03T08:00:00.000Z" },
+    ];
+    const waiting = waitingFirst(rows);
+    expect(waiting.map((r) => r.taskId)).toEqual(["c", "b"]);
+    expect(belowGroup(rows, waiting).map((r) => r.taskId)).toEqual(["a"]);
   });
 
   it("say why a comment reaches the reader", () => {

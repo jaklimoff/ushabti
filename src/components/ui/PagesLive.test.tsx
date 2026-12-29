@@ -50,6 +50,7 @@ function group(count: number): ListGroup {
 }
 
 const firstPage: InboxPage = {
+  waiting: [],
   rows: [],
   seenAt: null,
   earlier: false,

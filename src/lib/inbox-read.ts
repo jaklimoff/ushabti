@@ -9,10 +9,12 @@ import { EVERYTHING, readInboxChoice, type InboxChoice, type InboxProject } from
 import {
   INBOX_PAGE,
   rowOf,
+  waitingFirst,
   type InboxActor,
   type InboxCount,
   type InboxLine,
   type InboxPage,
+  type InboxRow,
   type InboxTask,
 } from "./inbox";
 
@@ -175,7 +177,45 @@ export function readBefore(at: string | null, taskId: string | null): InboxBefor
   return { at: new Date(at).toISOString(), taskId };
 }
 
-/** One page of the Inbox, newest first. */
+/** A task of the Inbox with its newest line's moment and how many lines it folds. */
+type Folded = { taskId: string; last: string; n: number | string };
+
+/**
+ * The tasks of the reader that may hold a waiting question. It starts from
+ * the open waiting runs of their projects, which are few, and never from
+ * their pointers, which only grow: the `offset 0` keeps the planner to that.
+ * Whether the question still waits is `rowOf`'s to say.
+ */
+export function askedSql(userId: string): SQL {
+  return sql`
+    select r.task_id as "taskId", ${iso(sql`l.last`)} as last, l.n
+      from project_members m
+      join agent_runs r
+        on r.project_id = m.project_id and r.ended_at is null and r.status = 'waiting'
+      join tasks t on t.id = r.task_id and t.deleted_at is null
+      cross join lateral (
+        select max(x.created_at) as last, count(*)::int as n, bool_or(x.reason = 'ask') as asked
+          from (
+            select a.created_at,
+                   (select c.reason from activity_concerns c
+                     where c.activity_id = a.id and c.user_id = ${userId}) as reason
+              from activity a
+             where a.task_id = r.task_id
+            offset 0) x
+         where x.reason is not null) l
+     where m.user_id = ${userId} and l.asked`;
+}
+
+/**
+ * The group on top: every question that waits on the reader. It takes no
+ * choice, because a question somebody hid would hold an agent with nobody told.
+ */
+async function readWaiting(reader: { id: string; name: string }): Promise<InboxRow[]> {
+  const asked = (await db.execute(askedSql(reader.id))).rows as Folded[];
+  return waitingFirst(await rowsOf(reader, asked, sql`true`));
+}
+
+/** One page of the Inbox, newest first, with the questions that wait beside it. */
 export async function readInbox(
   reader: { id: string; name: string },
   before: InboxBefore | null = null,
@@ -184,25 +224,31 @@ export async function readInbox(
   const after = before
     ? sql`having (max(a.created_at), a.task_id) < (${before.at}::timestamptz, ${before.taskId}::uuid)`
     : sql``;
-  const [{ choice, projects }, seenAt] = await Promise.all([inboxChoiceOf(me), inboxSeenAt(me)]);
-  const pass = passes(choice);
-  const [grouped] = await Promise.all([
-    db.execute(sql`
-      select a.task_id as "taskId", ${iso(sql`max(a.created_at)`)} as last, count(*)::int as n
-      ${mine(me)} and ${pass}
-      group by a.task_id
-      ${after}
-      order by max(a.created_at) desc, a.task_id desc
-      limit ${INBOX_PAGE + 1}`),
+  const [{ choice, projects }, seenAt, waiting] = await Promise.all([
+    inboxChoiceOf(me),
+    inboxSeenAt(me),
+    readWaiting(reader),
   ]);
-  const found = grouped.rows as { taskId: string; last: string; n: number | string }[];
+  const pass = passes(choice);
+  const above = waiting.length
+    ? sql`and a.task_id not in (${list(waiting.map((r) => r.taskId))})`
+    : sql``;
+  const grouped = await db.execute(sql`
+    select a.task_id as "taskId", ${iso(sql`max(a.created_at)`)} as last, count(*)::int as n
+    ${mine(me)} and ${pass} ${above}
+    group by a.task_id
+    ${after}
+    order by max(a.created_at) desc, a.task_id desc
+    limit ${INBOX_PAGE + 1}`);
+  const found = grouped.rows as Folded[];
   const earlier = found.length > INBOX_PAGE;
-  const page = found.slice(0, INBOX_PAGE);
-  if (page.length === 0) return { rows: [], seenAt, earlier: false, choice, projects };
-  const ids = page.map((r) => r.taskId);
+  const rows = await rowsOf(reader, found.slice(0, INBOX_PAGE), pass);
+  return { waiting, rows, seenAt, earlier, choice, projects };
+}
 
-  const [lineRows, taskRows] = await Promise.all([
-    db.execute(sql`
+/** The lines of some of a reader's tasks. */
+export function linesSql(userId: string, ids: readonly string[], pass: SQL): SQL {
+  return sql`
       with lines as (
         select a.id, a.task_id, a.project_id, a.actor_id, a.kind, a.data, a.created_at, c.reason,
           row_number() over (partition by a.task_id order by a.created_at desc, a.id desc) as rn,
@@ -211,7 +257,7 @@ export async function readInbox(
           ) as arn
         from activity_concerns c
         join activity a on a.id = c.activity_id
-        where c.user_id = ${me} and a.task_id in (${list(ids)}) and ${pass}
+        where c.user_id = ${userId} and a.task_id in (${list(ids)}) and ${pass}
       )
       select a.id, a.task_id as "taskId", a.kind, a.data, a.reason, ${iso(sql`a.created_at`)} as at,
         u.id as "actorId", u.name as "actorName", u.color as "actorColor",
@@ -228,7 +274,21 @@ export async function readInbox(
         (select name from properties where id = ${idIn("propertyId")}) as property
       from lines a
       left join users u on u.id = a.actor_id
-      where a.rn = 1 or (a.reason = 'ask' and a.arn = 1)`),
+      where a.rn = 1 or (a.reason = 'ask' and a.arn = 1)`;
+}
+
+/** The rows of these tasks, in their order, folded from the lines that pass. */
+async function rowsOf(
+  reader: { id: string; name: string },
+  page: readonly Folded[],
+  pass: SQL,
+): Promise<InboxRow[]> {
+  if (page.length === 0) return [];
+  const me = reader.id;
+  const ids = page.map((r) => r.taskId);
+
+  const [lineRows, taskRows] = await Promise.all([
+    db.execute(linesSql(me, ids, pass)),
     db.execute(sql`
       select t.id, t.number, t.title, t.description, t.archived_at is not null as archived,
         p.id as "projectId", p.key, p.name, p.color, p.time_zone as "timeZone",
@@ -314,7 +374,7 @@ export async function readInbox(
     if (line.reason === "ask") asks.set(row.taskId, line);
   }
 
-  const rows = page.flatMap((g) => {
+  return page.flatMap((g) => {
     const task = tasks.get(g.taskId);
     const line = newest.get(g.taskId);
     if (!task || !line) return [];
@@ -336,7 +396,6 @@ export async function readInbox(
     };
     return [rowOf(whole, reader)];
   });
-  return { rows, seenAt, earlier, choice, projects };
 }
 
 /**

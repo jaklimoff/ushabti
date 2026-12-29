@@ -227,12 +227,17 @@ the full rule before you touch those files.
 - **The Inbox is a read of the feed through the pointers.** `readInbox()` in
   `src/lib/inbox-read.ts` reads one person's `activity_concerns` in projects
   they are a member of now, folds them one row a task, and reads no board;
-  `src/lib/inbox.ts` decides the words. Read state is `users.inbox_seen_at`,
-  one moment per person, moved forward to the newest line the page drew and
-  never to now. It is never a mark on a row: no read flag, no "mark all
-  read". The sidebar's count rides on `/api/home/projects`, two statements
-  more on the read it already makes on a ring, so there is no second stream
-  and no timer. Moving the cursor writes no line and rings nothing.
+  `src/lib/inbox.ts` decides the words. A task whose question still waits, as
+  `rowOf()` says and nothing else asks, stands in a group above the list, the
+  longest wait first, and never in the list too. The group starts from the
+  open waiting runs and not from the pointers, and it ignores the choice: a
+  hidden question would hold an agent with nobody told. Read state is
+  `users.inbox_seen_at`, one moment per person, moved forward to the newest
+  line the page drew, the group's too, and never to now. It is never a mark on
+  a row: no read flag, no "mark all read". The sidebar's count rides on
+  `/api/home/projects`, two statements more on the read it already makes on a
+  ring, so there is no second stream and no timer. Moving the cursor writes no
+  line and rings nothing.
   What the Inbox shows is `users.inbox_choice`, the person's, and
   `readInboxChoice()` in `src/lib/inbox-choice.ts` is its one reader, read
   afresh as a filter is: a kind the code no longer knows and a project the

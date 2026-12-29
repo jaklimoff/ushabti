@@ -182,6 +182,10 @@
   font-size: var(--t-label);
 }
 
+.onPhone {
+  display: none;
+}
+
 .why {
   flex: none;
   margin-left: auto;
@@ -259,6 +263,61 @@
   gap: var(--s-2);
 }
 
-.project {
+.projectPick {
   min-width: 180px;
+}
+
+/* A phone keeps the two lines and gives the second to the title: the key, the
+   title and the project's dot, from the row's own edge. The menu of the task
+   holds Follow and Unfollow, so nothing hidden waits under a finger here. */
+@media (max-width: 560px) {
+  .row {
+    padding: var(--s-3);
+  }
+
+  .face {
+    grid-row: 1;
+  }
+
+  .bottom {
+    grid-column: 1 / 4;
+  }
+
+  .row[data-follow] .bottom {
+    padding-right: 0;
+  }
+
+  .follow,
+  .offPhone,
+  .item:not([data-unfollowed]) .why {
+    display: none;
+  }
+
+  .onPhone {
+    display: inline;
+  }
+
+  /* The dot says the project; its name stays for a screen reader. */
+  .projectName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* A long name and a long sentence give way to the moment, the excerpt first. */
+  .who,
+  .said {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* So large that the name and the sentence lose nothing before it: a
+     hundredth of a pixel is enough to draw their ellipsis. */
+  .excerpt {
+    flex-shrink: 1000000;
+  }
 }

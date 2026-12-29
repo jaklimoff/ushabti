@@ -103,7 +103,8 @@ describe("A way to a question off the board", () => {
       following: false,
     });
     const first = {
-      rows: [inboxRow(1, "2026-12-21T10:00:00.000Z"), inboxRow(2, null)],
+      waiting: [inboxRow(1, "2026-12-21T10:00:00.000Z")],
+      rows: [inboxRow(2, null)],
       seenAt: null,
       earlier: false,
       choice: EVERYTHING,

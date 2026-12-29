@@ -107,6 +107,9 @@ export const NO_INBOX: InboxCount = { count: 0, any: false };
 
 /** What one read answers. */
 export type InboxPage = {
+  /** The tasks whose question still waits on the reader, the longest wait first, whatever the choice. */
+  waiting: InboxRow[];
+  /** The list, newest first. No task of `waiting` is in it. */
   rows: InboxRow[];
   /** The cursor as the read found it. Null for somebody who never looked. */
   seenAt: string | null;
@@ -146,6 +149,30 @@ export function rowOf(task: InboxTask, reader: { id: string; name: string }): In
     comment: line.reason === "comment",
     following: task.follows !== null,
   };
+}
+
+/**
+ * The group on top: the rows whose question still waits, the longest wait
+ * first. `rowOf` has said which those are; nothing here asks again.
+ */
+export function waitingFirst(rows: readonly InboxRow[]): InboxRow[] {
+  return rows
+    .filter((r) => r.waitingSince !== null)
+    .sort((a, b) =>
+      a.waitingSince === b.waitingSince
+        ? a.taskId < b.taskId
+          ? -1
+          : 1
+        : a.waitingSince! < b.waitingSince!
+          ? -1
+          : 1,
+    );
+}
+
+/** The list without the tasks that stand in the group on top. */
+export function belowGroup(rows: readonly InboxRow[], waiting: readonly InboxRow[]): InboxRow[] {
+  const above = new Set(waiting.map((r) => r.taskId));
+  return rows.filter((r) => !above.has(r.taskId));
 }
 
 /* The run that waits now asked its question at or after the newest ask line;

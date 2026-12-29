@@ -1,10 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   addMember,
+  agentApi,
   choose,
+  connectAgent,
   createProject,
   hydrated,
   optionsOf,
+  overflow,
   register,
   signIn,
   unique,
@@ -355,6 +358,138 @@ test.describe("The Inbox", () => {
     await expect(guest.getByTestId("inbox-new")).toHaveCount(0);
     await expect(count).toHaveCount(0);
     await guest.screenshot({ path: testInfo.outputPath("seen-inbox-everything.png") });
+  });
+
+  test("questions that wait stand on top, whatever came after or is hidden, until they are answered", async ({
+    page,
+    browser,
+    request,
+  }, testInfo) => {
+    await register(page, "Ola Owner");
+    const docs = unique("Docs");
+    const projectId = await createProject(page, unique("Harbour"));
+    const docsId = await createProject(page, docs);
+    const guest = await (await browser.newContext()).newPage();
+    const reader = unique("Wen");
+    const account = await register(guest, reader);
+    await addMember(page, projectId, guest, account.email);
+    await addMember(page, docsId, guest, account.email);
+    const board = await (await page.request.get(`/api/projects/${projectId}/board`)).json();
+    const assignee = (board.properties as { id: string; type: string }[]).find(
+      (x) => x.type === "person",
+    )!;
+    const me = (board.members as { id: string; name: string }[]).find((m) => m.name === reader)!;
+    const bot = agentApi(request, await connectAgent(page, projectId, "Asker"));
+
+    const made = async (title: string) => {
+      const res = await page.request.post(`/api/projects/${projectId}/tasks`, { data: { title } });
+      expect(res.ok()).toBeTruthy();
+      return (await res.json()).task as { id: string; key: string };
+    };
+    const say = async (taskId: string, body: string) =>
+      expect(
+        (await page.request.post(`/api/tasks/${taskId}/comments`, { data: { body } })).ok(),
+      ).toBeTruthy();
+    const asks = async (title: string, step: string) => {
+      const task = await made(title);
+      const set = await page.request.put(`/api/tasks/${task.id}/values/${assignee.id}`, {
+        data: { value: me.id },
+      });
+      expect(set.ok()).toBeTruthy();
+      const started = await bot.post(`/api/tasks/${task.id}/run`, { goal: title });
+      const run = (await started.json()).run.id as string;
+      expect((await bot.patch(`/api/runs/${run}`, { status: "waiting", step })).ok()).toBeTruthy();
+      return { ...task, run };
+    };
+
+    /* Each title is forty characters or a little more, as a phone must show. */
+    const seen = await made("Rename the export button on the settings");
+    await say(seen.id, `@${reader} an old one`);
+    const older = await asks("Payments fail when the card has no expiry", "Which queue?");
+    const newer = await asks("Move the nightly import to the new region", "Which region?");
+    await say(older.id, "A comment after the question");
+    const talked = await made("Live updates stop after the laptop sleeps");
+    await say(talked.id, `@${reader} first`);
+    await say(talked.id, "and a plain comment, newer than both questions");
+
+    await guest.goto("/inbox");
+    const group = guest.getByTestId("inbox-waiting").getByTestId("inbox-row");
+    const list = guest.getByTestId("inbox-rows").getByTestId("inbox-row");
+    const count = guest.getByTestId("sidebar-inbox-count");
+    const line = guest.getByTestId("inbox-line");
+    await expect(guest.getByRole("heading", { name: "Waiting for you" })).toBeVisible();
+    await expect(group).toHaveCount(2);
+    await expect(group.nth(0)).toContainText(older.key);
+    await expect(group.nth(0)).toContainText("Which queue?");
+    await expect(group.nth(1)).toContainText(newer.key);
+    await expect(list).toHaveCount(2);
+    await expect(list.nth(0)).toContainText(talked.key);
+    await expect(list.nth(1)).toContainText(seen.key);
+
+    /* The look passed the group too, and the line stays under the heading. */
+    await expect(count).toHaveCount(0);
+    await say(talked.id, "one more");
+    await guest.reload();
+    await expect(line).toHaveCount(1);
+    await expect(guest.getByTestId("inbox-rows").getByTestId("inbox-line")).toHaveCount(1);
+    const order = guest.locator("[data-testid=inbox-row], [data-testid=inbox-line]");
+    await expect(order.nth(0)).toContainText(older.key);
+    await expect(order.nth(1)).toContainText(newer.key);
+    await expect(order.nth(2)).toContainText(talked.key);
+    await expect(order.nth(3)).toContainText("You last looked");
+    await expect(count).toHaveCount(0);
+    await guest.screenshot({ path: testInfo.outputPath("seen-inbox-waiting.png") });
+
+    /* A phone: each title is whole, and nothing is wider than the page. */
+    await guest.setViewportSize({ width: 390, height: 844 });
+    for (const title of [
+      "Payments fail when the card has no expiry",
+      "Move the nightly import to the new region",
+      "Live updates stop after the laptop sleeps",
+      "Rename the export button on the settings",
+    ]) {
+      const words = guest.getByText(title, { exact: true });
+      await expect(words).toBeVisible();
+      expect(
+        await words.evaluate((el) => el.scrollWidth - el.clientWidth),
+        title,
+      ).toBeLessThanOrEqual(0);
+    }
+    expect(await overflow(guest)).toBeLessThanOrEqual(0);
+    await guest.screenshot({ path: testInfo.outputPath("seen-inbox-phone.png") });
+    await guest.setViewportSize({ width: 1440, height: 900 });
+
+    /* Neither a kind nor another project hides a question. */
+    await guest.getByTestId("inbox-kind-mention").click();
+    await expect(guest.getByTestId("inbox-narrowed")).toHaveText("Mentions only");
+    await expect(list).toHaveCount(2);
+    await expect(group).toHaveCount(2);
+    await choose(guest.getByRole("combobox", { name: "Project", exact: true }), docs);
+    await expect(guest.getByText("Nothing here under this choice.")).toBeVisible();
+    await expect(group).toHaveCount(2);
+    await guest.getByTestId("inbox-show-everything").click();
+    await expect(list).toHaveCount(2);
+
+    /* Answered from its row, the question goes to its own place in the list. */
+    await group.nth(0).click();
+    const box = guest.getByTestId("comment-box");
+    await expect(box).toBeFocused();
+    await guest.keyboard.type("The fast one.");
+    await guest.keyboard.press("ControlOrMeta+Enter");
+    await expect(guest.getByTestId("comment").filter({ hasText: "The fast one." })).toBeVisible();
+    await bot.patch(`/api/runs/${older.run}`, { status: "running", step: "On it" });
+    await guest.goto("/inbox");
+    await expect(group).toHaveCount(1);
+    await expect(group).toContainText(newer.key);
+    await expect(list).toHaveCount(3);
+
+    /* The last one goes while the page is open, and the heading with it. */
+    await bot.patch(`/api/runs/${newer.run}`, { status: "running", step: "On it" });
+    await expect(group).toHaveCount(0);
+    await expect(guest.getByRole("heading", { name: "Waiting for you" })).toHaveCount(0);
+    await expect(list).toHaveCount(4);
+    await expect(list.filter({ hasText: newer.key })).toContainText("asked you");
+    await expect(list.filter({ hasText: older.key })).toContainText("A comment after the question");
   });
 
   test("a comment around a block of code shows its sentences, and a longer name is nobody's", async ({

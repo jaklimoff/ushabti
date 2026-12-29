@@ -277,7 +277,9 @@ CHANGELOG says which.
   task you follow and the questions agents ask you, one row a task, newest
   first, fifty at a time. One line marks where new ends, as "You last looked
   3 hours ago"; opening the page moves it to the newest line drawn, and the
-  sidebar counts the rows above it. There is no read mark on a row and no
+  sidebar counts the new rows. A question that still waits stands above the
+  list under "Waiting for you", the longest wait first, and nothing narrows
+  that group. There is no read mark on a row and no
   "mark all read": the line is the whole read state. An agent has no Inbox;
   it keeps the feed.
   A person stops hearing a busy task with **Unfollow**, on its comment row
