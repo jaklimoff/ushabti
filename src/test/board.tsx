@@ -449,9 +449,13 @@ export async function renderWithBoard(
   /* A part an earlier test of the file fetched, on a press, a hover or an
      idle moment, is still in `loaded`, and a cold board would draw it at
      once. Forgetting it makes the next press read the chunk again, as a
-     first load does; the browser's own cache of the module stays. */
-  if (cold) for (const part of COLD_PARTS) delete loaded[part];
-  else await Promise.all([loadTaskPanel(), loadSearchPalette(), loadPickBar(), loadFilterPanels()]);
+     first load does; the browser's own cache of the module stays. One still
+     on its way would land after that, so it comes first. */
+  if (cold) {
+    await vi.dynamicImportSettled();
+    for (const part of COLD_PARTS) delete loaded[part];
+  } else
+    await Promise.all([loadTaskPanel(), loadSearchPalette(), loadPickBar(), loadFilterPanels()]);
 
   const screen = await render(
     around(

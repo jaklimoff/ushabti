@@ -1,5 +1,5 @@
 import { byTestId } from "@/test/locate";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import {
   COLD_PARTS,
@@ -40,7 +40,9 @@ function holdIdle() {
    pointerenter, the canvas the task panel. The files of a run share one
    mouse, so another file's hover can land on this board and fetch a part
    these tests need cold. The pointer's comings and goings stop at the
-   document here, before React hears them; a press still reaches the board. */
+   document here, before React hears them; a press still reaches the board.
+   They stay stopped between two tests as well, because the board of the last
+   test is still drawn then. */
 const PASSING = [
   "pointerover",
   "pointerout",
@@ -50,13 +52,15 @@ const PASSING = [
   "mouseout",
 ];
 const unheard = (event: Event) => event.stopPropagation();
-beforeEach(() => {
+beforeAll(() => {
   for (const type of PASSING) document.addEventListener(type, unheard, true);
+});
+afterAll(() => {
+  for (const type of PASSING) document.removeEventListener(type, unheard, true);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  for (const type of PASSING) document.removeEventListener(type, unheard, true);
 });
 
 describe("What opens on a press, on a cold board", () => {
@@ -96,6 +100,20 @@ describe("What opens on a press, on a cold board", () => {
     const data = newProject();
     withTask(data, "Write the copy");
     await renderWithBoard(<BoardShell initialTask={null} />, data, undefined, { cold: true });
+    /* A part the first render asked for takes a moment to come. */
+    await vi.dynamicImportSettled();
+    for (const part of COLD_PARTS) expect(loaded[part]).toBeUndefined();
+  });
+
+  test("a part still on its way when a cold board is drawn does not land on it", async () => {
+    holdIdle();
+    void loadPickBar();
+    void loadSearchPalette();
+
+    await renderWithBoard(<BoardShell initialTask={null} />, newProject(), undefined, {
+      cold: true,
+    });
+    await vi.dynamicImportSettled();
     for (const part of COLD_PARTS) expect(loaded[part]).toBeUndefined();
   });
 
