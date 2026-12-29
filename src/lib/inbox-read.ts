@@ -224,11 +224,13 @@ export async function readInbox(
   const after = before
     ? sql`having (max(a.created_at), a.task_id) < (${before.at}::timestamptz, ${before.taskId}::uuid)`
     : sql``;
-  const [{ choice, projects }, seenAt, waiting] = await Promise.all([
+  const [{ choice, projects, seenAt: stored }, waiting] = await Promise.all([
     inboxChoiceOf(me),
-    inboxSeenAt(me),
     readWaiting(reader),
   ]);
+  /* The browser compares moments as words, so the stored microseconds are cut
+     to the milliseconds every other moment on the page has. */
+  const seenAt = stored && `${stored.slice(0, 23)}Z`;
   const pass = passes(choice);
   const above = waiting.length
     ? sql`and a.task_id not in (${list(waiting.map((r) => r.taskId))})`

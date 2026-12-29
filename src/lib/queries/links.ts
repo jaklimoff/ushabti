@@ -455,9 +455,8 @@ async function loadProject(
   const preview = read === "preview";
   const whole = read === "board";
 
-  const [projectRow] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
-
   const [
+    [projectRow],
     memberRows,
     inviteRows,
     propRows,
@@ -471,6 +470,7 @@ async function loadProject(
     liveValues,
     liveWaits,
   ] = await Promise.all([
+    db.select().from(projects).where(eq(projects.id, projectId)).limit(1),
     db
       .select({
         id: users.id,
