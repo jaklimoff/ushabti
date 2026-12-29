@@ -3019,8 +3019,8 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 /*
  * The first board a person sees is five empty columns, which says nothing
- * about the one idea the product is built on. It goes as soon as there is a
- * task, so a working board never carries it.
+ * about the one idea the product is built on. `firstSteps` says when it goes,
+ * so a working board never carries it.
  */
 .firstHint {
   position: absolute;
@@ -3045,6 +3045,22 @@ button.listHeadCell:focus-visible .listHeadHint {
   line-height: 1.6;
   text-align: center;
   text-wrap: pretty;
+}
+
+.firstHintSteps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 6px;
+  margin-top: 6px;
+}
+
+/* A phone draws one column as wide as the window, so with a card on the board
+   the box would lie over it. */
+@media (max-width: 560px) {
+  .firstHintDesk {
+    display: none;
+  }
 }
 
 /* -------------------------------------------------------------- filters */

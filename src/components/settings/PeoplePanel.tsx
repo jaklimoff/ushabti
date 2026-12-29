@@ -24,7 +24,7 @@ import {
 } from "@/lib/roles";
 import { isListening } from "@/lib/presence";
 import { tokenAgo } from "@/lib/token-dates";
-import { AGENT_RULES_MAX, AGENT_RULES_SOFT, rulesCount } from "@/lib/agent-rules";
+import { AGENT_RULES_MAX, AGENT_RULES_SOFT, rulesCount, startingRules } from "@/lib/agent-rules";
 import { useBoard } from "@/components/board/store";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -834,7 +834,7 @@ function Agents({
   }
 
   return (
-    <Section title="Agents">
+    <Section id="agents" title="Agents">
       <Card>
         {failed && (
           <ReadFailed retry={() => void reload()}>
@@ -1508,6 +1508,10 @@ function AgentRules() {
      them, or failed on the way. Both texts stay on screen, as a task's
      description keeps them. */
   const [mine, setMine] = useState<Unsaved | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  /* The starting text was just put in the box, which nobody left since. */
+  const [started, setStarted] = useState(false);
+  const starting = canEdit ? startingRules(data) : null;
 
   /* Unlike a name, the rules may be emptied on purpose, so an empty box is an
      edit too. Each save carries the rules it was typed from, so somebody
@@ -1548,7 +1552,9 @@ function AgentRules() {
                 <span data-testid="agent-rules-count">{rulesCount(rules.value)}</span>
                 {rules.value.length > AGENT_RULES_SOFT
                   ? ". Every run carries the whole text, so a shorter one costs less."
-                  : ". Markdown. Every agent reads this when it claims a task, and obeys it."}
+                  : started
+                    ? ". Change it to how your team works, and again when you rename an option."
+                    : ". Markdown. Every agent reads this when it claims a task, and obeys it."}
               </>
             }
           >
@@ -1567,19 +1573,38 @@ function AgentRules() {
                 onTake={() => setMine(null)}
               />
             ) : (
-              <TextArea
-                className={styles.rulesBox}
-                aria-label="Agent rules"
-                rows={8}
-                value={rules.value}
-                maxLength={AGENT_RULES_MAX}
-                disabled={!canEdit}
-                placeholder={
-                  "Which option means review, when to ask a person, what an estimate means, what done means."
-                }
-                onChange={(e) => rules.change(e.target.value)}
-                onBlur={rules.blur}
-              />
+              <>
+                <TextArea
+                  ref={box}
+                  className={styles.rulesBox}
+                  aria-label="Agent rules"
+                  rows={8}
+                  value={rules.value}
+                  maxLength={AGENT_RULES_MAX}
+                  disabled={!canEdit}
+                  placeholder={
+                    "Which option means review, when to ask a person, what an estimate means, what done means."
+                  }
+                  onChange={(e) => rules.change(e.target.value)}
+                  onBlur={() => {
+                    setStarted(false);
+                    rules.blur();
+                  }}
+                />
+                {starting !== null && rules.value.trim() === "" && (
+                  <Button
+                    variant="text"
+                    onClick={() => {
+                      /* Typed words from here on: the blur saves them. */
+                      box.current?.focus();
+                      rules.change(starting);
+                      setStarted(true);
+                    }}
+                  >
+                    Use a starting text
+                  </Button>
+                )}
+              </>
             )}
           </Field>
         </Row>

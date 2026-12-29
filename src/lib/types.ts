@@ -938,6 +938,11 @@ export type ProjectDTO = {
    * know arrives here as UTC.
    */
   timeZone: string;
+  /**
+   * How many tasks were ever made here, archived and deleted ones included.
+   * It only grows, so a board in use never reads as a new one again.
+   */
+  tasksMade: number;
   /** Whether `/changelog/{key in lower case}` answers without a session. */
   publicChangelog: boolean;
   /**

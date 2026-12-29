@@ -5,18 +5,21 @@ import { Button } from "./Button";
 import styles from "./ui.module.css";
 
 export function Section({
+  id,
   title,
   note,
   action,
   children,
 }: {
+  /** For a link that opens the page at this section. */
+  id?: string;
   title: string;
   note?: React.ReactNode;
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <section className={styles.section}>
+    <section id={id} className={styles.section}>
       <div className={styles.sectionHead}>
         <h2 className={styles.h2}>{title}</h2>
         {note && <span className={styles.note}>{note}</span>}

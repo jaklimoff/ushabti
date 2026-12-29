@@ -14,10 +14,12 @@ import {
   withPhases,
   withTask,
   withAgent,
+  withPerson,
   withRun,
   type Answer,
   type Sent,
 } from "@/test/board";
+import { seen } from "@/test/shots";
 import { BoardShell } from "./BoardApp";
 
 /*
@@ -972,20 +974,103 @@ describe("The top bar with cards picked", () => {
 
 /* Was "a new board says where its columns come from" in `e2e/settings.spec.ts`. */
 describe("A new board", () => {
-  test("a new board says where its columns come from", async () => {
+  const box = byTestId("first-steps");
+  const add = () => box.getByRole("button", { name: "Add a task" });
+  const invite = () => box.getByRole("link", { name: "Invite a teammate" });
+  const connect = () => box.getByRole("link", { name: "Connect an agent" });
+
+  /** A board where this many tasks were made, and the first `live` still stand. */
+  function used(made: number, live = made): BoardData {
+    const data = newProject();
+    for (let i = 1; i <= made; i++) withTask(data, `Task ${i}`, { Status: "Todo" });
+    data.tasks = data.tasks.slice(0, live);
+    return data;
+  }
+
+  test("a new board says how to add a task, a teammate and an agent", async () => {
     const data = newProject();
     const { sent } = await draw(data);
-    const hint = page.getByText(/every field on a task is yours to rename/i);
-    await expect.element(hint).toBeVisible();
+    await says(
+      box,
+      "Each column is an option of Status. Every field on a task is yours to change in Settings.",
+    );
+    const settings = `/p/${data.project.id}/settings`;
+    await expect
+      .element(box.getByRole("link", { name: "Settings" }))
+      .toHaveAttribute("href", `${settings}/properties`);
+    await expect.element(invite()).toHaveAttribute("href", `${settings}/people`);
+    await expect.element(connect()).toHaveAttribute("href", `${settings}/people#agents`);
 
-    await page.getByRole("button", { name: "Add a task to Todo" }).first().click();
+    /* The three stand in one line. */
+    const tops = [add(), invite(), connect()].map((l) => l.element().getBoundingClientRect().top);
+    expect(new Set(tops).size).toBe(1);
+
+    await add().click();
     const input = page.getByPlaceholder("What needs doing?");
+    await expect.element(input).toHaveFocus();
     await input.fill("Now it is a real board");
     await userEvent.keyboard("{Enter}");
     await wrote(() => sent("POST", TASKS), 1);
+  });
 
-    // It is guidance for an empty board, not furniture.
-    await gone(hint);
+  test("a member who is no admin sees only the sentence and Add a task", async () => {
+    const data = newProject();
+    data.project.role = "member";
+    withPerson(data, "Olive Owner", "owner");
+    await draw(data);
+    await expect.element(add()).toBeVisible();
+    await says(box, "Each column is an option of Status.");
+    await gone(invite());
+    await gone(connect());
+  });
+
+  test("a lone owner keeps the box until the fifth task", async () => {
+    await draw(used(4));
+    await expect.element(box).toBeVisible();
+
+    /* The fifth, made in this tab, takes it away with no read of the board. */
+    await add().click();
+    await page.getByPlaceholder("What needs doing?").fill("The fifth");
+    await userEvent.keyboard("{Enter}");
+    await gone(box);
     await expect.element(column("Todo")).toBeVisible();
+  });
+
+  test("with a second member the box goes with the first task", async () => {
+    const data = used(1);
+    withPerson(data, "Tom Teammate");
+    await draw(data);
+    await expect.element(column("Todo")).toBeVisible();
+    await gone(box);
+  });
+
+  test("an agent counts as the second member", async () => {
+    const data = used(1);
+    withAgent(data, "Builder");
+    await draw(data);
+    await expect.element(column("Todo")).toBeVisible();
+    await gone(box);
+  });
+
+  test("the box does not come back when a lone owner archived the five", async () => {
+    await draw(used(5, 0));
+    await expect.element(column("Todo")).toBeVisible();
+    await gone(box);
+  });
+
+  test("on a phone the steps wrap in the box, and the box goes with the first task", async () => {
+    await page.viewport(390, 780);
+    const first = await draw(newProject());
+    await expect.element(connect()).toBeVisible();
+    const edge = box.element().getBoundingClientRect();
+    expect(edge.left).toBeGreaterThanOrEqual(0);
+    expect(edge.right).toBeLessThanOrEqual(390);
+    await seen();
+    await first.screen.unmount();
+
+    await draw(used(1));
+    await page.getByRole("button", { name: "Show the column Todo" }).click();
+    await expect.element(page.getByText("Task 1", { exact: true })).toBeVisible();
+    await expect.element(box).not.toBeVisible();
   });
 });

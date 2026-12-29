@@ -8,6 +8,9 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- A new board says how to start. The box on it now reads "Each column is an option of Status. Every field on a task is yours to change in Settings.", and has three steps: Add a task, Invite a teammate and Connect an agent. Only the owner and admins see the last two. It goes with the first task; for an owner or an admin who is alone on the board it stays until five tasks were ever made, except on a phone. The board answer of the API carries that number as `project.tasksMade`.
+- Empty agent rules in Settings → People offer Use a starting text: five short rules to change to how your team works. It is there while the main board has Todo, In Progress and Ready, and it saves when you leave the box.
+- The example in the agent skill sets Status to Ready, which a new project has, and no longer to In review, which the client refused.
 - The rate limit now counts one IPv6 network, a /64, as one address. One cheap server with many IPv6 addresses could pass the ten tries on wrong passwords, sign-ups, agent tokens, reset links and mail, and lock an owner out of sign-in alone. An IPv4 address still counts alone, and it is the same caller when a proxy writes it as `::ffff:203.0.113.5` or with a port.
 
 ## 0.88.0 — 2026-12-27

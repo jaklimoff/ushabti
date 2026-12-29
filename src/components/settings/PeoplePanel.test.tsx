@@ -1135,6 +1135,70 @@ describe("Rules for every agent", () => {
     expect(patches()).toHaveLength(1);
   });
 
+  const START = [
+    "- Take a task from Todo.",
+    "- Set Status to In Progress when you start.",
+    "- Set Status to Ready when a person should look at it.",
+    "- Ask on the task when it can be read in two ways.",
+    "- Leave Done to a person.",
+  ].join("\n");
+  const start = () => page.getByRole("button", { name: "Use a starting text" });
+  const advice = () => page.getByText("again when you rename an option.", { exact: false });
+
+  test("a starting text fills empty rules, and saves once on leaving the box", async () => {
+    const { patches } = await drawRules();
+    await start().click();
+    await expect.element(box()).toHaveValue(START);
+    await expect.element(box()).toHaveFocus();
+    await expect.element(advice()).toBeVisible();
+    expect(start().query()).toBeNull();
+    expect(patches()).toHaveLength(0);
+    await seen(box());
+
+    (box().element() as HTMLTextAreaElement).blur();
+    await expect.poll(() => patches().length).toBe(1);
+    expect(patches()[0].body).toEqual({ agentRules: START, baseAgentRules: "" });
+    await expect.poll(() => advice().query()).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(patches()).toHaveLength(1);
+    await expect.element(box()).toHaveValue(START);
+  });
+
+  test("the starting text names the property the main board groups by", async () => {
+    const data = newProject();
+    data.properties.find((p) => p.name === "Status")!.name = "Stage";
+    await drawRules(data);
+    await start().click();
+    await expect.element(box()).toHaveValue(START.replaceAll("Status", "Stage"));
+  });
+
+  test("the starting text is not offered over words, or to a member", async () => {
+    const data = newProject();
+    data.project.agentRules = "Old rules.";
+    const { screen } = await drawRules(data);
+    await expect.element(box()).toHaveValue("Old rules.");
+    expect(start().query()).toBeNull();
+    await screen.unmount();
+
+    const theirs = newProject();
+    theirs.project.role = "member";
+    await drawRules(theirs);
+    await expect.element(box()).toBeDisabled();
+    expect(start().query()).toBeNull();
+  });
+
+  test.each(["Todo", "In Progress", "Ready"])(
+    "the starting text is not offered on a board with no %s",
+    async (name) => {
+      const data = newProject();
+      const status = data.properties.find((p) => p.name === "Status")!;
+      status.options = status.options.filter((o) => o.name !== name);
+      await drawRules(data);
+      await expect.element(box()).toBeVisible();
+      expect(start().query()).toBeNull();
+    },
+  );
+
   test("a long text says that every run carries it", async () => {
     await drawRules();
     await box().fill("x".repeat(2100));

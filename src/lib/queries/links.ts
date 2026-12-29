@@ -712,6 +712,7 @@ async function loadProject(
       releaseBy: readReleaseBy(projectRow.releaseBy, propertyList),
       sprintBy: readSprintBy(projectRow.sprintBy, propertyList),
       timeZone,
+      tasksMade: projectRow.taskCounter,
       publicChangelog: projectRow.publicChangelog,
       fileRetention: readFileRetention(projectRow.fileRetention),
       agentRules: viewerId ? projectRow.agentRules : null,

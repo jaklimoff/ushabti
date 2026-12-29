@@ -95,6 +95,7 @@ export function newProject(): BoardData {
       releaseBy: null,
       sprintBy: null,
       timeZone: "UTC",
+      tasksMade: 0,
       publicChangelog: false,
       fileRetention: DEFAULT_FILE_RETENTION,
       agentRules: null,
@@ -206,6 +207,7 @@ export function withTask(
     values: stored,
   });
   data.tasks.push(task);
+  data.project.tasksMade = Math.max(data.project.tasksMade, number);
   return task;
 }
 

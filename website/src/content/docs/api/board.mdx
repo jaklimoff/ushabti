@@ -29,6 +29,7 @@ curl -s "$USHABTI_URL/api/projects/$PROJECT/board" \
     "releaseBy": "…",        // the select releases ship by, or null while releases are off
     "sprintBy": null,        // the iteration sprints run by, or null while sprints are off
     "timeZone": "Europe/Amsterdam", // the IANA zone the project's day is worked out in; UTC by default
+    "tasksMade": 42,         // tasks ever made here, archived and deleted ones included
     "publicChangelog": false,       // whether /changelog/{key} answers without a session
     "agentRules": null,      // how an agent works here, in Markdown; always null to an agent,
                              // which gets the rules once, on the answer to its claim

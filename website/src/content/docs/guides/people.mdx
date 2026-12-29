@@ -347,7 +347,12 @@ takes away: with every switch on, an agent may do what a member may, and nothing
 **Rules for every agent**, in **Settings → People**, is how to work on this board, in your own
 words: at most 20000 characters. Every agent of the project is given them, with each task it takes,
 and `board.mjs rules` prints them. The owner and admins write them; the box saves on blur, and an
-empty box means no rules. See
+empty box means no rules.
+
+While the box is empty, **Use a starting text** under it fills in five short rules: which column to
+take a task from, and what to set when work starts and when a person should look. It is offered while
+the main board has Todo, In Progress and Ready. Nothing is saved until you leave the box. Change the
+text to how your team works, and again when you rename an option. See
 [`GET /api/projects/{projectId}/agent-rules`](/api/projects/#get-apiprojectsprojectidagent-rules).
 
 <Aside type="tip" title="Why there is no separate agent table">

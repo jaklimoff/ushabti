@@ -68,7 +68,7 @@ node board.mjs check USH-14 "Retries stop after five tries" --done
 node board.mjs comment USH-14 "Tests pass. PR #124."
 # a screenshot: prints the Markdown line to paste into a comment
 node board.mjs attach USH-14 after.png
-node board.mjs set USH-14 Status "In review"   # the option the board's rules name
+node board.mjs set USH-14 Status "Ready"   # the option the board's rules name
 node board.mjs step USH-14 --say "Wrapping up"   # one last step, for late words
 node board.mjs finish USH-14
 
@@ -197,7 +197,7 @@ which of those it was.
   session. If you just stop, the watcher closes the run for you, but the card
   then says less than you could have.
 - **Under a view, leave the task out of the queue when you finish**, where the
-  board's rules say, such as **In review**. A task you leave in the view is not
+  board's rules say, such as **Ready**. A task you leave in the view is not
   started again, and the watcher says so in a comment on the card.
 
 ## Refining a task

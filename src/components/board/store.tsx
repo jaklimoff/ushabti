@@ -1413,7 +1413,16 @@ export function BoardProvider({
           description: task.description ?? "",
           archivedAt: null,
         };
-        setData((current) => ({ ...current, tasks: [...current.tasks, complete] }));
+        /* The number is the project's count of tasks ever made, and this tab
+           skips its own echo, so nothing else would tell the board. */
+        setData((current) => ({
+          ...current,
+          project: {
+            ...current.project,
+            tasksMade: Math.max(current.project.tasksMade, complete.number),
+          },
+          tasks: [...current.tasks, complete],
+        }));
         return complete;
       } catch (err) {
         notify(errorText(err, "The task did not save."));

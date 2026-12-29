@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { taskByAddress } from "@/lib/board";
 import { WAITS } from "@/lib/filters";
@@ -22,6 +21,7 @@ import { BoardCanvas } from "./BoardCanvas";
    every page loads; here it keeps the place it always had on the board. */
 import "@/components/settings/settings.module.css";
 import { FilterChips } from "./Filters";
+import { FirstSteps } from "./FirstSteps";
 import {
   CardPanel,
   ColumnsPanel,
@@ -146,8 +146,7 @@ export function BoardShell({
   initialComment?: string | null;
   initialAnswer?: boolean;
 }) {
-  const { data, user, view, live, groupProperty, filters, lens, visibleTasks, setLens } =
-    useBoard();
+  const { data, user, view, live, filters, lens, visibleTasks, setLens } = useBoard();
   /* A link to an archived task opens its panel, and the board behind it still
      does not draw the card. So the address is answered from both lists. */
   const [selected, setSelected] = useState<string | null>(
@@ -585,15 +584,7 @@ export function BoardShell({
 
         {/* A roadmap says what it needs in its own blank, and a list under
             its own way in. */}
-        {data.tasks.length === 0 && view?.kind === "board" && (
-          <div className={styles.firstHint}>
-            <div className={styles.firstHintInner}>
-              The columns come from a property called <b>{groupProperty?.name ?? "Status"}</b>. So
-              do Priority, Assignee and the rest — every field on a task is yours to rename or
-              delete in <Link href={`/p/${data.project.id}/settings/properties`}>Settings</Link>.
-            </div>
-          </div>
-        )}
+        {view?.kind === "board" && <FirstSteps />}
       </div>
 
       {cardShown &&
