@@ -347,10 +347,12 @@ These are consequences of the design, not defects. Read them before you build on
   task first, then the one changed most recently — an archived task by when it
   was archived — and equal times keep the board's order.
 - **The activity log has no limit.** The panel reads the last 60 entries, but the table only grows.
-- **The webhook sender is one process deep**, like the rate limit. One drain
-  runs at a time inside a process; a second process would drain the same queue
-  and could send one delivery twice. Every body carries a `delivery` id for
-  exactly that, and a receiver is told to skip an id it has seen.
+- **A webhook can reach a receiver twice, though no try is sent twice.** Each
+  try is claimed in the database before it goes out, so two processes never
+  send the same one. But a server that stops while it sends, or an answer that
+  comes too late, leads to another try of a body that may have arrived. Every
+  body carries a `delivery` id for exactly that, and a receiver is told to
+  skip an id it has seen.
 - **A webhook keeps its last 20 deliveries.** Older ones go as new ones
   arrive, on the write and with no timer of their own — the same sweep a new reset link
   does on the spent ones. The record is for reading, not for auditing; the
@@ -368,7 +370,8 @@ These are consequences of the design, not defects. Read them before you build on
 - **The rate limit is one process deep.** Ten failed sign-ins, sign-ups or agent
   tokens in ten minutes are answered 429 — per address, and per email on
   sign-in. The count is in memory, so a restart forgets it and a second process
-  would keep a count of its own. A proxy that limits requests is still worth
-  having in front, and it is the proxy that writes the `x-forwarded-for` the
-  limit reads. `USHABTI_SIGNUP=closed` stops new accounts altogether.
+  would keep a count of its own. That is the reason to run one copy of the
+  app. A proxy that limits requests is still worth having in front, and it is
+  the proxy that writes the `x-forwarded-for` the limit reads.
+  `USHABTI_SIGNUP=closed` stops new accounts altogether.
 - **Pause and Stop are cooperative.** Ushabti cannot reach into another machine. An agent that ignores the control word keeps running; the log records the request, and Take over always works.

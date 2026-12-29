@@ -256,10 +256,10 @@ migration has no rollback: some migrations drop a column, so the older image
 cannot read the database any more. The way back is to restore the dump and
 start the version you had pinned before, with the steps in
 [restoring onto the live database](https://ushabti.dev/start/self-host/#restoring-onto-the-live-database).
-Run one copy
-of the app at a time: the webhook sender and the rate limit live in one
-process. Two copies that start together still migrate once, because the second
-waits for the first and then finds nothing to do.
+Run one copy of the app at a time: the rate limit is counted in the memory of
+one process, so two copies would each keep a count of their own. Two copies
+that start together still migrate once, because the second waits for the first
+and then finds nothing to do.
 
 To check it is up, point a monitor at `GET /api/health`. It answers 200 while
 the app can reach the database and 503 when it cannot, and needs no sign-in.

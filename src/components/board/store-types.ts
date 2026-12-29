@@ -238,8 +238,10 @@ export type Store = {
   clearPicks: () => void;
   /** These tasks are no longer picked, as when their parent folds them away. */
   unpick: (taskIds: string[]) => void;
-  /** Sets one property on every picked task, in one call. */
-  /** With a change, `value` is the one option a multi-select gains or loses. */
+  /**
+   * Sets one property on every picked task, in one call. With a change,
+   * `value` is the one option a multi-select gains or loses.
+   */
   setPickedValue: (propertyId: string, value: TaskValue, change?: Change) => Promise<void>;
   /**
    * Archives every picked task, in one call, and ends the pick once it has

@@ -185,7 +185,6 @@ export function usePropertyActions(
   };
 }
 
-/** The config with a reverse name put on, or taken off, as the route does. */
 /** The properties with one of them at its new rank, in their order again. */
 function placed(list: PropertyDTO[], moved: Ranked | null): PropertyDTO[] {
   if (!moved) return list;

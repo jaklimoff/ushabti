@@ -8,6 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- The production compose file keeps at most 50 MB of log for each service, so Docker's log can no longer fill the disk: download the file again, or copy its `logging` lines, to get it. The image is about 19 MB smaller, `/_next/image` answers 404, no answer carries `X-Powered-By`, and a run report with an unknown status lists only the words an agent may send.
 - Five small faults are gone. The sidebar no longer misses a new list when another project changes at the same moment. A task that was removed while its panel was open, and then restored, no longer opens its panel by itself. A webhook that could not be deleted keeps its one-time secret on screen. A container stopped while it waits to migrate the database leaves at once instead of waiting out its grace period. A page with the folded sidebar no longer throws a React error when a project's age changes as the page loads.
 - A filter on a Tasks property or on Parent names its task in Settings → Views and where you edit or make a list. It read "a deleted task" for almost any task. In a list, + Rule now offers these filters too, and the picker finds every task of the project, archived ones too. `GET /api/projects/{projectId}/tasks/names` answers the key and title of each.
 - A board, a task and the Inbox open a little faster: each waits for fewer trips to the database, which counts most when the database is not on the same machine.

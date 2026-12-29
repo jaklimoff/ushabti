@@ -36,6 +36,11 @@ const nextConfig = {
   // Unset or empty leaves the key off, so the default stands.
   ...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),
   reactStrictMode: true,
+  // No answer says what serves it.
+  poweredByHeader: false,
+  // Nothing here draws `next/image`, and the optimiser would answer anybody
+  // without a session. Off, `/_next/image` is a 404.
+  images: { unoptimized: true },
   // `next dev` rewrites everything between its `nextjs-agent-rules` markers in
   // AGENTS.md on each start, and our own rules had grown inside them: a start
   // deleted them and left the checkout dirty, so the loop could not land a
@@ -70,6 +75,13 @@ const nextConfig = {
       "./node_modules/drizzle-orm/**",
       "./examples/skill/ushabti/**",
     ],
+  },
+  // Next traces sharp and libvips for that optimiser even when it is off, about
+  // 19 MB. The server's own trace goes by the name `next-server`, which no
+  // route glob matches. sharp stays a dev dependency for `scripts/promo`.
+  outputFileTracingExcludes: {
+    "next-server": ["**/node_modules/sharp/**", "**/node_modules/@img/**"],
+    "/**": ["**/node_modules/sharp/**", "**/node_modules/@img/**"],
   },
   // Nobody may draw the app inside a frame: a framed board under a page of
   // somebody else's is how a click is stolen. Every page and route says so.

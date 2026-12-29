@@ -30,6 +30,13 @@ describe("docker-compose.prod.yml", () => {
   it.each(SETTINGS)("passes %s from .env to the app, empty when unset", (name) => {
     expect(appEnvironment()).toContain(`${name}: \${${name}:-}`);
   });
+
+  it("keeps a bounded log for both services", () => {
+    const file = readFileSync(new URL("../../../docker-compose.prod.yml", import.meta.url), "utf8");
+    expect(file).toMatch(/&logging\n {2}driver: json-file\n {2}options:\n {4}max-size: "10m"/);
+    const [db, app] = file.slice(file.indexOf("\n  db:")).split("\n  app:");
+    for (const service of [db, app]) expect(service).toContain("\n    logging: *logging\n");
+  });
 });
 
 describe("an empty setting reads as an unset one", () => {

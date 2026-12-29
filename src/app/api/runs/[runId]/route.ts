@@ -30,6 +30,9 @@ type Ctx = { params: Promise<{ runId: string }> };
 
 const OVER = "That run is over.";
 
+/** The words an agent may send. Only a person takes a task over. */
+const REPORTED_STATUSES: RunStatus[] = RUN_STATUSES.filter((status) => status !== "taken_over");
+
 /** The statuses a `lost` may close, as `mayReportLost` says, for the SQL. */
 const LOST_MAY_CLOSE: RunStatus[] = RUN_STATUSES.filter(mayReportLost);
 
@@ -123,11 +126,13 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
 
   let status: RunStatus | undefined;
   if (input.status !== undefined) {
-    if (!RUN_STATUSES.includes(input.status as RunStatus)) {
-      throw new HttpError(400, `Status must be one of: ${RUN_STATUSES.join(", ")}.`);
+    if (input.status === "taken_over") {
+      throw new HttpError(400, "Only a person takes a task over.");
+    }
+    if (!REPORTED_STATUSES.includes(input.status as RunStatus)) {
+      throw new HttpError(400, `Status must be one of: ${REPORTED_STATUSES.join(", ")}.`);
     }
     status = input.status as RunStatus;
-    if (status === "taken_over") throw new HttpError(400, "Only a person takes a task over.");
     /* A run that waits stopped on purpose, so nothing about it is lost. The
        heartbeat that dies with the session reports `lost` a moment after the
        hand-over, and this is the door that keeps that beat from closing a

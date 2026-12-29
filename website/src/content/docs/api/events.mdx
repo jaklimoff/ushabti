@@ -71,8 +71,12 @@ follow every project on the one socket a tab already holds. An agent never gets 
 one project, so its stream rings for that project and no other.
 
 An event says *that* something changed; [the feed](/api/projects/#get-apiprojectsprojectidactivity)
-says what. Read it on every `ready` and every `change`, after the last line you saw, and a task
-created while your socket was down still reaches you.
+says what. Read it on every `ready` and every `change`, and a task created while your socket was down
+still reaches you.
+
+Start each read **a few seconds before your cursor**, and skip the lines whose `id` you have handled.
+Two writes can commit out of the order of their moments, so a line can appear behind the last one you
+saw, and a read that starts exactly there misses it. `board.mjs watch` reads five seconds back.
 
 ### Listening
 

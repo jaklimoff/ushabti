@@ -3,10 +3,20 @@
 # Ushabti listens on 127.0.0.1:3000. Put a reverse proxy with TLS in front of
 # it: the session cookie is marked "secure" in production, so a browser will
 # not send it back over plain http.
+
+# Docker keeps a container's log for ever unless told to stop, and a full disk
+# takes the database down. Each service keeps at most 50 MB.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   db:
     image: postgres:18
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: ushabti
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -28,6 +38,7 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    logging: *logging
     environment:
       DATABASE_URL: postgres://ushabti:${POSTGRES_PASSWORD}@db:5432/ushabti
       # Optional. Set both in .env and the server emails an invite and a
