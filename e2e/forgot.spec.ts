@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { letterTo, register, unique, type Account } from "./helpers";
+import { expect, type Browser, type Page } from "@playwright/test";
+import { letterTo, register, test, unique, type Account } from "./helpers";
 import { smtpReceiver } from "../src/lib/__tests__/smtp";
 
 /**

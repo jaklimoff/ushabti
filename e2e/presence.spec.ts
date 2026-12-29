@@ -1,6 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { addTask, card, createProject, addMember, holdsStill, register, unique } from "./helpers";
+import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import {
+  addTask,
+  card,
+  createProject,
+  addMember,
+  holdsStill,
+  register,
+  test,
+  unique,
+} from "./helpers";
 
 /*
  * Who else has a task open. Nothing stores it: a tab says where it is, the

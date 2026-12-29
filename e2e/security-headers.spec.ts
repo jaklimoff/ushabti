@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createProject, register, signIn, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, register, signIn, test, unique } from "./helpers";
 
 const EXPECTED = {
   "content-security-policy":

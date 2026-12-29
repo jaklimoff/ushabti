@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, register, test, unique } from "./helpers";
 
 /*
  * What a new board says, and where each of its three steps leads. Who sees

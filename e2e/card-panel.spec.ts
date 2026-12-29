@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   addListView,
   addTask,
@@ -7,6 +7,7 @@ import {
   dragOnto,
   register,
   settles,
+  test,
   unique,
 } from "./helpers";
 

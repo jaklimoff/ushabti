@@ -1,10 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   addTask,
   card,
   createProject,
   holdsStill,
   register,
+  test,
   unique,
   agentApi,
   connectAgent,

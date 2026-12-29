@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { card, createProject, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { card, createProject, register, test, unique } from "./helpers";
 
 /*
  * A card an agent adds while somebody watches rises into its place with a

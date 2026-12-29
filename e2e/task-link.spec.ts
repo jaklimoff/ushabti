@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   addTask,
   animationsEnd,
@@ -6,6 +6,7 @@ import {
   createProject,
   holdsStill,
   register,
+  test,
   unique,
 } from "./helpers";
 

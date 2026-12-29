@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addListView, createProject, listRow, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { addListView, createProject, listRow, register, test, unique } from "./helpers";
 
 /*
  * A value changed in its own cell of a list is written, and is still there

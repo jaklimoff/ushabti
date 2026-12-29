@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { card, createProject, register, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { card, createProject, register, test, unique } from "./helpers";
 
 type Board = {
   properties: { id: string; name: string; options: { id: string; name: string }[] }[];

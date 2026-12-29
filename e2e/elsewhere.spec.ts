@@ -1,5 +1,13 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { createProject, holdsStill, inDatabase, register, unique, connectAgent } from "./helpers";
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import {
+  createProject,
+  holdsStill,
+  inDatabase,
+  register,
+  test,
+  unique,
+  connectAgent,
+} from "./helpers";
 
 /*
  * A person's project stream also rings `elsewhere` when another of their

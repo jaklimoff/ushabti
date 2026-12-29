@@ -1,5 +1,13 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { animationsEnd, card, createProject, descriptionBox, register, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  animationsEnd,
+  card,
+  createProject,
+  descriptionBox,
+  register,
+  test,
+  unique,
+} from "./helpers";
 
 /*
  * The fields of an open task read as words, not as a form. No rule under a

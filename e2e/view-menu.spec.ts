@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, register, test, unique } from "./helpers";
 
 /*
  * The "⋯" beside the open view's pill. Renaming, grouping and deleting a view

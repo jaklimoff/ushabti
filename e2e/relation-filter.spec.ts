@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addFilter, card, column, createProject, register, settles, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { addFilter, card, column, createProject, register, settles, test, unique } from "./helpers";
 
 /*
  * A board filtered by a Tasks property. What each operator keeps, the chip of

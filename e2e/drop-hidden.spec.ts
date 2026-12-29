@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { createProject, register, test, unique } from "./helpers";
 
 /*
  * The rest of this file moved down: the drops are

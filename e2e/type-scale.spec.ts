@@ -1,5 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addListView, addTask, createProject, gotoSettings, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import {
+  addListView,
+  addTask,
+  createProject,
+  gotoSettings,
+  register,
+  test,
+  unique,
+} from "./helpers";
 
 /*
  * Words read in three greys that all hold 4.5:1, nothing is set under 11px,

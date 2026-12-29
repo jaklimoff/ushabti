@@ -1,5 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { backdateRun, createProject, register, unique, connectAgent } from "./helpers";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { backdateRun, createProject, register, test, unique, connectAgent } from "./helpers";
 
 type Option = { id: string; name: string };
 type Property = { id: string; name: string; options: Option[] };

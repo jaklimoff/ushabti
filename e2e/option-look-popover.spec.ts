@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { animationsEnd, createProject, gotoSettings, register, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { animationsEnd, createProject, gotoSettings, register, test, unique } from "./helpers";
 
 /*
  * The colour and icon popover of an option hangs below its chip. On the last

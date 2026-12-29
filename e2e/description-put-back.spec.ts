@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   addTask,
   createProject,
@@ -7,6 +7,7 @@ import {
   hydrated,
   inDatabase,
   register,
+  test,
   unique,
 } from "./helpers";
 import { openTab } from "./tabs";

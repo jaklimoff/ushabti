@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   addTask,
   createProject,
@@ -6,6 +6,7 @@ import {
   inDatabase,
   letterTo,
   register,
+  test,
   unique,
 } from "./helpers";
 import { smtpReceiver } from "../src/lib/__tests__/smtp";

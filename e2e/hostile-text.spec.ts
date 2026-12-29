@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { createProject, register, test, unique } from "./helpers";
 
 /*
  * Text an agent copied in from anywhere stays text: no stylesheet, no style

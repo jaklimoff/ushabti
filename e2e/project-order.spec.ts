@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { createProject, register, settles, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { createProject, register, settles, test, unique } from "./helpers";
 
 /*
  * A person drags their projects into their own order on Home, and every

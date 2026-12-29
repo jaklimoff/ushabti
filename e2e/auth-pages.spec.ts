@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { register } from "./helpers";
+import { expect } from "@playwright/test";
+import { register, test } from "./helpers";
 
 /**
  * The pages a signed-out person sees. Each one says what Ushabti is, and the

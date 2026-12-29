@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createProject, gotoSettings, register, unique, connectAgent } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, gotoSettings, register, test, unique, connectAgent } from "./helpers";
 
 /*
  * Settings -> People follows whether an agent listens while it is open. The

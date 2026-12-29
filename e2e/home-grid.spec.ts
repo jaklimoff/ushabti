@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createProject, overflow, register, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { createProject, overflow, register, test, unique } from "./helpers";
 
 /*
  * Projects, lists and charts on Home sit in one column width, so their edges

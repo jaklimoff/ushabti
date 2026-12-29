@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   addTask,
   card,
@@ -14,6 +14,7 @@ import {
   register,
   settles,
   sortBoard,
+  test,
   unique,
 } from "./helpers";
 

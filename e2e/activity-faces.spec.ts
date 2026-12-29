@@ -1,5 +1,13 @@
-import { expect, test } from "@playwright/test";
-import { addTask, createProject, inDatabase, register, unique, connectAgent } from "./helpers";
+import { expect } from "@playwright/test";
+import {
+  addTask,
+  createProject,
+  inDatabase,
+  register,
+  test,
+  unique,
+  connectAgent,
+} from "./helpers";
 import { openTab } from "./tabs";
 
 /* USH-469: the Activity tab wears faces, narrows to people or agents, and

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { createProject, inDatabase, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { createProject, inDatabase, register, test, unique } from "./helpers";
 
 type Property = {
   id: string;

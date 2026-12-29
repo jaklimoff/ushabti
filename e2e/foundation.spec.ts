@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   createProject,
   settled,
@@ -6,6 +6,7 @@ import {
   inDatabase,
   overflow,
   register,
+  test,
   unique,
 } from "./helpers";
 

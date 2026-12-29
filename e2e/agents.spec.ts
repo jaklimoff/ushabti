@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, type APIRequestContext } from "@playwright/test";
 import {
   addTask,
   backdateRun,
@@ -10,6 +10,7 @@ import {
   dragCard,
   gotoSettings,
   register,
+  test,
   unique,
 } from "./helpers";
 

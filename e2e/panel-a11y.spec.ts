@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { addTask, createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { addTask, createProject, register, test, unique } from "./helpers";
 
 /*
  * The view strip, read by a screen reader. The task panel's focus, roles and

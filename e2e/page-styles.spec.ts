@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addTask, createProject, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { addTask, createProject, register, test, unique } from "./helpers";
 
 /* USH-653: the sign-in pages and Home draw nothing of the board, so they must
    not wait on its stylesheet. The board's class names are hashed, so the

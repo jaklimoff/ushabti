@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   addListView,
   backdateRun,
@@ -7,6 +7,7 @@ import {
   createProject,
   listRow,
   register,
+  test,
   unique,
   connectAgent,
   agentApi,

@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 import {
   animationsEnd,
   addTask,
@@ -9,6 +9,7 @@ import {
   addMember,
   inDatabase,
   register,
+  test,
   unique,
 } from "./helpers";
 

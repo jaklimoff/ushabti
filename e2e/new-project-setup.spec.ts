@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { addTask, card, column, createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { addTask, card, column, createProject, register, test, unique } from "./helpers";
 
 /*
  * A new project can start with the setup of one of the person's projects:

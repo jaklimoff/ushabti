@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { pinnedBoardMjs, runStep } from "../src/lib/__tests__/workflow-step";
-import { createProject, register, unique, connectAgent } from "./helpers";
+import { createProject, register, test, unique, connectAgent } from "./helpers";
 
 const PR = "https://github.com/acme/shop/pull/12";
 

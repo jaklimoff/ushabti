@@ -1,4 +1,4 @@
-import { expect, test, type Route } from "@playwright/test";
+import { expect, type Route } from "@playwright/test";
 import {
   addTask,
   animationsEnd,
@@ -6,6 +6,7 @@ import {
   createProject,
   fillBox,
   register,
+  test,
   unique,
 } from "./helpers";
 

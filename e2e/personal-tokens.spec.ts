@@ -1,5 +1,5 @@
-import { expect, test, type Route } from "@playwright/test";
-import { card, confirmDelete, createProject, hydrated, register, unique } from "./helpers";
+import { expect, type Route } from "@playwright/test";
+import { card, confirmDelete, createProject, hydrated, register, test, unique } from "./helpers";
 import { openTab } from "./tabs";
 
 /*

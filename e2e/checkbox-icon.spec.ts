@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import {
   addListView,
   addTask,
@@ -7,6 +7,7 @@ import {
   gotoSettings,
   listRow,
   register,
+  test,
   unique,
 } from "./helpers";
 

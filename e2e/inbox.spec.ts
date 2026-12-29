@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   addMember,
   agentApi,
@@ -10,6 +10,7 @@ import {
   overflow,
   register,
   signIn,
+  test,
   unique,
 } from "./helpers";
 

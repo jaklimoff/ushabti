@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, register, test, unique } from "./helpers";
 
 /* Strings that survive minifying, one from each library the lazy Markdown loads. */
 const MARKED = "input parameter is undefined or null";

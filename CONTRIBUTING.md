@@ -127,6 +127,10 @@ about a minute, so run them after each change, with the specs you touched:
 npx playwright test --grep @smoke
 ```
 
+Every spec imports `test` from `e2e/helpers.ts`, which fails a test whose page
+threw an uncaught error; a spec that breaks the page on purpose says why with
+`test.use({ pageErrorsAllowed: "<the reason>" })`.
+
 The whole suite still runs before a push. A smoke test must pass against the
 dev server on 3050, so none of them reads mail, a webhook or an upload. Tag a
 new one only when it walks a main flow that has none.

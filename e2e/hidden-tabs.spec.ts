@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { addMember, card, createProject, holdsStill, register, unique } from "./helpers";
+import { expect, type Browser, type Page } from "@playwright/test";
+import { addMember, card, createProject, holdsStill, register, test, unique } from "./helpers";
 
 /*
  * A browser opens six HTTP/1.1 connections to one host, and every tab's stream

@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 import {
   createProject,
   gotoSettings,
   inDatabase,
   register,
   reloadSettings,
+  test,
   unique,
   type Account,
 } from "./helpers";

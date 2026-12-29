@@ -3,8 +3,8 @@ import { existsSync } from "node:fs";
 import { request as http, type IncomingMessage } from "node:http";
 import { createServer } from "node:net";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
-import { createProject, inDatabase, register } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, inDatabase, register, test } from "./helpers";
 
 /*
  * A deploy sends SIGTERM. Next closes the server and waits for every request,

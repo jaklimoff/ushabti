@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { boxValue, card, createProject, fillBox, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { boxValue, card, createProject, fillBox, register, test, unique } from "./helpers";
 
 /**
  * Read mode is the person's: a lock in the description's head draws the

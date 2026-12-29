@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { column, createProject, register, savedLens, unique, viewKind } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { column, createProject, register, savedLens, test, unique, viewKind } from "./helpers";
 
 /*
  * How wide a board's columns are is the person's, per board: a slider in the

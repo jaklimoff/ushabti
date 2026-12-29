@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { column, register, settles, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { column, register, settles, test, unique } from "./helpers";
 
 /*
  * An empty section on Home shows one panel that says what goes there, and its

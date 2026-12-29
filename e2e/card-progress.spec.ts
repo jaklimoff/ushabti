@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { card, createProject, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { card, createProject, register, test, unique } from "./helpers";
 
 /*
  * The thin bar beside a card's checklist count. A fill inside a span used to

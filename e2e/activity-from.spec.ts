@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { addTask, createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { addTask, createProject, register, test, unique } from "./helpers";
 
 /* USH-468: the Activity tab says what a title or a value was before. */
 test("a rename and a new value say what they were before", async ({ page }, testInfo) => {

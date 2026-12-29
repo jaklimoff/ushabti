@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addMember, card, column as named, createProject, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { addMember, card, column as named, createProject, register, test, unique } from "./helpers";
 
 /**
  * Archiving a column takes every card the board draws in it: the question

@@ -1,5 +1,5 @@
-import { expect, test, type Locator } from "@playwright/test";
-import { createProject, gotoSettings, register, unique } from "./helpers";
+import { expect, type Locator } from "@playwright/test";
+import { createProject, gotoSettings, register, test, unique } from "./helpers";
 
 /*
  * A button reads as raised before you hover it and sinks when you press it,

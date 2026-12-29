@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { addTask, createProject, inDatabase, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { addTask, createProject, inDatabase, register, test, unique } from "./helpers";
 
 /*
  * Home and its charts open whatever zone a project uses. Postgres knows its

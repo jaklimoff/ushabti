@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addTask, createProject, register, settles, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { addTask, createProject, register, settles, test, unique } from "./helpers";
 
 /*
  * A chart on Home counts the tasks that entered one column a day. This walks

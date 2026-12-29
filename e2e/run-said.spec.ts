@@ -1,6 +1,6 @@
-import { expect, test, type APIResponse, type Page } from "@playwright/test";
+import { expect, type APIResponse, type Page } from "@playwright/test";
 import type { Client } from "pg";
-import { agentApi, createProject, inDatabase, makeAgent, register, unique } from "./helpers";
+import { agentApi, createProject, inDatabase, makeAgent, register, test, unique } from "./helpers";
 
 /*
  * A comment and a report that cross on one task, on a real database. The

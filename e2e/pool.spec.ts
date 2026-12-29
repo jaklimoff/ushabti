@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
-import { expect, test, type APIRequestContext } from "@playwright/test";
-import { createProject, inDatabase, register, unique } from "./helpers";
+import { expect, type APIRequestContext } from "@playwright/test";
+import { createProject, inDatabase, register, test, unique } from "./helpers";
 
 /*
  * A second server of the same production build, with a pool of five, on the

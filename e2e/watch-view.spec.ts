@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { createProject, holdsStill, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { createProject, holdsStill, register, test, unique } from "./helpers";
 
 /*
  * `board.mjs watch --view`: an agent takes only the work a view shows. A task

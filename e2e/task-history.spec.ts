@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { addTask, card, createProject, hydrated, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { addTask, card, createProject, hydrated, register, test, unique } from "./helpers";
 
 type Page = import("@playwright/test").Page;
 

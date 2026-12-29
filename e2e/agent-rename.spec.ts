@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { addTask, createProject, register, unique, makeAgent } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { addTask, createProject, register, test, unique, makeAgent } from "./helpers";
 
 // Playwright runs from the repository root, locally and on CI.
 const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { card, createProject, inDatabase, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { card, createProject, inDatabase, register, test, unique } from "./helpers";
 
 /**
  * Created and Updated are two rows of the card view, two words a filter asks
@@ -37,7 +37,6 @@ test.describe("Updated within the last 30 days", () => {
     page.on("console", (message) => {
       if (message.type() === "error" || message.type() === "warning") noise.push(message.text());
     });
-    page.on("pageerror", (error) => noise.push(error.message));
 
     await register(page);
     const projectId = await createProject(page, unique("Untouched"));

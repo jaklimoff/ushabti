@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, register, test, unique } from "./helpers";
 
 const SHIP_SH = path.resolve(process.cwd(), ".setmaat/release/ship.sh");
 

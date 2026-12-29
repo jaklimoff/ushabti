@@ -1,5 +1,13 @@
-import { expect, test } from "@playwright/test";
-import { createProject, reloadSettings, gotoSettings, hydrated, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import {
+  createProject,
+  reloadSettings,
+  gotoSettings,
+  hydrated,
+  register,
+  test,
+  unique,
+} from "./helpers";
 
 /*
  * The May line of an agent in Settings -> People, against the real server:

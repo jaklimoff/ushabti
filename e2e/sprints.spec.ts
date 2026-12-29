@@ -1,6 +1,14 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { createProject, gotoSettings, inDatabase, propertyBox, register, unique } from "./helpers";
+import {
+  createProject,
+  gotoSettings,
+  inDatabase,
+  propertyBox,
+  register,
+  test,
+  unique,
+} from "./helpers";
 
 /**
  * The two migrations that sprints and releases brought, run again on the
