@@ -140,6 +140,7 @@ export function Ask({
   members,
   former,
   tasks = [],
+  noTasks,
   onChange,
   owed,
   onBack,
@@ -151,6 +152,8 @@ export function Ask({
   former: FormerDTO[];
   /** Every task a Tasks rule may name, live and archived. */
   tasks?: readonly Searchable[];
+  /** What a search that finds no task says, while `tasks` is still being read. */
+  noTasks?: string;
   onChange: (rule: FilterRule) => void;
   /** The request this box would send for that rule, for a tab that is going. */
   owed: (rule: FilterRule) => LeaveSend | null;
@@ -195,7 +198,9 @@ export function Ask({
         const task = taskOf(id, tasks);
         return {
           id,
-          name: task ? `${task.key} ${task.title}` : keyName(id, property, members, former, tasks),
+          name: task
+            ? `${task.key} ${task.title}`.trim()
+            : keyName(id, property, members, former, tasks),
           color: keyColor(id, property, members, former),
           on: true,
         };
@@ -430,11 +435,18 @@ export function Ask({
             property.type !== "relation"
               ? "Nothing by that name."
               : query.trim()
-                ? "No task matches."
+                ? (noTasks ?? "No task matches.")
                 : "Type a key or words of a title."
           }
           onPick={(row) => toggle(row.id)}
         />
+      )}
+      {/* The ticked tasks stay in the list, so it is not empty and says
+          nothing about a search whose tasks are not here yet. */}
+      {noTasks && query.trim() && rows.length > 0 && rows.every((row) => row.on) && (
+        <span className={styles.filterNote} role="status">
+          {noTasks}
+        </span>
       )}
     </>
   );
@@ -450,6 +462,7 @@ export function PickRule({
   members,
   former,
   tasks,
+  noTasks,
   rules,
   shown = rules,
   refuse,
@@ -465,6 +478,7 @@ export function PickRule({
    * offered, because its question could find nothing to answer with.
    */
   tasks?: readonly Searchable[];
+  noTasks?: string;
   /** The set a rule made here lands in. */
   rules: FilterRule[];
   /** Every rule on the screen, for the note beside a property. */
@@ -584,6 +598,7 @@ export function PickRule({
           members={members}
           former={former}
           tasks={tasks}
+          noTasks={noTasks}
           onChange={change}
           owed={(next) => owed(rulesAfter(next))}
           onBack={reset}

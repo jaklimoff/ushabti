@@ -40,6 +40,7 @@ const preview: Answer = ({ method, path, body }) => {
         members: data.members,
         former: data.former,
         rules: [],
+        ruleTasks: [],
       },
       count: filters.rules.length ? 0 : 3,
     },
@@ -190,6 +191,28 @@ describe("A new list", () => {
       .toHaveTextContent("1 project · 1 rule · 0 tasks");
     const asked = sent().filter((s) => s.path === "/api/lists/preview");
     expect((asked.at(-1)?.body as { filters: { rules: unknown[] } }).filters.rules).toHaveLength(1);
+  });
+
+  test("offers a Tasks property, and names the task picked from the project", async () => {
+    const task = {
+      id: id(50),
+      number: 7,
+      key: "HAR-7",
+      title: "The big one",
+      position: "a0",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      archivedAt: null,
+    };
+    const { sent, projects } = await draw(["Harbour"], (req) =>
+      req.path.endsWith("/tasks/names") ? { body: { tasks: [task] } } : preview(req),
+    );
+    await card("HAR").getByTestId("rule-add").click();
+    await byTestId("filter-search").fill("Parent");
+    await page.getByRole("option", { name: /Parent/ }).click();
+    await byTestId("filter-box").fill("big");
+    await page.getByRole("option", { name: /HAR-7 The big one/ }).click();
+    await expect.element(byTestId("filter-chip")).toHaveTextContent("Parent is HAR-7");
+    expect(sent("GET").map((s) => s.path)).toContain(`/api/projects/${projects[0].id}/tasks/names`);
   });
 
   test("takes twenty projects and holds the rest until one is let go", async () => {

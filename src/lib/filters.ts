@@ -1064,6 +1064,23 @@ export type TaskName = Pick<TaskDTO, "id" | "key" | "title"> & {
   parentId?: string | null;
 };
 
+/**
+ * The tasks a set of rules points at, by id, each once. A page that holds no
+ * board asks the server for the names of these and of no other task.
+ */
+export function tasksInRules(rules: readonly FilterRule[], properties: PropertyDTO[]): string[] {
+  const relations = new Set(
+    filterProperties(properties)
+      .filter((p) => p.type === "relation")
+      .map((p) => p.id),
+  );
+  const ids = rules
+    .filter((r) => relations.has(r.propertyId))
+    .flatMap((r) => r.values ?? [])
+    .filter((key) => key !== NO_VALUE_KEY);
+  return [...new Set(ids)];
+}
+
 /* ------------------------------------------------------------------ */
 /* Saying what a rule asks                                             */
 /* ------------------------------------------------------------------ */

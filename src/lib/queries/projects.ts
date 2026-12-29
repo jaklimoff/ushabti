@@ -19,6 +19,7 @@ import {
 } from "@/db/schema";
 import { DEFAULT_PROPERTIES, DEFAULT_VIEWS, defaultViewConfig } from "../defaults";
 import { HANDED, WAITS, type TaskName } from "../filters";
+import type { Searchable } from "../search";
 import { DAY_BIN_SECONDS, daysOfBins, readTimeZone, todayIn } from "../day";
 import { BLOCKS, isOver, PARENT, readDoneWhen, type DoneWhen } from "../links";
 import { readProgressBy } from "../progress";
@@ -205,7 +206,7 @@ export function homeBoards(
 /** A board as a list on Home reads it. */
 export type ListBoard = Omit<PulseBoard, "project"> & {
   project: PulseBoard["project"] & { color: string };
-  archived: TaskName[];
+  archived: (TaskName & Pick<Searchable, "number" | "position">)[];
 };
 
 /**
@@ -266,6 +267,7 @@ async function readParts(
           id: tasks.id,
           projectId: tasks.projectId,
           number: tasks.number,
+          position: tasks.position,
           archivedAt: tasks.archivedAt,
         })
         .from(tasks)
@@ -497,8 +499,10 @@ async function readParts(
       })),
       archived: inProject(archivedRows, row.id).map((t) => ({
         id: t.id,
+        number: t.number,
         key: key(t.number),
         title: "",
+        position: t.position,
         archivedAt: t.archivedAt!.toISOString(),
       })),
     };

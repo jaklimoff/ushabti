@@ -234,7 +234,20 @@ For the checklist, the comments, the activity and the full run, ask for the task
 What **Settings** reads when the stream rings: the same answer as the board read, but `tasks` holds
 only the three the card view preview draws, and `taskCount` says how many live tasks there are. Read
 this when you want the shape of the board — properties, options, views, members — without every
-value on it. Any member, a person or an agent.
+value on it. `ruleTasks` names the tasks the views' own filters point at, live and archived; a task
+a filter names that is not there is deleted. Any member, a person or an agent.
+
+## `GET /api/projects/{projectId}/tasks/names`
+
+Every task of the project, live and archived, by its key and title. It is the light way to turn a
+task's id into its key without the board.
+
+```json title="200"
+{ "tasks": [ { "id": "…", "number": 41, "key": "USH-41", "title": "…", "position": "…",
+               "updatedAt": "…", "archivedAt": null } ] }
+```
+
+A deleted task is not there. Any member, a person or an agent.
 
 ## `GET /api/projects/{projectId}/search?q=`
 

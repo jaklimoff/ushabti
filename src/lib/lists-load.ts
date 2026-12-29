@@ -4,17 +4,12 @@ import { db } from "@/db";
 import { listSources, lists } from "@/db/schema";
 import { humanOnly, readId } from "./api";
 import { HttpError, requireActor } from "./auth";
-import {
-  listGroups,
-  sourceRules,
-  summaryOf,
-  type ListSummary,
-  type SourceBoard,
-  type StoredSource,
-} from "./lists";
+import { listGroups, sourceRules, summaryOf, type ListSummary, type StoredSource } from "./lists";
+import { tasksInRules } from "./filters";
 import { isId } from "./ids";
 import { byPos } from "./order";
 import { listBoards, listProjects, type ListBoard } from "./queries";
+import type { Searchable } from "./search";
 import type { BoardData, ViewFilters } from "./types";
 
 /**
@@ -150,9 +145,13 @@ export type SourceShape = {
   members: BoardData["members"];
   former: BoardData["former"];
   rules: ViewFilters["rules"];
+  /** The tasks its rules point at, live and archived. The picker asks for the rest. */
+  ruleTasks: Searchable[];
 };
 
-export function sourceShape(source: StoredSource, board: SourceBoard): SourceShape {
+export function sourceShape(source: StoredSource, board: ListBoard): SourceShape {
+  const { rules } = sourceRules(source.filters, board);
+  const pointed = new Set(tasksInRules(rules, board.properties));
   return {
     id: source.id,
     projectId: source.projectId,
@@ -161,6 +160,16 @@ export function sourceShape(source: StoredSource, board: SourceBoard): SourceSha
     properties: board.properties,
     members: board.members,
     former: board.former,
-    rules: sourceRules(source.filters, board).rules,
+    rules,
+    ruleTasks: [...board.tasks, ...board.archived]
+      .filter((t) => pointed.has(t.id))
+      .map(({ id, number, key, title, position, archivedAt }) => ({
+        id,
+        number,
+        key,
+        title,
+        position,
+        archivedAt,
+      })),
   };
 }

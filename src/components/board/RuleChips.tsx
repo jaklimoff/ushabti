@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
-import { describeRule, filterProperties, hasAnswer } from "@/lib/filters";
+import { describeRule, filterProperties, hasAnswer, type TaskName } from "@/lib/filters";
 import type { Searchable } from "@/lib/search";
 import type { LeaveSend } from "@/lib/leave";
 import type { FilterRule, FormerDTO, MemberDTO, PropertyDTO } from "@/lib/types";
@@ -23,6 +23,9 @@ export function RuleChips({
   properties,
   members,
   former,
+  tasks,
+  noTasks,
+  onOpen,
   rules,
   onRules,
   owed,
@@ -31,6 +34,12 @@ export function RuleChips({
   properties: PropertyDTO[];
   members: MemberDTO[];
   former: FormerDTO[];
+  /** What a Tasks rule may name. Without them a Tasks property is not offered. */
+  tasks?: readonly Searchable[];
+  /** Why `tasks` is not the whole project yet, for a search that finds none. */
+  noTasks?: string;
+  /** A panel opened, so a page that reads its tasks late can ask for them. */
+  onOpen?: () => void;
   rules: FilterRule[];
   onRules: (rules: FilterRule[]) => void;
   owed: (rules: FilterRule[]) => LeaveSend | null;
@@ -62,6 +71,9 @@ export function RuleChips({
             property={property}
             members={members}
             former={former}
+            tasks={tasks}
+            noTasks={noTasks}
+            onOpen={onOpen}
             onChange={(next) => onRules(edited(i, next))}
             owed={(next) => owed(edited(i, next))}
             onRemove={() => onRules(edited(i, null))}
@@ -73,7 +85,10 @@ export function RuleChips({
           className={`${styles.pill} ${styles.tool}`}
           data-testid="rule-add"
           aria-expanded={open}
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            if (!open) onOpen?.();
+            setOpen(!open);
+          }}
           onPointerEnter={warmFilterPanels}
           onFocus={warmFilterPanels}
         >
@@ -85,6 +100,8 @@ export function RuleChips({
               properties={properties}
               members={members}
               former={former}
+              tasks={tasks}
+              noTasks={noTasks}
               rules={rules}
               onRules={onRules}
               owed={owed}
@@ -112,7 +129,7 @@ export function ReadRuleChips({
   properties: PropertyDTO[];
   members: MemberDTO[];
   former: FormerDTO[];
-  tasks?: readonly Searchable[];
+  tasks?: readonly TaskName[];
   rules: FilterRule[];
 }) {
   const askable = filterProperties(properties);
@@ -153,6 +170,8 @@ export function Chip({
   members,
   former,
   tasks,
+  noTasks,
+  onOpen,
   shared = false,
   onChange,
   owed,
@@ -163,6 +182,8 @@ export function Chip({
   members: MemberDTO[];
   former: FormerDTO[];
   tasks?: readonly Searchable[];
+  noTasks?: string;
+  onOpen?: () => void;
   shared?: boolean;
   onChange: (rule: FilterRule) => void;
   owed: (rule: FilterRule) => LeaveSend | null;
@@ -222,7 +243,10 @@ export function Chip({
           data-shared={shared ? "true" : undefined}
           aria-expanded={open}
           title="Change this filter"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => {
+            if (!open) onOpen?.();
+            setOpen(!open);
+          }}
           onPointerEnter={warmFilterPanels}
           onFocus={warmFilterPanels}
         >
@@ -257,6 +281,7 @@ export function Chip({
               members={members}
               former={former}
               tasks={tasks}
+              noTasks={noTasks}
               onChange={onChange}
               owed={owed}
               onClose={() => setOpen(false)}

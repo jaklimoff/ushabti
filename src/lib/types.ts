@@ -976,6 +976,15 @@ export type InviteDTO = {
   invitedBy: string;
 };
 
+/**
+ * A task as a filter names it and its picker finds it: no description and no
+ * values, so a whole project of them stays light.
+ */
+export type NamedTaskDTO = Pick<
+  TaskDTO,
+  "id" | "number" | "key" | "title" | "position" | "updatedAt" | "archivedAt"
+>;
+
 export type BoardData = {
   project: ProjectDTO;
   /**
@@ -1039,6 +1048,12 @@ export type BoardData = {
    * preview draws, and nothing it does needs the rest.
    */
   taskCount?: number;
+  /**
+   * The tasks the views' own rules point at, live and archived, so Settings
+   * can name them without the board. One that is not here is deleted. Only
+   * Settings carries it.
+   */
+  ruleTasks?: NamedTaskDTO[];
 };
 
 /**

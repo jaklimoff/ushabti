@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { ME, newProject, optionOf, propertyOf, renderWithBoard, type Answer } from "@/test/board";
 import type { SourceShape } from "@/lib/lists-load";
+import { PARENT_KEY } from "@/lib/filters";
+import type { NamedTaskDTO } from "@/lib/types";
 import { ListEditor } from "./ListEditor";
 
 /*
@@ -21,6 +23,7 @@ const source = (n: number, key: string, rules: SourceShape["rules"] = []): Sourc
   members: data.members,
   former: data.former,
   rules,
+  ruleTasks: [],
 });
 
 type Tile = { id: string; key: string; name: string; color: string };
@@ -92,6 +95,50 @@ describe("the list editor", () => {
         expect.stringContaining("TWO"),
         expect.stringContaining("THR"),
       ]);
+  });
+
+  test("a rule on a Tasks property names its task, and its picker finds the project's tasks", async () => {
+    const named = (n: number, title: string, archivedAt: string | null = null): NamedTaskDTO => ({
+      id: `00000000-0000-4000-c000-00000000000${n}`,
+      number: n,
+      key: `ONE-${n}`,
+      title,
+      position: `a${n}`,
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      archivedAt,
+    });
+    const epic = named(1, "The big one");
+    const all = [epic, named(2, "Safari login"), named(3, "Safari export", "2026-12-02T00:00:00Z")];
+    const rule = { propertyId: PARENT_KEY, op: "is" as const, values: [epic.id] };
+    let down = true;
+    const { sent, writes } = await draw(
+      [{ ...source(1, "ONE", [rule]), ruleTasks: [epic] }],
+      ({ method, path }) => {
+        if (method !== "GET" || !path.endsWith("/tasks/names")) return undefined;
+        return down ? refuse : { body: { tasks: all } };
+      },
+    );
+    const chip = page.getByTestId("filter-chip");
+    await expect.element(chip).toHaveTextContent("Parent is ONE-1");
+    // Nothing is read before a panel opens.
+    expect(sent("GET", /\/tasks\/names$/)).toEqual([]);
+
+    // A read that failed says so, and the next open asks again.
+    await chip.click();
+    await page.getByTestId("filter-box").fill("safari");
+    await expect.element(page.getByText("Could not read the tasks.")).toBeVisible();
+    await chip.click();
+    down = false;
+    await chip.click();
+    await page.getByTestId("filter-box").fill("safari");
+    await expect.element(page.getByRole("option", { name: /ONE-3 Safari export/ })).toBeVisible();
+    await page.getByRole("option", { name: /ONE-2 Safari login/ }).click();
+
+    await expect.element(chip).toHaveTextContent("Parent is ONE-1, ONE-2");
+    await expect.poll(() => writes("PATCH").length).toBe(1);
+    expect(writes("PATCH")[0].body).toEqual({
+      filters: { rules: [{ ...rule, values: [epic.id, all[1].id] }] },
+    });
   });
 
   test("a list of twenty offers no twenty-first project", async () => {
