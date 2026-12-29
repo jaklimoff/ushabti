@@ -294,6 +294,56 @@ describe("the address", () => {
     expect(addressOf(headers("203.0.113.7, 10.0.0.2"), 3)).toBe("203.0.113.7");
   });
 
+  it("refuses the eleventh wrong password from eleven addresses of one IPv6 /64", () => {
+    const limits = createLimiter();
+    const from = (i: number) => loginByAddress(addressOf(headers(`2001:db8:1:2:${i}::${i}`)));
+    for (let i = 1; i <= TRIES; i++) {
+      expect(limits.limited(from(i), T0)).toBe(false);
+      limits.hit(from(i), T0);
+    }
+    expect(limits.limited(from(11), T0)).toBe(true);
+  });
+
+  it("keeps two IPv6 /64 networks apart", () => {
+    const limits = createLimiter();
+    const one = loginByAddress(addressOf(headers("2001:db8:1:2::1")));
+    const other = loginByAddress(addressOf(headers("2001:db8:1:3::1")));
+    fail(limits, one, TRIES, T0);
+    expect(limits.limited(one, T0)).toBe(true);
+    expect(limits.limited(other, T0)).toBe(false);
+  });
+
+  it("reads one IPv4 address the same however it is written", () => {
+    for (const written of [
+      "203.0.113.5",
+      "203.0.113.5:4711",
+      "::ffff:203.0.113.5",
+      "::FFFF:cb00:7105",
+      "[::ffff:203.0.113.5]:443",
+      "::ffff:203.0.113.5:4711",
+    ])
+      expect(addressOf(headers(written)), written).toBe("203.0.113.5");
+    expect(addressOf(headers("203.0.113.6"))).toBe("203.0.113.6");
+  });
+
+  it("reads one IPv6 network the same with a port, brackets, a zone or zeros", () => {
+    const caller = addressOf(headers("2001:db8::1"));
+    for (const written of [
+      "[2001:db8::1]:443",
+      "[2001:db8::1]",
+      "2001:DB8::1",
+      "2001:db8::1%eth0",
+      "2001:0db8:0000:0000:0000:0000:0000:0001",
+      "2001:db8:0:0:0:0:0:1:4711",
+    ])
+      expect(addressOf(headers(written)), written).toBe(caller);
+  });
+
+  it("leaves a value that is no address as it is", () => {
+    for (const value of ["unknown", "proxy-a:80", "203.0.113.500", "[nobody]:1", "1:2:3"])
+      expect(addressOf(headers(value))).toBe(value);
+  });
+
   it("answers something rather than nothing when the header is missing", () => {
     // One bucket for the unknown is right: it slows them and blames nobody.
     expect(addressOf(headers(null))).toBe("unknown");

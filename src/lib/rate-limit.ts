@@ -21,6 +21,7 @@
  * are not configurable, so a unit test drives the whole rule.
  */
 
+import { callerOf } from "./ip-address";
 import { trustedProxies } from "./trusted-proxies";
 
 /** How many failures one key may carry before it is refused. */
@@ -224,6 +225,9 @@ export const clientErrorsByUser = (userId: string) => `client-error:user:${userI
  * than that has come through fewer proxies than we were told, so its first
  * value is the nearest thing to the client there is. With no proxy Next fills
  * the header in from the socket, one value, so the default of 1 answers both.
+ *
+ * `callerOf` then turns the value into the caller it counts as, so every key
+ * above that takes an address counts a whole IPv6 /64 as one.
  */
 export function addressOf(
   headers: { get(name: string): string | null },
@@ -234,7 +238,7 @@ export function addressOf(
     .map((value) => value.trim())
     .filter(Boolean);
   if (values.length === 0) return "unknown";
-  return values[Math.max(0, values.length - hops)];
+  return callerOf(values[Math.max(0, values.length - hops)]);
 }
 
 /** What a `Retry-After` header says: whole seconds, never zero. */

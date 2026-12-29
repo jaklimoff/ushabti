@@ -207,6 +207,10 @@ shares the address, so ten failures from one desk answer `429` to all of them fo
 sign-in, sign-up, agent tokens and reset links alike. A sign-in that works clears the count for that
 email and not for the address.
 
+One **IPv6 network counts as one address**: every address of one /64 shares one count, because the
+cheapest server is given a whole /64. An IPv4 address counts alone. Whoever holds a larger IPv6
+block still has one count for each /64 in it.
+
 The count lives **in the memory of one process**. Restarting the container forgets it, and two
 Ushabti processes behind one address would each count to ten. This is enough for the single server
 the image is built for; it is not a defence against a botnet. A proxy that limits requests is worth

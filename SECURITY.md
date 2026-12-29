@@ -54,6 +54,11 @@ report:
   sign-in, sign-up, agent tokens and reset links for all of them for ten
   minutes. A sign-in that works clears the count for that email and not for
   the address.
+- **One IPv6 network counts as one address.** The cheapest server is given a
+  whole /64 of them, so every address of one /64 shares one count, in every
+  limit that counts by address. An IPv4 address counts alone, also when it is
+  written as IPv6 (`::ffff:203.0.113.5`) or with a port. Whoever holds a
+  larger IPv6 block still has one count for each /64 in it.
 - **The address comes from `x-forwarded-for`, read from the right.** Next
   passes a header the caller sent untouched, and a proxy that appends keeps
   it in front, so Ushabti takes the value `USHABTI_TRUSTED_PROXIES` places

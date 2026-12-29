@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- The rate limit now counts one IPv6 network, a /64, as one address. One cheap server with many IPv6 addresses could pass the ten tries on wrong passwords, sign-ups, agent tokens, reset links and mail, and lock an owner out of sign-in alone. An IPv4 address still counts alone, and it is the same caller when a proxy writes it as `::ffff:203.0.113.5` or with a port.
+
 ## 0.88.0 — 2026-12-27
 
 - One press on Comments, Activity or Agent, or on the agent's line in the head, now brings its content into view however long the task's description is. On a phone the panel could stop short, with the tabs on screen and nothing under them. Scroll, press or type on the way and the panel stops there.
