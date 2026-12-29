@@ -37,6 +37,11 @@
   accent-color: var(--accent);
 }
 
+/* Under the words of its choice, past the radio. */
+.choiceNote {
+  margin: -4px 0 2px 24px;
+}
+
 .tiles {
   display: flex;
   flex-direction: column;

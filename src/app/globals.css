@@ -309,6 +309,11 @@ select {
   outline-offset: 2px;
 }
 
+/* The skip link lands on the whole content, which is no control to ring. */
+[data-landed]:focus-visible {
+  outline: none;
+}
+
 :focus:not(:focus-visible) {
   outline: none;
 }

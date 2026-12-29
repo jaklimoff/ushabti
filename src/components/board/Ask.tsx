@@ -2,7 +2,7 @@
 
 import { isEnter } from "@/lib/enter";
 import { Fragment, useEffect, useRef } from "react";
-import type { Dispatch, KeyboardEvent, SetStateAction } from "react";
+import type { Dispatch, KeyboardEvent, ReactNode, SetStateAction } from "react";
 import type { PropertyDTO } from "@/lib/types";
 import styles from "./board.module.css";
 
@@ -22,6 +22,9 @@ export type Row = {
   id: string;
   name: string;
   color: string;
+  /** Drawn in place of the dot. The caller draws it, so this module, which the
+      board's first load carries, names no icon. */
+  mark?: ReactNode;
   on?: boolean;
   note?: string;
   /** A heading drawn above the first row of a run that shares it. Not a row. */
@@ -76,10 +79,12 @@ export function Rows({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onPick(row)}
           >
-            <span
-              className={styles.dot6}
-              style={{ background: row.color, opacity: row.on === false ? 0.45 : 1 }}
-            />
+            {row.mark ?? (
+              <span
+                className={styles.dot6}
+                style={{ background: row.color, opacity: row.on === false ? 0.45 : 1 }}
+              />
+            )}
             {row.name}
             <span style={{ flex: 1 }} />
             {row.note && <span className={styles.filterRowNote}>{row.note}</span>}

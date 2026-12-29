@@ -108,6 +108,14 @@ function today(): string {
 }
 
 describe("Agents in Settings -> People", () => {
+  test("the link in the sentence under the agents is underlined", async () => {
+    await draw([agent("Quiet")]);
+    const link = page.getByRole("link", { name: "Account page" });
+    await expect.element(link).toBeVisible();
+    expect(getComputedStyle(link.element()).textDecorationLine).toBe("underline");
+    link.element().scrollIntoView({ block: "center" });
+  });
+
   test("each agent is one folded line that says what it may do and whether it hears", async () => {
     const quiet = { ...agent("Quiet"), acts: { ship: false } };
     const heard = agent("Heard");
@@ -127,7 +135,7 @@ describe("Agents in Settings -> People", () => {
     await expect
       .element(quietHead)
       .toMatchTextContent("May everything but delete and ship · no token");
-    await expect.element(quietHead).toMatchTextContent("Silent");
+    await expect.element(quietHead).toMatchTextContent("Not listening");
     await expect
       .element(box("Heard").getByRole("button", { expanded: false }))
       .toMatchTextContent(/May everything but delete · 1 token.*Listening/);
@@ -148,7 +156,7 @@ describe("Agents in Settings -> People", () => {
       "Colour",
       "Emoji",
       "Remove Quiet",
-    ].map((word) => text.indexOf(word, text.indexOf("Silent")));
+    ].map((word) => text.indexOf(word, text.indexOf("Not listening")));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     await open.getByRole("button", { name: "Remove Quiet" }).click();
@@ -537,16 +545,16 @@ describe("Whether an agent listens, while People is open", () => {
     }
   });
 
-  test("an agent that stops reads as silent within a look, and one that starts as listening", async () => {
+  test("an agent that stops reads as not listening within a look, and one that starts as listening", async () => {
     const worker = hearing("Worker");
     const idle = agent("Idle");
     await drawLive([worker, idle]);
     await expect.element(head("Worker")).toMatchTextContent("Listening");
-    await expect.element(head("Idle")).toMatchTextContent("Silent");
+    await expect.element(head("Idle")).toMatchTextContent("Not listening");
 
     worker.tokens[0].listeningAt = null;
     idle.tokens = hearing("Idle").tokens;
-    await expect.element(head("Worker"), { timeout: 3 * LOOK }).toMatchTextContent("Silent");
+    await expect.element(head("Worker"), { timeout: 3 * LOOK }).toMatchTextContent("Not listening");
     await expect.element(head("Idle"), { timeout: 3 * LOOK }).toMatchTextContent("Listening");
   });
 });

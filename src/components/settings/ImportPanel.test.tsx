@@ -5,6 +5,7 @@ import { readTrello } from "@/lib/import/trello";
 import type { BoardData, ImportPreviewDTO } from "@/lib/types";
 import { useBoard } from "@/components/board/store";
 import { ME, newProject, renderWithBoard } from "@/test/board";
+import ui from "@/components/ui/ui.module.css";
 import trello from "@/test/fixtures/trello-small.json";
 import { ImportPanel } from "./ImportPanel";
 import { SettingsShell } from "./SettingsShell";
@@ -182,4 +183,35 @@ test("the same file picked again is read again", async () => {
   await expect.element(page.getByText("4 coming")).toBeVisible();
   expect(sent("POST", /\/import\/preview$/)).toHaveLength(2);
   expect((box.element() as HTMLInputElement).value).toBe("");
+});
+
+test("the link in the note of the file box is underlined", async () => {
+  await renderWithBoard(<ImportPanel />, newProject());
+  const link = page.getByRole("link", { name: "the export query" });
+  await expect.element(link).toBeVisible();
+  expect(getComputedStyle(link.element()).textDecorationLine).toBe("underline");
+});
+
+test("a finished import offers Open the board as its main button", async () => {
+  const data = newProject();
+  const preview = previewFor(data);
+  await renderWithBoard(<ImportPanel />, data, ({ method, path }) => {
+    if (method === "POST" && path.endsWith("/import/preview")) return { body: { preview } };
+    if (method === "POST" && path.endsWith("/import"))
+      return { body: { made: { importId: "i", tasks: 4, options: 1, already: 0 } } };
+    if (method === "GET" && path.endsWith("/board")) return { body: data };
+  });
+  const box = page.getByLabelText("The export to bring in");
+  await expect.element(box).toBeEnabled();
+  await userEvent.upload(
+    box,
+    new File([JSON.stringify(trello)], "trello.json", { type: "application/json" }),
+  );
+  await page.getByRole("button", { name: "Import 4 tasks" }).click();
+  const open = page.getByRole("link", { name: "Open the board" });
+  await expect.element(open).toHaveAttribute("href", `/p/${data.project.id}`);
+  await expect.element(open).toHaveClass(ui.btn, ui.primary);
+  await expect
+    .element(page.getByRole("button", { name: "Bring another board in" }))
+    .toHaveClass(ui.btn, ui.ghost);
 });

@@ -9,6 +9,7 @@ import { drawsCards, type BoardData } from "@/lib/types";
 
 /** What opening a task needs: which one, and the key its link carries. */
 type Openable = { id: string; key: string };
+import { CONTENT_ID } from "@/components/ui/content-id";
 import { SidebarMark } from "@/components/ui/Sidebar";
 import { useOwnProject, type OwnRun } from "@/components/ui/SidebarProvider";
 import { AppAction, AppHome, AppSep, useHomeInBar } from "@/components/ui/AppBar";
@@ -554,7 +555,12 @@ export function BoardShell({
             the column as it always has. */}
         {/* A card under the pointer or the focus is about to be opened, so
             the panel's chunk is fetched then if the idle board has not. */}
-        <main className={styles.canvasMain} onPointerOver={warmTaskPanel} onFocus={warmTaskPanel}>
+        <main
+          id={CONTENT_ID}
+          className={styles.canvasMain}
+          onPointerOver={warmTaskPanel}
+          onFocus={warmTaskPanel}
+        >
           <Suspense fallback={null}>
             {view?.kind === "list" ? (
               <ListCanvas

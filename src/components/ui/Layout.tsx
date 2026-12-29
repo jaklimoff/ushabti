@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Button } from "./Button";
+import { CONTENT_ID } from "./content-id";
 import styles from "./ui.module.css";
 
 export function Section({
@@ -202,6 +203,9 @@ export function Meter({
   );
 }
 
+/** For a sentence that is no `Note` and holds a link: it underlines the link. */
+export const linkedWords = styles.linkedWords;
+
 export function Note({ children }: { children: React.ReactNode }) {
   return <span className={styles.note}>{children}</span>;
 }
@@ -283,6 +287,7 @@ export function PageShell({
 }) {
   return (
     <main
+      id={CONTENT_ID}
       className={[styles.pageShell, PAGE_WIDTH[width], className ?? ""].filter(Boolean).join(" ")}
     >
       {children}

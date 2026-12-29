@@ -59,6 +59,7 @@ import {
   Row,
   Section,
   Tag,
+  linkedWords,
 } from "@/components/ui/Layout";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { TokenRow } from "@/components/ui/TokenRow";
@@ -909,7 +910,7 @@ function Agents({
           </Foot>
         )}
       </Card>
-      <p className={styles.agentsAfter}>
+      <p className={`${styles.agentsAfter} ${linkedWords}`}>
         A token that acts as you, not as an agent, is on your{" "}
         <Link href="/account">Account page</Link>.
       </p>
@@ -1016,7 +1017,7 @@ function AgentBox({
         </span>
         <span className={listening ? styles.agentHears : styles.agentSilent}>
           <span className={listening ? styles.agentDot : styles.agentDotOff} aria-hidden />
-          {listening ? "Listening" : "Silent"}
+          {listening ? "Listening" : "Not listening"}
         </span>
         <Chevron size={12} className={styles.agentCaret} />
       </button>
@@ -1443,16 +1444,18 @@ function Connect({
         </p>
         <CopyField value={edits} label="the watch command that changes files" />
         <p className={styles.connectObey} data-testid="agent-obeys">
-          {agentName} acts on what any member writes, and both commands let it run any code on the
-          machine you start it on, as you. Read{" "}
-          <a
-            href="https://ushabti.dev/agents/connect/#what-the-agent-will-obey"
-            target="_blank"
-            rel="noreferrer"
-          >
-            what the agent will obey
-          </a>{" "}
-          before you start one.
+          <span className={linkedWords}>
+            {agentName} acts on what any member writes, and both commands let it run any code on the
+            machine you start it on, as you. Read{" "}
+            <a
+              href="https://ushabti.dev/agents/connect/#what-the-agent-will-obey"
+              target="_blank"
+              rel="noreferrer"
+            >
+              what the agent will obey
+            </a>{" "}
+            before you start one.
+          </span>
         </p>
       </div>
 

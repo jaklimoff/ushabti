@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { CONTENT_ID } from "@/components/ui/content-id";
 import { ProjectBar } from "@/components/ui/ProjectBar";
 import type { SessionUser } from "@/components/ui/UserMenu";
 import { PageHead as SharedPageHead } from "@/components/ui/Layout";
@@ -160,7 +161,9 @@ function Chrome({ version, children }: { version: string; children: React.ReactN
           </div>
         </nav>
 
-        <main className={styles.body}>{children}</main>
+        <main id={CONTENT_ID} className={styles.body}>
+          {children}
+        </main>
       </div>
 
       <BoardToasts />

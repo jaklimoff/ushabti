@@ -6,6 +6,7 @@ import { listsOf } from "@/lib/lists-load";
 import { listProjectsNow } from "@/lib/queries";
 import { FOLD_COOKIE, readFolded } from "@/lib/sidebar";
 import { Sidebar } from "@/components/ui/Sidebar";
+import { SkipLink } from "@/components/ui/SkipLink";
 import { SidebarProvider } from "@/components/ui/SidebarProvider";
 import styles from "@/components/ui/Sidebar.module.css";
 
@@ -36,6 +37,7 @@ export default async function SignedInLayout({ children }: { children: React.Rea
       look={silenceCheckMs()}
     >
       <div className={styles.frame}>
+        <SkipLink />
         <Sidebar />
         <div className={styles.page}>{children}</div>
       </div>

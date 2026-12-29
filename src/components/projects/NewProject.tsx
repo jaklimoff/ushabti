@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { suggestProjectKey } from "@/lib/defaults";
+import { DEFAULT_PROPERTIES, suggestProjectKey } from "@/lib/defaults";
+import { namesSaid } from "@/lib/names-said";
 import { Button, ButtonPageLink } from "@/components/ui/Button";
 import { Field, Input, Label } from "@/components/ui/Form";
 import type { SessionUser } from "@/components/ui/UserMenu";
@@ -131,55 +132,62 @@ export function NewProjectForm({ sources = [] }: { sources?: SetupSource[] }) {
           onChange={(e) => setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
         />
       </Field>
-      <div className={styles.start}>
-        <Label id={`${choice}-label`}>Start with</Label>
-        <div className={styles.choices} role="radiogroup" aria-labelledby={`${choice}-label`}>
-          <label className={styles.choice}>
-            <input
-              type="radio"
-              name={choice}
-              checked={!copying}
-              onChange={() => {
-                setCopying(false);
-                setFromError(null);
-              }}
-            />
-            Default set
-          </label>
-          <label className={styles.choice}>
-            <input
-              type="radio"
-              name={choice}
-              checked={copying}
-              disabled={sources.length === 0}
-              onChange={() => setCopying(true)}
-            />
-            The same setup as another project
-          </label>
-        </div>
-        {copying ? (
-          <div ref={tiles} className={styles.tiles}>
-            <ProjectTiles
-              projects={sources}
-              picked={(id) => id === from}
-              onPick={(id) => {
-                setFrom(id);
-                setFromError(null);
-              }}
-              testId="setup-tile"
-            />
-            {fromError ? (
-              <span className={styles.error} role="alert">
-                {fromError}
-              </span>
-            ) : picked ? (
-              <span className={styles.note} data-testid="setup-line">
-                {picked.line}
-              </span>
-            ) : null}
+      {/* One way to start is no choice, so it is not asked. A third way to
+          start would ask everybody again. */}
+      {sources.length > 0 && (
+        <div className={styles.start}>
+          <Label id={`${choice}-label`}>Start with</Label>
+          <div className={styles.choices} role="radiogroup" aria-labelledby={`${choice}-label`}>
+            <label className={styles.choice}>
+              <input
+                type="radio"
+                name={choice}
+                checked={!copying}
+                aria-describedby={`${choice}-default`}
+                onChange={() => {
+                  setCopying(false);
+                  setFromError(null);
+                }}
+              />
+              Default set
+            </label>
+            <span id={`${choice}-default`} className={`${styles.note} ${styles.choiceNote}`}>
+              {namesSaid(DEFAULT_PROPERTIES.map((p) => p.name))}
+            </span>
+            <label className={styles.choice}>
+              <input
+                type="radio"
+                name={choice}
+                checked={copying}
+                onChange={() => setCopying(true)}
+              />
+              The same setup as another project
+            </label>
           </div>
-        ) : null}
-      </div>
+          {copying ? (
+            <div ref={tiles} className={styles.tiles}>
+              <ProjectTiles
+                projects={sources}
+                picked={(id) => id === from}
+                onPick={(id) => {
+                  setFrom(id);
+                  setFromError(null);
+                }}
+                testId="setup-tile"
+              />
+              {fromError ? (
+                <span className={styles.error} role="alert">
+                  {fromError}
+                </span>
+              ) : picked ? (
+                <span className={styles.note} data-testid="setup-line">
+                  {picked.line}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      )}
       <FormActions>
         <ButtonPageLink variant="ghost" href="/projects">
           Cancel

@@ -115,6 +115,23 @@ describe("The New project page", () => {
     expect(pushed).toEqual([]);
   });
 
+  test("with no setup to copy, there is no Start with", async () => {
+    await draw();
+    await expect.element(page.getByRole("textbox", { name: "Project key" })).toBeVisible();
+    expect(page.getByText("Start with").elements()).toHaveLength(0);
+    expect(page.getByRole("radio").elements()).toHaveLength(0);
+  });
+
+  test("with a source, Default set names what it holds", async () => {
+    await draw(made, [ROADMAP]);
+    await expect.element(page.getByText("Start with")).toBeVisible();
+    const said = "Status, Priority, Assignee, Estimate, Labels and Due";
+    await expect.element(page.getByText(said)).toBeVisible();
+    await expect
+      .element(page.getByRole("radio", { name: "Default set" }))
+      .toHaveAccessibleDescription(said);
+  });
+
   test("starts with the default set, and sends no source", async () => {
     const { sent } = await draw(made, [ROADMAP, SITE]);
     await expect.element(page.getByRole("radio", { name: "Default set" })).toBeChecked();

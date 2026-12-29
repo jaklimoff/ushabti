@@ -2,6 +2,7 @@ import { byTestId, gone } from "@/test/locate";
 import { describe, expect, test } from "vitest";
 import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { NO_VALUE_KEY, type BoardData, type FilterRule, type TaskDTO } from "@/lib/types";
+import { DEFAULT_PROPERTIES } from "@/lib/defaults";
 import { optionOf as anOption, taskOf } from "@/test/dto";
 import {
   newProject,
@@ -769,5 +770,46 @@ describe("Filters on a phone", () => {
     } finally {
       await page.viewport(1440, 900);
     }
+  });
+});
+
+describe("The values of a filter", () => {
+  /** The icon a row or a column head draws, by its name. */
+  const iconOf = (el: Element) => el.querySelector("svg[data-icon]")?.getAttribute("data-icon");
+
+  test("wear their option's icon, as the column heads do, and a dot without one", async () => {
+    const data = newProject();
+    const icons = DEFAULT_PROPERTIES.find((p) => p.name === "Status")!.options!;
+    for (const option of propertyOf(data, "Status").options)
+      option.icon =
+        option.name === "Todo" ? null : icons.find((o) => o.name === option.name)!.icon!;
+    await renderWithBoard(<BoardShell initialTask={null} />, data, writes());
+    await byTestId("filter-button").click();
+    await byTestId("filter-search").fill("Status");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(byTestId("filter-box")).toBeVisible();
+
+    const rows = new Map(
+      byTestId("filter-menu")
+        .getByRole("option")
+        .elements()
+        .map((el) => [el.textContent!.replace("✓", ""), el]),
+    );
+    const heads = byTestId("column")
+      .elements()
+      .map((el) => ({
+        name: el.querySelector('[data-testid="column-name"]')!.textContent!,
+        icon: iconOf(el),
+      }));
+    expect(heads.map((h) => h.name)).toEqual(expect.arrayContaining(["Backlog", "Todo", "Done"]));
+    for (const { name, icon } of heads)
+      expect([name, iconOf(rows.get(name)!)]).toEqual([name, icon]);
+    expect(iconOf(rows.get("Done")!)).toBe("CheckCircle");
+
+    /* No icon: the dot, in the option's colour. */
+    expect(iconOf(rows.get("Todo")!)).toBeUndefined();
+    const dot = rows.get("Todo")!.querySelector<HTMLElement>("span")!;
+    expect(dot.offsetWidth).toBe(6);
+    expect(dot.style.background).not.toBe("");
   });
 });

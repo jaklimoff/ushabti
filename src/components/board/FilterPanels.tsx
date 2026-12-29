@@ -30,6 +30,7 @@ import { DATE_WINDOW_NAME } from "@/lib/day";
 import { taskOf } from "@/lib/related";
 import { SEARCH_LIMIT, searchTasks, type Searchable } from "@/lib/search";
 import { pickableOptions, splitShipped } from "@/lib/option-dates";
+import { readOptionIcon } from "@/lib/option-icons";
 import { canSort, pressSort, sortWay } from "@/lib/sort";
 import { listColumns } from "@/lib/list-view";
 import type { LeaveSend } from "@/lib/leave";
@@ -44,6 +45,7 @@ import {
 } from "@/lib/types";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import { AskBox, BUILTIN_DOT, propertyColor, Rows, step, type Row } from "./Ask";
+import { OptionIcon } from "./OptionIcon";
 import { useBoard } from "./store";
 import styles from "./board.module.css";
 import { Label } from "@/components/ui/Form";
@@ -216,16 +218,21 @@ export function Ask({
       );
       return [...picked, ...found];
     }
-    const toRow = (key: string): Row => ({
-      id: key,
-      /* The chip reads "Sprint is current"; a row of the menu opens a line. */
-      name: key === CURRENT_KEY ? "Current" : keyName(key, property, members, former),
-      color: keyColor(key, property, members, former),
-      on: chosen.includes(key),
-      ...(property.type === "person" && former.some((f) => f.id === key)
-        ? { group: "Left the project" }
-        : {}),
-    });
+    const toRow = (key: string): Row => {
+      const color = keyColor(key, property, members, former);
+      const icon = readOptionIcon(property.options.find((o) => o.id === key)?.icon);
+      return {
+        id: key,
+        /* The chip reads "Sprint is current"; a row of the menu opens a line. */
+        name: key === CURRENT_KEY ? "Current" : keyName(key, property, members, former),
+        color,
+        ...(icon ? { mark: <OptionIcon name={icon} color={color} /> } : {}),
+        on: chosen.includes(key),
+        ...(property.type === "person" && former.some((f) => f.id === key)
+          ? { group: "Left the project" }
+          : {}),
+      };
+    };
     const matches = (row: Row) => !wanted || row.name.toLowerCase().includes(wanted);
     const open = keysFor(property, members, former, chosen).map(toRow).filter(matches);
     const shipped = splitShipped(property)

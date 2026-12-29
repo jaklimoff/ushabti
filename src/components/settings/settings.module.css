@@ -1280,11 +1280,9 @@ div.memberHead {
 }
 
 /* Inside a note, so it keeps the note's size and colour and says it is a
-   link only by its line. */
+   link only by its line, which the note draws. */
 .onlyHereLink {
   color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .inviteRole {
@@ -2170,13 +2168,9 @@ div.actionRow {
   color: var(--text);
 }
 
-/* A link inside a sentence: the words say where it goes, so it only needs
-   to read as a link. */
+/* A link inside a note, which underlines it. */
 .inlineLink {
   color: var(--accent-soft);
-  text-decoration: underline;
-  text-decoration-color: var(--accent-line);
-  text-underline-offset: 2px;
 }
 
 .inlineLink:hover {
@@ -3090,6 +3084,12 @@ div.hookRow {
 /* The popover of a chip hangs below the card it sits on. */
 .cardLayout .drawingCard {
   overflow: visible;
+}
+
+/* The card clips nothing, so what stands last in it, the foot or the question
+   Reset asks, rounds its own lower corners inside the card's line. */
+.cardLayout .drawingCard > :last-child {
+  border-radius: 0 0 calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px);
 }
 
 /* The board's Layout drawer: a section headed Card, its switch at the right. */
