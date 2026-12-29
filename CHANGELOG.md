@@ -8,6 +8,7 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- The card you open stays in view beside its panel. A card on the right of the board used to disappear under the panel it opened; now the board scrolls sideways just far enough for it, however wide you made the panel, whether you press the card, find it by search or follow a link. A card that is clear already moves nothing, and closing the panel leaves the board where it is.
 - A new board says how to start. The box on it now reads "Each column is an option of Status. Every field on a task is yours to change in Settings.", and has three steps: Add a task, Invite a teammate and Connect an agent. Only the owner and admins see the last two. It goes with the first task; for an owner or an admin who is alone on the board it stays until five tasks were ever made, except on a phone. The board answer of the API carries that number as `project.tasksMade`.
 - Empty agent rules in Settings → People offer Use a starting text: five short rules to change to how your team works. It is there while the main board has Todo, In Progress and Ready, and it saves when you leave the box.
 - The example in the agent skill sets Status to Ready, which a new project has, and no longer to In review, which the client refused.

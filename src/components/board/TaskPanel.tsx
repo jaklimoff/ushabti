@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/client";
 import { copyText } from "@/lib/clipboard";
 import { clampPanelWidth, PANEL_MIN_WIDTH } from "@/lib/board";
@@ -17,6 +17,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { useMenu } from "@/components/ui/useMenu";
 import { PropertyControl } from "./controls/PropertyControl";
 import { isTyping } from "./keys";
+import { leaveRoom, makeRoom, showBeside } from "./card-in-view";
 import { useKeyLinks } from "./key-links";
 import { FilesStrip } from "./FilesStrip";
 import { withRemoved } from "@/lib/removed-file";
@@ -659,6 +660,7 @@ export function TaskPanel({
     if (!panel) return 0;
     const width = clampPanelWidth(px, window.innerWidth);
     panel.style.setProperty("--panel-w", `${width}px`);
+    makeRoom(panel, width);
     gripRef.current?.setAttribute("aria-valuenow", String(width));
     /* The widest the window allows: asking for the window itself gets it. */
     gripRef.current?.setAttribute(
@@ -695,6 +697,19 @@ export function TaskPanel({
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [widen]);
+
+  /* After the width above, which says how much of the board is left. It is
+     asked here and not on the canvas, because a panel whose chunk came late
+     has no width until now. The focus stays where the open put it. */
+  useEffect(() => {
+    if (panelRef.current) showBeside(panelRef.current, taskId);
+  }, [taskId]);
+
+  /* A layout effect, so it reads the board while the panel's room is there. */
+  useLayoutEffect(() => {
+    const shell = panelRef.current?.parentElement ?? null;
+    return () => leaveRoom(shell);
+  }, []);
 
   /* A drag that is under way, so a panel closed mid-drag still gives the
      page its text selection back. */

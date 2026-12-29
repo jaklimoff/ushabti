@@ -1,7 +1,8 @@
 /* ---------------------------------------------------------------- shell */
 
 .shell {
-  /* About the widest drawer, and the board's own padding beside it. */
+  /* About the widest drawer, and the board's own padding beside it. An open
+     task panel writes its real width here. */
   --drawer-room: 452px;
   position: relative;
   height: 100vh;
@@ -863,6 +864,8 @@
   display: flex;
   gap: 8px;
   padding: 12px;
+  /* What a closed panel left on screen, so its close does not move the board. */
+  padding-right: max(12px, var(--kept-room, 0px));
   overflow-x: auto;
   overflow-y: hidden;
   min-width: 0;
@@ -875,7 +878,7 @@
    scrolled out from under the drawer, and a card the keys reach is brought
    in clear of it. */
 .shell[data-drawer] .canvas {
-  padding-right: var(--drawer-room);
+  padding-right: max(var(--drawer-room), var(--kept-room, 0px));
   scroll-padding-right: var(--drawer-room);
 }
 

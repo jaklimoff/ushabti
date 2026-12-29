@@ -22,6 +22,9 @@ Drag it. Cards move inside a column and between columns; dropping one on the fre
 column's cards sends it to the end of that column. A drag has to travel five pixels before it counts,
 so a click still opens the card.
 
+**The card you open stays in view.** When it stands where the [task panel](/guides/task-panel/) opens,
+the board scrolls sideways just far enough to put it beside the panel, however wide you made that.
+
 Moving a card to another column **writes the grouping property's value for that column**. Dragging
 a card from Todo to In Progress is not a special board operation; it sets `Status = In Progress`.
 That is the same write the panel makes, and the same one an agent makes over the API.

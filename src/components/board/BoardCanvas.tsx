@@ -61,6 +61,7 @@ import {
 } from "./Column";
 import { ColumnStrip } from "./ColumnStrip";
 import { PlusIcon } from "./icons";
+import { bringCard, cardIn } from "./card-in-view";
 import { useCursorBack, useNewTask, useShortcut } from "./keys";
 import { TaskCard } from "./TaskCard";
 import styles from "./board.module.css";
@@ -282,10 +283,10 @@ const KEY_CODES = { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"
  * than it has to and never scrolls the board sideways.
  */
 function focusCard(root: HTMLElement | null, taskId: string) {
-  const card = root?.querySelector<HTMLElement>(`[data-task-id="${taskId}"]`);
+  const card = cardIn(root, taskId);
   if (!card) return;
   card.focus({ preventScroll: true });
-  card.scrollIntoView({ block: "nearest", inline: "nearest" });
+  bringCard(card);
 }
 
 export function BoardCanvas({
