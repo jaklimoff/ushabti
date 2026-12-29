@@ -193,7 +193,10 @@ export function SidebarProvider({
   const gaveBack = useRef(false);
   /* Stops Home's stream, while it is the one held. */
   const homeStop = useRef<(() => void) | null>(null);
+  /* The projects and the lists each count their own reads: most rings read
+     the projects alone, and must not drop a lists answer still on its way. */
   const asked = useRef(0);
+  const askedLists = useRef(0);
   const reader = useRef<HomeReader | null>(null);
   /* How many open pages read the layout again on a ring themselves. */
   const covered = useRef(new Set<() => void>());
@@ -204,6 +207,7 @@ export function SidebarProvider({
   if (was.given !== given || was.givenLists !== givenLists || was.givenInbox !== givenInbox) {
     setWas({ given, givenLists, givenInbox });
     asked.current += 1;
+    askedLists.current += 1;
     setProjects(given);
     setLists(givenLists);
     setInbox(givenInbox);
@@ -221,13 +225,15 @@ export function SidebarProvider({
       .catch(() => {
         /* The next ring reads again. */
       });
-    if (withLists)
+    if (withLists) {
+      const askLists = ++askedLists.current;
       void api
         .get<{ lists?: SidebarList[] }>("/api/lists")
         .then(({ lists: rows }) => {
-          if (ask === asked.current && Array.isArray(rows)) setLists(rows);
+          if (askLists === askedLists.current && Array.isArray(rows)) setLists(rows);
         })
         .catch(() => {});
+    }
   }, []);
 
   useEffect(() => {

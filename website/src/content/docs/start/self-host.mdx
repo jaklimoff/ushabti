@@ -263,10 +263,11 @@ docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-The container's command is `node scripts/migrate.mjs && exec node server.js`, so **every start applies
-any migration the database has not seen**. There is no separate migration step to remember.
-`exec` makes the server PID 1 once the migration is done, so it hears `SIGTERM` and a deploy stops it
-at once.
+The container's command runs `node scripts/migrate.mjs` and then `node server.js`, so **every start
+applies any migration the database has not seen**. There is no separate migration step to remember.
+The server is PID 1 once the migration is done, so it hears `SIGTERM` and a deploy stops it at once.
+A stop during the migration ends the container at once too: a migration that had not finished is
+rolled back, and the next start runs it again.
 
 Check the [changelog](/releases/changelog/) before a jump: some releases carry a note. The
 0.3.0 upgrade, for example, closes any open run whose agent last reported over thirty minutes ago

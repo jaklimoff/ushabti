@@ -340,11 +340,21 @@ export function BoardShell({
     !data.archived.some((t) => t.id === selected);
   const openTask = removed ? null : selected;
 
+  /* The pick goes with the task, or a task that is restored would open its
+     panel by itself. */
+  const [gone, setGone] = useState(0);
+  if (removed) {
+    setSelected(null);
+    setAnswering(null);
+    setPointed(null);
+    setGone((n) => n + 1);
+  }
+
   /* The address still names the task that went. Only the address bar is
      written here; what the panel shows was decided above. */
   useEffect(() => {
-    if (removed) writeAddress(null, true);
-  }, [removed]);
+    if (gone > 0) writeAddress(null, true);
+  }, [gone]);
 
   /* Back and Forward land on an address an open or a close wrote, and the
      board answers it as a plain open, without a step of its own. The view is

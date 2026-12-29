@@ -1,6 +1,9 @@
 import { byTestId, gone } from "@/test/locate";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { flushSync } from "react-dom";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { BoardShell } from "@/components/board/BoardApp";
 import type { InboxCount } from "@/lib/inbox";
@@ -10,7 +13,7 @@ import type { BoardData } from "@/lib/types";
 import { newProject, renderWithBoard, withRun, withTask, type Answer } from "@/test/board";
 import { at } from "@/test/next-navigation";
 import { Sidebar } from "./Sidebar";
-import { SidebarProvider } from "./SidebarProvider";
+import { PROJECTS_MOVED, SidebarProvider } from "./SidebarProvider";
 import styles from "./Sidebar.module.css";
 
 /*
@@ -493,6 +496,31 @@ describe("Following the projects", () => {
     await gone(square("Harbour").getByTestId("sidebar-dot"));
   });
 
+  /* A move to another page reads the lists, and most rings read the projects
+     alone. The older lists answer is still the newest one asked for. */
+  test("a lists answer survives a projects read that starts while it is out", async () => {
+    const made = twoProjects();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const board = await renderWithBoard(<BoardShell initialTask={null} />, made.data, made.answer, {
+      around: drawn(made.server, true),
+      hold: ({ path }) => (path === "/api/lists" ? held : undefined),
+    });
+    const projectReads = () => board.sent("GET", /^\/api\/home\/projects$/).length;
+
+    made.server.lists = [{ id: other(9), name: "Just made" }];
+    at.pathname = "/inbox";
+    /* The unfold draws the provider again, which then sees the new page. */
+    await byTestId("sidebar-fold").click();
+    await expect.poll(() => board.sent("GET", /^\/api\/lists$/).length).toBe(1);
+
+    const before = projectReads();
+    window.dispatchEvent(new Event(PROJECTS_MOVED));
+    await expect.poll(projectReads).toBe(before + 1);
+    release();
+    await expect.element(byTestId("sidebar-list").getByText("Just made")).toBeVisible();
+  });
+
   /* A line on the open project can concern this person, so a ring of the
      board reads the projects and the Inbox's count too: once a burst, as an
      agent at work rings every step. */
@@ -679,5 +707,76 @@ describe("The project name", () => {
     await expect.element(byTestId("board-crumb")).toHaveTextContent("Lantern");
     expect(byTestId("board-crumb").element().closest("button, a")).toBeNull();
     await gone(byTestId("project-switcher"));
+  });
+});
+
+/* The server and the browser each read their own clock, so an age can change
+   its words between the two. That threw React error 418 on a board's load. */
+describe("The sidebar's first paint", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  test.for([
+    ["folded", true],
+    ["open", false],
+  ] as const)("hydrates %s with no error after a project's line changed", async ([, folded]) => {
+    const start = Date.parse("2026-12-27T10:00:00.000Z");
+    let clock = start;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        readyState = 1;
+        addEventListener() {}
+        removeEventListener() {}
+        close() {}
+      },
+    );
+    at.pathname = "/inbox";
+    const since = (seconds: number) => new Date(start - seconds * 1000).toISOString();
+    const projects = [
+      now({
+        id: other(1),
+        key: "HAR",
+        name: "Harbour",
+        agents: [
+          { id: other(7), name: "Builder", taskKey: "HAR-3", reportedAt: since(5), working: true },
+        ],
+      }),
+      now({ id: other(2), key: "RES", name: "At rest", lastAt: since(119) }),
+    ];
+    const ui = (
+      <SidebarProvider projects={projects} lists={[]} folded={folded}>
+        <Sidebar />
+      </SidebarProvider>
+    );
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(ui);
+    document.body.append(host);
+    const words = () => host.textContent ?? "";
+    const server = words();
+    expect(server).toContain("Builder on HAR-3 · 5s");
+
+    clock += 1_000;
+    const errors: unknown[] = [];
+    const logged = vi.spyOn(console, "error").mockImplementation((...said) => errors.push(said));
+    const root = hydrateRoot(host, ui, { onRecoverableError: (err) => errors.push(err) });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(errors).toEqual([]);
+      logged.mockRestore();
+
+      // The clock goes on, in the words and in the name a screen reader hears.
+      clock += 2_000;
+      await expect.poll(words, { timeout: 3_000 }).toContain("Builder on HAR-3 · 8s");
+      expect(host.querySelector('[aria-label^="Harbour:"]')!.getAttribute("aria-label")).toBe(
+        "Harbour: Builder on HAR-3 · 8s",
+      );
+    } finally {
+      flushSync(() => root.unmount());
+      host.remove();
+    }
   });
 });

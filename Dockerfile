@@ -43,5 +43,9 @@ EXPOSE 3000
 # Apply any new migration, then serve. `server.js` is the traced server; it
 # reads PORT and HOSTNAME itself, so there is no `next start` here. `exec`
 # makes node PID 1 once the migration is done: `sh` as PID 1 ignores SIGTERM,
-# so a deploy waited out its grace period and killed the server.
-CMD ["sh", "-c", "node scripts/migrate.mjs && exec node server.js"]
+# so a deploy waited out its grace period and killed the server. For the same
+# reason the shell traps the signal while the migration runs, which can wait
+# long for its lock: it stops the migration, whose transaction rolls back, and
+# leaves. The migration runs in the background because a shell answers a trap
+# during `wait`, and not while a command holds the foreground.
+CMD ["sh", "-c", "trap 'kill $migration; exit 143' TERM INT; node scripts/migrate.mjs & migration=$!; wait $migration && exec node server.js"]

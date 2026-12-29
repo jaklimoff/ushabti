@@ -320,6 +320,9 @@ function Rail() {
               data-testid="sidebar-project"
               tabIndex={tab(project.id)}
               aria-label={said(project, line)}
+              /* The line says an age, so the server's words can be a moment
+                 older than the browser's, here and in the tip. */
+              suppressHydrationWarning
               aria-current={here ? "page" : undefined}
               onPointerEnter={(e) => placeTip(e.currentTarget)}
               onFocus={(e) => placeTip(e.currentTarget)}
@@ -327,7 +330,7 @@ function Rail() {
               <Square project={project} big current={here} />
               <span className={styles.tip} data-testid="sidebar-tip" aria-hidden="true">
                 <span className={styles.tipName}>{project.name}</span>
-                <span className={styles.line} data-kind={line.kind}>
+                <span className={styles.line} data-kind={line.kind} suppressHydrationWarning>
                   {line.text}
                 </span>
               </span>
@@ -375,6 +378,7 @@ function Rows({ onPick, menu }: { onPick?: () => void; menu?: boolean }) {
             data-testid="sidebar-row"
             aria-current={here ? "page" : undefined}
             aria-label={said(project, line)}
+            suppressHydrationWarning
             onClick={onPick}
           >
             <Square project={project} current={here} />
