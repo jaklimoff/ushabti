@@ -47,13 +47,21 @@ esac
   return { child, ended };
 }
 
-function alive(pid: number) {
+/**
+ * Whether the process still runs. One that ended is still answered for until
+ * its parent collects it, and process 1 of a CI container never does, so Linux
+ * is asked for its state too. A Mac has no `/proc`, and its launchd collects.
+ */
+function running(pid: number) {
   try {
     process.kill(pid, 0);
-    return true;
   } catch {
     return false;
   }
+  const stat = `/proc/${pid}/stat`;
+  if (!existsSync(stat)) return true;
+  // The state follows the name, which stands in brackets and may hold any character.
+  return !/^.*\) [ZX] /s.test(readFileSync(stat, "utf8"));
 }
 
 describe("the image", () => {
@@ -88,7 +96,7 @@ describe("the image", () => {
     child.kill("SIGTERM");
     expect(await ended).toEqual({ code: 143, signal: null });
     expect(Date.now() - sent).toBeLessThan(5_000);
-    await expect.poll(() => alive(migration)).toBe(false);
+    await expect.poll(() => running(migration)).toBe(false);
     expect(read("serving")).toBe("");
   });
 });

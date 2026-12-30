@@ -134,9 +134,10 @@ describe("The open card beside its panel", () => {
     stepTo(data.project.id, data.tasks[27].key);
     await standsClear("Row 28.");
     await expect.poll(() => body.scrollTop).toBeGreaterThan(0);
+    // The browser rounds where a scroll stops, so a part of a pixel may be left over.
     await expect
       .poll(() => rect("Row 28.").bottom - body.getBoundingClientRect().bottom)
-      .toBeLessThanOrEqual(0);
+      .toBeLessThan(1);
   });
 
   test("a close leaves the board where it is, and the room goes once it is scrolled away", async () => {
