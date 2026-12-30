@@ -59,7 +59,12 @@ The first of the two calls an upload is.
 ```
 
 PUT the bytes to `uploadUrl` with those headers, within ten minutes. The bucket takes only that mime
-and that length. Nothing reaches the feed yet, and an upload nobody confirms in an hour is removed.
+and that length. `uploadUrl` can also be a path on the board, such as `/api/attachments/{id}/bytes`:
+send the bytes to the board's own address with that path, with your own token as on any other call.
+Never send the token to an `uploadUrl` that names a host, one that starts with `//` included: a bucket
+refuses a signed URL that comes with a second credential.
+
+Nothing reaches the feed yet, and an upload nobody confirms in an hour is removed.
 
 | Status | Message |
 | --- | --- |
@@ -79,7 +84,7 @@ call answers the same and writes nothing.
 | --- | --- |
 | `403` | `Only the uploader can confirm a file.` |
 | `404` | `File not found.` |
-| `409` | `The bucket holds no file for this upload yet.` · `The file is {n} bytes, but the upload said {m}.` · `The file is {mime}, but the upload said {mime}.` |
+| `409` | `The file store holds no file for this upload yet.` · `The file is {n} bytes, but the upload said {m}.` · `The file is {mime}, but the upload said {mime}.` |
 | `422` | `The file is not a {mime} image.` |
 
 To show a file in a description or a comment, paste `![name](/api/attachments/{id})`.

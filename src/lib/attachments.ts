@@ -1,17 +1,21 @@
 /**
  * Files on a task, and what the environment says about them.
  *
- * The bytes live in an S3-compatible bucket and never pass through this
- * server: a person or an agent PUTs them to a presigned URL, says "ready",
- * and reads them back through `GET /api/attachments/{id}`, which checks the
- * project and redirects to a short signed URL. So the bucket is private, and
- * the one access rule is the one every other route already has: `guard()`.
+ * The bytes live in a file store, behind `storage.ts`: a person or an agent
+ * PUTs them to the address the store gives, says "ready", and reads them back
+ * through `GET /api/attachments/{id}`, which checks the project and returns
+ * the store's answer. So the store is private, and the one access rule is the
+ * one every other route already has: `guard()`.
+ *
+ * Today's store is an S3-compatible bucket. There the address is a presigned
+ * URL and the answer a redirect to a short one, so the bytes never pass
+ * through this server.
  *
  * Like mail, it is set by the environment and off without it. Off, every
  * attachment route answers 503 with `ATTACHMENTS_OFF`.
  *
  * Everything here is pure, so a test reads every answer without a bucket.
- * `storage.ts` is the only module that speaks S3.
+ * `storage-s3.ts` is the only module that speaks S3.
  */
 
 export const DEFAULT_MAX_BYTES = 50 * 1024 * 1024;
@@ -45,18 +49,22 @@ export const ATTACHMENTS_OFF = "Attachments are off, because this server has no 
 /** What Settings → Project says while attachments are off. */
 export const FILES_OFF_NOTE = "Set S3_BUCKET and its keys to let people attach files.";
 
+/** What every store asks of an upload. */
+type Limits = { maxBytes: number; mimes: string[] };
+
+/** `store` says where the bytes live. Only that store's module reads its fields. */
+type S3Settings = {
+  store: "s3";
+  endpoint: string | null;
+  region: string;
+  bucket: string;
+  accessKey: string;
+  secretKey: string;
+  forcePathStyle: boolean;
+};
+
 export type AttachmentConfig =
-  | {
-      on: true;
-      endpoint: string | null;
-      region: string;
-      bucket: string;
-      accessKey: string;
-      secretKey: string;
-      forcePathStyle: boolean;
-      maxBytes: number;
-      mimes: string[];
-    }
+  | ({ on: true } & Limits & S3Settings)
   /** `why` is the sentence the server logs once at start; null when nothing was asked for. */
   | { on: false; why: string | null };
 
@@ -76,6 +84,7 @@ export function attachmentConfig(env: Env = process.env): AttachmentConfig {
   }
   return {
     on: true,
+    store: "s3",
     endpoint: env.S3_ENDPOINT?.trim() || null,
     region: env.S3_REGION?.trim() || "us-east-1",
     bucket,

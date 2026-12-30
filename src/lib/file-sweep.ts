@@ -180,10 +180,10 @@ export async function dueFiles(
 /** Every object, each on its own: one that will not go is logged and left. */
 async function removeAll(keys: string[]): Promise<void> {
   if (!keys.length) return;
-  const { removeObject } = await import("./storage");
+  const { removeFile } = await import("./storage");
   await Promise.allSettled(
     keys.map((key) =>
-      removeObject(key).catch((err: unknown) => {
+      removeFile(key).catch((err: unknown) => {
         log("error", "bucket-remove", { key, error: err instanceof Error ? err : String(err) });
       }),
     ),

@@ -8,11 +8,11 @@ import { loggablePath } from "./lib/log-path";
  * Mail set up by halves stays off, and the person who set it has no screen
  * that would tell them, so the server says why here, once, where they will
  * look for it: the log of the process they just started. "Forgot password?"
- * needs mail and a public address, and attachments a bucket and its keys,
+ * needs mail and a public address, and attachments a store and its keys,
  * and both say so the same way.
  *
- * With attachments on, it also makes the bucket, so a fresh store needs no
- * helper to do it, and starts the hourly sweep of archived files. It looks
+ * With attachments on, it also gets the file store ready, so a fresh one needs
+ * no helper, and starts the hourly sweep of archived files. It looks
  * for due ask emails and webhook retries about once a minute. And it ends
  * every open stream when the server is told to stop, or a deploy waits out
  * its whole grace period.
@@ -55,9 +55,9 @@ export async function register() {
   if (!files.on && files.why) log("warn", "attachments", { message: files.why });
   if (files.on) {
     // Not awaited: the server must not wait a minute for a store to wake.
-    const { ensureBucket } = await import("./lib/storage");
-    void ensureBucket().catch((err: unknown) =>
-      log("error", "bucket", { error: err instanceof Error ? err : String(err) }),
+    const { prepareStore } = await import("./lib/storage");
+    void prepareStore().catch((err: unknown) =>
+      log("error", "file-store", { error: err instanceof Error ? err : String(err) }),
     );
     // The files of archived tasks go when their days are up, about hourly.
     const { startFileSweep } = await import("./lib/file-sweep");

@@ -88,9 +88,9 @@ vi.mock("@/lib/storage", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/storage")>();
   return {
     ...real,
-    headObject: async () => fake.head,
-    readHead: async () => fake.bytes,
-    removeObject: async (key: string) => {
+    storedFile: async () => fake.head,
+    firstBytes: async () => fake.bytes,
+    removeFile: async (key: string) => {
       fake.removed.push(key);
       fake.steps.push("remove");
       if (fake.slow) {
@@ -291,7 +291,11 @@ describe("POST /api/attachments/{id}/ready", () => {
 
   it("refuses when the bucket holds nothing, another length or another mime", async () => {
     seed();
-    expect((await ready()).status).toBe(409);
+    const nothing = await ready();
+    expect(nothing.status).toBe(409);
+    expect(await nothing.json()).toEqual({
+      error: "The file store holds no file for this upload yet.",
+    });
     fake.head = { size: 34, mime: "image/png" };
     expect((await ready()).status).toBe(409);
     fake.head = { size: 33, mime: "text/html" };

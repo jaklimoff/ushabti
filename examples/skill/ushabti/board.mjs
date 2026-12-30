@@ -1529,8 +1529,8 @@ finish and watch need an agent token.`);
   },
 
   /**
-   * A file is two calls: the board writes a row and hands back a URL that
-   * the bucket takes this one file at, and once the bytes are there the board
+   * A file is two calls: the board writes a row and hands back the address
+   * the file store takes this one file at, and once the bytes are there the board
    * is told so and checks. What it prints is the line to paste into a
    * description or a comment; the link is the board's, so it keeps working.
    */
@@ -1555,16 +1555,33 @@ finish and watch need an agent token.`);
       size: bytes.length,
     });
     let put;
+    let said;
+    /* A path is the board's own, and takes the token. An address that names a
+       host never does, the board's host too: a bucket behind it refuses a
+       signed URL that comes with a second credential. */
+    const onBoard = /^\/(?![/\\])/.test(upload.uploadUrl);
     try {
-      put = await fetch(upload.uploadUrl, {
+      const url = onBoard
+        ? BASE + upload.uploadUrl
+        : new URL(upload.uploadUrl, BASE + "/").toString();
+      put = await fetch(url, {
         method: "PUT",
-        headers: { ...headersFor(upload.uploadUrl), ...upload.headers },
+        // A gateway's login page must get neither the file nor the headers.
+        redirect: onBoard ? "manual" : "follow",
+        headers: {
+          ...headersFor(url),
+          ...upload.headers,
+          ...(onBoard ? { Authorization: `Bearer ${TOKEN}` } : {}),
+        },
         body: bytes,
       });
+      said = await put.text();
     } catch (err) {
-      fail(err.headers ? err.message : `The bucket did not answer: ${err.message}`);
+      fail(err.headers ? err.message : `The file store did not answer: ${err.message}`);
     }
-    if (!put.ok) fail(`The bucket refused the file: ${put.status} ${await put.text()}`);
+    if (onBoard && put.status >= 300 && put.status < 400)
+      fail(notTheBoard(put, "file", said).message);
+    if (!put.ok) fail(`The file store refused the file: ${put.status} ${said}`);
     const { attachment } = await call("POST", `/api/attachments/${upload.id}/ready`, {});
     console.log(`![${attachment.name.replace(/[[\]]/g, "")}](/api/attachments/${attachment.id})`);
   },

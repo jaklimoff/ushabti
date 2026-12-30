@@ -23,7 +23,7 @@ vi.mock("@/lib/storage", async () => {
   const { db } = await import("@/test/db");
   const { attachments } = await import("@/db/schema");
   return {
-    removeObject: async (key: string) => {
+    removeFile: async (key: string) => {
       const [row] = await db
         .select({ removedAt: attachments.removedAt })
         .from(attachments)

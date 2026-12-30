@@ -102,7 +102,7 @@ export async function deleteRow(
  * nothing to confirm. An object that will not go is left behind; the row
  * that pointed at it is gone, so nobody can reach it.
  *
- * It never throws and never waits on the bucket: a bucket that is slow or
+ * It never throws and never waits on the store: a store that is slow or
  * down must not hold the board.
  */
 export async function sweepUnready(scope: { projectId: string } | { taskId: string }) {
@@ -131,17 +131,15 @@ export async function sweepUnready(scope: { projectId: string } | { taskId: stri
 /**
  * Removes objects whose rows are already gone, all at once and without
  * waiting: nothing can reach them any more, so the caller has no reason to
- * wait on the bucket. One that will not go is logged and left. The S3 client
- * is loaded only when there is something to remove, so a server with no
- * bucket never loads it.
+ * wait on the store. One that will not go is logged and left.
  */
 export function removeObjects(keys: string[]): void {
   if (keys.length === 0 || !attachmentsOn()) return;
   void import("./storage")
-    .then(({ removeObject }) =>
+    .then(({ removeFile }) =>
       Promise.allSettled(
         keys.map((key) =>
-          removeObject(key).catch((err) => {
+          removeFile(key).catch((err) => {
             log("error", "bucket-remove", {
               key,
               error: err instanceof Error ? err : String(err),

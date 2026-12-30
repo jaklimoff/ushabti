@@ -4,8 +4,8 @@ import { api, ApiError } from "./client";
 import type { AttachmentDTO } from "./types";
 
 /**
- * One upload, as the three calls the routes make of it: ask for a row and a
- * signed PUT, put the bytes in the bucket, say "ready". A refusal at any step
+ * One upload, as the three calls the routes make of it: ask for a row and an
+ * upload address, put the bytes there, say "ready". A refusal at any step
  * comes back as an `ApiError` carrying the sentence to show.
  *
  * The PUT goes through `XMLHttpRequest`, because `fetch` cannot say how far
@@ -34,6 +34,22 @@ export async function uploadFile(
   return ready.attachment;
 }
 
+const NOT_TAKEN = "The file store did not take the file.";
+
+/**
+ * The board's own sentence for a refusal, or null. Only an address that is a
+ * path is the board's: a bucket's words are not for the person.
+ */
+function boardSays(url: string, xhr: XMLHttpRequest): string | null {
+  if (!/^\/(?![/\\])/.test(url)) return null;
+  try {
+    const said = (JSON.parse(xhr.responseText) as { error?: unknown } | null)?.error;
+    return typeof said === "string" && said ? said : null;
+  } catch {
+    return null;
+  }
+}
+
 function put(
   url: string,
   headers: Record<string, string>,
@@ -50,9 +66,9 @@ function put(
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new ApiError(xhr.status, "The bucket did not take the file."));
+      else reject(new ApiError(xhr.status, boardSays(url, xhr) ?? NOT_TAKEN));
     };
-    xhr.onerror = () => reject(new ApiError(0, "The file did not reach the bucket."));
+    xhr.onerror = () => reject(new ApiError(0, "The file did not reach the file store."));
     xhr.onabort = () => reject(new DOMException("The upload was stopped.", "AbortError"));
     signal.addEventListener("abort", () => xhr.abort(), { once: true });
     if (signal.aborted) return xhr.abort();

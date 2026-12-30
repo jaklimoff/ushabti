@@ -29,7 +29,7 @@ vi.mock("@/db", async () => {
   return { db: drizzle(client as never, { schema }) };
 });
 vi.mock("@/lib/storage", () => ({
-  removeObject: async (key: string) => {
+  removeFile: async (key: string) => {
     if (fake.hold) await fake.hold;
     fake.removed.push(key);
   },

@@ -3,7 +3,7 @@ import { CreateBucketCommand, S3Client } from "@aws-sdk/client-s3";
 
 vi.mock("server-only", () => ({}));
 
-import { ensureBucket } from "@/lib/storage";
+import { ensureBucket } from "@/lib/storage-s3";
 
 /** The app makes its own bucket, so a fresh store needs no helper container. */
 describe("ensureBucket", () => {

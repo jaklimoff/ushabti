@@ -16,7 +16,7 @@ vi.mock("@/lib/events", async (importOriginal) => ({
   publish: vi.fn(async () => {}),
 }));
 vi.mock("@/lib/storage", () => ({
-  removeObject: async (key: string) => void store.removed.push(key),
+  removeFile: async (key: string) => void store.removed.push(key),
 }));
 
 const { db } = await import("@/test/db");
