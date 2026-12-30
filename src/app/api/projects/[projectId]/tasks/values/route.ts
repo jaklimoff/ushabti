@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { tasks, taskValues } from "@/db/schema";
-import { body, broadcast, clientIdOf, guard, json, route } from "@/lib/api";
+import { VALUE_SAID, body, broadcast, clientIdOf, guard, json, route } from "@/lib/api";
 import { HttpError } from "@/lib/auth";
 import { changed, readChange, readTaskIds, rowsSaid } from "@/lib/bulk";
 import { dropHidden, lockTasks } from "@/lib/hidden";
@@ -69,7 +69,9 @@ export const POST = route<Ctx>(async (req, ctx) => {
   if (change && typeof input.value !== "string") {
     throw new HttpError(400, `Name the one ${property.name} option to add or take off.`);
   }
-  const value = await coerceValue(property, change ? [input.value] : (input.value ?? null), ids);
+  // A missing key once cleared the property on every task named.
+  if (!change && !("value" in input)) throw new HttpError(400, VALUE_SAID);
+  const value = await coerceValue(property, change ? [input.value] : input.value, ids);
   const optionId = change ? (value as string[])[0] : null;
 
   /* Every id has to be a live task of this project. A task of another project

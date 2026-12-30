@@ -30,6 +30,7 @@ import { DATE_WINDOW_NAME } from "@/lib/day";
 import { taskOf } from "@/lib/related";
 import { SEARCH_LIMIT, searchTasks, type Searchable } from "@/lib/search";
 import { pickableOptions, splitShipped } from "@/lib/option-dates";
+import { readOptionIcon } from "@/lib/option-icons";
 import { canSort, pressSort, sortWay } from "@/lib/sort";
 import { listColumns } from "@/lib/list-view";
 import type { LeaveSend } from "@/lib/leave";
@@ -44,6 +45,7 @@ import {
 } from "@/lib/types";
 import { useSaveOnLeave } from "@/components/ui/useSaveOnLeave";
 import { AskBox, BUILTIN_DOT, propertyColor, Rows, step, type Row } from "./Ask";
+import { OptionIcon } from "./OptionIcon";
 import { useBoard } from "./store";
 import styles from "./board.module.css";
 import { Label } from "@/components/ui/Form";
@@ -140,6 +142,7 @@ export function Ask({
   members,
   former,
   tasks = [],
+  noTasks,
   onChange,
   owed,
   onBack,
@@ -151,6 +154,8 @@ export function Ask({
   former: FormerDTO[];
   /** Every task a Tasks rule may name, live and archived. */
   tasks?: readonly Searchable[];
+  /** What a search that finds no task says, while `tasks` is still being read. */
+  noTasks?: string;
   onChange: (rule: FilterRule) => void;
   /** The request this box would send for that rule, for a tab that is going. */
   owed: (rule: FilterRule) => LeaveSend | null;
@@ -195,7 +200,9 @@ export function Ask({
         const task = taskOf(id, tasks);
         return {
           id,
-          name: task ? `${task.key} ${task.title}` : keyName(id, property, members, former, tasks),
+          name: task
+            ? `${task.key} ${task.title}`.trim()
+            : keyName(id, property, members, former, tasks),
           color: keyColor(id, property, members, former),
           on: true,
         };
@@ -211,16 +218,21 @@ export function Ask({
       );
       return [...picked, ...found];
     }
-    const toRow = (key: string): Row => ({
-      id: key,
-      /* The chip reads "Sprint is current"; a row of the menu opens a line. */
-      name: key === CURRENT_KEY ? "Current" : keyName(key, property, members, former),
-      color: keyColor(key, property, members, former),
-      on: chosen.includes(key),
-      ...(property.type === "person" && former.some((f) => f.id === key)
-        ? { group: "Left the project" }
-        : {}),
-    });
+    const toRow = (key: string): Row => {
+      const color = keyColor(key, property, members, former);
+      const icon = readOptionIcon(property.options.find((o) => o.id === key)?.icon);
+      return {
+        id: key,
+        /* The chip reads "Sprint is current"; a row of the menu opens a line. */
+        name: key === CURRENT_KEY ? "Current" : keyName(key, property, members, former),
+        color,
+        ...(icon ? { mark: <OptionIcon name={icon} color={color} /> } : {}),
+        on: chosen.includes(key),
+        ...(property.type === "person" && former.some((f) => f.id === key)
+          ? { group: "Left the project" }
+          : {}),
+      };
+    };
     const matches = (row: Row) => !wanted || row.name.toLowerCase().includes(wanted);
     const open = keysFor(property, members, former, chosen).map(toRow).filter(matches);
     const shipped = splitShipped(property)
@@ -430,11 +442,18 @@ export function Ask({
             property.type !== "relation"
               ? "Nothing by that name."
               : query.trim()
-                ? "No task matches."
+                ? (noTasks ?? "No task matches.")
                 : "Type a key or words of a title."
           }
           onPick={(row) => toggle(row.id)}
         />
+      )}
+      {/* The ticked tasks stay in the list, so it is not empty and says
+          nothing about a search whose tasks are not here yet. */}
+      {noTasks && query.trim() && rows.length > 0 && rows.every((row) => row.on) && (
+        <span className={styles.filterNote} role="status">
+          {noTasks}
+        </span>
       )}
     </>
   );
@@ -450,6 +469,7 @@ export function PickRule({
   members,
   former,
   tasks,
+  noTasks,
   rules,
   shown = rules,
   refuse,
@@ -465,6 +485,7 @@ export function PickRule({
    * offered, because its question could find nothing to answer with.
    */
   tasks?: readonly Searchable[];
+  noTasks?: string;
   /** The set a rule made here lands in. */
   rules: FilterRule[];
   /** Every rule on the screen, for the note beside a property. */
@@ -584,6 +605,7 @@ export function PickRule({
           members={members}
           former={former}
           tasks={tasks}
+          noTasks={noTasks}
           onChange={change}
           owed={(next) => owed(rulesAfter(next))}
           onBack={reset}

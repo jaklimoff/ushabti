@@ -1,5 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
-import { backdateRun, createProject, holdsStill, register, unique, connectAgent } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import {
+  backdateRun,
+  createProject,
+  holdsStill,
+  register,
+  test,
+  unique,
+  connectAgent,
+} from "./helpers";
 
 /*
  * Home follows every project without a reload: one stream for all of them,

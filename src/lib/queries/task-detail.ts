@@ -61,6 +61,7 @@ export async function loadTaskDetail(taskId: string): Promise<TaskDetailDTO | nu
     parts,
     files,
     pointedBy,
+    properties,
   ] = await Promise.all([
     db.select().from(taskValues).where(eq(taskValues.taskId, taskId)),
     db
@@ -95,11 +96,12 @@ export async function loadTaskDetail(taskId: string): Promise<TaskDetailDTO | nu
     linkedTasks(taskId, "children"),
     attachmentsOn() ? listReady(taskId) : Promise.resolve([]),
     pointersOf(taskId, row.projectId),
+    loadProperties(row.projectId),
   ]);
 
   /* Over is the project's word, read afresh: a property or an option that is
      gone falls back to archived. One read answers for both lists. */
-  const doneWhen = readDoneWhen(row.doneWhen, await loadProperties(row.projectId));
+  const doneWhen = readDoneWhen(row.doneWhen, properties);
   const heldValues = await doneValues(
     [...waits, ...holds, ...above, ...parts].map((t) => t.id),
     doneWhen,

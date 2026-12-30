@@ -3,6 +3,7 @@
 //
 //   node .setmaat/rounds.mjs harness [<ref>]   a hash of the harness at <ref>, or as it is now
 //   node .setmaat/rounds.mjs failed <json>     the spec files that failed, from Playwright's JSON report
+//   node .setmaat/rounds.mjs flaky <json>      a line for each test that failed and then passed
 //   node .setmaat/rounds.mjs get <state> <key> a field of the round before
 //   node .setmaat/rounds.mjs put <state> <key>=<value>...
 import { execFileSync } from "node:child_process";
@@ -83,6 +84,32 @@ function failed(report) {
   return [...files].filter(Boolean).sort();
 }
 
+/** The first line with words, without the colours Playwright writes in it. */
+function firstLine(text) {
+  const plain = text.replace(/\u001b\[[0-9;]*m/g, "");
+  return plain.split("\n").find((line) => line.trim()) ?? "";
+}
+
+/** The tests that passed only on a later try: the file, the title and the first error. */
+function flaky(report) {
+  const lines = [];
+  const walk = (suite, file, titles) => {
+    const here = suite.file ?? file;
+    for (const spec of suite.specs ?? []) {
+      for (const test of spec.tests ?? []) {
+        if (test.status !== "flaky") continue;
+        const errors = (test.results ?? []).flatMap((r) => r.errors ?? (r.error ? [r.error] : []));
+        const said = firstLine(errors[0]?.message ?? errors[0]?.value ?? "") || "no error given";
+        lines.push(`${spec.file ?? here} › ${[...titles, spec.title].join(" › ")}: ${said.trim()}`);
+      }
+    }
+    for (const inner of suite.suites ?? []) walk(inner, here, [...titles, inner.title]);
+  };
+  /* The outermost suite is the file, and its title is the file's name. */
+  for (const suite of report.suites ?? []) walk(suite, suite.file, []);
+  return lines;
+}
+
 function readState(path) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
@@ -97,6 +124,13 @@ if (command === "harness") {
 } else if (command === "failed") {
   try {
     process.stdout.write(failed(JSON.parse(readFileSync(rest[0], "utf8"))).join(" "));
+  } catch {
+    process.exit(1);
+  }
+} else if (command === "flaky") {
+  try {
+    for (const line of flaky(JSON.parse(readFileSync(rest[0], "utf8"))))
+      process.stdout.write(`${line}\n`);
   } catch {
     process.exit(1);
   }

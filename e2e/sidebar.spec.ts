@@ -1,5 +1,14 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addTask, card, createProject, settled, register, unique, connectAgent } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import {
+  addTask,
+  card,
+  createProject,
+  settled,
+  register,
+  test,
+  unique,
+  connectAgent,
+} from "./helpers";
 
 /*
  * The sidebar names every project of the person on every signed-in page, says

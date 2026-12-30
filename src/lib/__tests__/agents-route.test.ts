@@ -6,7 +6,7 @@ vi.mock("next/headers", () => import("@/test/headers"));
 
 const { eq } = await import("drizzle-orm");
 const { db } = await import("@/db");
-const { agentRunLog, agentRuns, agentTokens } = await import("@/db/schema");
+const { agentRunLog, agentRuns, agentTokens, comments } = await import("@/db/schema");
 const { agent, api, backdateRun, board, join, ok, person, project, task } =
   await import("@/test/route");
 
@@ -328,5 +328,156 @@ describe("Agents on the board", () => {
     expect(
       (await bot.api.post(`/api/runs/${runs[0].id}/control`, { control: "resume" })).status,
     ).toBe(403);
+  });
+});
+
+/*
+ * What people wrote comes with the answer to the agent's own report, once.
+ * The crossing of a comment and a report on two connections is
+ * `e2e/run-said.spec.ts`: PGlite is one connection, so nothing waits here.
+ */
+describe("A report's answer brings what people wrote", () => {
+  type Said = {
+    id: string;
+    author: { id: string; name: string };
+    body: string;
+    cut: boolean;
+    createdAt: string;
+  };
+  type Answer = { run: Run; control: string | null; said?: Said[]; saidMore?: number };
+
+  async function reported(bot: { api: ReturnType<typeof api> }, runId: string, data = {}) {
+    return ok<Answer>(bot.api.patch(`/api/runs/${runId}`, { step: "Going on", ...data }));
+  }
+  const comment = async (who: Parameters<typeof api>[0], taskId: string, body: string) =>
+    (
+      await ok<{ comment: { id: string } }>(
+        api(who).post(`/api/tasks/${taskId}/comments`, { body }),
+      )
+    ).comment;
+
+  it("a person's comment without a mention comes with the next report and not the one after", async () => {
+    const { owner, task: t, bot, run } = await running("Steered");
+    expect(await reported(bot, run.id)).toMatchObject({ said: [], saidMore: 0 });
+
+    const written = await comment(owner, t.id, "Stop using Redis, use Postgres instead.");
+    const first = await reported(bot, run.id);
+    expect(first.control).toBeNull();
+    expect(first.said).toEqual([
+      {
+        id: written.id,
+        author: { id: owner.id, name: "Owner" },
+        body: "Stop using Redis, use Postgres instead.",
+        cut: false,
+        createdAt: expect.any(String),
+      },
+    ]);
+    expect(first.saidMore).toBe(0);
+    expect((await reported(bot, run.id)).said).toEqual([]);
+
+    // A read of the run is not a report, and carries none.
+    const read = await ok<Record<string, unknown>>(bot.api.get(`/api/runs/${run.id}`));
+    expect(read).not.toHaveProperty("said");
+  });
+
+  it("gives no agent's, no project's and no gone account's words, and a beat neither gives nor uses up", async () => {
+    const { owner, project: p, task: t, bot, run } = await running("Only people");
+    const other = await agent(owner, p.id, "Reviewer");
+    const ada = await person("Ada Member");
+    await join(p.id, ada, "member");
+
+    await comment(bot.caller, t.id, "My own note");
+    await comment(other.caller, t.id, "Another agent steering");
+    await db
+      .insert(comments)
+      .values({ taskId: t.id, authorId: null, byProject: true, body: "Rolled" });
+    await db
+      .insert(comments)
+      .values({ taskId: t.id, authorId: null, body: "From an account that left" });
+    const ok1 = await comment(owner, t.id, "Owner says");
+
+    /* A personal token acts as its person. */
+    const made = await ok<{ secret: string }>(
+      api(ada).post("/api/auth/tokens", { name: "Script" }),
+    );
+    const script = {
+      id: ada.id,
+      name: ada.name,
+      headers: { authorization: `Bearer ${made.secret}` },
+    };
+    const ok2 = await comment(script, t.id, "Ada through a script");
+
+    const beat = await ok<Record<string, unknown>>(
+      bot.api.patch(`/api/runs/${run.id}`, { beat: true }),
+    );
+    expect(beat).not.toHaveProperty("said");
+    expect(beat).toHaveProperty("control");
+
+    const answer = await reported(bot, run.id);
+    expect(answer.said?.map((s) => s.id)).toEqual([ok1.id, ok2.id]);
+    expect(answer.said?.[1].author).toEqual({ id: ada.id, name: "Ada Member" });
+  });
+
+  it("gives an edit's new words once, and nothing deleted", async () => {
+    const { owner, task: t, bot, run } = await running("Edited");
+    const kept = await comment(owner, t.id, "Use Redis");
+    const gone = await comment(owner, t.id, "Never mind this");
+    await ok(api(owner).patch(`/api/comments/${kept.id}`, { body: "Use Postgres" }));
+    await ok(api(owner).del(`/api/comments/${gone.id}`));
+
+    expect((await reported(bot, run.id)).said?.map((s) => s.body)).toEqual(["Use Postgres"]);
+    await ok(api(owner).patch(`/api/comments/${kept.id}`, { body: "Use Postgres 17" }));
+    expect((await reported(bot, run.id)).said).toEqual([]);
+  });
+
+  it("cuts a long body at 2,000 characters and gives the ten newest", async () => {
+    const { owner, task: t, bot, run } = await running("Talkative");
+    await comment(owner, t.id, "x".repeat(2_500));
+    for (let i = 1; i <= 11; i += 1) await comment(owner, t.id, `Note ${i}`);
+
+    const answer = await reported(bot, run.id);
+    expect(answer.saidMore).toBe(2);
+    expect(answer.said?.map((s) => s.body)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `Note ${i + 2}`),
+    );
+    expect(answer.said?.every((s) => !s.cut)).toBe(true);
+
+    await comment(owner, t.id, "y".repeat(2_500));
+    const long = (await reported(bot, run.id)).said?.[0];
+    expect(long?.cut).toBe(true);
+    expect(long?.body).toBe(`${"y".repeat(2_000)}…`);
+  });
+
+  it("a refused report gives nothing and uses nothing up", async () => {
+    const { owner, task: t, bot, run } = await running("Refused");
+    const written = await comment(owner, t.id, "Read this");
+    const refused = await bot.api.patch(`/api/runs/${run.id}`, { stepIndex: 1e12 });
+    expect(refused.status).toBe(400);
+    expect((await reported(bot, run.id)).said?.map((s) => s.id)).toEqual([written.id]);
+  });
+
+  it("every kind of report carries it: paused, running, waiting, a hand-over and a close", async () => {
+    const { owner, task: t, bot, run } = await running("Every report");
+    for (const [i, data] of [
+      { status: "paused" },
+      { status: "running" },
+      { status: "waiting", step: "Which one?" },
+      { status: "handed_over", step: "review" },
+    ].entries()) {
+      const written = await comment(owner, t.id, `Word ${i}`);
+      expect((await reported(bot, run.id, data)).said?.map((s) => s.id)).toEqual([written.id]);
+    }
+    /* A hand-over is still open to its own agent's close. */
+    const last = await comment(owner, t.id, "Last word");
+    expect((await reported(bot, run.id, { status: "done" })).said?.map((s) => s.id)).toEqual([
+      last.id,
+    ]);
+  });
+
+  it("two reports of one run sent together give each comment once", async () => {
+    const { owner, task: t, bot, run } = await running("Twice at once");
+    const written = await comment(owner, t.id, "Once only");
+    const both = await Promise.all([reported(bot, run.id), reported(bot, run.id)]);
+    expect(both.flatMap((a) => a.said ?? []).map((s) => s.id)).toEqual([written.id]);
   });
 });

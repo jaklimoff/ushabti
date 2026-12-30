@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, register, test, unique } from "./helpers";
 
 /**
  * Files need a bucket. CI starts RustFS and points the server at it; a dev

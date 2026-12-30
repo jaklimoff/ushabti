@@ -1,5 +1,5 @@
-import { expect, test, type Locator } from "@playwright/test";
-import { hydrated, register } from "./helpers";
+import { expect, type Locator } from "@playwright/test";
+import { hydrated, register, test } from "./helpers";
 
 /**
  * A password manager that writes straight onto the box, with no event React

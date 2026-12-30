@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   addFilter,
   addTask,
@@ -12,6 +12,7 @@ import {
   register,
   saved,
   settles,
+  test,
   unique,
 } from "./helpers";
 
@@ -339,7 +340,6 @@ test.describe("A date rule that names a window of days", () => {
     page.on("console", (message) => {
       if (message.type() === "error" || message.type() === "warning") noise.push(message.text());
     });
-    page.on("pageerror", (error) => noise.push(error.message));
 
     await register(page);
     const projectId = await createProject(page, unique("Windows"));

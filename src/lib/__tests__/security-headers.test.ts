@@ -10,8 +10,20 @@ const nextConfig = ((await import(/* @vite-ignore */ config)) as { default: Next
 describe("the headers every response carries", () => {
   it("covers every path", async () => {
     const rules = await nextConfig.headers!();
-    expect(rules).toHaveLength(1);
+    expect(rules).toHaveLength(2);
     expect(rules[0].source).toBe("/:path*");
+  });
+
+  /* The last entry for a key wins, so this one has to come after. That it
+     arrives on the built server is `e2e/files-folder.spec.ts`. */
+  it("sandboxes a served file, keeps the site's words and changes nothing else", async () => {
+    const [all, file] = await nextConfig.headers!();
+    expect(file.source).toBe("/api/attachments/:id");
+    expect(file.headers.map((h) => h.key)).toEqual(["Content-Security-Policy"]);
+    const site = all.headers.find((h) => h.key === "Content-Security-Policy")!.value;
+    expect(file.headers[0].value).toBe(
+      `${site}; default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; sandbox allow-same-origin`,
+    );
   });
 
   it("says nosniff, a strict referrer, no camera, and the wider CSP", async () => {

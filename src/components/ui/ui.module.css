@@ -51,6 +51,19 @@
   width: 100%;
 }
 
+/* The first Tab of a page finds it; until it has the focus nobody sees it. */
+.skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: var(--z-tip);
+}
+
+.skip:not(:focus) {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* A press that is under way: the button keeps its paint and its words, a
    little dimmer, and a ring turns before them. */
 .btn[aria-busy="true"] {
@@ -734,6 +747,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
+  /* A link to a section stops below the app bar, 46 px, which stays on top. */
+  scroll-margin-top: 62px;
 }
 
 .sectionHead {
@@ -754,6 +769,14 @@
   font-size: var(--t-body);
   line-height: 1.55;
   color: var(--danger-text);
+}
+
+/* A link inside a sentence differs from the words around it by more than its
+   colour. This is the one rule for it: a note has it by itself, and any other
+   sentence takes `linkedWords`. */
+:is(.note, .fieldNote, .linkedWords) a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .note {

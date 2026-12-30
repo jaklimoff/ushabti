@@ -141,6 +141,12 @@ describe("live preview", () => {
     ]);
   });
 
+  it("an empty text has no gap: its one line holds the placeholder", () => {
+    expect(drawn("", 0, {}, true).all).toEqual([]);
+    /* Between two paragraphs an empty line is still the gap. */
+    expect(drawn("a\n\nb", 0, {}, true).all).toContainEqual({ kind: "line", at: 2, style: "gap" });
+  });
+
   it("shows the fences while the cursor is inside the block", () => {
     const doc = "```js\ncode\n```";
     expect(drawn(doc, 8).text).toBe(doc);

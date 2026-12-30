@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   addTask,
   card,
@@ -8,6 +8,7 @@ import {
   gotoSettings,
   propertyRowOrder,
   register,
+  test,
   unique,
 } from "./helpers";
 

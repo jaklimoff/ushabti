@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { column, createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { column, createProject, register, test, unique } from "./helpers";
 
 /*
  * The only boundary used to sit outside the signed-in frame, so a page that
@@ -79,18 +79,22 @@ test("a crash on a phone keeps the bar, and the bar opens the sidebar", async ({
 });
 
 /* A throw no boundary catches is reported from instrumentation-client.ts. */
-test("a throw nothing catches is reported to the server", async ({ page }) => {
-  await register(page);
-  await createProject(page, unique("Thrower"));
-  const reported = page.waitForResponse(
-    (res) => res.url().endsWith("/api/client-errors") && res.request().method() === "POST",
-  );
-  await page.evaluate(() => {
-    setTimeout(() => {
-      throw new Error("thrown from a timer");
+test.describe("A throw nothing catches", () => {
+  test.use({ pageErrorsAllowed: "the test throws from a timer on purpose" });
+
+  test("is reported to the server", async ({ page }) => {
+    await register(page);
+    await createProject(page, unique("Thrower"));
+    const reported = page.waitForResponse(
+      (res) => res.url().endsWith("/api/client-errors") && res.request().method() === "POST",
+    );
+    await page.evaluate(() => {
+      setTimeout(() => {
+        throw new Error("thrown from a timer");
+      });
     });
+    const report = await reported;
+    expect(report.status()).toBe(204);
+    expect(report.request().postDataJSON()).toMatchObject({ message: "thrown from a timer" });
   });
-  const report = await reported;
-  expect(report.status()).toBe(204);
-  expect(report.request().postDataJSON()).toMatchObject({ message: "thrown from a timer" });
 });

@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createProject, settled, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, settled, register, test, unique } from "./helpers";
 
 /*
  * Settings is opened from a view, and the way back names that view and lands

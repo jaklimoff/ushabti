@@ -30,6 +30,7 @@ type Row = {
 };
 type Choice = { kinds: string[]; project: string | null; who: string };
 type Page = {
+  waiting: Row[];
   rows: Row[];
   seenAt: string | null;
   earlier: boolean;
@@ -123,7 +124,9 @@ describe("The Inbox", () => {
     await ok(bot.api.patch(`/api/runs/${run.id}`, { status: "waiting", step: "Which way?" }));
     await comment(owner, t.id, "Something after the ask");
 
-    let [row] = (await inbox(ike)).rows;
+    const asked = await inbox(ike);
+    expect(asked.rows).toEqual([]);
+    let [row] = asked.waiting;
     expect(row).toMatchObject({
       said: "asks you",
       excerpt: "Which way?",
@@ -133,7 +136,9 @@ describe("The Inbox", () => {
     expect(row.waitingSince).not.toBeNull();
 
     await ok(bot.api.patch(`/api/runs/${run.id}`, { status: "running", step: "On it" }));
-    [row] = (await inbox(ike)).rows;
+    const answered = await inbox(ike);
+    expect(answered.waiting).toEqual([]);
+    [row] = answered.rows;
     expect(row).toMatchObject({ said: "commented", waitingSince: null, more: 2 });
   });
 
@@ -266,12 +271,124 @@ describe("The Inbox", () => {
   });
 });
 
+describe("The questions that wait", () => {
+  /* A reader in two projects, and an agent in each that can ask them. */
+  async function asking() {
+    const { owner, p, rest } = await team(["Olu Owner", "Wen Waited"]);
+    const [wen] = rest;
+    const other = await project(owner, "Docs");
+    await join(other.id, wen, "member");
+    const place = async (projectId: string) => {
+      const props = ((await board(owner, projectId)) as { properties: Prop[] }).properties;
+      const assignee = props.find((x) => x.type === "person")!;
+      const bot = await agent(owner, projectId, "Asker");
+      return async (title: string) => {
+        const t = await task(owner, projectId, title);
+        await ok(api(owner).put(`/api/tasks/${t.id}/values/${assignee.id}`, { value: wen.id }));
+        const { run } = await ok<{ run: { id: string } }>(
+          bot.api.post(`/api/tasks/${t.id}/run`, { goal: "Work" }),
+        );
+        await ok(
+          bot.api.patch(`/api/runs/${run.id}`, { status: "waiting", step: `${title}, which?` }),
+        );
+        const answered = () =>
+          ok(bot.api.patch(`/api/runs/${run.id}`, { status: "running", step: "On it" }));
+        return { id: t.id as string, answered };
+      };
+    };
+    return { owner, wen, p, other, ask: await place(p.id), askInDocs: await place(other.id) };
+  }
+  const ids = (rows: Row[]) => rows.map((r) => r.taskId);
+
+  it("stand in a group, the longest wait first, and in the list once answered", async () => {
+    const { owner, wen, p, ask, askInDocs } = await asking();
+    const older = await ask("Older");
+    const newer = await askInDocs("Newer");
+    // A later comment on the older one changes no order in the group.
+    await comment(owner, older.id, "Something after");
+    const plain = await task(owner, p.id, "Plain");
+    await comment(owner, plain.id, "@Wen Waited look");
+
+    const page = await inbox(wen);
+    expect(ids(page.waiting)).toEqual([older.id, newer.id]);
+    expect(page.waiting[0]).toMatchObject({ said: "asks you", excerpt: "Older, which?" });
+    expect(ids(page.rows)).toEqual([plain.id]);
+
+    await older.answered();
+    const after = await inbox(wen);
+    expect(ids(after.waiting)).toEqual([newer.id]);
+    expect(ids(after.rows)).toEqual([plain.id, older.id]);
+    expect(after.rows[1]).toMatchObject({ said: "commented", waitingSince: null });
+  });
+
+  it("stand there whatever the choice hides", async () => {
+    const { owner, wen, p, other, ask } = await asking();
+    const asked = await ask("Hidden by the choice");
+    const plain = await task(owner, p.id, "Plain");
+    await comment(owner, plain.id, "@Wen Waited look");
+    for (const choice of [
+      { kinds: ["mention"], project: null, who: "all" },
+      { kinds: [], project: other.id, who: "all" },
+      { kinds: [], project: null, who: "human" },
+      { kinds: ["assigned"], project: p.id, who: "all" },
+    ]) {
+      const page = await ok<Page>(api(wen).put("/api/inbox/choice", choice));
+      expect(ids(page.waiting), JSON.stringify(choice)).toEqual([asked.id]);
+      expect(ids(page.rows), JSON.stringify(choice)).not.toContain(asked.id);
+    }
+  });
+
+  it("are passed by a look at the group, so the sidebar counts zero", async () => {
+    const { wen, ask } = await asking();
+    await ask("Only this");
+    expect((await count(wen)).count).toBe(1);
+    const page = await inbox(wen);
+    expect(page.rows).toEqual([]);
+    await ok(api(wen).post("/api/inbox/seen", { at: page.waiting[0].at }));
+    expect((await count(wen)).count).toBe(0);
+    expect(ids((await inbox(wen)).waiting)).toHaveLength(1);
+  });
+
+  it("are nobody else's, and go with the project", async () => {
+    const { owner, wen, p, ask } = await asking();
+    await ask("For Wen");
+    const pat = await person("Pat Bystander");
+    await join(p.id, pat, "member");
+    expect((await inbox(pat)).waiting).toEqual([]);
+    expect(owner.id).toBeTruthy();
+    await db.execute(
+      sql`delete from project_members where project_id = ${p.id} and user_id = ${wen.id}`,
+    );
+    expect((await inbox(wen)).waiting).toEqual([]);
+  });
+
+  it("are on top past fifty newer tasks, and on no page of the list", async () => {
+    const { owner, wen, p, ask } = await asking();
+    const asked = await ask("Long ago");
+    for (let i = 0; i < INBOX_PAGE + 1; i += 1) {
+      const t = await task(owner, p.id, `Task ${i}`);
+      await comment(owner, t.id, `@Wen Waited ${i}`);
+    }
+    const first = await inbox(wen);
+    expect(ids(first.waiting)).toEqual([asked.id]);
+    expect(first.rows).toHaveLength(INBOX_PAGE);
+    const last = first.rows[first.rows.length - 1];
+    const next = await inbox(
+      wen,
+      `?before=${encodeURIComponent(last.at)}&beforeTask=${encodeURIComponent(last.taskId)}`,
+    );
+    expect(next.rows).toHaveLength(1);
+    expect(ids(next.rows)).not.toContain(asked.id);
+    expect(next.earlier).toBe(false);
+  });
+});
+
 describe("The Inbox's choice", () => {
   const choose = (who: Caller, choice: unknown) =>
     ok<Page>(api(who).put("/api/inbox/choice", choice));
 
   /* One project with a mention, a person value and a comment by a person, a
-     question by an agent, and a second project with a mention. */
+     question by an agent that waits no more, and a second project with a mention. */
   async function spread() {
     const { owner, p, rest } = await team(["Una Owner", "Val Reader"]);
     const [val] = rest;
@@ -293,6 +410,7 @@ describe("The Inbox's choice", () => {
       bot.api.post(`/api/tasks/${asked.id}/run`, { goal: "Work" }),
     );
     await ok(bot.api.patch(`/api/runs/${run.id}`, { status: "waiting", step: "Which?" }));
+    await ok(bot.api.patch(`/api/runs/${run.id}`, { status: "done" }));
     const elsewhere = await task(owner, other.id, "Elsewhere");
     await comment(owner, elsewhere.id, "@Val Reader over here");
     return { owner, val, p, other, ids: { mentioned, set, followed, asked, elsewhere } };
@@ -335,7 +453,7 @@ describe("The Inbox's choice", () => {
     ]);
     const agents = await choose(val, { kinds: [], project: null, who: "agent" });
     expect(keys(agents)).toEqual([ids.asked.id]);
-    expect(agents.rows[0]).toMatchObject({ said: "asks you", more: 0 });
+    expect(agents.rows[0]).toMatchObject({ said: "asked you", more: 0 });
     const people = await choose(val, { kinds: ["comment"], project: p.id, who: "human" });
     expect(keys(people)).toEqual([ids.followed.id]);
     expect(people.rows[0]).toMatchObject({ said: "commented", more: 0 });

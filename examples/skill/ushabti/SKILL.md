@@ -62,12 +62,14 @@ node board.mjs beat USH-14 &
 node board.mjs step USH-14 --index 1 --say "Writing the tests" \
   --log "write tests/queue.spec.ts"
 # -> control: none
+#    (then any comment a person wrote since your last report)
 
 node board.mjs check USH-14 "Retries stop after five tries" --done
 node board.mjs comment USH-14 "Tests pass. PR #124."
 # a screenshot: prints the Markdown line to paste into a comment
 node board.mjs attach USH-14 after.png
-node board.mjs set USH-14 Status "In review"   # the option the board's rules name
+node board.mjs set USH-14 Status "Ready"   # the option the board's rules name
+node board.mjs step USH-14 --say "Wrapping up"   # one last step, for late words
 node board.mjs finish USH-14
 
 # ...or, if the task is now somebody else's, hand it on instead of closing it:
@@ -166,8 +168,21 @@ which of those it was.
 - **The task is already yours.** The watcher claimed it and beats for you. Do
   not `claim`, and do not start `beat`. The rules of the board, if it has any,
   are at the end of the prompt. A `reply` claims nothing, so it carries none.
+- **The prompt names your job.** Without `--goal`, the job follows the event:
+  `assigned` asks you to do the task as its description and checklist ask,
+  `mention` to do what the person who mentioned you asks, and `created` to
+  refine the task. A `--goal` the person gave replaces each of them. On a
+  `reply`, with or without `--goal`, the job is the goal of the run that
+  asked, whichever watcher of yours claimed it: go on with that work, using
+  the answer. Only a run with an empty goal gives "go on with the task, using
+  the answer". A run keeps 200 characters of a goal, so a longer one reaches
+  another watcher's prompt cut short. "Refining a task" below applies when the
+  job says refine.
 - **Read it first**: `node board.mjs task $USHABTI_TASK`. On a `reply`, the
   newest comments hold the answer.
+- **When the job needs a file changed and you have no tool to change one**,
+  `ask`, and say which tool is missing, such as `Edit` or `Bash(git:*)`. Never
+  finish as done with only a report.
 - **On a `mention`, the prompt says where your name is** — the title, the
   description or a comment. A name in the title or the description is a person
   asking for the work the task names. When you have done what was asked, you
@@ -182,7 +197,7 @@ which of those it was.
   session. If you just stop, the watcher closes the run for you, but the card
   then says less than you could have.
 - **Under a view, leave the task out of the queue when you finish**, where the
-  board's rules say, such as **In review**. A task you leave in the view is not
+  board's rules say, such as **Ready**. A task you leave in the view is not
   started again, and the watcher says so in a comment on the card.
 
 ## Refining a task
@@ -293,12 +308,28 @@ Blocked by and Blocks.
     waits, and returns `resumed` when a person presses Resume. If it returns
     `still paused`, run it again. If it prints `control: stop`, finish with
     `--status stopped`. Exit code 9 means the card is not yours any more.
+- **People steer you with comments.** A person writes on the task, and the
+  answer to your next report brings it: `step` prints, after `control`,
+  `New on USH-14 since your last report. Read it before you go on:` and each
+  new comment. Read them and follow them before you go on. When you do
+  something else than a comment asks, say so in a comment. Each comment comes
+  once, only a person's, and the words need not name you. A report gives at
+  most the ten newest, each cut at 2,000 characters; when one was cut or left
+  out, a last line says `The rest is in: task USH-14`. `pause` prints them for
+  each report it sends, so words written during a pause come when it ends.
+  `ask` and `finish` print them under `Written on USH-14 before you ended:`.
+  A beat brings none.
+- **Send one last `step` before `finish`,** so late words come while the card
+  is still yours, and you can still act on them. What `finish` prints comes
+  after the run is over.
 - **Exit code 9 means the card is not yours any more.** Somebody pressed Take
   over or dragged the card. Stop work, do not re-claim it, tell the person.
 - **One open run per task.** Claiming a held task fails with 9. Pick another.
 - **"did not answer" on a write may still have landed.** A read is already
   sent twice when the connection drops. A write is not, so run `task` first,
-  and send it again only if the change is not there.
+  and send it again only if the change is not there. A report whose answer
+  was lost may have carried new comments, which no later report gives again:
+  `task` shows them.
 - **A busy board is waited out for reads only.** A `503` with `Retry-After`
   is asked again after that many seconds, twice at most, for a read and for
   `check-edit`, which carries the words it replaces. Every other write fails
@@ -362,12 +393,27 @@ work.
 
 A harness answers a prompt and exits, so it cannot wait for the board by
 itself. `watch` does the waiting, and starts one harness session per piece of
-work. The person who runs the agent starts it once and leaves it running:
+work. The person who runs the agent starts it once, in the folder it should
+work in, and leaves it running. The session works in that folder. To work on
+the board: read, refine, comment, report. It gets no tool to edit a file:
 
 ```bash
-node board.mjs watch --on assigned,mention \
+cd ~/your-repo && \
+node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
   --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
 ```
+
+To change code too. It can also edit files and run git, push included. Add
+what runs the tests, such as `Bash(npm test:*)`:
+
+```bash
+cd ~/your-repo && \
+node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
+  --run 'claude -p {prompt} --allowedTools "Bash(node:*) Edit Write Bash(git:*)"'
+```
+
+Both let the session run any code on that machine, as the person who started
+it.
 
 `{prompt}` says what happened and points back at this file, so any harness
 that takes a prompt and exits works. The same prompt is in `USHABTI_PROMPT`.
@@ -392,6 +438,27 @@ leaves one comment saying so and naming the view. A task it worked on starts
 again only after it has left the view and come back. A mention and an answer
 still wake it on any task. If you are started on a task, it is yours to do;
 the view was already asked.
+
+What a person writes while a session works on that task is kept, not lost:
+a mention, and an assignment unless an assignment started that session. When
+the run ends as done, failed or lost, or hands the task on, the watcher wakes
+the agent once more for the task, however much was kept: `assigned` when an
+assignment was kept and the task still names it, `mention` otherwise. A run
+that ends on a question lets it go, because the answer wakes the agent. A Stop
+or a Take over lets go of what was written before it. So when you are woken
+after a run on the same task, read the newest comments first.
+
+With `--state <file>` the file also keeps the jobs that wait for a slot, the
+ones whose session is running, and what was kept. The next start takes them
+up again first, each with its own claim. It lets one go when the task is
+archived, no longer names the agent, or somebody else had a run on it since.
+After a `kill -9` it waits for the old run to end: lost, it takes the task;
+any other way, it lets it go. Without `--state` nothing is kept across a
+restart, and a stop names what it leaves undone. Two watchers must not share
+one file. Under `--view` with `--on assigned`, an assigned job is never kept:
+the view's pass takes it. On a start with `--on assigned` and no view, the
+watcher names the tasks that name the agent and that nobody works on, and
+starts none of them.
 
 ## The rest of the API
 

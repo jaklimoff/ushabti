@@ -15,7 +15,7 @@ import {
 import { PREVIEW_COUNT } from "../card-view";
 import { isOver, PARENT, type DoneWhen } from "../links";
 import { isRelease } from "../changelog";
-import { PROPERTY_TYPES } from "../types";
+import { PROPERTY_TYPES, type NamedTaskDTO } from "../types";
 import { doneValues } from "./done-values";
 
 /** A task of this project that is neither archived nor deleted. */
@@ -87,6 +87,42 @@ export function liveTaskRows(projectId: string, only?: string[]) {
       // the number keeps the order stable if two ranks ever match
       .orderBy(byPos(tasks.position), asc(tasks.number))
   );
+}
+
+/**
+ * The tasks of a project as a filter names them, live and archived and never
+ * a deleted one: every one, or only those of `only`. The ids go as one
+ * parameter, because rules may name more than a statement takes.
+ */
+export async function taskNames(projectId: string, only?: string[]): Promise<NamedTaskDTO[]> {
+  if (only && only.length === 0) return [];
+  const rows = await db
+    .select({
+      id: tasks.id,
+      number: tasks.number,
+      projectKey: projects.key,
+      title: tasks.title,
+      position: tasks.position,
+      updatedAt: tasks.updatedAt,
+      archivedAt: tasks.archivedAt,
+    })
+    .from(tasks)
+    .innerJoin(projects, eq(projects.id, tasks.projectId))
+    .where(
+      and(
+        eq(tasks.projectId, projectId),
+        isNull(tasks.deletedAt),
+        only
+          ? sql`${tasks.id} in (select jsonb_array_elements_text(${JSON.stringify(only)}::text::jsonb)::uuid)`
+          : undefined,
+      ),
+    );
+  return rows.map(({ projectKey, ...t }) => ({
+    ...t,
+    key: `${projectKey}-${t.number}`,
+    updatedAt: t.updatedAt.toISOString(),
+    archivedAt: t.archivedAt ? t.archivedAt.toISOString() : null,
+  }));
 }
 
 /**

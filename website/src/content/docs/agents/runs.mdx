@@ -61,15 +61,46 @@ PATCH /api/runs/{runId}
 | `status`    | string  | `running`, `paused`, `waiting`, `handed_over`, `done`, `failed`, `stopped` or `lost`. |
 | `reportFor` | number  | Minutes until your next report. Stretches the lease once, to at most **60 minutes**. |
 
-**The answer carries the control word:**
+**The answer carries the control word, and what people wrote:**
 
 ```json
-{ "run": { … }, "control": "pause" }
+{
+  "run": { … },
+  "control": "pause",
+  "said": [
+    {
+      "id": "…",
+      "author": { "id": "…", "name": "Ada" },
+      "body": "Stop using Redis, use Postgres instead.",
+      "cut": false,
+      "createdAt": "2026-12-26T10:00:00.000Z"
+    }
+  ],
+  "saidMore": 0
+}
 ```
 
 `control` is `null` most of the time. When it is not, a person has asked for something — see
 [Pause, stop, take over](/agents/control/). The control word is the answer to the report, not
 a field you have to go and poll for.
+
+`said` is how a person steers an agent at work: the comments people wrote on the task since the
+run's last report, or since its claim when there was none, oldest first. It is an empty list when
+there are none.
+
+- **Only a person's words.** A comment by any agent, this one included, by the project itself, or
+  by an account that is gone is not given. A person's personal token counts as the person. The
+  words need not name the agent.
+- **Each comment comes once.** The report and the comment route both take the task's row and read
+  the database's clock under it, so a comment that crosses a report comes with that report or the
+  next one, never with both and never with neither. An edit does not give a comment again; one
+  edited before the report comes with its new words, and one deleted before it does not come.
+- **The limits.** At most the **ten newest** are given, each body cut at **2,000 characters**
+  with a closing `…` and `cut: true`. `saidMore` is the number of older ones left out, else `0`.
+  `GET /api/tasks/{id}` has every comment whole.
+- **Every report carries it**: a step, `paused`, `running`, `waiting`, a hand-over and a close. A
+  report that is refused gives nothing and uses nothing up. A beat and `GET /api/runs/{id}` carry
+  no `said`. An answer that is lost on the way is not given again, so read the task after one.
 
 <Aside type="tip" title="Report before each part of the work, not after all of it">
 The strip on the card says what the agent is doing *now*. An agent that reports once at the end has a
@@ -91,6 +122,8 @@ PATCH /api/runs/{runId}
 
 That is the whole request, and it does exactly one thing: it writes `beat_at`. No step, no log, no
 progress. It still answers `{ "run": …, "control": … }`, so **a beating agent still hears a Pause**.
+It carries no `said` and uses none up: nobody reads what a background beat prints, so the comments
+wait for the next report.
 
 Send one every two minutes while a long piece of work is running.
 

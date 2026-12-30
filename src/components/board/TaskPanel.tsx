@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/client";
 import { copyText } from "@/lib/clipboard";
 import { clampPanelWidth, PANEL_MIN_WIDTH } from "@/lib/board";
 import { cardAccent } from "@/lib/card-view";
+import { WAITS } from "@/lib/filters";
+import { questionComment } from "@/lib/question";
 import { isWaiting } from "@/lib/run-state";
 import { checklistField, editingSaid } from "@/lib/presence";
 import { trackWrites } from "@/lib/writes";
@@ -15,6 +17,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { useMenu } from "@/components/ui/useMenu";
 import { PropertyControl } from "./controls/PropertyControl";
 import { isTyping } from "./keys";
+import { leaveRoom, makeRoom, showBeside } from "./card-in-view";
 import { useKeyLinks } from "./key-links";
 import { FilesStrip } from "./FilesStrip";
 import { withRemoved } from "@/lib/removed-file";
@@ -32,6 +35,7 @@ import { concerns, REMOTE_CHANGE, type RemoteChange } from "@/lib/board-live";
 import type { Counted, PanelProject, Saved } from "./panel/shared";
 import { HeadRun } from "./panel/HeadRun";
 import { type PanelTab, PanelTabs } from "./panel/PanelTabs";
+import { useBringTabs } from "./panel/tab-row";
 import { type LinkWay, LINK_LISTS, type PanelLinks, Links } from "./panel/Links";
 import { AgentRunBlock } from "./panel/AgentRun";
 import { ActivityFeed } from "./panel/ActivityFeed";
@@ -136,24 +140,47 @@ export function TaskPanel({
    */
   const [picked, setPicked] = useState(() => ({
     taskId,
-    tab: pointAt ? ("comments" as const) : openingTab(runOf(taskId)),
+    tab: pointAt || answer > 0 ? ("comments" as const) : openingTab(runOf(taskId)),
   }));
   if (picked.taskId !== taskId) setPicked({ taskId, tab: openingTab(runOf(taskId)) });
   const tab = picked.taskId === taskId ? picked.tab : openingTab(runOf(taskId));
   const setTab = (next: PanelTab) => {
     setPicked({ taskId, tab: next });
     /* The mark was for the moment the link opened; coming back to the tab
-       does not mark again. */
+       does not mark again, nor move the panel. */
     setMarked(null);
+    setPlacing(null);
   };
-  /* An answer is written in the comment box, so a pick from the waiting list
-     opens on Comments and owes that box the focus until it has it. */
+  /* `still`: the act of going to the question places it, so the comment
+     does not scroll itself. */
+  const [marked, setMarked] = useState<{ id: string; n: number; still?: boolean } | null>(null);
+  /*
+   * Going to the question: the one act every way to it asks for, the
+   * waiting list, a link with `answer=1` and the head strip. It opens
+   * Comments, owes the comment box the focus until it has it, and once the
+   * comments are here marks the question and brings it and the box into view.
+   */
   const [answered, setAnswered] = useState(0);
   const [owed, setOwed] = useState(false);
+  const [going, setGoing] = useState<{ taskId: string; n: number } | null>(null);
+  const [placing, setPlacing] = useState<{
+    taskId: string;
+    n: number;
+    questionId: string | null;
+  } | null>(null);
+  /* The count only grows, so each act is told from the one before. */
+  const acts = useRef(0);
+  const goAnswer = () => {
+    acts.current += 1;
+    setPicked({ taskId, tab: "comments" });
+    setOwed(true);
+    setMarked(null);
+    setGoing({ taskId, n: acts.current });
+  };
   if (answer !== answered) {
     setAnswered(answer);
-    setOwed(answer > 0);
-    if (answer > 0) setPicked({ taskId, tab: "comments" });
+    if (answer > 0) goAnswer();
+    else setOwed(false);
   }
   /* A link to a comment opens on Comments even while an agent works: the
      comment is what it was sent for. The comment is looked for once the
@@ -161,11 +188,21 @@ export function TaskPanel({
      asked, so a later task never answers an older link. */
   const [pointRead, setPointRead] = useState(0);
   const [seeking, setSeeking] = useState<{ taskId: string; id: string; n: number } | null>(null);
-  const [marked, setMarked] = useState<{ id: string; n: number } | null>(null);
   if (pointAt && pointAt.n !== pointRead) {
     setPointRead(pointAt.n);
     setPicked({ taskId, tab: "comments" });
     setSeeking({ taskId, id: pointAt.id, n: pointAt.n });
+  }
+  /* The question is the newest comment of the agent that waits which begins
+     with the run's step. With none, the box alone comes into view. */
+  if (going && (detail || going.taskId !== taskId)) {
+    setGoing(null);
+    if (going.taskId === taskId && detail) {
+      const asker = runOf(taskId) ?? detail.run;
+      const question = asker?.status === WAITS ? questionComment(asker, detail.comments) : null;
+      setPlacing({ taskId, n: going.n, questionId: question?.id ?? null });
+      setMarked(question ? { id: question.id, n: going.n, still: true } : null);
+    }
   }
   /* The reading whose comment is gone, said once. */
   const [missing, setMissing] = useState(0);
@@ -182,6 +219,7 @@ export function TaskPanel({
   /* The names the fields and the tabs point at. One stem for the panel, so an
      id never has to be made inside a loop. */
   const ids = useId();
+  const bringTabs = useBringTabs(ids, taskId);
   const [menuOpen, setMenuOpen] = useState(false);
   /* Which list is taking a key, and on which task. A task with no links draws
      nothing here at all, so the way in is the menu — the panel stays as quiet
@@ -338,21 +376,29 @@ export function TaskPanel({
     return api
       .get<{ task: TaskDetailDTO | null }>(`/api/tasks/${taskId}`)
       .then((res) => {
-        if (!mounted.current || showing.current !== taskId) return;
+        const counts = res.task && {
+          checklistTotal: res.task.checklist.length,
+          checklistDone: res.task.checklist.filter((c) => c.done).length,
+          commentCount: res.task.comments.length,
+        };
+        /* The panel closed or moved on while the read was out, as it does
+           when somebody ticks an item and closes at once. The tab skips its
+           own echo, so the card hears the new count only here. The answer
+           changes nothing else: it opens, closes and says nothing. */
+        if (!mounted.current || showing.current !== taskId) {
+          if (counts && writes.clean(reading)) syncTaskCounts(taskId, counts);
+          return;
+        }
         if (asked.current !== taskId || !writes.keep(reading)) return;
         retryRead.current.attempt = 0;
         setFailed(null);
         setLoaded({ taskId, task: res.task });
-        if (!res.task) {
+        if (!res.task || !counts) {
           onGone();
           return;
         }
         shownFor.current = taskId;
-        syncTaskCounts(taskId, {
-          checklistTotal: res.task.checklist.length,
-          checklistDone: res.task.checklist.filter((c) => c.done).length,
-          commentCount: res.task.comments.length,
-        });
+        syncTaskCounts(taskId, counts);
       })
       .catch((err) => {
         /* A read that was overtaken must not close the panel either: the task
@@ -614,6 +660,7 @@ export function TaskPanel({
     if (!panel) return 0;
     const width = clampPanelWidth(px, window.innerWidth);
     panel.style.setProperty("--panel-w", `${width}px`);
+    makeRoom(panel, width);
     gripRef.current?.setAttribute("aria-valuenow", String(width));
     /* The widest the window allows: asking for the window itself gets it. */
     gripRef.current?.setAttribute(
@@ -650,6 +697,19 @@ export function TaskPanel({
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [widen]);
+
+  /* After the width above, which says how much of the board is left. It is
+     asked here and not on the canvas, because a panel whose chunk came late
+     has no width until now. The focus stays where the open put it. */
+  useEffect(() => {
+    if (panelRef.current) showBeside(panelRef.current, taskId);
+  }, [taskId]);
+
+  /* A layout effect, so it reads the board while the panel's room is there. */
+  useLayoutEffect(() => {
+    const shell = panelRef.current?.parentElement ?? null;
+    return () => leaveRoom(shell);
+  }, []);
 
   /* A drag that is under way, so a panel closed mid-drag still gives the
      page its text selection back. */
@@ -716,6 +776,10 @@ export function TaskPanel({
   /* The open run the card's strip is drawn from, so the head and the card
      say the same thing; the detail answers until the board has it. */
   const headRun = runOf(taskId) ?? run;
+  const headQuestion =
+    headRun?.status === WAITS && detail
+      ? (questionComment(headRun, detail.comments)?.body ?? null)
+      : null;
 
   /* The board knows every task this panel can be opened on, so there is
      nothing left to wait for before the head is drawn. */
@@ -1024,21 +1088,20 @@ export function TaskPanel({
         {headRun && (
           <HeadRun
             run={headRun}
+            question={headQuestion}
+            /* No history step and no address: the task is already open. */
+            onAnswer={goAnswer}
             onOpen={() => {
               setTab("agent");
-              /* The tabs sit under the fields, a scroll away, and the press
-                 is a way there. */
-              requestAnimationFrame(() =>
-                document
-                  .getElementById(`${ids}-tab-agent`)
-                  ?.scrollIntoView({ block: "start", behavior: "smooth" }),
-              );
+              /* The tabs' content sits under the fields, a scroll away,
+                 and the press is a way there. */
+              bringTabs(true);
             }}
           />
         )}
       </div>
 
-      <div className={styles.body}>
+      <div className={styles.body} data-panel-scroll>
         {/* Everything below the head is the answer this panel fetched. An
             archived task has no card to draw it from, so while that answer is
             out the panel says so — an empty Priority on a task that has one
@@ -1158,6 +1221,7 @@ export function TaskPanel({
               ids={ids}
               shown={shownTab}
               onPick={setTab}
+              bringTabs={bringTabs}
               tabs={[
                 { id: "comments", label: "Comments", count: detail?.comments.length },
                 { id: "activity", label: "Activity" },
@@ -1195,6 +1259,7 @@ export function TaskPanel({
                   focus={owed}
                   onFocused={answerFocused}
                   marked={marked}
+                  place={placing?.taskId === taskId ? placing : null}
                   onCopyLink={stillCopyLink}
                   project={panelProject}
                 />

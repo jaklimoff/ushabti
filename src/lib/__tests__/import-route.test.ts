@@ -10,7 +10,7 @@ const { statements } = await import("./counted-db");
 const { readTrello } = await import("@/lib/import/trello");
 const { applyImport } = await import("@/lib/import/apply");
 const { db } = await import("@/db");
-const { taskLinks } = await import("@/db/schema");
+const { propertyOptions, taskLinks } = await import("@/db/schema");
 const { eq, sql } = await import("drizzle-orm");
 
 /*
@@ -435,5 +435,124 @@ describe("Bringing a GitHub project in with its sub-issues", () => {
     expect(priority).toHaveLength(1);
     const task = read.tasks.find((t) => t.title === "Both at once")!;
     expect(priority[0].options.find((o) => o.id === task.values[priority[0].id])?.name).toBe("P0");
+  });
+});
+
+describe("Where new columns stand", () => {
+  /** The small Trello file with the lists of a team that moves over. */
+  function team() {
+    const file = JSON.parse(readFileSync(FIXTURE, "utf8")) as {
+      lists: { id: string; name: string; closed: boolean; pos: number }[];
+      cards: { idList: string }[];
+    };
+    const names = ["Ideas", "To Do", "Doing", "Review", "Done"];
+    file.lists = names.map((name, at) => ({
+      id: `list-${at}`,
+      name,
+      closed: false,
+      pos: (at + 1) * 1000,
+    }));
+    for (const card of file.cards) card.idList = "list-4";
+    const sent = new FormData();
+    sent.set("file", new File([JSON.stringify(file)], "trello.json"));
+    sent.set("mapping", JSON.stringify({ lists: {}, labels: {}, archived: false }));
+    return sent;
+  }
+
+  /** Every option of the property, as the database orders it. */
+  async function ranks(propertyId: string) {
+    return db
+      .select({
+        id: propertyOptions.id,
+        name: propertyOptions.name,
+        position: propertyOptions.position,
+      })
+      .from(propertyOptions)
+      .where(eq(propertyOptions.propertyId, propertyId))
+      .orderBy(sql`${propertyOptions.position} COLLATE "C"`);
+  }
+
+  async function fresh() {
+    const owner = await person("Ada Lovelace");
+    const p = await project(owner);
+    const me = api(owner);
+    const read = (await board(owner, p.id)) as Board;
+    const status = read.properties.find((x) => x.name === "Status")!;
+    return { owner, p, me, status, before: await ranks(status.id) };
+  }
+
+  it("a Trello file puts its new columns before Done, in its own order", async () => {
+    const { p, me, status, before } = await fresh();
+    expect((await me.post(`/api/projects/${p.id}/import`, team())).status).toBe(201);
+
+    const after = await ranks(status.id);
+    expect(after.map((o) => o.name)).toEqual([
+      "Later",
+      "Backlog",
+      "Todo",
+      "In Progress",
+      "Ready",
+      "Ideas",
+      "Doing",
+      "Review",
+      "Done",
+    ]);
+    /* Only new rows: every option that was there keeps its rank. */
+    for (const old of before) expect(after.find((o) => o.id === old.id)).toEqual(old);
+  });
+
+  it("a GitHub status the board lacks stands before Done too", async () => {
+    const { p, me, status } = await fresh();
+    const file = JSON.parse(readFileSync("src/test/fixtures/github-small.json", "utf8")) as {
+      items: { status?: string }[];
+    };
+    file.items[0].status = "Blocked";
+    const sent = new FormData();
+    sent.set("file", new File([JSON.stringify(file)], "project.json"));
+    sent.set("mapping", JSON.stringify({ lists: {}, labels: {}, archived: false }));
+    expect((await me.post(`/api/projects/${p.id}/import`, sent)).status).toBe(201);
+
+    const names = (await ranks(status.id)).map((o) => o.name);
+    expect(names.slice(-2)).toEqual(["Blocked", "Done"]);
+  });
+
+  it("with Done when off, new columns go to the end and nothing moves", async () => {
+    const { p, me, status, before } = await fresh();
+    await ok(me.patch(`/api/projects/${p.id}`, { doneWhen: null }));
+    expect((await me.post(`/api/projects/${p.id}/import`, team())).status).toBe(201);
+
+    const after = await ranks(status.id);
+    expect(after.map((o) => o.name).slice(-3)).toEqual(["Ideas", "Doing", "Review"]);
+    expect(after.slice(0, before.length)).toEqual(before);
+  });
+
+  it("with Done when on another property, new columns go to the end", async () => {
+    const { owner, p, me, status, before } = await fresh();
+    const read = (await board(owner, p.id)) as Board;
+    const priority = read.properties.find((x) => x.name === "Priority")!;
+    await ok(
+      me.patch(`/api/projects/${p.id}`, {
+        doneWhen: { propertyId: priority.id, optionIds: [priority.options[0].id] },
+      }),
+    );
+    expect((await me.post(`/api/projects/${p.id}/import`, team())).status).toBe(201);
+
+    const after = await ranks(status.id);
+    expect(after.map((o) => o.name).slice(-3)).toEqual(["Ideas", "Doing", "Review"]);
+    expect(after.slice(0, before.length)).toEqual(before);
+  });
+
+  it("when the first option is a done one, new columns stand at the very front", async () => {
+    const { p, me, status, before } = await fresh();
+    await ok(
+      me.patch(`/api/projects/${p.id}`, {
+        doneWhen: { propertyId: status.id, optionIds: [before[0].id, before.at(-1)!.id] },
+      }),
+    );
+    expect((await me.post(`/api/projects/${p.id}/import`, team())).status).toBe(201);
+
+    const after = await ranks(status.id);
+    expect(after.map((o) => o.name).slice(0, 4)).toEqual(["Ideas", "Doing", "Review", "Later"]);
+    for (const old of before) expect(after.find((o) => o.id === old.id)).toEqual(old);
   });
 });

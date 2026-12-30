@@ -258,6 +258,22 @@ describe("the column a phone shows", () => {
     expect(shownColumn([], null)).toBeNull();
   });
 
+  it("opens on the first column that is not folded", () => {
+    const columns = board(["a"], ["b"], ["c"]);
+    expect(shownColumn(columns, null, ["c0"])).toBe("c1");
+    expect(shownColumn(columns, null, ["c0", "c1"])).toBe("c2");
+    /* A fold of a column that is not on the board changes nothing. */
+    expect(shownColumn(columns, null, ["gone"])).toBe("c0");
+  });
+
+  it("opens on the first column when every column is folded", () => {
+    expect(shownColumn(board(["a"], ["b"]), null, ["c0", "c1"])).toBe("c0");
+  });
+
+  it("draws a folded column that was picked", () => {
+    expect(shownColumn(board(["a"], ["b"]), "c0", ["c0"])).toBe("c0");
+  });
+
   it("keeps the column that was picked", () => {
     expect(shownColumn(board(["a"], ["b"], ["c"]), "c2")).toBe("c2");
   });
@@ -287,6 +303,8 @@ describe("the column a phone shows", () => {
     expect(shownColumn(kept, "c1")).toBe("c0");
     /* A column the rule kept is still the column it was on. */
     expect(shownColumn(kept, "c2")).toBe("c2");
+    /* The fallback skips a folded column there too. */
+    expect(shownColumn(kept, "c1", ["c0"])).toBe("c2");
   });
 });
 

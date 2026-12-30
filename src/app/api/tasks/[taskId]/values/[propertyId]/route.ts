@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { tasks, taskValues } from "@/db/schema";
 import { HttpError } from "@/lib/auth";
-import { body, broadcast, clientIdOf, json, route } from "@/lib/api";
+import { VALUE_SAID, body, broadcast, clientIdOf, json, route } from "@/lib/api";
 import { dropHidden, lockTasks } from "@/lib/hidden";
 import { changeLine, coerceValue, loadProperty, sameValue } from "@/lib/values";
 import type { TaskValue } from "@/lib/types";
@@ -19,6 +19,8 @@ export const PUT = route<Ctx>(async (req, ctx) => {
     throw new HttpError(400, "That property is not in this project.");
 
   const input = await body<{ value?: unknown }>(req);
+  // A missing key once read as "clear", so a misspelt body erased the value.
+  if (!("value" in input)) throw new HttpError(400, VALUE_SAID);
   const value = await coerceValue(prop, input.value, [taskId]);
   /* The value and what it hides go together: a type changed in one
      statement and its hidden Done left for the next would be read between. */

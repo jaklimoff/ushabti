@@ -1,7 +1,8 @@
 /* ---------------------------------------------------------------- shell */
 
 .shell {
-  /* About the widest drawer, and the board's own padding beside it. */
+  /* About the widest drawer, and the board's own padding beside it. An open
+     task panel writes its real width here. */
   --drawer-room: 452px;
   position: relative;
   height: 100vh;
@@ -179,25 +180,17 @@
 }
 
 /*
- * A small tablet. The bar is exactly full once both names are on it, and a
- * name one pixel short of its box loses three letters to the ellipsis. So
- * every gap gives two pixels: twelve nobody sees, and the names stay whole.
- * The two links give five pixels a side as well, which pays for the letter
- * "Archived" has over "Archive" with room to spare for a wider font.
+ * A phone, where the board becomes one column. The ways off the board leave
+ * the bar for the menu under the picture, which draws them only here. They go
+ * by CSS, so the first paint is right before the browser knows its width. The
+ * room they took goes to the box that finds a task.
  */
 @media (max-width: 560px) {
   .top {
     gap: 10px;
   }
 
-  /* `.top` first, so these win over the shared bar's own padding. */
-  .top .iconLink {
-    padding: 0 4px;
-  }
-
-  /* The bar was full with two links, and no gap pays for a third word.
-     Project settings links to the changelog instead. */
-  .top .changelogLink {
+  .barActions {
     display: none;
   }
 }
@@ -871,6 +864,8 @@
   display: flex;
   gap: 8px;
   padding: 12px;
+  /* What a closed panel left on screen, so its close does not move the board. */
+  padding-right: max(12px, var(--kept-room, 0px));
   overflow-x: auto;
   overflow-y: hidden;
   min-width: 0;
@@ -883,7 +878,7 @@
    scrolled out from under the drawer, and a card the keys reach is brought
    in clear of it. */
 .shell[data-drawer] .canvas {
-  padding-right: var(--drawer-room);
+  padding-right: max(var(--drawer-room), var(--kept-room, 0px));
   scroll-padding-right: var(--drawer-room);
 }
 
@@ -2851,6 +2846,40 @@ button.listHeadCell:focus-visible .listHeadHint {
 }
 
 /*
+ * A cell whose value changes in place. At rest it is the cell it always was;
+ * under a mouse, and while its box is open, it wears the ground a value in
+ * the panel wears, so the eye sees which cells answer and which open the
+ * task. The ground reaches a little left of the words, which stay where the
+ * heading starts.
+ */
+.listCellChange {
+  position: relative;
+  margin-left: -6px;
+  padding-left: 6px;
+}
+
+.listCellChange::before {
+  content: "";
+  position: absolute;
+  /* It ends where the cell's fade starts. */
+  inset: 5px 8px 5px 0;
+  z-index: -1;
+  border-radius: var(--r-sm);
+  background: transparent;
+  transition: background 140ms var(--ease);
+}
+
+@media (hover: hover) {
+  .listCellChange:hover::before {
+    background: var(--bg-menu-hover);
+  }
+}
+
+.listCellChange[data-open="true"]::before {
+  background: var(--bg-menu-hover);
+}
+
+/*
  * Who is working on this row. The card names the agent, its step and its age;
  * a line has room for the name, and the rest is one hover away.
  */
@@ -2993,8 +3022,8 @@ button.listHeadCell:focus-visible .listHeadHint {
 
 /*
  * The first board a person sees is five empty columns, which says nothing
- * about the one idea the product is built on. It goes as soon as there is a
- * task, so a working board never carries it.
+ * about the one idea the product is built on. `firstSteps` says when it goes,
+ * so a working board never carries it.
  */
 .firstHint {
   position: absolute;
@@ -3019,6 +3048,22 @@ button.listHeadCell:focus-visible .listHeadHint {
   line-height: 1.6;
   text-align: center;
   text-wrap: pretty;
+}
+
+.firstHintSteps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 6px;
+  margin-top: 6px;
+}
+
+/* A phone draws one column as wide as the window, so with a card on the board
+   the box would lie over it. */
+@media (max-width: 560px) {
+  .firstHintDesk {
+    display: none;
+  }
 }
 
 /* -------------------------------------------------------------- filters */
@@ -3478,6 +3523,19 @@ button.listHeadCell:focus-visible .listHeadHint {
   color: var(--text-meta);
 }
 
+/* A screen with no hover has no "/" to press, so the key is not drawn and
+   the words take its room. It goes by hover and not by width: a narrow window
+   on a laptop keeps it. */
+@media (hover: none) {
+  .searchSlash {
+    display: none;
+  }
+
+  .searchButton {
+    padding-right: 10px;
+  }
+}
+
 .searchPop {
   top: 32px;
   left: auto;
@@ -3642,6 +3700,14 @@ button.listHeadCell:focus-visible .listHeadHint {
 
   .searchPop {
     width: 280px;
+  }
+}
+
+/* A phone. The links have left the bar, so the box grows back to its width
+   on a desk wherever the bar has the room, and gives it first when it has not. */
+@media (max-width: 560px) {
+  .searchAnchor {
+    flex-basis: 208px;
   }
 }
 

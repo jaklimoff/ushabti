@@ -37,6 +37,12 @@ rm -rf "$dir/.next/static"
 cp -R .next/static "$dir/.next/static"
 if [ -d public ]; then cp -R public "$dir/public"; fi
 
+# Nothing draws next/image, so the image ships without its optimiser's
+# libraries, about 19 MB. An upgrade of Next could trace them again (USH-784).
+heavy=$(find "$dir" \( -path '*/node_modules/sharp' -o -path '*/node_modules/@img' -o -name '*libvips*' \) -print)
+[ -z "$heavy" ] || { echo "standalone-check: the server folder holds sharp or libvips:" >&2; echo "$heavy" >&2; exit 1; }
+echo "standalone-check: the server folder holds no sharp and no libvips"
+
 cd "$dir"
 echo "standalone-check: migrating from $dir, twice at once"
 # Two containers of a new version may start together (USH-600). Both runs
@@ -66,6 +72,43 @@ const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'));
 console.log('standalone-check: ' + journal.entries.length + ' migrations, none applied twice');
 "
 
+# The reset command is run by hand in the container (USH-756). An email nobody
+# uses proves that it loads, reaches the database and reads the table, and it
+# writes nothing.
+set +e
+node scripts/reset-password.mjs nobody@standalone-check.invalid >reset.log 2>&1
+reset=$?
+set -e
+cat reset.log
+if [ "$reset" != 1 ] || ! grep -q "^No account uses nobody@standalone-check.invalid.$" reset.log; then
+  echo "standalone-check: scripts/reset-password.mjs did not answer that there is no account" >&2
+  exit 1
+fi
+# And it makes a link for an account that has a password. The account goes
+# again after, with its link, so the tests that follow find the database as
+# the migration left it.
+sql() {
+  node --input-type=module -e "
+import pg from 'pg';
+const client = new pg.Client({ connectionString: process.env.DATABASE_DIRECT_URL || process.env.DATABASE_URL });
+await client.connect();
+await client.query(process.argv[1]);
+await client.end();
+" "$1"
+}
+sql "insert into users (email, name, password_hash) values ('reset@standalone-check.invalid', 'Standalone check', 'x')"
+set +e
+USHABTI_URL=https://board.standalone-check.invalid node scripts/reset-password.mjs reset@standalone-check.invalid >reset.log 2>&1
+reset=$?
+set -e
+sql "delete from users where email = 'reset@standalone-check.invalid'"
+cat reset.log
+if [ "$reset" != 0 ] || ! grep -q "^  https://board.standalone-check.invalid/reset/ushr_" reset.log; then
+  echo "standalone-check: scripts/reset-password.mjs made no link for an account" >&2
+  exit 1
+fi
+echo "standalone-check: the reset command outside the repo makes a link, and names an unknown email"
+
 NODE_ENV=production PORT="$port" HOSTNAME=127.0.0.1 node server.js >server.log 2>&1 &
 pid=$!
 
@@ -88,3 +131,19 @@ while :; do
   sleep 1
 done
 echo "standalone-check: the server outside the repo answers /api/health with 200"
+
+# Three answers of the server itself: a page, a route and the image optimiser,
+# which is off (USH-784).
+node --input-type=module -e "
+let bad = false;
+for (const [path, want] of [['/login', 200], ['/api/health', 200], ['/_next/image?url=%2Ficon.svg&w=64&q=75', 404]]) {
+  const res = await fetch('http://127.0.0.1:$port' + path);
+  const by = res.headers.get('x-powered-by');
+  console.log('standalone-check: ' + path + ' answers ' + res.status + ', X-Powered-By: ' + (by ?? 'none'));
+  if (res.status !== want || by !== null) bad = true;
+}
+if (bad) {
+  console.error('standalone-check: expected 200, 200 and 404, and no X-Powered-By');
+  process.exit(1);
+}
+"

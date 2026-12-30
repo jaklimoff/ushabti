@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { register } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { register, test } from "./helpers";
 
 /*
  * The bar, the sign-in pages and the status pages draw the U of the browser

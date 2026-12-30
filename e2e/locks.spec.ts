@@ -1,6 +1,6 @@
-import { expect, test, type APIResponse, type Page } from "@playwright/test";
+import { expect, type APIResponse, type Page } from "@playwright/test";
 import type { Client } from "pg";
-import { createProject, inDatabase, register, unique } from "./helpers";
+import { createProject, inDatabase, register, test, unique } from "./helpers";
 
 /*
  * A row lock of the strong kind conflicts with the key share a foreign key

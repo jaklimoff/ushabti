@@ -25,10 +25,11 @@ export const metadata: Metadata = { title: "Join a project · Ushabti" };
  *
  * A live link asks one of three things. Signed in as its email, it offers a
  * button that joins. Signed in as anybody else, it says whom the invite is for
- * and joins nothing. Signed out, it draws one form whatever the email: sign
- * in and join, with a switch to make an account instead. It never asks
- * whether the email has an account, because the inviter holds the link too,
- * and a page that drew two forms would tell them.
+ * and joins nothing. Signed out, it draws one form whatever the email: make
+ * an account and join, because the second person of a new team has none,
+ * with a switch to sign in instead. It never asks whether the email has an
+ * account, because the inviter holds the link too, and a page that drew two
+ * forms would tell them. Only a submit tells, as `/register` always has.
  */
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -68,7 +69,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
 
   return (
     <AuthForm
-      mode="login"
+      mode="register"
       signupOpen={signupIsOpen()}
       forgotOn={forgotIsOn()}
       secureCookie={sessionCookieSecure()}

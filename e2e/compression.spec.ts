@@ -2,8 +2,8 @@ import { spawn } from "node:child_process";
 import http from "node:http";
 import path from "node:path";
 import { gunzipSync, brotliDecompressSync } from "node:zlib";
-import { expect, test, type Page } from "@playwright/test";
-import { createProject, register, unique, connectAgent } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { createProject, register, test, unique, connectAgent } from "./helpers";
 
 const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
 

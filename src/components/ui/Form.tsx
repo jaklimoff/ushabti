@@ -432,7 +432,8 @@ export function Field({
 }: {
   label: string;
   note?: React.ReactNode;
-  error?: string | null;
+  /** Words, and at most a button that goes on from them. */
+  error?: React.ReactNode;
   inline?: boolean;
   children: React.ReactNode;
 }) {

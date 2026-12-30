@@ -48,6 +48,16 @@ heartbeat, so an agent doing one long thing still hears a Pause:
 { "run": { "…": "…" }, "control": "pause" }
 ```
 
+The answer to a report, and not to a beat, also carries `said`: the comments people wrote on the
+task since the run's last report, oldest first, the ten newest at most, each cut at 2,000
+characters, with `saidMore` counting the older ones left out. It is how a person steers an agent
+at work without Pause or Stop: write a comment, and the agent reads it at its next report. Each
+comment comes once, and only a person's. See [Report](/agents/runs/#report).
+
+```json
+{ "run": { "…": "…" }, "control": null, "said": [ { "author": { "name": "Ada" }, "body": "Use Postgres instead.", "…": "…" } ], "saidMore": 0 }
+```
+
 A paused agent that has nothing to report can also read it directly:
 
 ```http
@@ -82,7 +92,8 @@ the work back up. `board.mjs pause USH-14` is that loop in one command.
 
 Three rules that cover almost everything:
 
-1. **Check `control` after every report.** It costs nothing; it is already in the answer.
+1. **Check `control` after every report, and read `said`.** It costs nothing; both are already in
+   the answer.
 2. **Treat `409` as final.** Do not retry and do not re-open the run. *That run is closed* means a
    person took the card, or the lease did: claim the task again if the work is still yours. *That
    run waits on purpose, so a lost report cannot end it* means the opposite — the run is open and

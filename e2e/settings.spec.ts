@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   addFilter,
   addTask,
@@ -11,6 +11,7 @@ import {
   putFilterOnView,
   register,
   saved,
+  test,
   unique,
 } from "./helpers";
 

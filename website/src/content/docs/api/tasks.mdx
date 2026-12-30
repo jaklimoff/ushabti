@@ -33,7 +33,7 @@ values.
 | `description` | optional, ≤ 20000 characters |
 | `values` | optional, `{ propertyId: value }` — see [value shapes](/api/properties/#value-shapes-by-type) |
 | `afterId` | optional — place it straight after this task |
-| `atTop` | optional — only read when `afterId` is absent |
+| `atTop` | optional, `true` or `false` — only read when `afterId` is absent. Anything else is `400 atTop must be true or false.` |
 | `parentId` | optional — make it a part of this task. A parent that is deleted, archived, on another board or a part itself is left out, and the task is written with no parent |
 
 Neither placement field means the end of the board.
@@ -512,8 +512,9 @@ once, so read `dropped`.
 Read the answer rather than assuming: values are normalised on the way in — a multi-select is
 deduplicated, `"42"` becomes the number `42`, and text is truncated at 2000 characters.
 
-**To clear a value**, send `null`, `""`, or omit the key entirely. That stores `null`, or `[]` for a
-multi-select.
+**To clear a value**, send `null` or `""`. That stores `null`, or `[]` for a multi-select. The
+`value` key is required: a body without it is `400 Say the value as "value". Send null to clear it.`
+and writes nothing, so a misspelt key never erases a value.
 
 The accepted shape depends on the property's type —
 see [value shapes](/api/properties/#value-shapes-by-type).
@@ -585,7 +586,7 @@ the writes that compute a rank and this touches none.
 | --- | --- |
 | `taskIds` | required, a list of ids, **200 at most**. The same id twice counts once. |
 | `propertyId` | required, a property of this project |
-| `value` | as for one task — `null` or `""` clears it. With `change`, the one option id |
+| `value` | required, as for one task — `null` or `""` clears it. With `change`, the one option id |
 | `change` | optional, a multi-select only: `"add"` puts one option on each task, `"remove"` takes it off |
 
 | Status | Message |
@@ -595,6 +596,7 @@ the writes that compute a rank and this touches none.
 | `400` | `Name the property to set.` · `That property is not in this project.` |
 | `400` | `One of those tasks is not on this board.` |
 | `400` | `One of those tasks is archived. Put it back first.` |
+| `400` | `Say the value as "value". Send null to clear it.` — no `value` key and no `change` |
 | `400` | `Only a multi-select adds or takes off one option.` · `A change is "add" or "remove".` |
 
 <Aside type="note" title="All of it, or none of it">
@@ -678,7 +680,8 @@ node board.mjs set USH-12 Labels --remove "Bug"     # take one out, keep the res
 { "text": "…", "done": true, "baseText": "…" }
 ```
 
-All optional. `done` is coerced, so any truthy JSON works. `baseText` guards `text` exactly as
+All optional. `done` is `true` or `false` and nothing else: the text `"false"` is
+`400 done must be true or false.`, and nothing is written. `baseText` guards `text` exactly as
 `baseDescription` guards a description: if the item no longer holds those words, nothing is written —
 the tick included — and the answer is `409 { "error": "…", "current": "…" }`.
 

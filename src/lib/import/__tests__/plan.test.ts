@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { alreadyOf, droppedSaid, planImport, previewOf, type ProjectShape } from "../plan";
+import {
+  alreadyOf,
+  droppedSaid,
+  looseName,
+  optionNamed,
+  planImport,
+  previewOf,
+  type ProjectShape,
+} from "../plan";
 import { fixture } from "./fixture";
 import {
   MAX_CHECKLIST_ITEM,
@@ -82,17 +90,31 @@ describe("planImport", () => {
 
   it("adds an option for a list nothing matches", () => {
     const plan = planImport(fixture(), board());
+    const done = plan.lists.find((l) => l.name === "Done");
+    expect(done).toMatchObject({ optionId: null, making: true, cards: 1 });
+  });
+
+  it("proposes Todo for To do, as a name without spaces and hyphens", () => {
+    const plan = planImport(fixture(), board());
     const todo = plan.lists.find((l) => l.name === "To do");
-    expect(todo).toMatchObject({ optionId: null, making: true, cards: 2 });
+    expect(todo).toMatchObject({ optionId: "opt-todo", optionName: "Todo", making: false });
   });
 
   it("lets the owner point a list at an option the board already has", () => {
     const shape = board();
     const plan = planImport(fixture(), shape, {
-      lists: { "5f2a1c9e4b3d2a0011ee0001": "opt-todo" },
+      lists: { "5f2a1c9e4b3d2a0011ee0001": "opt-backlog" },
     });
     const todo = plan.lists.find((l) => l.name === "To do");
-    expect(todo).toMatchObject({ optionId: "opt-todo", optionName: "Todo", making: false });
+    expect(todo).toMatchObject({ optionId: "opt-backlog", optionName: "Backlog", making: false });
+  });
+
+  it("lets the owner add a column for a list that met one", () => {
+    const plan = planImport(fixture(), board(), {
+      lists: { "5f2a1c9e4b3d2a0011ee0001": null },
+    });
+    const todo = plan.lists.find((l) => l.name === "To do");
+    expect(todo).toMatchObject({ optionId: null, optionName: "To do", making: true });
   });
 
   it("falls back to the proposal when the owner names an option that is gone", () => {
@@ -252,6 +274,63 @@ describe("previewOf", () => {
  * filter or by the next import. So they become one column, and the preview
  * says so before anybody presses the button.
  */
+describe("names that meet", () => {
+  const options = (...names: string[]) => names.map((name, at) => ({ id: `opt-${at}`, name }));
+  const met = (names: string[], name: string) => optionNamed(options(...names), name)?.name ?? null;
+
+  it("meets an option without case, spaces and hyphens", () => {
+    for (const name of ["To Do", "to-do", "TODO", " to - do "]) {
+      expect(met(["Backlog", "Todo"], name)).toBe("Todo");
+    }
+    expect(met(["In Progress"], "In-progress")).toBe("In Progress");
+    expect(met(["In Progress"], "inprogress")).toBe("In Progress");
+  });
+
+  it("prefers the option with the same name", () => {
+    expect(met(["Todo", "To Do"], "To Do")).toBe("To Do");
+    expect(met(["Todo", "To Do"], "todo")).toBe("Todo");
+    expect(met(["To Do", "Todo"], "TODO")).toBe("Todo");
+  });
+
+  it("keeps a space or a hyphen between two digits", () => {
+    expect(met(["Release 11"], "Release 1-1")).toBeNull();
+    expect(met(["Release 11"], "Release 1 1")).toBeNull();
+    expect(met(["Release 1-1"], "release 1-1")).toBe("Release 1-1");
+    expect(met(["Release 1"], "Release-1")).toBe("Release 1");
+    expect(looseName("v1 - 2")).toBe("v1 - 2");
+  });
+
+  it("meets nothing with a name of only spaces and hyphens", () => {
+    expect(looseName(" - ")).toBe("");
+    expect(met(["--", " "], "-")).toBeNull();
+    expect(met(["Todo"], "- -")).toBeNull();
+  });
+
+  it("is the same rule for labels and the options of other selects", () => {
+    const shape = board();
+    shape.properties[1].options.push({ id: "opt-release", name: "re-lease" });
+    const plan = planImport(fixture(), shape);
+    expect(plan.labels.find((l) => l.name === "Release")?.optionId).toBe("opt-release");
+  });
+
+  it("keeps two new lists apart that differ only in a space", () => {
+    const two = {
+      ...fixture(),
+      lists: [
+        { id: "list-a", name: "Ice box", pos: 1 },
+        { id: "list-b", name: "Icebox", pos: 2 },
+      ],
+      cards: [{ ...fixture().cards[0], id: "card-a", listId: "list-a" }],
+    };
+    const plan = planImport(two, board());
+    expect(plan.lists.map((l) => [l.name, l.making])).toEqual([
+      ["Ice box", true],
+      ["Icebox", true],
+    ]);
+    expect(droppedSaid(plan).some((line) => line.includes("one column"))).toBe(false);
+  });
+});
+
 describe("two lists of one name", () => {
   const twins = {
     ...fixture(),

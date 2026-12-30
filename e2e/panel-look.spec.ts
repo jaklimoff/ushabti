@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { card, createProject, register, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { card, createProject, register, test, unique } from "./helpers";
 
 type Board = {
   properties: { id: string; name: string; options: { id: string; name: string }[] }[];
@@ -11,7 +11,8 @@ type Board = {
  * Progress share one colour, so the two picked values can be held side by
  * side: each carries that colour in its mark alone, and only the button sits
  * on a ground.
- * A phone draws the first column, so a task looked at there sits in Later.
+ * A phone opens on the first column that is not folded, so a task looked at
+ * there sits in Backlog.
  */
 async function openTask(page: Page, status = "In Progress") {
   await register(page, "Panel Person");
@@ -202,11 +203,11 @@ test.describe("The task panel under a finger", () => {
   test("its buttons and rows are about 32px and its text boxes 16px", async ({
     page,
   }, testInfo) => {
-    const panel = await openTask(page, "Later");
+    const panel = await openTask(page, "Backlog");
     const height = async (el: Locator) => (await el.boundingBox())!.height;
 
     expect(await height(field(panel, "Priority").getByRole("button", { name: "High" }))).toBe(32);
-    expect(await height(field(panel, "Status").getByRole("button", { name: /Later/ }))).toBe(32);
+    expect(await height(field(panel, "Status").getByRole("button", { name: /Backlog/ }))).toBe(32);
     expect(await height(panel.getByRole("button", { name: "Mark as done" }))).toBe(18);
     expect(await height(panel.getByRole("button", { name: "Task menu" }))).toBe(32);
 
@@ -230,7 +231,7 @@ test.describe("The task panel under a finger", () => {
   });
 
   test("the description and a comment's edit box open at 16px", async ({ page }, testInfo) => {
-    const panel = await openTask(page, "Later");
+    const panel = await openTask(page, "Backlog");
     const size = (el: Locator) => el.evaluate((node) => getComputedStyle(node).fontSize);
 
     const editor = panel.getByTestId("live-editor");

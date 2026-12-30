@@ -230,6 +230,18 @@ export function str(
   return trimmed;
 }
 
+/** The refusal of a value write whose body has no `value` key. */
+export const VALUE_SAID = 'Say the value as "value". Send null to clear it.';
+
+/** A switch: `true` or `false` and nothing else. `!!` once read the text
+ * "false" as yes, so a caller who quoted it got the opposite. Left out reads as
+ * undefined, which a route takes as "leave it alone". */
+export function optionalBool(value: unknown, field: string): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "boolean") throw new HttpError(400, `${field} must be true or false.`);
+  return value;
+}
+
 export function optionalStr(
   value: unknown,
   field: string,

@@ -10,6 +10,9 @@ import { AuthCard, emailWrong } from "./AuthForm";
 import styles from "./AuthForm.module.css";
 import { errorText } from "@/lib/error-text";
 
+/** The guide's section on `node scripts/reset-password.mjs`. */
+export const FROM_THE_SERVER = "https://ushabti.dev/guides/people/#from-the-server";
+
 /**
  * One field, and one answer for every email. The answer is fixed here and not
  * read from the route, so no word on this screen can change with the account.
@@ -46,7 +49,20 @@ export function ForgotForm({ on }: { on: boolean }) {
 
   return (
     <AuthCard title="Forgot password" below={<Link href="/login">Back to sign in</Link>}>
-      {!on && <p className={styles.tagline}>{FORGOT_OFF}</p>}
+      {!on && (
+        <>
+          <p className={styles.tagline}>{FORGOT_OFF}</p>
+          {/* Not part of FORGOT_OFF, which the route answers too: an API
+              caller has no command line to be pointed at. */}
+          <p className={styles.tagline}>
+            Do you run this server? You can{" "}
+            <a className={styles.inline} href={FROM_THE_SERVER} target="_blank" rel="noreferrer">
+              make a link from its command line
+            </a>
+            .
+          </p>
+        </>
+      )}
 
       {on && sent && (
         <p className={styles.notice} role="status">

@@ -13,6 +13,7 @@ import {
 } from "@/lib/live-markdown";
 import { linkBubble } from "@/lib/link-bubble";
 import type { TextBox } from "./Mentions";
+import { tabRowMargins } from "./panel/tab-row";
 
 /**
  * The CodeMirror box, behind the same few things a textarea gives
@@ -90,6 +91,9 @@ export default function LiveEditor(props: LiveEditorProps) {
           ),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
+          /* The caret stays clear of the panel's tab row, which sticks to
+             either edge: CodeMirror reads no `scroll-padding`. */
+          EditorView.scrollMargins.of((v) => tabRowMargins(v.dom)),
           EditorView.contentAttributes.of({
             "aria-label": p.label,
             "data-testid": p.testId,

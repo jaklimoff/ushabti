@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { addTask, card, createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { addTask, card, createProject, register, test, unique } from "./helpers";
 
 /*
  * A board whose session ran out used to read again for ever: the screen held

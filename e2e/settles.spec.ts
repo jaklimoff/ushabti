@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { holdsStill, settles } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { holdsStill, settles, test } from "./helpers";
 
 /* The helpers every spec leans on. A wait that lets a broken write through
    passes a spec on a broken drag, so these hold the helpers to failing. The

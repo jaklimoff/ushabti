@@ -290,7 +290,7 @@ describe("A list view", () => {
     await expect.element(listRow("First thing")).toBeVisible();
     expect(document.querySelectorAll('[data-testid="list-row"][tabindex="0"]')).toHaveLength(1);
 
-    await listRow("First thing").click();
+    await listRow("First thing").getByTestId("list-row-title").click();
     await page.getByRole("button", { name: "Close task" }).click();
     html(listRow("First thing")).focus();
 
@@ -758,7 +758,7 @@ describe("A list view", () => {
     withList(data, "Panel");
     await draw(data);
 
-    await listRow("Open me").click();
+    await listRow("Open me").getByTestId("list-row-title").click();
     await expect.element(byTestId("task-title")).toHaveTextContent("Open me");
     // The list is still there beside it, not replaced by the panel.
     await expect.element(byTestId("list-view")).toBeVisible();

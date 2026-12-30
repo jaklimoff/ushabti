@@ -1,6 +1,39 @@
-import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { Client } from "pg";
 import type { SmtpReceiver } from "../src/lib/__tests__/smtp";
+
+/**
+ * The `test` of every spec. It fails a test at its end when a page of the
+ * test's own context threw an error nothing caught, a hydration error among
+ * them: the screen often looks right all the same, so nothing else says it.
+ * Lint refuses Playwright's own `test` in `e2e/`.
+ *
+ * A spec that breaks the page on purpose switches this off with the reason,
+ * on one line: `test.use({ pageErrorsAllowed: "the page is broken on purpose" })`.
+ * A context a spec opens with `browser.newContext` is not watched.
+ */
+export const test = base.extend<{ pageErrorsAllowed: string }>({
+  pageErrorsAllowed: ["", { option: true }],
+  context: async ({ context, pageErrorsAllowed }, run) => {
+    const thrown: string[] = [];
+    context.on("weberror", (webError) => {
+      const error = webError.error();
+      const where = webError.page()?.url() ?? "a closed page";
+      /* The message comes first: the check prints only the first line. */
+      thrown.push(`${error.message}\n  on ${where}\n${error.stack ?? ""}`);
+    });
+    await run(context);
+    if (thrown.length > 0 && !pageErrorsAllowed.trim()) {
+      throw new Error(`Uncaught error in the page: ${thrown.join("\n\nand then: ")}`);
+    }
+  },
+});
 
 /**
  * Opens one client, runs the query, and closes it again.
@@ -55,9 +88,11 @@ export async function createProject(page: Page, name: string): Promise<string> {
   await input.fill(name);
   await page.getByRole("button", { name: "Create project" }).click();
   await page.waitForURL(/\/p\/[0-9a-f-]{36}/);
-  /* By the first column and not by the words: a phone draws only that one,
-     and its name twice, once on the column and once on its pill above. */
-  await expect(column(page, "Later")).toBeVisible();
+  /* By a column and not by the words: a phone draws only one, and its name
+     twice, once on the column and once on its pill above. Backlog is on
+     screen at every width: a phone opens on the first column that is not
+     folded, and a new board starts with Later folded. */
+  await expect(column(page, "Backlog")).toBeVisible();
   return page.url().split("/p/")[1].split("?")[0];
 }
 

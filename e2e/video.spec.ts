@@ -1,7 +1,7 @@
 /* eslint-disable playwright/no-skipped-test -- a server with no bucket cannot run these, and says so. */
 import { readFileSync } from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createProject, expectBoxValue, register, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { createProject, expectBoxValue, register, test, unique } from "./helpers";
 
 /**
  * A Mac saves a screen recording as a `.mov`, and the board takes one with

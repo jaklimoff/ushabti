@@ -269,3 +269,75 @@ describe(".setmaat/rounds.mjs failed", () => {
     expect(said).toBe("board.spec.ts mail.spec.ts");
   });
 });
+
+describe(".setmaat/check.sh, a flaky test", () => {
+  it("prints its file, title and first error, and still passes", () => {
+    const report = {
+      suites: [
+        {
+          title: "panel.spec.ts",
+          file: "panel.spec.ts",
+          specs: [
+            {
+              title: "opens",
+              ok: true,
+              file: "panel.spec.ts",
+              tests: [{ status: "expected", results: [{ status: "passed", errors: [] }] }],
+            },
+          ],
+          suites: [
+            {
+              title: "A card",
+              file: "panel.spec.ts",
+              specs: [
+                {
+                  title: "keeps its counts",
+                  ok: true,
+                  file: "panel.spec.ts",
+                  tests: [
+                    {
+                      status: "flaky",
+                      results: [
+                        {
+                          status: "failed",
+                          errors: [
+                            { message: "\u001b[31mError: 2 is not 3\u001b[39m\n\n  at panel" },
+                            { message: "Error: a second one" },
+                          ],
+                        },
+                        { status: "passed", errors: [] },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    /* npm and the end to end run stand in: the first passes, the second
+       leaves the report of a run whose second try passed. */
+    write("bin/npm", "#!/bin/sh\n");
+    chmodSync(path.join(repo, "bin/npm"), 0o755);
+    write("sample.json", JSON.stringify(report));
+    write(
+      ".setmaat/e2e.sh",
+      'mkdir -p test-results\ncp sample.json "$PLAYWRIGHT_JSON_OUTPUT_FILE"\n',
+    );
+    /* execFileSync throws when the check does not exit 0. */
+    const said = execFileSync("sh", [".setmaat/check.sh"], {
+      cwd: repo,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        USHABTI_CHECK_STATE: state,
+        PATH: `${path.join(repo, "bin")}:${process.env.PATH}`,
+      },
+    });
+    expect(said.split("\n").filter((line) => line.includes("flaky"))).toEqual([
+      "check: flaky: panel.spec.ts › A card › keeps its counts: Error: 2 is not 3",
+    ]);
+    expect(said).not.toContain("check: failed");
+  });
+});

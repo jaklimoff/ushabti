@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { addTask, createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { addTask, createProject, register, test, unique } from "./helpers";
 
 /**
  * The description is a CodeMirror box, and its chunk is fetched as the panel

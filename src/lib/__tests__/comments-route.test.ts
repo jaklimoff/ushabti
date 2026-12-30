@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => import("@/test/db"));
 vi.mock("next/headers", () => import("@/test/headers"));
 
-const { api, join, ok, person, project, task } = await import("@/test/route");
+const { agent, api, join, ok, person, project, task } = await import("@/test/route");
 
 /*
  * Who may change or take down a comment. Each test was a test of
@@ -116,5 +116,25 @@ describe("Deleting a comment", () => {
       anna.id,
     ]);
     expect(JSON.stringify(read.activity)).not.toContain("The tests are gren");
+  });
+});
+
+/* A comment's moment is the database's, read under the task's row, so the
+   report of a run on the task hands it over exactly once. */
+describe("A comment on a task an agent is working on", () => {
+  it("reaches the agent with its next report, a member's too, and an agent's never", async () => {
+    const { anna, ben, project: p, task: t } = await oneComment();
+    const bot = await agent(anna, p.id);
+    const { run } = await ok<{ run: { id: string } }>(bot.api.post(`/api/tasks/${t.id}/run`, {}));
+    const report = () =>
+      ok<{ said: { body: string; author: { name: string } }[] }>(
+        bot.api.patch(`/api/runs/${run.id}`, { step: "Working" }),
+      );
+
+    await ok(api(ben).post(`/api/tasks/${t.id}/comments`, { body: "Ben steers" }));
+    await ok(bot.api.post(`/api/tasks/${t.id}/comments`, { body: "The agent's own" }));
+    const first = await report();
+    expect(first.said.map((s) => [s.author.name, s.body])).toEqual([["Ben Friend", "Ben steers"]]);
+    expect((await report()).said).toEqual([]);
   });
 });

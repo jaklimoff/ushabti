@@ -71,21 +71,39 @@ the default binding is deliberately local-only.
    Every emailed link is built from this address and never from the request. See
    [`USHABTI_URL`](/start/configuration/#ushabti_url).
 
+   With mail or without it, whoever runs the server can make a reset link for any account with one
+   command in the container: see [From the server](/guides/people/#from-the-server).
+
 </Steps>
+
+## How much memory
+
+A board of about **2,000 open tasks** is comfortable with **1 GB** of memory for the app. The
+database needs its own on top of that.
+
+The compose file keeps at most 50 MB of log for each service, so the logs never fill the disk.
 
 ## The proxy in front
 
 Copy one of these, put your own host name in it, and the proxy does every job Ushabti leaves to it:
-TLS, the forwarded headers, a cap on the request body, and an event stream that is not held back.
+TLS, HTTP/2, the forwarded headers, a cap on the request body, and an event stream that is not
+held back.
 
 <Tabs>
 <TabItem label="Caddy">
 
 ```text title="Caddyfile"
 tasks.example.com {
-	# The app stops a body at 1 MiB, or 5 MB for an import, once a route reads it.
-	# Cap it here too, before it reaches the app. 10 MB fits a 5 MB import.
-	request_body {
+	# The app stops a body once a route reads it: at 1 MiB, or 5 MB for an import.
+	# Cap it here too, before it reaches the app: at 10 MB, and at 50 MiB for the
+	# one route that takes the bytes of a file. The two must not overlap, because
+	# Caddy keeps the smaller cap when both match.
+	@file path_regexp ^/api/attachments/[^/]+/bytes$
+	request_body @file {
+		max_size 50MiB
+	}
+	@rest not path_regexp ^/api/attachments/[^/]+/bytes$
+	request_body @rest {
 		max_size 10MB
 	}
 
@@ -111,14 +129,19 @@ tasks.example.com {
 
 ```nginx title="/etc/nginx/conf.d/ushabti.conf"
 server {
-    listen 443 ssl;
+    # Without HTTP/2 a browser opens at most six connections to the board, and
+    # each open tab holds one, so the seventh tab never loads. nginx 1.25.1 and
+    # later warn that this form is deprecated: there, "listen 443 ssl;" with
+    # "http2 on;" does the same with no warning.
+    listen 443 ssl http2;
     server_name tasks.example.com;
 
     ssl_certificate     /etc/letsencrypt/live/tasks.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/tasks.example.com/privkey.pem;
 
-    # The app stops a body at 1 MiB, or 5 MB for an import, once a route reads it.
-    # Cap it here too, before it reaches the app. 10 MB fits a 5 MB import.
+    # The app stops a body once a route reads it: at 1 MiB, or 5 MB for an import.
+    # Cap it here too, before it reaches the app. The bytes of a file have a cap
+    # of their own below.
     client_max_body_size 10m;
 
     proxy_http_version 1.1;
@@ -137,6 +160,12 @@ server {
         proxy_read_timeout 1h;
     }
 
+    # The one route that takes the bytes of a file. 50m is 50 MiB.
+    location ~ ^/api/attachments/[^/]+/bytes$ {
+        proxy_pass http://127.0.0.1:3000;
+        client_max_body_size 50m;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:3000;
     }
@@ -145,6 +174,26 @@ server {
 
 </TabItem>
 </Tabs>
+
+Both take a file of up to 50 MiB, and a body of up to 10 MB everywhere else. The board itself stops
+at 8 MiB for a file in a folder until you raise it, which a screen recording often needs:
+
+```bash
+echo "ATTACHMENT_MAX_BYTES=52428800" >> .env
+docker compose -f docker-compose.prod.yml up -d
+```
+
+<Aside type="caution" title="A proxy file you copied earlier needs the change first">
+An earlier copy of these files stops every body at 10 MB. In Caddy, put both `request_body` parts in
+the place of the old one; in nginx, add the `location` for `/api/attachments/…/bytes`. Reload the
+proxy, and only then raise the cap. Otherwise the board
+says yes to a larger file and the proxy refuses it: *"The server in front of the board does not take a
+file this large."* With a bucket the bytes never cross the proxy, so neither change is needed.
+</Aside>
+
+Any other proxy has to speak HTTP/2 to the browser too. Over HTTP/1.1 a browser opens at most six
+connections to one host, and each open tab holds one for its live board, so the seventh tab waits
+for ever. Caddy does it by itself; in nginx it is the `http2` on the `listen` line.
 
 Both count as one proxy, which is what Ushabti assumes. It reads the caller's address from the
 right of `X-Forwarded-For`, one place for each proxy in front of it, so a value the caller made up
@@ -194,6 +243,10 @@ One address is often **many people**. Behind one NAT — an office, a VPN, a sch
 shares the address, so ten failures from one desk answer `429` to all of them for ten minutes, on
 sign-in, sign-up, agent tokens and reset links alike. A sign-in that works clears the count for that
 email and not for the address.
+
+One **IPv6 network counts as one address**: every address of one /64 shares one count, because the
+cheapest server is given a whole /64. An IPv4 address counts alone. Whoever holds a larger IPv6
+block still has one count for each /64 in it.
 
 The count lives **in the memory of one process**. Restarting the container forgets it, and two
 Ushabti processes behind one address would each count to ten. This is enough for the single server
@@ -247,10 +300,11 @@ docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-The container's command is `node scripts/migrate.mjs && exec node server.js`, so **every start applies
-any migration the database has not seen**. There is no separate migration step to remember.
-`exec` makes the server PID 1 once the migration is done, so it hears `SIGTERM` and a deploy stops it
-at once.
+The container's command runs `node scripts/migrate.mjs` and then `node server.js`, so **every start
+applies any migration the database has not seen**. There is no separate migration step to remember.
+The server is PID 1 once the migration is done, so it hears `SIGTERM` and a deploy stops it at once.
+A stop during the migration ends the container at once too: a migration that had not finished is
+rolled back, and the next start runs it again.
 
 Check the [changelog](/releases/changelog/) before a jump: some releases carry a note. The
 0.3.0 upgrade, for example, closes any open run whose agent last reported over thirty minutes ago
@@ -336,9 +390,9 @@ without adding it there and the image builds, starts, and dies on the first line
 
 ## Backing it up
 
-The board is in Postgres. The files people attach to a task are not: they live in the S3 bucket
-named by `S3_BUCKET`, and the database holds only their names and keys. A dump alone brings back
-every task with its files missing, so back up both.
+The board is in Postgres. The files people attach to a task are not: they live in the `files-data`
+volume, or in the S3 bucket named by `S3_BUCKET` when you set one, and the database holds only their
+names and keys. A dump alone brings back every task with its files missing, so back up both.
 
 The database, in Postgres's custom format, which is compressed and which `pg_restore` reads:
 
@@ -350,8 +404,16 @@ docker compose -f docker-compose.prod.yml exec -T db \
 Keep the `-T`. Without it compose gives the command a terminal, which can change the line endings
 in the stream and spoil the file.
 
-The bucket, if you set one. Copy it to a second bucket or a disk, with any S3 tool. Take it
-after the dump, so every file the dump names is already there:
+The files volume, into one tar file. Take it after the dump, so every file the dump names is
+already there:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T app \
+  tar -C /data/files -cf - . > ushabti-files-$(date +%F).tar
+```
+
+With a bucket, copy the bucket instead, to a second bucket or a disk, with any S3 tool, and after
+the dump too:
 
 ```bash
 aws s3 sync s3://ushabti-files ./ushabti-files-$(date +%F) --endpoint-url "$S3_ENDPOINT"
@@ -361,8 +423,8 @@ Versioning on the bucket, where your provider has it, also keeps a file somebody
 
 A task you archive can be put back, with its comments and its history. Its files stay only as long
 as the project keeps them: videos go 30 days after the archive unless an owner or an admin changes
-it, and a removed file is not in the bucket for the next backup to copy. See
-[how long an archived task keeps its files](/start/configuration/#files-on-a-task-s3_-and-attachment_).
+it, and a removed file is not there for the next backup to copy. See
+[how long an archived task keeps its files](/start/configuration/#files-on-a-task).
 
 A **deleted** task can be put back for 30 days, from
 [Deleted, gone in 30 days](/guides/board/#deleted-gone-in-30-days). After that it is gone, and
@@ -419,6 +481,17 @@ docker compose -f docker-compose.prod.yml exec -T db \
   pg_restore -U ushabti -d ushabti --clean --if-exists --single-transaction \
   < ushabti-2026-09-20.dump
 ```
+
+Put the files back too, from the copy you took with that dump. It runs while the app is stopped, in
+a container that goes away after, and writes over the files the volume still has:
+
+```bash
+docker compose -f docker-compose.prod.yml run --rm -T --no-deps app \
+  tar -C /data/files -xf - < ushabti-files-2026-09-20.tar
+```
+
+With a bucket, copy your copy of it back in the same way: a file removed since the dump is named by
+the tasks again.
 
 Pin the release you had before in `.env`, if you are going back from an upgrade, then start the
 app and check that the tasks are there:

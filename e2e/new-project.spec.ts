@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { column, createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { column, createProject, register, test, unique } from "./helpers";
 
 /*
  * New project is a page of its own. It used to be a form at the end of Home's

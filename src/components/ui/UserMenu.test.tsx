@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { ME, newProject, renderWithBoard } from "@/test/board";
 import { pushed, replaced } from "@/test/next-navigation";
@@ -75,4 +75,57 @@ describe("the user menu", () => {
     // The address is said once, as the group's name, and not again as loose text.
     await expect.element(group.getByText(ME.email)).toHaveAttribute("aria-hidden", "true");
   });
+
+  test("a board on a phone hands it the project's pages, above the account's", async () => {
+    const project = {
+      name: "Pocket",
+      links: [
+        { href: "/p/x/archived", label: "Archived", title: "The tasks that are archived" },
+        { href: "/p/x/settings/properties", label: "Settings", title: "Project settings" },
+      ],
+    };
+    await page.viewport(390, 780);
+    await renderWithBoard(<UserMenu user={ME} project={project} />, newProject());
+    await page.getByTestId("user-menu").click();
+    const menu = page.getByRole("menu", { name: "Account" });
+    await expect.element(menu).toBeVisible();
+    const roles = [...menu.element().children].map((child) => child.getAttribute("role"));
+    expect(roles).toEqual(["group", "separator", "group", "separator", "menuitem"]);
+    const group = page.getByRole("group", { name: "Pocket" });
+    await expect.element(group.getByText("Pocket")).toHaveAttribute("aria-hidden", "true");
+    const archived = group.getByRole("menuitem", { name: "Archived" });
+    await expect.element(archived).toHaveFocus();
+    await expect.element(group.getByRole("menuitem", { name: "Settings" })).toBeVisible();
+
+    // A pick closes it. The page stays, so the test can see it close.
+    const stay = (e: MouseEvent) => e.preventDefault();
+    document.addEventListener("click", stay);
+    try {
+      await archived.click();
+      await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    } finally {
+      document.removeEventListener("click", stay);
+    }
+  });
+
+  test("draws only the account's part above a phone, whatever it is handed", async () => {
+    await page.viewport(561, 780);
+    await renderWithBoard(
+      <UserMenu
+        user={ME}
+        project={{
+          name: "Pocket",
+          links: [{ href: "/p/x/archived", label: "Archived", title: "" }],
+        }}
+      />,
+      newProject(),
+    );
+    await page.getByTestId("user-menu").click();
+    await expect.element(page.getByRole("menuitem", { name: "Account" })).toHaveFocus();
+    expect(page.getByRole("menuitem").elements()).toHaveLength(2);
+  });
+});
+
+afterEach(async () => {
+  await page.viewport(1440, 900);
 });

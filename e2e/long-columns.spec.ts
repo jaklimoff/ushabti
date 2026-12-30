@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { column, columnOrder, createProject, inDatabase, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { column, columnOrder, createProject, inDatabase, register, test, unique } from "./helpers";
 
 /*
  * USH-655: the Archived page and a tall column skip what is off screen in
@@ -14,11 +14,16 @@ const CARDS = 500;
     ending above the lowest digit. */
 const rankSql = (n: string) => `'a' || lpad(${n}::text, 5, '0') || '1'`;
 
-/** Puts `count` tasks straight into the project, archived or in Todo. */
+type Property = { id: string; name: string; options: { id: string; name: string }[] };
+
+/** Puts `count` tasks straight into the project, archived or in Todo. A live
+    task has a Priority too, so its card and its row wear an icon. */
 async function seed(page: Page, projectId: string, count: number, archived: boolean) {
   const board = await (await page.request.get(`/api/projects/${projectId}/board`)).json();
-  const status = board.properties.find((p: { name: string }) => p.name === "Status");
-  const todo = status.options.find((o: { name: string }) => o.name === "Todo");
+  const named = (name: string) => board.properties.find((p: Property) => p.name === name);
+  const status: Property = named("Status");
+  const todo = status.options.find((o) => o.name === "Todo")!;
+  const priority: Property = named("Priority");
   await inDatabase(async (db) => {
     const made = await db.query(
       `insert into tasks (project_id, number, title, position, created_by, archived_at)
@@ -34,6 +39,13 @@ async function seed(page: Page, projectId: string, count: number, archived: bool
       `insert into task_values (task_id, property_id, value)
        select unnest($1::uuid[]), $2, to_jsonb($3::text)`,
       [made.rows.map((r: { id: string }) => r.id), status.id, todo.id],
+    );
+    if (archived) return;
+    await db.query(
+      `insert into task_values (task_id, property_id, value)
+       select id, $2, to_jsonb(($3::text[])[1 + (row_number() over (order by id)) % 4])
+         from unnest($1::uuid[]) as id`,
+      [made.rows.map((r: { id: string }) => r.id), priority.id, priority.options.map((o) => o.id)],
     );
   });
 }
@@ -207,6 +219,97 @@ test.describe("A column of five hundred", () => {
     // only what is inside it.
     expect(await up.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
     await up.screenshot({ path: testInfo.outputPath("seen-cursor-ring.png") });
+  });
+});
+
+/*
+ * USH-745: a big board or list opened from a link answers as soon as it is
+ * drawn. A Suspense boundary round each icon made the page hydrate one icon
+ * at a time, and each time it started the whole render again: a 500-card
+ * board took about 344 commits. The count is of React's own commits, through
+ * the hook React's DevTools use, so it holds on any machine.
+ */
+
+/** Counts each React commit, and when the last one was. */
+const COUNT_COMMITS = () => {
+  const w = window as unknown as { commits: number; lastCommit: number };
+  w.commits = 0;
+  w.lastCommit = performance.now();
+  Object.defineProperty(window, "__REACT_DEVTOOLS_GLOBAL_HOOK__", {
+    configurable: true,
+    value: {
+      renderers: new Map(),
+      supportsFiber: true,
+      inject: (renderer: unknown) => {
+        const hook = (
+          window as unknown as {
+            __REACT_DEVTOOLS_GLOBAL_HOOK__: { renderers: Map<number, unknown> };
+          }
+        ).__REACT_DEVTOOLS_GLOBAL_HOOK__;
+        const id = hook.renderers.size + 1;
+        hook.renderers.set(id, renderer);
+        return id;
+      },
+      onCommitFiberRoot: () => {
+        w.commits += 1;
+        w.lastCommit = performance.now();
+      },
+      onCommitFiberUnmount: () => {},
+      onPostCommitFiberRoot: () => {},
+      onScheduleFiberRoot: () => {},
+      checkDCE: () => {},
+    },
+  });
+};
+
+/** The commits from the address to a page that is live and has held still
+    for a second. */
+async function commitsUntilStill(page: Page) {
+  await expect(page.getByTestId("live-dot")).toBeVisible({ timeout: 60_000 });
+  await page.waitForFunction(
+    () => performance.now() - (window as unknown as { lastCommit: number }).lastCommit > 1_000,
+    undefined,
+    { timeout: 60_000 },
+  );
+  return page.evaluate(() => (window as unknown as { commits: number }).commits);
+}
+
+const MOST_COMMITS = 60;
+
+test.describe("Five hundred tasks opened by their address", () => {
+  test("the board and a list of them hold still in under 60 commits", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await register(page);
+    const projectId = await createProject(page, unique("Brought in"));
+    await seed(page, projectId, CARDS, false);
+    const made = await page.request.post(`/api/projects/${projectId}/views`, {
+      data: { name: "Every task", kind: "list" },
+    });
+    expect(made.status()).toBe(201);
+    const list = ((await made.json()) as { view: { id: string } }).view.id;
+    await page.addInitScript(COUNT_COMMITS);
+
+    await page.goto(`/p/${projectId}`);
+    const cards = column(page, "Todo").getByTestId("card");
+    await expect(cards).toHaveCount(CARDS);
+    await expect(page.locator('[data-testid="card"] svg[data-icon]').first()).toBeVisible();
+    const onBoard = await commitsUntilStill(page);
+    console.log(`USH-745 board of ${CARDS}: ${onBoard} commits`);
+    expect(onBoard, "the hook counts").toBeGreaterThan(0);
+    expect(onBoard).toBeLessThan(MOST_COMMITS);
+    await page.screenshot({ path: testInfo.outputPath("seen-board-of-500.png") });
+
+    await page.goto(`/p/${projectId}?view=${list}`);
+    await expect(page.getByTestId("list-row")).toHaveCount(CARDS);
+    await expect(page.locator('[data-testid="list-row"] svg[data-icon]').first()).toBeVisible();
+    const inList = await commitsUntilStill(page);
+    console.log(`USH-745 list of ${CARDS}: ${inList} commits`);
+    expect(inList, "the hook counts").toBeGreaterThan(0);
+    expect(inList).toBeLessThan(MOST_COMMITS);
+    await page.screenshot({ path: testInfo.outputPath("seen-list-of-500.png") });
   });
 });
 

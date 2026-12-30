@@ -21,6 +21,7 @@ the line names.
 - [Files](#files): the sweep of an archived task's files.
 - [Roles](#roles): what an admin, a member and an agent may do.
 - [Interface and style](#interface-and-style): saving, the panel's history, folds, labels and words.
+- [Board writes with no yes](#board-writes-with-no-yes): what the owner's own session may write to the board without asking, and what still needs a yes.
 
 ## Schema, the build and who may call
 
@@ -79,6 +80,9 @@ the full rule before you touch those files.
   `src/app/api/projects/[projectId]/look/`.
 - **Nine rows of the card view are not properties.** Files:
   `src/lib/card-view.ts`, `src/lib/queries/links.ts`.
+- **A card and a row hold no Suspense boundary.** Files:
+  `src/components/board/OptionIcon.tsx`, `src/components/board/TaskCard.tsx`,
+  `src/components/board/TaskRow.tsx`, `src/components/board/Chip.tsx`.
 - **The board has one tab stop.** Files: `src/components/board/BoardCanvas.tsx`,
   `src/components/board/TaskCard.tsx`.
 - **Nothing on this board may be picked by the distance between corners.**
@@ -190,6 +194,22 @@ the full rule before you touch those files.
   asked again once no write is out, so a drop never leaves the screen behind
   for good. Of two reads only the newer lands; the older one is dropped and
   owed nothing, because the newer one is still coming.
+- **The writes of one task go in a line.** A value and a move of one task
+  go out one at a time, in the order they were made, through `writeLine()` in
+  `src/lib/writes.ts`, keyed by the task's id; the lens has a line of its
+  own. Two writes of one task on their way at once can land the wrong way
+  round, and the tab skips its own echo, so nothing would correct it. The
+  screen draws an edit at once, and a write counts as out for `trackWrites`
+  from the moment it joins the line. A value that still waits gives its
+  place to a newer value of the same property, which goes to the end; both
+  callers get its answer. The next write goes when the one before is
+  answered either way, never after the read a refusal asks for. The answer
+  of a move puts its rank on the card only if it is the newest move of it.
+  On `pagehide` what still waits goes at once with `keepalive`, and it is
+  marked as it goes, so a page shown again sends none of it twice. Writes of
+  different tasks do not wait for each other: when two requests sent through
+  `tracked` were on their way at once, the board is read once after the last
+  answer. A bulk set stays out of the line, and that read puts it right.
 - **Who a line concerns is decided in the funnel, and a pointer is an index.**
   `logActivityIn` calls `writeConcerns()` in `src/lib/concerns-write.ts`
   inside the change's own transaction, which reads what the line is about
@@ -207,12 +227,17 @@ the full rule before you touch those files.
 - **The Inbox is a read of the feed through the pointers.** `readInbox()` in
   `src/lib/inbox-read.ts` reads one person's `activity_concerns` in projects
   they are a member of now, folds them one row a task, and reads no board;
-  `src/lib/inbox.ts` decides the words. Read state is `users.inbox_seen_at`,
-  one moment per person, moved forward to the newest line the page drew and
-  never to now. It is never a mark on a row: no read flag, no "mark all
-  read". The sidebar's count rides on `/api/home/projects`, two statements
-  more on the read it already makes on a ring, so there is no second stream
-  and no timer. Moving the cursor writes no line and rings nothing.
+  `src/lib/inbox.ts` decides the words. A task whose question still waits, as
+  `rowOf()` says and nothing else asks, stands in a group above the list, the
+  longest wait first, and never in the list too. The group starts from the
+  open waiting runs and not from the pointers, and it ignores the choice: a
+  hidden question would hold an agent with nobody told. Read state is
+  `users.inbox_seen_at`, one moment per person, moved forward to the newest
+  line the page drew, the group's too, and never to now. It is never a mark on
+  a row: no read flag, no "mark all read". The sidebar's count rides on
+  `/api/home/projects`, two statements more on the read it already makes on a
+  ring, so there is no second stream and no timer. Moving the cursor writes no
+  line and rings nothing.
   What the Inbox shows is `users.inbox_choice`, the person's, and
   `readInboxChoice()` in `src/lib/inbox-choice.ts` is its one reader, read
   afresh as a filter is: a kind the code no longer knows and a project the
@@ -226,6 +251,8 @@ the full rule before you touch those files.
   happens while a socket is down, so putting the change itself in an event
   makes a watcher that silently misses work. `ready` goes out after the
   subscription, so a client that reads on `ready` misses nothing in between.
+  A tab hidden for ten seconds gives its stream back, through `keepOpen()` in
+  `src/lib/reopen.ts`, and reads on the next stream's `ready` when shown.
   A `change` may name an agent whose name changed, as `renamed`. That is
   still a where: a hint to read `/api/agent/me` again, never the name itself.
   A watcher that misses it reads its name again on the next `ready`.
@@ -277,6 +304,20 @@ the full rule before you touch those files.
   second watcher gets a 409 and leaves the task alone. Do not add a queue or a
   lock beside it. A task an agent created never wakes `--on created`, or two
   agents refine each other's work for ever.
+- **What a person says during a run is kept, and the state file is memory,
+  not a queue.** A mention, and an assignment unless one started the session,
+  heard while a session works on that task is kept on that job. When the run
+  ends as done, failed or lost, or hands the task on, it wakes the agent once;
+  a question lets it go, since the answer wakes the agent; a Stop or a Take
+  over lets go of what was written before it. Only a person's words are kept,
+  and the self-skip line in `consider()` stays whole. With `--state` the file
+  keeps the waiting jobs, the running ones and what was kept, written as each
+  is added, starts and ends. It reserves nothing: each is claimed again on the
+  next start, and a run that is open is never adopted, closed or reported on
+  because the file names it. After a `kill -9` the job waits until that run
+  ends, and starts again only when it ended as `lost`. Two watchers never share
+  one file. Under `--view` with `--on assigned` an assigned job is never kept:
+  the view's pass stays the one thing that takes it.
 - **Pause and Stop are requests, not commands.** The server cannot reach into
   another machine. It writes a word on the run; the agent reads it in the answer
   to its next report and obeys because it said it would. Only **Take over**
@@ -286,6 +327,17 @@ the full rule before you touch those files.
   silent run counts reports and never beats. Let a beat write `updated_at` and
   a heartbeat left behind by a killed session holds a card open all day, which
   is the exact fault the lease exists to fix.
+- **A person's words reach an agent as the answer to its own report.** The
+  answer to `PATCH /api/runs/{id}` carries `said`: the comments people wrote
+  on the task since the run's `updated_at`, which `readSaid()` in
+  `src/lib/run-said.ts` reads. Never in a stream event, which stays a
+  doorbell, and never an agent's words, or two agents would steer each other.
+  Exactly once comes from the task's row and one clock: the report and the
+  comment route both take `lockTasks` before anything else in their
+  transaction and stamp `clock_timestamp()` under it, and the two are
+  compared in SQL. No column marks a comment as given, and the panel shows no
+  "read by", which people would read as obeyed. A beat takes no lock, gives
+  nothing and still never writes `updated_at`.
 
 ## Files
 
@@ -296,6 +348,10 @@ the full rule before you touch those files.
 - **The sweep takes a file's bytes and keeps its row.** Files:
   `src/lib/file-retention.ts`, `src/lib/file-sweep.ts`,
   `src/instrumentation.ts`, `src/components/settings/FileRetention.tsx`.
+- **A server keeps its files in one store, and only `storage.ts` knows
+  which.** Files: `src/lib/storage.ts`, `src/lib/storage-s3.ts`,
+  `src/lib/storage-folder.ts`, `src/lib/attachments.ts`,
+  `src/app/api/attachments/`, `next.config.mjs`.
 
 ## Roles
 
@@ -411,8 +467,6 @@ the full rule before you touch those files.
 - **Write short plain sentences**, in the interface, in comments and in commit
   messages. Comments say why, never what.
 
-<!-- BEGIN:nextjs-agent-rules -->
-
 The full text of these rules is in [docs/rules/interface.md](docs/rules/interface.md).
 Each line below gives a rule's first sentence and the files it governs. Read
 the full rule before you touch those files.
@@ -427,13 +481,33 @@ the full rule before you touch those files.
   `src/lib/sidebar.ts`, `src/app/(app)/layout.tsx`,
   `src/components/ui/Sidebar.tsx`.
 
+## Board writes with no yes
+
+This is for the owner's own session: the coordinator and the refinement. Those
+skills ask for a yes before each write to the board, unless this page names
+the kind. These kinds need no yes:
+
+- Make a task for work that the owner asked for, or for a fault that the
+  session verified itself.
+- Refine a task of size XS, S or M that has no open product question.
+- Move that refined task to Ready.
+- Close an escalation when its cause is solved.
+
+These still need a yes, every time:
+
+- How the product behaves or looks.
+- Money.
+- A message to a person outside the project.
+- A delete that cannot be undone.
+- A release.
+- A task that is larger than M.
+
+At its end, the session lists every write it made with no yes, so the owner
+can read them in one place.
+
 ## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
 
 <!-- BEGIN:nextjs-agent-upgrade -->
 

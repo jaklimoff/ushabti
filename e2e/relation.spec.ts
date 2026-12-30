@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { card, createProject, gotoSettings, propertyBox, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { card, createProject, gotoSettings, propertyBox, register, test, unique } from "./helpers";
 
 /*
  * A property of type Tasks, picked by search in the panel. The guards of the

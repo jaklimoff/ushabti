@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { createProject, register, test, unique } from "./helpers";
 
 /**
  * The face of a mention chip sits in the middle of its pill, level with the

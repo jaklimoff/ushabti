@@ -10,6 +10,7 @@ import {
   withPhases,
   type Sent,
 } from "@/test/board";
+import { PARENT_KEY } from "@/lib/filters";
 import { ViewsPanel } from "./ViewsPanel";
 
 /*
@@ -250,6 +251,31 @@ describe("A view row says its card and its filters", () => {
     await page.getByLabelText("How the view Phases shows").click();
     await expect.poll(() => page.getByTestId("view-open").elements().length).toBe(1);
     expect(sent("PATCH", VIEW)).toEqual([]);
+  });
+
+  test("a rule on a Tasks property names a task the page did not load", async () => {
+    const data = project();
+    const far = "00000000-0000-4000-8000-0000000000c1";
+    const gone = "00000000-0000-4000-8000-0000000000c2";
+    data.views[0].filters = {
+      rules: [{ propertyId: PARENT_KEY, op: "is", values: [far, gone] }],
+    };
+    data.ruleTasks = [
+      {
+        id: far,
+        number: 42,
+        key: "USH-42",
+        title: "Archived long ago",
+        position: "a0",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        archivedAt: "2026-12-01T00:00:00.000Z",
+      },
+    ];
+    await renderWithBoard(<ViewsPanel />, data);
+    await page.getByRole("button", { name: "Open the view Board" }).click();
+    await expect
+      .element(page.getByTestId("filter-chip-read"))
+      .toHaveTextContent("Parent is USH-42, a deleted task");
   });
 
   test("an open row says whose card it draws and points to the Card page", async () => {

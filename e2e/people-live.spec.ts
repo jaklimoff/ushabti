@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createProject, gotoSettings, register, unique, connectAgent } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, gotoSettings, register, test, unique, connectAgent } from "./helpers";
 
 /*
  * Settings -> People follows whether an agent listens while it is open. The
@@ -24,7 +24,7 @@ test("People says an agent listens when it starts and is silent when it stops, w
     .filter({ hasText: "Listener" })
     .locator("button[aria-expanded]")
     .first();
-  await expect(head).toContainText("Silent");
+  await expect(head).toContainText("Not listening");
 
   const base = (testInfo.project.use.baseURL ?? "").replace(/\/$/, "");
   const socket = new AbortController();
@@ -41,6 +41,6 @@ test("People says an agent listens when it starts and is silent when it stops, w
   }
 
   /* Closing the stream clears the lease. */
-  await expect(head).toContainText("Silent", { timeout: 2 * LOOK });
+  await expect(head).toContainText("Not listening", { timeout: 2 * LOOK });
   await page.screenshot({ path: testInfo.outputPath("seen-people-silent.png") });
 });

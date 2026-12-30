@@ -1,5 +1,13 @@
-import { expect, test } from "@playwright/test";
-import { createProject, reloadSettings, gotoSettings, hydrated, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import {
+  createProject,
+  reloadSettings,
+  gotoSettings,
+  hydrated,
+  register,
+  test,
+  unique,
+} from "./helpers";
 
 /*
  * Two tabs of one admin on Settings. A box shows what is saved now, so the

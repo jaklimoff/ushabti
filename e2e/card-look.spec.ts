@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { createProject, gotoSettings, overflow, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { createProject, gotoSettings, overflow, register, test, unique } from "./helpers";
 
 /*
  * Settings → Card copies another project's look into this one. What matches

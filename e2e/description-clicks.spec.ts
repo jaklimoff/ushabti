@@ -1,5 +1,5 @@
-import { expect, test, type Locator } from "@playwright/test";
-import { addTask, boxValue, createProject, fillBox, register, unique } from "./helpers";
+import { expect, type Locator } from "@playwright/test";
+import { addTask, boxValue, createProject, fillBox, register, test, unique } from "./helpers";
 
 /**
  * The description is always its editor. A click goes straight into the

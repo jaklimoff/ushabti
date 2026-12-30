@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { HttpError } from "@/lib/auth";
-import { headObject } from "@/lib/storage";
+import { headObject } from "@/lib/storage-s3";
 
 /* A store that takes the socket and never says a word: the request must give
    up on its own, and the route must hear "try again", not a 500. */

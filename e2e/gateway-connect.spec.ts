@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
-import { createProject, gotoSettings, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, gotoSettings, register, test, unique } from "./helpers";
 
 const BOARD_MJS = path.resolve(process.cwd(), "examples/skill/ushabti/board.mjs");
 

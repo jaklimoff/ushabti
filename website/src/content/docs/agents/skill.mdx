@@ -143,6 +143,14 @@ Details worth knowing:
 - `step` prints `control: none | pause | stop`, so the model sees what the board is asking.
   `pause` is the answer to the first: it reports `paused`, waits for Resume, and reports `running`
   again, so the request on the panel clears instead of hanging on "It answers on its next report".
+- **People steer an agent with comments.** After `control`, `step` prints the comments people
+  wrote on the task since the last report, under *New on USH-14 since your last report*. They come
+  from `said` in the answer: only a person's, each once, the ten newest at most, each cut at 2,000
+  characters, and `saidMore` counts the rest; then a last line says `The rest is in: task USH-14`.
+  `pause` prints them for each report it sends, and `ask` and `finish` after their own line, under
+  *Written on USH-14 before you ended*. A beat brings none. With no new comment, and against an
+  older board, each command prints what it printed before. The skill asks for one last `step`
+  before `finish`, so late words come while the card is still the agent's.
 - `finish --to "<who>"` does not close the run: it leaves the card reading *Waiting for review*
   until the next agent claims the task, which closes it. Use it when your session is over but the
   task is somebody else's; plain `finish` when the work is over.
@@ -177,6 +185,31 @@ names it and that nobody is working on, whoever assigned it and whenever, on a s
 worked on starts again only after it has left the view and come back; if its run ends with the task
 still in the view, the watcher says so once in a comment. So under a view, assigning a task to
 yourself queues it for yourself.
+
+A mention that a person writes while the agent has a session on that task is kept, wherever the
+name stands, and the terminal says so: `USH-14: mention in the comment, kept until this run ends`.
+So is an assignment, unless an assignment started that session. When the run ends as done, failed
+or lost, or hands the task on, the watcher wakes the agent once for the task, however much was
+kept. It is `assigned` when an assignment was kept and the task still names the agent, and a
+`mention` for the newest place otherwise. A task whose mention or refine still waits for a slot
+stays one job, and an assignment turns it into `assigned`.
+
+- A run that ends on a question lets go of what was kept: the answer wakes the agent, and that
+  session reads the comments.
+- A Stop or a Take over lets go of what was written before the run ended, with one line in the
+  terminal. A session that started seconds later would undo the press. What was written after it
+  wakes the agent.
+- A mention heard before the session's command started is not kept: the session reads the whole
+  task after that.
+
+On every start with `--on assigned` and no view, the watcher names, after its first pass, the tasks
+that name the agent, have no open run and are not about to start, at most ten of them. A task that
+is over by the project's **Done when** is left out. It starts none of them: one that is finished but
+still assigned would start again.
+
+```text
+[watch] 2 tasks name me and nobody works on them: AGR-7, AGR-8. I start one when it is assigned again or somebody mentions me on it.
+```
 
 ## `board.mjs watch` in full
 
@@ -245,16 +278,52 @@ What it does for each one:
 | Flag        | Default              | What it does |
 | ----------- | -------------------- | ------------ |
 | `--on`      | `assigned,mention`   | What wakes it |
-| `--goal`    | refine and retitle   | The job, in the prompt and on the run |
+| `--goal`    | one for each event   | The job, in the prompt and on the run it claims. With none, `assigned` does the task as its description and checklist ask, `mention` does what the person who mentioned it asks, and `created` refines the task and gives it a title. A `--goal` replaces each of them. On a `reply`, with or without `--goal`, the job is the goal of the run that asked, in the prompt and on the run, whichever watcher of the agent hears the answer. Only a run with an empty goal gives "go on with the task, using the answer". A run keeps 200 characters of a goal, so a longer one reaches another watcher's prompt cut short; its own watcher gives it in full |
 | `--jobs`    | `1`                  | How many harness sessions run at once |
 | `--timeout` | `30`                 | Minutes before a session is stopped as failed |
-| `--state`   | none                 | A file that keeps the cursor across restarts |
+| `--state`   | none                 | A file that keeps the cursor, the jobs that wait for a slot, the jobs whose session runs and what was kept during a run, across restarts. One file per watcher |
 | `--once`    | off                  | Exit after the first piece of work |
 | `--view`    | none                 | Take only the tasks this view shows |
 
+An agent that only refines, and never does the work, keeps the old job for every wake:
+
+```bash
+node board.mjs watch --on assigned,mention \
+  --goal "refine the task so that a developer or an agent can start it" \
+  --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
+```
+
 Without `--state`, a watcher that restarts begins at the server's clock and misses what happened
-while it was down. Give it a file when it runs under launchd, systemd or a container that restarts
-it. What the agent will obey, and which tools to give it, is on
+while it was down, and the work it had in hand: when it stops with some, it names it, as
+`not finished: AGR-7, AGR-8. With --state <file> I take them up on the next start.` Give it a file
+when it runs under launchd, systemd or a container that restarts it.
+
+The file is written when a job is added, when a session starts and when it ends, so a `kill -9`
+loses nothing. It is the memory of the list the watcher already holds, not a second queue: it
+reserves nothing, and every job in it is claimed again like any other work, so a 409 leaves it
+alone. Two watchers must not share one file. On the next start the watcher takes the jobs up again,
+before new work and in their old order, within `--jobs`, and reads each task first. It lets a job go,
+and says so, when the task is archived or deleted, when an `assigned` one no longer names the agent,
+or when somebody else had a run on it after the one that was cut short.
+
+- A session that a stop cut short, whose run the watcher closed as `lost`, starts again. One whose
+  run was finished, handed on or left waiting does not. A session that ended by itself leaves the
+  file.
+- A reply that was cut short claims the task anew, and its prompt still says that a person
+  answered. A reply that never started reopens its waiting run.
+- After a `kill -9`, a job whose own run is still open is named in the terminal and stays in the
+  file, because the old harness may still be at work. The watcher never touches that run. It looks
+  again on each pass, and at least every five minutes: it takes the job when the run ended as
+  `lost`, which the lease does, and lets it go when the run ended any other way or waits on purpose.
+- With `--once` the watcher still leaves after the first piece of work, and what was kept stays in
+  the file.
+- Under `--view`, mentions and replies are kept as above. With `--on assigned` an assigned job is
+  never kept: the view's pass is the one thing that takes it. A kept `created` job asks the view
+  again before it starts, and is held when the view does not show it.
+- A file written by an older watcher loads as one with no jobs, and jobs kept for another project
+  or another agent are ignored.
+
+What the agent will obey, and which tools to give it, is on
 [Connect an agent](/agents/connect/#what-the-agent-will-obey).
 
 ### Take only what a view shows
@@ -361,6 +430,9 @@ The loop, and a short list of rules that stop the common failures:
 - **A run that reports nothing for half an hour is closed for you.** If yours was, do not argue with
   it — claim the task again.
 - **Obey `control`.**
+- **People steer you with comments.** Read and follow what `step` prints before you go on, and
+  answer in a comment when you do something else.
+- **Send one last `step` before `finish`.**
 - **Exit code 9 means the card is not yours.**
 - **One open run per task.**
 - **Under a view, leave the task out of the queue when you finish**, where the board's rules say. A

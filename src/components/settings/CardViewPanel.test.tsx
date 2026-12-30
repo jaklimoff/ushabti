@@ -13,6 +13,7 @@ import {
   type Sent,
 } from "@/test/board";
 import { at } from "@/test/next-navigation";
+import { seen } from "@/test/shots";
 import { CardEditor, CardPanel } from "./CardViewPanel";
 import { PropertiesPanel } from "./PropertiesPanel";
 import { SettingsShell } from "./SettingsShell";
@@ -471,6 +472,34 @@ describe("The card drawn big", () => {
     await expect
       .element(zone("footerR").getByText("Drop a chip here for the end of the bottom line"))
       .toBeVisible();
+  });
+
+  test("the card of the editor keeps its lower corners, and a chip's menu opens over its edge", async () => {
+    const data = newProject();
+    await renderWithBoard(
+      <SettingsShell initial={data} user={ME} version="test">
+        <CardPanel />
+      </SettingsShell>,
+      data,
+      serving(data),
+    );
+    const foot = page.getByRole("button", { name: "Reset to default" }).element().parentElement!;
+    const card = foot.parentElement!;
+    const corner = (el: Element) => parseFloat(getComputedStyle(el).borderBottomLeftRadius);
+    expect(corner(card)).toBeGreaterThan(0);
+    /* Inside the card's line of one pixel. */
+    expect(corner(foot)).toBe(corner(card) - 1);
+    expect(getComputedStyle(foot).borderBottomRightRadius).toBe(
+      getComputedStyle(foot).borderBottomLeftRadius,
+    );
+    await seen(card);
+
+    /* The card clips nothing, so the menu of a chip at its foot is whole. */
+    await page.getByRole("button", { name: "Description, not on the card" }).click();
+    const menu = popover("Description").element();
+    const { left, bottom, width } = menu.getBoundingClientRect();
+    expect(bottom).toBeGreaterThan(card.getBoundingClientRect().bottom);
+    expect(menu.contains(document.elementFromPoint(left + width / 2, bottom - 4))).toBe(true);
   });
 
   test("clicking a chip opens a popover with the modes drawn as sample chips, the edge switch and Take off", async () => {

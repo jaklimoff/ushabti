@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 import {
   addMember,
   createProject,
@@ -7,6 +7,7 @@ import {
   inDatabase,
   letterTo,
   register,
+  test,
   unique,
 } from "./helpers";
 import { smtpReceiver } from "../src/lib/__tests__/smtp";
@@ -102,7 +103,6 @@ function mailOn() {
         const theirs = await browser.newContext();
         const them = await theirs.newPage();
         await them.goto(link!);
-        await them.getByRole("button", { name: "Create an account" }).click();
         await them.getByPlaceholder("Ada Lovelace").fill("Newcomer");
         await expect(them.getByPlaceholder("you@example.com")).toHaveValue(email);
         await them.getByLabel("Your password").fill("ushabti-secret");

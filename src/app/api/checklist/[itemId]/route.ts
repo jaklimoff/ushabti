@@ -10,6 +10,7 @@ import {
   json,
   mayOnly,
   optionalStr,
+  optionalBool,
   route,
   str,
 } from "@/lib/api";
@@ -40,13 +41,14 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   const { taskId, projectId } = await locate(itemId);
   const { user, membership } = await guard(projectId);
 
-  const input = await body<{ text?: string; done?: boolean; baseText?: string }>(req);
+  const input = await body<{ text?: string; done?: unknown; baseText?: string }>(req);
+  const done = optionalBool(input.done, "done");
   // A tick stays open; only the words are behind the switch.
   if (input.text !== undefined) mayOnly(user, membership, "checklist");
   const patch: Record<string, unknown> = {};
   if (input.text !== undefined)
     patch.text = str(input.text, "Checklist item", { max: MAX_CHECKLIST_ITEM });
-  if (input.done !== undefined) patch.done = !!input.done;
+  if (done !== undefined) patch.done = done;
   if (Object.keys(patch).length === 0) return json({ ok: true });
 
   const baseText =
@@ -79,7 +81,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
     /* The lines go last, after the lock and the writes, and in the same
        order as ever: the tick first, then the new words. */
     const rings: Ring[] = [];
-    if (input.done !== undefined) {
+    if (done !== undefined) {
       rings.push(
         await logActivityIn(tx, [
           {
@@ -87,7 +89,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
             taskId,
             actorId: user.id,
             kind: "checklist",
-            data: { text: row.text, action: input.done ? "checked" : "unchecked" },
+            data: { text: row.text, action: done ? "checked" : "unchecked" },
           },
         ]),
       );

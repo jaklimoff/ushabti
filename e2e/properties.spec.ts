@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   column,
   createProject,
@@ -6,6 +6,7 @@ import {
   propertyBox,
   register,
   saved,
+  test,
   unique,
 } from "./helpers";
 

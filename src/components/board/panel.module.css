@@ -139,6 +139,13 @@
   padding: 6px 8px;
 }
 
+/* A question is read here whole, a line for each of its lines. The head does
+   not scroll, so eight lines is as far as it goes. */
+.head .headRun[data-status="waiting"] [data-testid="card-run-step"] {
+  -webkit-line-clamp: 8;
+  white-space: pre-line;
+}
+
 .headRow {
   position: relative;
   display: flex;
@@ -284,6 +291,10 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* The tab row sticks to either edge, so what takes the focus stops clear
+     of it. The editors scroll by their own margins and read `tabRowMargins`. */
+  --tab-row-h: 39px;
+  scroll-padding-block: var(--tab-row-h);
 }
 
 .props {
@@ -1062,8 +1073,12 @@
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   background: var(--bg-sub);
+  /* Below its place the row stands at the bottom edge, past it at the top,
+     so Comments, Activity and Agent are on screen however long the
+     description is. The menus above it draw over it, from a higher layer. */
   position: sticky;
   top: 0;
+  bottom: 0;
   z-index: 5;
 }
 

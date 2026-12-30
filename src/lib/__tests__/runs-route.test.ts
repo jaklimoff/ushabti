@@ -183,6 +183,22 @@ describe("Agents that wait for work", () => {
   });
 });
 
+describe("A report with a status it may not send", () => {
+  it("an unknown word is told the words an agent may send, and taken_over is none", async () => {
+    const { tasks, bot } = await setUp(["A wrong word"]);
+    const run = await claim(bot, tasks[0].id);
+    const wrong = await bot.api.patch(`/api/runs/${run.id}`, { status: "finished" });
+    expect(wrong.status).toBe(400);
+    expect((await wrong.json()).error).toBe(
+      "Status must be one of: running, paused, waiting, handed_over, done, failed, stopped, lost.",
+    );
+
+    const taken = await bot.api.patch(`/api/runs/${run.id}`, { status: "taken_over" });
+    expect(taken.status).toBe(400);
+    expect((await taken.json()).error).toBe("Only a person takes a task over.");
+  });
+});
+
 describe("A claim over a run that is already open", () => {
   it("closes a run past its lease as lost and opens the new one, with no read before it", async () => {
     const { owner, project: p, tasks, bot } = await setUp(["Left behind"], "Gone");

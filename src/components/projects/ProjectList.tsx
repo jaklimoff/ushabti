@@ -21,6 +21,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { api } from "@/lib/client";
 import { landedAfter } from "@/lib/landed";
+import { taskLink } from "@/lib/question";
 import { trackWrites, type Reading, type Writes } from "@/lib/writes";
 import { ButtonPageLink, IconButton } from "@/components/ui/Button";
 import type { SessionUser } from "@/components/ui/UserMenu";
@@ -504,7 +505,7 @@ function ListCard({ list }: { list: ListSummary }) {
           {list.rows.map((row) => (
             <li key={row.id}>
               <Link
-                href={`/p/${row.projectId}?task=${row.key}`}
+                href={taskLink(row.projectId, row.key, { answer: row.waiting })}
                 className={styles.listRow}
                 style={keyTintStyle(row.color)}
                 data-testid="list-card-row"

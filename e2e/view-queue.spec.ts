@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { createProject, listOrder, register, unique, makeAgent } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { createProject, listOrder, register, test, unique, makeAgent } from "./helpers";
 
 /*
  * `GET /api/views/{viewId}/tasks`: the tasks a view shows, in its order, for

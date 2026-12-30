@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addTask, card, createProject, overflow, register, settles, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { addTask, card, createProject, overflow, register, settles, test, unique } from "./helpers";
 
 /*
  * A list is one person's tasks from several projects. This walks the whole

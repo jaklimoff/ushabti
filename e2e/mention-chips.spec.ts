@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { addListView, addTask, createProject, fillBox, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { addListView, addTask, createProject, fillBox, register, test, unique } from "./helpers";
 
 /**
  * A member a text names with `@Name` reads as a chip with their face, in the

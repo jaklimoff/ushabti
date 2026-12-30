@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import {
   addTask,
   card,
@@ -10,6 +10,7 @@ import {
   gotoSettings,
   hydrated,
   register,
+  test,
   unique,
   connectAgent,
 } from "./helpers";

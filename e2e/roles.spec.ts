@@ -1,5 +1,13 @@
-import { expect, test } from "@playwright/test";
-import { addMember, createProject, gotoSettings, register, unique, connectAgent } from "./helpers";
+import { expect } from "@playwright/test";
+import {
+  addMember,
+  createProject,
+  gotoSettings,
+  register,
+  test,
+  unique,
+  connectAgent,
+} from "./helpers";
 
 /* What an admin and an agent may do is `people-route.test.ts`; the question
    before a hand-over is `ProjectPanel.test.tsx`. */

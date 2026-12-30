@@ -9,7 +9,13 @@ AGENTS.md keeps the first sentence of each and the files it governs.
   readable, which is why the step count and the log ticker never reached the
   card. The panel head carries the card's one line and nothing more, drawn by
   the same `RunRow`, as a button to that tab: the tab sits under the fields,
-  and a task an agent is working on must not open on fields alone.
+  and a task an agent is working on must not open on fields alone. While a
+  run waits for an answer, the head line shows the whole question instead, in
+  plain words and up to eight lines, and leads to the answer box: the
+  Comments tab, the question in view and the focus in the comment box. The
+  card itself keeps its two lines. Going to the question is one act in
+  `TaskPanel`, and the waiting list, a link with `answer=1` and the head
+  line all ask for it.
 - **A card draws the card view and decides nothing.** What a card carries is
   `projects.card_view`, one object of `rows` that everybody on the board shares:
   where each row sits and how it reads. `TaskCard` knows how to draw a chip and
@@ -116,6 +122,17 @@ AGENTS.md keeps the first sentence of each and the files it governs.
   every task has both. They are not fields on a task and must never become
   any: nothing writes them, and the words are fixed. All but `_title` and
   `_desc` move in the one order, by a rank on the project, never on a task.
+- **A card and a row hold no Suspense boundary.** What a card or a row draws
+  is there in the same render: `OptionIcon` draws from a static import of
+  `ICON_OF`, with no `lazy` and no fallback. While a page the server drew
+  hydrates, each card and row registers with dnd-kit; a boundary inside one
+  that is not hydrated yet makes React hydrate that boundary alone and start
+  the render again, and each start repeats every registration. With one round
+  each icon, a board of 500 tasks opened by its address took 517 commits and a
+  list 1,014, and stayed frozen for seconds after it looked ready; without it,
+  13 and 14. A part that may come late comes round a whole canvas or a panel,
+  once, never round something a card or a row draws many times.
+  `e2e/long-columns.spec.ts` counts the commits.
 - **The board has one tab stop.** The cursor is a card, and that card is the
   only card `Tab` can reach; `BoardCanvas` holds which one and `TaskCard` sets
   `tabIndex` after dnd-kit's own attributes, which hand every card a stop. Give

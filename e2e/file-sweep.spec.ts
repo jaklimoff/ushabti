@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createProject, inDatabase, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, inDatabase, register, test, unique } from "./helpers";
 import { openTab } from "./tabs";
 
 /*

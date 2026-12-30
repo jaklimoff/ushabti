@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addTask, card, createProject, register, settles, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { addTask, card, createProject, register, settles, test, unique } from "./helpers";
 
 /*
  * Words people read are --text-meta or brighter, and a control they have to

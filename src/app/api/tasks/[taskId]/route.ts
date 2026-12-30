@@ -26,10 +26,12 @@ type Ctx = { params: Promise<{ taskId: string }> };
 export const GET = route<Ctx>(async (_req, ctx) => {
   const { taskId } = await ctx.params;
   const { user } = await openTask(taskId);
-  const task = await loadTaskDetail(taskId);
   /* Whether the reader follows it is read with the task, so the menu is
      right when it opens. An agent follows nothing. */
-  const following = user.kind === "human" && task !== null && (await followsTask(taskId, user.id));
+  const [task, following] = await Promise.all([
+    loadTaskDetail(taskId),
+    user.kind === "human" && followsTask(taskId, user.id),
+  ]);
   return json({ task: task && { ...task, following } });
 });
 

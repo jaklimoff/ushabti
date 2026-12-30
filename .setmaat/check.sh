@@ -125,4 +125,7 @@ if failed=$(node .setmaat/rounds.mjs failed "$report"); then
   node .setmaat/rounds.mjs put "$state" "harness=$now" "failed=$failed"
   [ -z "$failed" ] || echo "check: failed, and run again next round: $(echo $failed)"
 fi
+# A test that passed only on a later try does not fail the round, but it is
+# named: one of these was a real fault (USH-778).
+node .setmaat/rounds.mjs flaky "$report" | sed 's/^/check: flaky: /' || true
 exit "$status"

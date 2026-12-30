@@ -100,4 +100,20 @@ describe("Archiving a task", () => {
     const settings = await ok(api(owner).get(`/api/projects/${p.id}/settings`));
     expect(settings.taskCount).toBe(2);
   });
+
+  /* The box on a new board counts by it, so it must not come back. */
+  it("the tasks ever made count the archived and the deleted ones", async () => {
+    const owner = await person();
+    const p = await project(owner);
+    expect((await board(owner, p.id)).project.tasksMade).toBe(0);
+
+    const gone = await task(owner, p.id, "Archived");
+    const lost = await task(owner, p.id, "Deleted");
+    await ok(api(owner).post(`/api/tasks/${gone.id}/archive`));
+    await ok(api(owner).del(`/api/tasks/${lost.id}`));
+
+    const after = await board(owner, p.id);
+    expect(after.tasks).toHaveLength(0);
+    expect(after.project.tasksMade).toBe(2);
+  });
 });

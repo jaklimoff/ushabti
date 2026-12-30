@@ -90,11 +90,38 @@ One route for reporting, beating and closing.
 | `reportFor` | minutes until the next report, a number above zero. Writes `report_due_at`, at most 60 minutes ahead. Any other report clears it. |
 
 ```json title="200"
+{
+  "run": { … },
+  "control": "pause",
+  "said": [
+    {
+      "id": "…",
+      "author": { "id": "…", "name": "Ada" },
+      "body": "Stop using Redis, use Postgres instead.",
+      "cut": false,
+      "createdAt": "2026-12-26T10:00:00.000Z"
+    }
+  ],
+  "saidMore": 0
+}
+```
+
+```json title="200, a heartbeat"
 { "run": { … }, "control": "pause" }
 ```
 
 **`control` is the answer to the report.** It is `null` most of the time; when it is not, a person has
 asked for something. A bare heartbeat gets it too.
+
+**`said` is what people wrote on the task since the run's last report**, or since its claim, oldest
+first, and `[]` when there is nothing. Only a person's comments, also written with a personal token:
+not an agent's, not the project's, not an account's that is gone. The ten newest at most, each body
+cut at 2,000 characters with a closing `…` and `cut: true`; `saidMore` counts the older ones left
+out, else `0`. Each comment is given by exactly one report, also when it crosses one: the report and
+`POST /api/tasks/{id}/comments` both hold the task's row while they read the database's clock. An
+edit gives nothing again, and a deleted comment is not given. Every report carries it, a close
+included. A refused report gives nothing and uses nothing up. **A heartbeat carries no `said`** and
+uses none up, and `GET /api/runs/{runId}` has none.
 
 | Status | Message |
 | --- | --- |

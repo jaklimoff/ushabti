@@ -55,6 +55,25 @@ export default tseslint.config(
     },
   },
 
+  // The `test` of e2e/helpers.ts fails a test whose page threw an error.
+  // Playwright's own lets it pass unseen, so only the helper may import it.
+  {
+    files: ["e2e/**/*.ts"],
+    ignores: ["e2e/helpers.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: ["@playwright/test", "playwright/test"].map((name) => ({
+            name,
+            importNames: ["test", "default"],
+            message: "Import test from ./helpers: it fails a test whose page threw an error.",
+          })),
+        },
+      ],
+    },
+  },
+
   // The promo recorder draws a page for a screen capture, not a Next page, so
   // next/image has nothing to optimise there.
   {

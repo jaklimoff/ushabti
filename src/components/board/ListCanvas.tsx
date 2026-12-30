@@ -5,21 +5,28 @@ import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import Link from "next/link";
 import {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { cursorTarget, sortByPosition, type BoardColumn, type CursorStep } from "@/lib/board";
+import { cellsInPlace } from "@/lib/cell-change";
 import { openPartsOf, setFolded, subscribeFolded, writeOpenParts } from "@/lib/fold";
 import { listTree, type TreeRow } from "@/lib/list-tree";
 import { canResize, listColumns, sortArrow, type ListColumn } from "@/lib/list-view";
 import { canSort, pressSort, sortTasks, sortWayInline } from "@/lib/sort";
 import type { AgentRunDTO, TaskDTO } from "@/lib/types";
 import { useMoveStyle, useSameIds, useStable } from "@/components/ui/useStable";
+import type { CellShut } from "./CellBox";
+import { ready } from "./ready";
+import { loadCellBox, loaded, warmCellBox } from "./warm";
 import { useCursorBack, useNewTask, useShortcut } from "./keys";
 import { Composer } from "./Column";
 import { useBoard } from "./store";
@@ -109,6 +116,15 @@ function showRow(root: HTMLElement | null, row: HTMLElement) {
   if (root) root.scrollLeft = left;
 }
 
+/* The box a cell opens is not in a board's first load: it carries the value
+   control. One `lazy` for the life of the page, as a drawer is. */
+const LazyCellBox = lazy(() =>
+  loaded.cellBox ? ready({ default: loaded.cellBox }) : loadCellBox(),
+);
+
+/** The cell whose value box is open. */
+type OpenCell = { taskId: string; columnId: string };
+
 function focusRow(root: HTMLElement | null, taskId: string) {
   const row = root?.querySelector<HTMLElement>(`[data-task-id="${taskId}"]`);
   if (!row) return;
@@ -167,6 +183,13 @@ export function ListCanvas({
      focus, so this still holds the old place when the focus arrives. */
   const restingLeft = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [cell, setCell] = useState<OpenCell | null>(null);
+  /* The box a handler already put away, so a blur and a press that end it
+     in one breath end it once. */
+  const shutOne = useRef<OpenCell | null>(null);
+  /* The row a pick in a cell's box was on, and where it stood, so the cursor
+     can stay with the task, or take the row that took its place. */
+  const following = useRef<{ taskId: string; at: number; top: number } | null>(null);
 
   const nested = view?.kind === "list" && !!view.nested;
   const head = useListHead({
@@ -339,6 +362,94 @@ export function ListCanvas({
     if (task) onOpenTask(task);
   });
 
+  /*
+   * A value changed in its own cell. The row only says which cell was
+   * pressed; the list draws the one box, and puts it away. A press on the
+   * cell whose box is open shuts it, and a press on another cell opens that
+   * one, because the box's own press outside has already put this one away.
+   */
+  const shutCell = useStable((how: CellShut) => {
+    const open = cell;
+    if (!open || shutOne.current === open) return;
+    shutOne.current = open;
+    setCell(null);
+    if (how === "outside") return;
+    if (how === "wrote")
+      following.current = {
+        taskId: open.taskId,
+        at: rows.findIndex((t) => t.id === open.taskId),
+        top: scrollRef.current?.scrollTop ?? 0,
+      };
+    /* The list does not scroll after a sorted row: the person keeps their place. */
+    scrollRef.current
+      ?.querySelector<HTMLElement>(`[data-task-id="${open.taskId}"]`)
+      ?.focus({ preventScroll: true });
+  });
+  const pressCell = useStable((taskId: string, columnId: string) => {
+    if (cell?.taskId === taskId && cell.columnId === columnId && shutOne.current !== cell) {
+      /* A removed box raises no blur, so a typed day is blurred first, and
+         its own blur saves it. */
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused.closest("[data-cell-box]")) focused.blur();
+      shutCell("kept");
+      return;
+    }
+    setCursor(taskId);
+    setCell({ taskId, columnId });
+  });
+  const anchorOf = useCallback(
+    () =>
+      cell
+        ? (scrollRef.current?.querySelector<HTMLElement>(
+            `[data-task-id="${cell.taskId}"] [data-cell="${cell.columnId}"]`,
+          ) ?? null)
+        : null,
+    [cell],
+  );
+
+  /* The task and the property a box is open on, read afresh. Somebody else
+     may take the task off the list or delete the property, and a row that
+     is lifted is not where its box hangs: the box goes, and writes nothing. */
+  const cellTask = cell ? rows.find((t) => t.id === cell.taskId) : undefined;
+  const cellProperty = cell ? data.properties.find((p) => p.id === cell.columnId) : undefined;
+  const cellLive =
+    !!cellTask &&
+    !!cellProperty &&
+    !activeTaskId &&
+    rowColumns.some((c) => c.id === cell?.columnId) &&
+    cellsInPlace(rowColumns, cellTask, data.properties).split(" ").includes(cellProperty.id);
+  if (cell && !cellLive) setCell(null);
+
+  /* After a pick the cursor stays with the task, wherever a sort put it. When
+     the filter took it away, the row that took its place has the cursor, or
+     the last one, or the way to add a task when no row is left. */
+  useLayoutEffect(() => {
+    const follow = following.current;
+    if (!follow) return;
+    following.current = null;
+    if (rows.some((t) => t.id === follow.taskId)) {
+      /* The browser keeps a moved, focused row in view on its own, which
+         took a sorted list along to the row's new place. The person keeps
+         theirs: the list is put back, now and once the frame is drawn. */
+      const root = scrollRef.current;
+      if (!root) return;
+      root.scrollTop = follow.top;
+      requestAnimationFrame(() => {
+        root.scrollTop = follow.top;
+      });
+      return;
+    }
+    const next = rows[Math.min(follow.at, rows.length - 1)];
+    if (!next) {
+      scrollRef.current?.querySelector<HTMLElement>('[data-testid="list-add"]')?.focus();
+      return;
+    }
+    setCursor(next.id);
+    scrollRef.current
+      ?.querySelector<HTMLElement>(`[data-task-id="${next.id}"]`)
+      ?.focus({ preventScroll: true });
+  }, [rows]);
+
   useCursorBack(selectedTaskId, (taskId) => {
     const back = rows.some((t) => t.id === taskId) ? taskId : cursorTaskId;
     if (!back) return;
@@ -433,6 +544,7 @@ export function ListCanvas({
           ref={scrollRef}
           onFocus={onRowFocus}
           onKeyDown={onRowKeys}
+          onPointerEnter={warmCellBox}
           onScroll={(event) => {
             restingLeft.current = event.currentTarget.scrollLeft;
             markScrolled(event.currentTarget);
@@ -573,6 +685,9 @@ export function ListCanvas({
                   onOpen={openRow}
                   onOpenTask={openAny}
                   onPick={pickRow}
+                  inPlace={cellsInPlace(rowColumns, task, data.properties)}
+                  opened={cell?.taskId === task.id ? cell.columnId : null}
+                  onCell={pressCell}
                 />
               ))}
             </SortableContext>
@@ -620,6 +735,18 @@ export function ListCanvas({
           </div>
         </div>
       </div>
+
+      {cell && cellLive && cellTask && cellProperty && (
+        <Suspense fallback={null}>
+          <LazyCellBox
+            key={`${cell.taskId} ${cell.columnId}`}
+            task={cellTask}
+            property={cellProperty}
+            anchor={anchorOf}
+            onShut={shutCell}
+          />
+        </Suspense>
+      )}
 
       <DragOverlay dropAnimation={drag.dropAnimation} zIndex={300}>
         {activeTask && (
@@ -697,6 +824,9 @@ const SortableRow = memo(function SortableRow({
   onOpen,
   onOpenTask,
   onPick,
+  inPlace,
+  opened,
+  onCell,
 }: {
   task: TaskDTO;
   columns: ReturnType<typeof listColumns>;
@@ -715,6 +845,11 @@ const SortableRow = memo(function SortableRow({
   onOpen: (taskId: string) => void;
   onOpenTask: (taskId: string) => void;
   onPick: (taskId: string, event: React.MouseEvent) => void;
+  /** The cells that change their value in place, as `cellsInPlace` says. */
+  inPlace: string;
+  /** The cell whose box is open on this row. */
+  opened: string | null;
+  onCell: (taskId: string, columnId: string) => void;
 }) {
   const rowData = useMemo(() => ({ type: "row", peers }), [peers]);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -737,6 +872,7 @@ const SortableRow = memo(function SortableRow({
   const open = useCallback(() => onOpen(id), [onOpen, id]);
   const pick = useCallback((event: React.MouseEvent) => onPick(id, event), [onPick, id]);
   const toggle = useCallback(() => onToggle(id), [onToggle, id]);
+  const cell = useCallback((columnId: string) => onCell(id, columnId), [onCell, id]);
 
   return (
     <TaskRow
@@ -757,6 +893,9 @@ const SortableRow = memo(function SortableRow({
       dragProps={dragProps}
       tree={tree}
       onToggle={toggle}
+      inPlace={inPlace}
+      opened={opened}
+      onCell={cell}
       grip={
         !frozen && (tree === "part" || tree === "lastPart")
           ? "Drags among the parts of its parent. Part of… in the task menu moves it to another parent."

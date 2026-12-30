@@ -1,5 +1,13 @@
-import { expect, test } from "@playwright/test";
-import { createProject, reloadSettings, gotoSettings, hydrated, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import {
+  createProject,
+  reloadSettings,
+  gotoSettings,
+  hydrated,
+  register,
+  test,
+  unique,
+} from "./helpers";
 
 /*
  * The May line of an agent in Settings -> People, against the real server:
@@ -39,7 +47,7 @@ test("an admin lets an agent delete tasks on the May line, and takes it back", a
   // Folded, the agent's line already says what it may not do.
   const head = box.getByRole("button", { expanded: false });
   await expect(head).toContainText("May everything but delete · 1 token");
-  await expect(head).toContainText("Silent");
+  await expect(head).toContainText("Not listening");
   await page.screenshot({ path: testInfo.outputPath("seen-agents-folded.png") });
   await hydrated(head);
   await head.click();

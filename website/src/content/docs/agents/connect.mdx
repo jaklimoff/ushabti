@@ -59,10 +59,31 @@ curl -s $USHABTI_URL/api/agent/me -H "Authorization: Bearer $USHABTI_TOKEN"
 }
 ```
 
-```bash title="4 — keep it listening, so a task assigned to it starts it by itself"
+Step 4: start it in the folder it should work in, and leave it running. The watcher starts each
+session in that folder, and the agent works there. A task assigned to Builder then starts it by
+itself. Take one of these two.
+
+To work on the board: read, refine, comment, report. It gets no tool to edit a file, so a task like
+"Fix the footer" ends with a report and no change.
+
+```bash title="4 — to work on the board"
+cd ~/your-repo && \
 node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
   --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
 ```
+
+To change code too. It can also edit files and run git, push included. Add what runs your tests,
+such as `Bash(npm test:*)`.
+
+```bash title="4 — to change code too"
+cd ~/your-repo && \
+node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
+  --run 'claude -p {prompt} --allowedTools "Bash(node:*) Edit Write Bash(git:*)"'
+```
+
+The `&&` stops the paste while `~/your-repo` names no folder. Builder acts on what any member writes,
+and both commands let it run any code on the machine you start it on, as you. Read
+[what the agent will obey](#what-the-agent-will-obey) before you start one.
 
 Under those steps the panel waits — *"Waiting for the first call from this token…"* — and turns
 into **"Builder answered."** the moment the token is used, then **"Builder is listening."** once the
@@ -87,12 +108,14 @@ writes in **Settings → People**. An agent is given them with each task it clai
 
 ## What the agent will obey
 
-The agent reads what members write and acts on it. The prompt carries the
-task's title, its description and its comments, and any member of the project
+The agent reads what members write and acts on it. The prompt tells it the
+task's key, its job and the board's rules, and the agent then reads the task's
+title, its description and its comments itself. Any member of the project
 writes those. So a member can steer the agent: a line in a description is an
 instruction to it, just as yours are.
 
-`Bash(node:*)` lets the agent run any Node code, `node -e` too. That is code
+Connect shows two commands, and both allow `Bash(node:*)`. It lets the agent
+run any Node code, `node -e` too. That is code
 execution on the machine the watcher runs on, as the user who started it. Run
 the watcher in a container or under a throwaway account that holds nothing
 else you care about, and add to the project only members you trust.
@@ -101,19 +124,10 @@ else you care about, and add to the project only members you trust.
 offers the agent. It is not a promise that words in a task cannot find a way
 around it, so treat each tool you allow as a tool every member can use.
 
-The watcher starts the command in the folder you started the watcher in, and
-the agent works there. Start it inside the repository the agent should work
-in. With `Bash(node:*)` alone the agent can read the board and report, but it
-cannot change a file, so a task like "fix X" ends with a report and no change.
-When a task should change code, add the tools the job needs: `Edit` and
-`Write`, and the shell commands it runs, such as `Bash(git:*)` and
-`Bash(npm test:*)`.
-
-```bash
-cd ~/src/your-repo
-node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
-  --run 'claude -p {prompt} --allowedTools "Bash(node:*) Edit Write Bash(git:*) Bash(npm test:*)"'
-```
+The first command offers no tool that edits a file, so a task that should
+change code ends with a report and no change. The agent then asks a person for
+the tool it misses. The second adds `Edit`, `Write` and `Bash(git:*)`, push
+included; add the shell commands your tests need.
 
 ## Another framework?
 

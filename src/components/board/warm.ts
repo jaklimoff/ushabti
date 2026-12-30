@@ -16,6 +16,7 @@ type TaskPanelModule = typeof import("./TaskPanel");
 type SearchPaletteModule = typeof import("./SearchPalette");
 type PickBarModule = typeof import("./PickBar");
 type FilterPanelsModule = typeof import("./FilterPanels");
+type CellBoxModule = typeof import("./CellBox");
 
 export const loaded: {
   list?: ListModule["ListCanvas"];
@@ -28,6 +29,7 @@ export const loaded: {
   searchPalette?: SearchPaletteModule["SearchPalette"];
   pickBar?: PickBarModule["PickBar"];
   filterPanels?: FilterPanelsModule;
+  cellBox?: CellBoxModule["CellBox"];
 } = {};
 
 export const loadList = () => import("./ListCanvas").then((m) => (loaded.list = m.ListCanvas));
@@ -53,6 +55,11 @@ export const loadPickBar = () =>
    chunk: they share the two-step question, and each is a press away. */
 export const loadFilterPanels = () =>
   import("./FilterPanels").then((m) => (loaded.filterPanels = m));
+
+/* The box a list's cell opens carries the value control, which a board's
+   first load does not. */
+export const loadCellBox = () =>
+  import("./CellBox").then((m) => ({ default: (loaded.cellBox = m.CellBox) }));
 
 /** Fetches the canvas a view of this kind draws, ahead of the press. */
 export function warmCanvas(kind: ViewKind) {
@@ -86,6 +93,11 @@ export function warmSearchPalette() {
 /** Fetches the bar a pick draws. */
 export function warmPickBar() {
   if (!loaded.pickBar) void loadPickBar();
+}
+
+/** Fetches the box a list's cell opens, ahead of the press on it. */
+export function warmCellBox() {
+  if (!loaded.cellBox) void loadCellBox();
 }
 
 /** Fetches the panels Filter, Sort and a chip open. */

@@ -146,8 +146,9 @@ CHANGELOG says which.
   kept on the server in between: the browser holds the file and posts it
   twice.
   **A list becomes an option, never a property.** A name that matches an
-  option the board already has is proposed against it, whatever its case, and
-  the owner can point any list or label anywhere else before anything is
+  option the board already has is proposed against it, whatever its case,
+  spaces and hyphens (an exact name wins, and a gap between two digits
+  counts), and the owner can point any list or label anywhere else before anything is
   written. A property the file needs and the project has not got — Labels, Due,
   Assignee — is made as an ordinary property, because nothing on a task is
   hardcoded and an import cannot write a field.
@@ -227,7 +228,8 @@ CHANGELOG says which.
   columns, and nothing in it drags. A pill, a 60 px swipe and the arrow keys
   all reach another column through one piece of state, and the arrows use the
   cursor the board already has rather than a second walker. A phone opens on
-  the first column every time. Dragging a card, dragging a column and folding
+  the first column that is not folded, every time, and on the first column
+  when all are. Dragging a card, dragging a column and folding
   are out: a card moves by the grouping property in its panel, or by **Set…**
   on several at once, which is the one value a drop across a board writes.
   Where there is no hover, the check that picks a card is simply drawn.
@@ -275,7 +277,9 @@ CHANGELOG says which.
   task you follow and the questions agents ask you, one row a task, newest
   first, fifty at a time. One line marks where new ends, as "You last looked
   3 hours ago"; opening the page moves it to the newest line drawn, and the
-  sidebar counts the rows above it. There is no read mark on a row and no
+  sidebar counts the new rows. A question that still waits stands above the
+  list under "Waiting for you", the longest wait first, and nothing narrows
+  that group. There is no read mark on a row and no
   "mark all read": the line is the whole read state. An agent has no Inbox;
   it keeps the feed.
   A person stops hearing a busy task with **Unfollow**, on its comment row
@@ -343,10 +347,12 @@ These are consequences of the design, not defects. Read them before you build on
   task first, then the one changed most recently — an archived task by when it
   was archived — and equal times keep the board's order.
 - **The activity log has no limit.** The panel reads the last 60 entries, but the table only grows.
-- **The webhook sender is one process deep**, like the rate limit. One drain
-  runs at a time inside a process; a second process would drain the same queue
-  and could send one delivery twice. Every body carries a `delivery` id for
-  exactly that, and a receiver is told to skip an id it has seen.
+- **A webhook can reach a receiver twice, though no try is sent twice.** Each
+  try is claimed in the database before it goes out, so two processes never
+  send the same one. But a server that stops while it sends, or an answer that
+  comes too late, leads to another try of a body that may have arrived. Every
+  body carries a `delivery` id for exactly that, and a receiver is told to
+  skip an id it has seen.
 - **A webhook keeps its last 20 deliveries.** Older ones go as new ones
   arrive, on the write and with no timer of their own — the same sweep a new reset link
   does on the spent ones. The record is for reading, not for auditing; the
@@ -364,7 +370,8 @@ These are consequences of the design, not defects. Read them before you build on
 - **The rate limit is one process deep.** Ten failed sign-ins, sign-ups or agent
   tokens in ten minutes are answered 429 — per address, and per email on
   sign-in. The count is in memory, so a restart forgets it and a second process
-  would keep a count of its own. A proxy that limits requests is still worth
-  having in front, and it is the proxy that writes the `x-forwarded-for` the
-  limit reads. `USHABTI_SIGNUP=closed` stops new accounts altogether.
+  would keep a count of its own. That is the reason to run one copy of the
+  app. A proxy that limits requests is still worth having in front, and it is
+  the proxy that writes the `x-forwarded-for` the limit reads.
+  `USHABTI_SIGNUP=closed` stops new accounts altogether.
 - **Pause and Stop are cooperative.** Ushabti cannot reach into another machine. An agent that ignores the control word keeps running; the log records the request, and Take over always works.

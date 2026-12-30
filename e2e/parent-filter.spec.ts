@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   addFilter,
   card,
@@ -7,6 +7,7 @@ import {
   putFilterOnView,
   register,
   settles,
+  test,
   unique,
 } from "./helpers";
 

@@ -807,6 +807,28 @@ export type AgentRunDetailDTO = AgentRunDTO & {
   logMore: boolean;
 };
 
+/** A comment a person wrote on the task since the run's last report. */
+export type SaidDTO = {
+  id: string;
+  author: { id: string; name: string };
+  /** Cut at 2,000 characters, ending in "…", when `cut` is true. */
+  body: string;
+  cut: boolean;
+  createdAt: string;
+};
+
+/**
+ * The answer to a report. `said` is what people wrote since the last report,
+ * oldest first and at most ten; `saidMore` counts the older ones left out. A
+ * beat answers with `run` and `control` only.
+ */
+export type RunReportDTO = {
+  run: AgentRunDetailDTO;
+  control: RunControl | null;
+  said: SaidDTO[];
+  saidMore: number;
+};
+
 export type AgentTokenDTO = {
   id: string;
   name: string;
@@ -916,6 +938,11 @@ export type ProjectDTO = {
    * know arrives here as UTC.
    */
   timeZone: string;
+  /**
+   * How many tasks were ever made here, archived and deleted ones included.
+   * It only grows, so a board in use never reads as a new one again.
+   */
+  tasksMade: number;
   /** Whether `/changelog/{key in lower case}` answers without a session. */
   publicChangelog: boolean;
   /**
@@ -941,13 +968,22 @@ export type ProjectDTO = {
 export type InviteDTO = {
   email: string;
   createdAt: string;
-  /** False once its link is old, or for an invite made before links: inviting again mends it. */
+  /** False once its link is old, or for an invite made before links: New link mends it in one press. */
   live: boolean;
   /** The role the person joins with. */
   role: "member" | "admin";
   /** Who sent it. Their invites end when they may no longer invite. */
   invitedBy: string;
 };
+
+/**
+ * A task as a filter names it and its picker finds it: no description and no
+ * values, so a whole project of them stays light.
+ */
+export type NamedTaskDTO = Pick<
+  TaskDTO,
+  "id" | "number" | "key" | "title" | "position" | "updatedAt" | "archivedAt"
+>;
 
 export type BoardData = {
   project: ProjectDTO;
@@ -1012,6 +1048,12 @@ export type BoardData = {
    * preview draws, and nothing it does needs the rest.
    */
   taskCount?: number;
+  /**
+   * The tasks the views' own rules point at, live and archived, so Settings
+   * can name them without the board. One that is not here is deleted. Only
+   * Settings carries it.
+   */
+  ruleTasks?: NamedTaskDTO[];
 };
 
 /**

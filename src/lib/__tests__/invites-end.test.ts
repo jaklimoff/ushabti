@@ -145,6 +145,95 @@ describe("the invites of somebody who may no longer invite", () => {
     }
   });
 
+  it("New link makes the presser the sender, so the first sender's removal no longer ends it", async () => {
+    const { owner, admin, p } = await ownerAndAdmin();
+    const theirs = await invite(admin, p.id, "admin");
+    const before = (await board(owner, p.id)).invites;
+
+    const again = await api(owner).post(
+      `/api/projects/${p.id}/invites/${encodeURIComponent(theirs.email)}`,
+      {},
+    );
+    expect(again.status).toBe(201);
+    const answer = await again.json();
+    expect(answer).toEqual({
+      invite: { email: theirs.email, createdAt: expect.any(String), live: true, role: "admin" },
+      link: expect.stringMatching(/\/invite\/ushi_[\w-]{43}$/),
+      emailed: false,
+    });
+    const token = answer.link.split("/invite/")[1];
+
+    // The old link reads as any dead one; the new one opens the project.
+    expect(await opens(theirs.token)).toBe(false);
+    expect(await opens(token)).toBe(true);
+    const read = (await board(owner, p.id)).invites;
+    expect(read).toEqual(
+      before.map((i: { email: string }) =>
+        i.email === theirs.email ? { ...i, invitedBy: owner.id } : i,
+      ),
+    );
+
+    // The old sender's removal leaves it; the new sender's would end it.
+    await ok(api(owner).del(`/api/projects/${p.id}/members/${admin.id}`));
+    expect(await opens(token)).toBe(true);
+    await ok(api(theirs.guest).post("/api/invites/accept", { token }));
+    const joined = (await board(owner, p.id)).members.find(
+      (m: { id: string }) => m.id === theirs.guest.id,
+    );
+    expect(joined.role).toBe("admin");
+  });
+
+  it("New link mends an expired invite for 7 days from the press", async () => {
+    const { owner, p } = await ownerAndAdmin();
+    const sent = await invite(owner, p.id);
+    await db
+      .update(projectInvites)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(and(eq(projectInvites.projectId, p.id), eq(projectInvites.email, sent.email)));
+    expect((await board(owner, p.id)).invites[0].live).toBe(false);
+
+    const pressed = Date.now();
+    const answer = await ok<{ link: string }>(
+      api(owner).post(`/api/projects/${p.id}/invites/${encodeURIComponent(sent.email)}`, {}),
+    );
+    expect(await opens(answer.link.split("/invite/")[1])).toBe(true);
+    const [row] = await db
+      .select({ expiresAt: projectInvites.expiresAt })
+      .from(projectInvites)
+      .where(and(eq(projectInvites.projectId, p.id), eq(projectInvites.email, sent.email)));
+    const week = 7 * 24 * 60 * 60 * 1000;
+    expect(row.expiresAt!.getTime()).toBeGreaterThanOrEqual(pressed + week - 1000);
+    expect(row.expiresAt!.getTime()).toBeLessThanOrEqual(Date.now() + week + 1000);
+    expect((await board(owner, p.id)).invites[0].live).toBe(true);
+  });
+
+  it("New link is refused to a member and an agent, and a gone invite answers the same for any email", async () => {
+    const { owner, admin, p } = await ownerAndAdmin();
+    const member = await person("Mo Member");
+    await join(p.id, member, "member");
+    const sent = await invite(owner, p.id);
+    const path = `/api/projects/${p.id}/invites/${encodeURIComponent(sent.email)}`;
+    expect((await api(member).post(path, {})).status).toBe(403);
+    const helper = await agent(owner, p.id, "Helper");
+    expect((await helper.api.post(path, {})).status).toBe(403);
+    expect(await opens(sent.token)).toBe(true);
+
+    // Any admin may press it on any invite.
+    await ok(api(admin).post(path, {}));
+
+    // A spent invite, and an email that has an account and none, answer alike.
+    await ok(api(owner).del(path));
+    const gone = await api(owner).post(path, {});
+    expect(gone.status).toBe(404);
+    expect(await gone.json()).toEqual({ error: "No invite uses that email." });
+    const stranger = await api(owner).post(
+      `/api/projects/${p.id}/invites/${encodeURIComponent("nobody-here@example.com")}`,
+      {},
+    );
+    expect(stranger.status).toBe(404);
+    expect(await stranger.json()).toEqual({ error: "No invite uses that email." });
+  });
+
   it("the board an agent reads still carries no invites", async () => {
     const { owner, p } = await ownerAndAdmin();
     await invite(owner, p.id);

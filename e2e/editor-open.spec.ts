@@ -1,5 +1,5 @@
-import { expect, test, type Page, type Response } from "@playwright/test";
-import { addTask, createProject, register, unique } from "./helpers";
+import { expect, type Page, type Response } from "@playwright/test";
+import { addTask, createProject, register, test, unique } from "./helpers";
 
 /**
  * The description's editor is a chunk of its own, and the description is

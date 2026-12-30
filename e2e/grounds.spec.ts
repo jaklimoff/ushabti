@@ -1,5 +1,5 @@
-import { expect, test, type Locator } from "@playwright/test";
-import { addTask, card, column, createProject, register, unique } from "./helpers";
+import { expect, type Locator } from "@playwright/test";
+import { addTask, card, column, createProject, register, test, unique } from "./helpers";
 
 const ground = (box: Locator) => box.evaluate((el) => getComputedStyle(el).backgroundColor);
 

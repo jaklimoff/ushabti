@@ -6,15 +6,20 @@ import type { BoardData } from "@/lib/types";
 import {
   detailOf,
   ME,
+  minutesAgo,
   newProject,
   optionOf,
   propertyOf,
   renderWithBoard,
   withPhases,
   withTask,
+  withAgent,
+  withPerson,
+  withRun,
   type Answer,
   type Sent,
 } from "@/test/board";
+import { seen } from "@/test/shots";
 import { BoardShell } from "./BoardApp";
 
 /*
@@ -510,10 +515,8 @@ describe("Ordering a board on a phone", () => {
   });
 
   /*
-   * The top bar is exactly full at this width: the spacer between the name and
-   * the search box has nothing left to give. So one more link would push the
-   * bar off the side, and the mark — which is all that names the project down
-   * here — would be squashed, both of them without a sound.
+   * The mark is all that names the project down here, so nothing in the bar
+   * may squash it, and nothing may push the bar off the side.
    */
   test("the top bar fits, and the mark keeps its width", async () => {
     await page.viewport(390, 780);
@@ -521,11 +524,12 @@ describe("Ordering a board on a phone", () => {
     data.project.name = LONG_PROJECT;
     await draw(data);
 
-    /* By their titles: an empty board says "Settings" in its hint as well, and
-       this is about the two links in the bar. */
-    await expect.element(page.getByTitle("The tasks that are archived")).toBeVisible();
-    await expect.element(page.getByTitle("Project settings")).toBeVisible();
+    /* The ways off the board are in the menu under the picture, not here. */
+    await expect.element(byTestId("search-button")).toBeVisible();
+    await expect.element(page.getByTitle("Project settings")).not.toBeVisible();
+    await expect.element(page.getByTitle("The tasks that are archived")).not.toBeVisible();
     expect(overflow()).toBe(0);
+    expect(pastTheBar()).toBe(0);
 
     /* The mark wears the whole key, so it is as wide as the key and never
        narrower than it is tall. */
@@ -551,7 +555,7 @@ describe("A board on a phone", () => {
     withTask(data, "Pangolin", { Status: "Later" });
     const { sent } = await draw(data);
 
-    // A phone opens on the first column, every time.
+    // A phone opens on the first column, every time, when none is folded.
     await expect.poll(() => byTestId("column").elements().length).toBe(1);
     await expect.element(column("Later")).toBeVisible();
     await expect.element(card("Pangolin")).toBeVisible();
@@ -603,6 +607,50 @@ describe("A board on a phone", () => {
     await page.getByRole("button", { name: "Close task" }).click();
     await expect.poll(() => column("Todo").getByTestId("card").elements().length).toBe(2);
     expect(texts(pills.getByTestId("column-pill-count"))).toEqual(["1", "1", "2", "1", "0", "0"]);
+  });
+
+  test("opens on the first column that is not folded, and a pill still reaches it", async () => {
+    await page.viewport(390, 780);
+    const data = newProject();
+    aColumnEach(data);
+    withTask(data, "Pangolin", { Status: "Later" });
+    /* A new project starts with Later folded, as `defaultViewConfig` says. */
+    const later = propertyOf(data, "Status").options.find((o) => o.name === "Later")!;
+    data.views[0].startFolded = [later.id];
+    await draw(data);
+
+    await expect.poll(() => byTestId("column").elements().length).toBe(1);
+    await expect.element(column("Backlog")).toBeVisible();
+    await expect.element(card("Aardvark")).toBeVisible();
+    await gone(card("Pangolin"));
+
+    /* The strip is the same strip: the folded column keeps its place, and a
+       pill draws it whole. */
+    const pills = byTestId("column-pill");
+    expect(texts(pills.getByTestId("column-pill-name")).map((t) => t.toUpperCase())).toEqual([
+      "LATER",
+      "BACKLOG",
+      "TODO",
+      "IN PROGRESS",
+      "READY",
+      "DONE",
+    ]);
+    await columnPill("Later").click();
+    await expect.element(column("Later")).toBeVisible();
+    await expect.element(card("Pangolin")).toBeVisible();
+  });
+
+  test("opens on the first column when every column is folded", async () => {
+    await page.viewport(390, 780);
+    const data = newProject();
+    aColumnEach(data);
+    withTask(data, "Pangolin", { Status: "Later" });
+    data.views[0].startFolded = propertyOf(data, "Status").options.map((o) => o.id);
+    await draw(data);
+
+    await expect.poll(() => byTestId("column").elements().length).toBe(1);
+    await expect.element(column("Later")).toBeVisible();
+    await expect.element(card("Pangolin")).toBeVisible();
   });
 
   test("a card moves by the panel, and the strip says where it went", async () => {
@@ -732,7 +780,17 @@ describe("The top bar on a small tablet", () => {
     await expect.element(person).toHaveTextContent(ME.name);
     whole(crumb);
     whole(person);
+    whole(byTestId("search-button").getByText("Find a task"));
     expect(overflow()).toBe(0);
+    expect(pastTheBar()).toBe(0);
+
+    /* The links are in the menu from here down, and in the bar one pixel
+       wider, as they always were. */
+    await expect.element(page.getByTitle("Project settings")).not.toBeVisible();
+    await page.viewport(561, 820);
+    await expect.element(page.getByTitle("Project settings")).toBeVisible();
+    await expect.element(page.getByTitle("The tasks that are archived")).toBeVisible();
+    expect(pastTheBar()).toBe(0);
 
     /* And gives them up on a phone, where there is no room for them. The name
        stays the board's heading for a screen reader, and takes no room. */
@@ -743,6 +801,114 @@ describe("The top bar on a small tablet", () => {
     expect(byTestId("board-crumb").element().tagName).toBe("H1");
     await expect.element(byTestId("user-name")).not.toBeVisible();
     expect(overflow()).toBe(0);
+  });
+});
+
+/*
+ * On a phone the ways off the board leave the bar, and the menu under the
+ * picture draws them above the account's part, under the project's name.
+ */
+describe("The menu under the picture on a phone", () => {
+  const menuButton = () => byTestId("user-menu");
+  const items = () => texts(page.getByRole("menuitem"));
+
+  test("leads to the project's pages, and the keys walk every item", async () => {
+    await page.viewport(390, 780);
+    const data = newProject();
+    data.project.name = "Pocket";
+    await draw(data);
+
+    await menuButton().click();
+    const menu = page.getByRole("menu");
+    await expect.element(menu).toBeVisible();
+    await expect.element(menu.getByRole("group", { name: "Pocket" })).toBeVisible();
+    /* Releases are off, so the changelog is not found and nothing leads to it. */
+    expect(items()).toEqual(["Archived", "Settings", "Account", "Sign out"]);
+    const view = data.views[0].id;
+    await expect
+      .element(page.getByRole("menuitem", { name: "Settings" }))
+      .toHaveAttribute("href", `/p/${data.project.id}/settings/properties?from=${view}`);
+    await expect
+      .element(page.getByRole("menuitem", { name: "Archived" }))
+      .toHaveAttribute("href", `/p/${data.project.id}/archived`);
+    expect(pastTheBar()).toBe(0);
+
+    /* The first item takes the focus, and the keys walk all of them. */
+    await expect.element(page.getByRole("menuitem", { name: "Archived" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(page.getByRole("menuitem", { name: "Settings" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(page.getByRole("menuitem", { name: "Account" })).toHaveFocus();
+    await userEvent.keyboard("{End}");
+    await expect.element(page.getByRole("menuitem", { name: "Sign out" })).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    await expect.element(page.getByRole("menuitem", { name: "Archived" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.element(page.getByRole("menuitem", { name: "Archived" })).toHaveFocus();
+
+    /* Escape closes it and gives the focus back. */
+    await userEvent.keyboard("{Escape}");
+    await gone(page.getByRole("menu"));
+    await expect.element(menuButton()).toHaveFocus();
+  });
+
+  test("leads to the changelog while releases are on", async () => {
+    await page.viewport(390, 780);
+    const data = newProject();
+    data.project.releaseBy = propertyOf(data, "Status").id;
+    await draw(data);
+
+    await menuButton().click();
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    expect(items()).toEqual(["Archived", "Changelog", "Settings", "Account", "Sign out"]);
+    await expect
+      .element(page.getByRole("menuitem", { name: "Changelog" }))
+      .toHaveAttribute("href", `/p/${data.project.id}/changelog`);
+  });
+
+  test("is the account's menu alone above a phone", async () => {
+    await page.viewport(561, 780);
+    const data = newProject();
+    data.project.releaseBy = propertyOf(data, "Status").id;
+    await draw(data);
+
+    await menuButton().click();
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    expect(items()).toEqual(["Account", "Sign out"]);
+    await expect.element(page.getByRole("menuitem", { name: "Account" })).toHaveFocus();
+  });
+});
+
+/*
+ * The room the links took goes to the box that finds a task. While an agent
+ * waits the count stands beside it, and the box used to read "F." there.
+ */
+describe("The search box on a phone", () => {
+  for (const width of [390, 360]) {
+    test(`reads whole beside a question that waits, at ${width} px`, async () => {
+      await page.viewport(width, 780);
+      const data = newProject();
+      data.project.name = LONG_PROJECT;
+      withTask(data, "Aardvark", { Status: "Todo" });
+      const agent = withAgent(data, "Reis", minutesAgo(0));
+      withRun(data, data.tasks[0], agent, { status: "waiting", step: "Which one?" });
+      await draw(data, { user: { ...ME, name: "Wilhelmina Featherstonehaugh" } });
+
+      await expect.element(byTestId("waiting-count")).toHaveTextContent("1 for you");
+      await expect.element(byTestId("search-button")).toBeVisible();
+      whole(byTestId("search-button").getByText("Find a task"));
+      expect(searchWidth()).toBeLessThanOrEqual(208);
+      expect(overflow()).toBe(0);
+      expect(pastTheBar()).toBe(0);
+    });
+  }
+
+  test("takes the free room up to its width on a desk", async () => {
+    await page.viewport(540, 780);
+    await draw(newProject());
+    await expect.element(byTestId("search-button")).toBeVisible();
+    await expect.poll(searchWidth).toBe(208);
+    expect(pastTheBar()).toBe(0);
   });
 });
 
@@ -808,20 +974,103 @@ describe("The top bar with cards picked", () => {
 
 /* Was "a new board says where its columns come from" in `e2e/settings.spec.ts`. */
 describe("A new board", () => {
-  test("a new board says where its columns come from", async () => {
+  const box = byTestId("first-steps");
+  const add = () => box.getByRole("button", { name: "Add a task" });
+  const invite = () => box.getByRole("link", { name: "Invite a teammate" });
+  const connect = () => box.getByRole("link", { name: "Connect an agent" });
+
+  /** A board where this many tasks were made, and the first `live` still stand. */
+  function used(made: number, live = made): BoardData {
+    const data = newProject();
+    for (let i = 1; i <= made; i++) withTask(data, `Task ${i}`, { Status: "Todo" });
+    data.tasks = data.tasks.slice(0, live);
+    return data;
+  }
+
+  test("a new board says how to add a task, a teammate and an agent", async () => {
     const data = newProject();
     const { sent } = await draw(data);
-    const hint = page.getByText(/every field on a task is yours to rename/i);
-    await expect.element(hint).toBeVisible();
+    await says(
+      box,
+      "Each column is an option of Status. Every field on a task is yours to change in Settings.",
+    );
+    const settings = `/p/${data.project.id}/settings`;
+    await expect
+      .element(box.getByRole("link", { name: "Settings" }))
+      .toHaveAttribute("href", `${settings}/properties`);
+    await expect.element(invite()).toHaveAttribute("href", `${settings}/people`);
+    await expect.element(connect()).toHaveAttribute("href", `${settings}/people#agents`);
 
-    await page.getByRole("button", { name: "Add a task to Todo" }).first().click();
+    /* The three stand in one line. */
+    const tops = [add(), invite(), connect()].map((l) => l.element().getBoundingClientRect().top);
+    expect(new Set(tops).size).toBe(1);
+
+    await add().click();
     const input = page.getByPlaceholder("What needs doing?");
+    await expect.element(input).toHaveFocus();
     await input.fill("Now it is a real board");
     await userEvent.keyboard("{Enter}");
     await wrote(() => sent("POST", TASKS), 1);
+  });
 
-    // It is guidance for an empty board, not furniture.
-    await gone(hint);
+  test("a member who is no admin sees only the sentence and Add a task", async () => {
+    const data = newProject();
+    data.project.role = "member";
+    withPerson(data, "Olive Owner", "owner");
+    await draw(data);
+    await expect.element(add()).toBeVisible();
+    await says(box, "Each column is an option of Status.");
+    await gone(invite());
+    await gone(connect());
+  });
+
+  test("a lone owner keeps the box until the fifth task", async () => {
+    await draw(used(4));
+    await expect.element(box).toBeVisible();
+
+    /* The fifth, made in this tab, takes it away with no read of the board. */
+    await add().click();
+    await page.getByPlaceholder("What needs doing?").fill("The fifth");
+    await userEvent.keyboard("{Enter}");
+    await gone(box);
     await expect.element(column("Todo")).toBeVisible();
+  });
+
+  test("with a second member the box goes with the first task", async () => {
+    const data = used(1);
+    withPerson(data, "Tom Teammate");
+    await draw(data);
+    await expect.element(column("Todo")).toBeVisible();
+    await gone(box);
+  });
+
+  test("an agent counts as the second member", async () => {
+    const data = used(1);
+    withAgent(data, "Builder");
+    await draw(data);
+    await expect.element(column("Todo")).toBeVisible();
+    await gone(box);
+  });
+
+  test("the box does not come back when a lone owner archived the five", async () => {
+    await draw(used(5, 0));
+    await expect.element(column("Todo")).toBeVisible();
+    await gone(box);
+  });
+
+  test("on a phone the steps wrap in the box, and the box goes with the first task", async () => {
+    await page.viewport(390, 780);
+    const first = await draw(newProject());
+    await expect.element(connect()).toBeVisible();
+    const edge = box.element().getBoundingClientRect();
+    expect(edge.left).toBeGreaterThanOrEqual(0);
+    expect(edge.right).toBeLessThanOrEqual(390);
+    await seen();
+    await first.screen.unmount();
+
+    await draw(used(1));
+    await page.getByRole("button", { name: "Show the column Todo" }).click();
+    await expect.element(page.getByText("Task 1", { exact: true })).toBeVisible();
+    await expect.element(box).not.toBeVisible();
   });
 });

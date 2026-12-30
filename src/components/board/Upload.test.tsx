@@ -96,6 +96,85 @@ describe("Uploads", () => {
     await expect.poll(() => byTestId("files").getByTestId("file").elements().length).toBe(1);
   });
 
+  test.each([
+    {
+      what: "the board's own sentence",
+      url: `/api/attachments/${UPLOAD}/bytes`,
+      status: 413,
+      answer: JSON.stringify({ error: "The file is larger than the upload said." }),
+      said: "The file is larger than the upload said.",
+    },
+    {
+      what: "that the proxy in front refused the size",
+      url: `/api/attachments/${UPLOAD}/bytes`,
+      status: 413,
+      answer: "<html><h1>413 Request Entity Too Large</h1></html>",
+      said: "The server in front of the board does not take a file this large.",
+    },
+    {
+      what: "the fixed sentence for a store on another host, whatever it refused",
+      url: "https://bucket.example.test/a",
+      status: 413,
+      answer: "",
+      said: "The file store did not take the file.",
+    },
+    {
+      what: "the fixed sentence for an answer that is not the board's JSON",
+      url: `/api/attachments/${UPLOAD}/bytes`,
+      status: 502,
+      answer: "<html>Bad gateway</html>",
+      said: "The file store did not take the file.",
+    },
+    {
+      what: "the fixed sentence for a store on another host",
+      url: "https://bucket.example.test/a",
+      status: 403,
+      answer: JSON.stringify({ error: "SignatureDoesNotMatch" }),
+      said: "The file store did not take the file.",
+    },
+    {
+      what: "that the file did not arrive",
+      url: "https://bucket.example.test/a",
+      status: 0,
+      answer: "",
+      said: "The file did not reach the file store.",
+    },
+  ])("a refused upload says $what", async ({ url, status, answer, said }) => {
+    class Refusing extends Bucket {
+      responseText = answer;
+      send() {
+        setTimeout(() => {
+          this.status = status;
+          if (status) this.onload?.();
+          else this.onerror?.();
+        }, 10);
+      }
+    }
+    const data = newProject();
+    const task = withTask(data, "Refuses a picture", { Status: "Todo" });
+    const server = serving(data);
+    vi.stubGlobal("XMLHttpRequest", Refusing);
+    await renderWithBoard(<BoardShell initialTask={task.key} />, data, (sent) =>
+      sent.method === "POST" && sent.path === `/api/tasks/${task.id}/attachments`
+        ? { status: 201, body: { id: UPLOAD, uploadUrl: url, headers: {} } }
+        : server.answer(sent),
+    );
+
+    await intoDescription();
+    const editor = byTestId("live-editor");
+    await expect.element(editor).toHaveFocus();
+    const files = new DataTransfer();
+    files.items.add(new File([new Uint8Array([1])], "pixel.png", { type: "image/png" }));
+    editor
+      .element()
+      .dispatchEvent(
+        new DragEvent("drop", { dataTransfer: files, bubbles: true, cancelable: true }),
+      );
+    await expect.element(page.getByText(said, { exact: true })).toBeVisible();
+    // The line that said how far it got is taken out again.
+    await expect.poll(boxValue).toBe("");
+  });
+
   test("a line a stopped upload left in the composer draft is not shown again", async () => {
     const data = newProject();
     const task = withTask(data, "Left a line", { Status: "Todo" });

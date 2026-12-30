@@ -17,6 +17,10 @@ area of the task before you change its files.
 - A change to any word or width in the top bar breaks the small-tablet tests in `src/components/board/Board.test.tsx`. Run them after each such change: `npx vitest run --project browser src/components/board/Board.test.tsx`.
 - Run only the specs you write or change while you build, each on a throwaway server of this checkout's own build: `sh .setmaat/e2e.sh e2e/<name>.spec.ts --repeat-each=5`. It starts and removes its own containers; start no other Docker containers, and stop none.
 - A change that a person sees adds or changes a test that opens that screen, at the cheapest level that proves it (`docs/testing.md`): a component test when no server or route takes part, an e2e spec only for what a whole system has. The loop's reviewer sees the screen at the end of each test of the component test files and the specs the task changed (`.setmaat/shots.sh`). When the end state of a spec is not the screen, the spec saves it with `page.screenshot({ path: testInfo.outputPath("seen-<name>.png") })`.
+- The shell is zsh on macOS. Change a file with the Edit tool, never with
+  `sed -i`. Put each glob in quotes, as `'src/**/*.ts'`: zsh fails on a glob
+  that matches nothing. Do not use the `timeout` command, which macOS does not
+  have: give the Bash tool its own time limit.
 - Find the place with `grep -n` first, then read only the lines you need. Do not read a file of more than about 300 lines whole.
 - Never touch `infra/`, production or a deploy.
 - When the task needs a change in another project, ask its PO in the task thread: `setmaat reply "$SETMAAT_THREAD" "<request>" --to <project>/po`, as `setmaat/po`. Do not use `send`. Give in one message what, why, and where in the code. Do not wait for the answer: go on with the task, and give its task key in the done notes. When the task cannot be done without the change, `report blocked` with the key.

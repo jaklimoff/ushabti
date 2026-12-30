@@ -3,6 +3,8 @@ import { page, userEvent } from "vitest/browser";
 import type { AgentDTO, BoardData } from "@/lib/types";
 import { newProject, renderWithBoard, withPerson, type Answer, type Sent } from "@/test/board";
 import { SidebarProvider } from "@/components/ui/SidebarProvider";
+import { BoardToasts } from "@/components/board/store";
+import { seen } from "@/test/shots";
 import { PeoplePanel } from "./PeoplePanel";
 
 /*
@@ -106,6 +108,14 @@ function today(): string {
 }
 
 describe("Agents in Settings -> People", () => {
+  test("the link in the sentence under the agents is underlined", async () => {
+    await draw([agent("Quiet")]);
+    const link = page.getByRole("link", { name: "Account page" });
+    await expect.element(link).toBeVisible();
+    expect(getComputedStyle(link.element()).textDecorationLine).toBe("underline");
+    link.element().scrollIntoView({ block: "center" });
+  });
+
   test("each agent is one folded line that says what it may do and whether it hears", async () => {
     const quiet = { ...agent("Quiet"), acts: { ship: false } };
     const heard = agent("Heard");
@@ -125,7 +135,7 @@ describe("Agents in Settings -> People", () => {
     await expect
       .element(quietHead)
       .toMatchTextContent("May everything but delete and ship · no token");
-    await expect.element(quietHead).toMatchTextContent("Silent");
+    await expect.element(quietHead).toMatchTextContent("Not listening");
     await expect
       .element(box("Heard").getByRole("button", { expanded: false }))
       .toMatchTextContent(/May everything but delete · 1 token.*Listening/);
@@ -146,7 +156,7 @@ describe("Agents in Settings -> People", () => {
       "Colour",
       "Emoji",
       "Remove Quiet",
-    ].map((word) => text.indexOf(word, text.indexOf("Silent")));
+    ].map((word) => text.indexOf(word, text.indexOf("Not listening")));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     await open.getByRole("button", { name: "Remove Quiet" }).click();
@@ -209,6 +219,73 @@ describe("Agents in Settings -> People", () => {
       `curl -s $USHABTI_URL/api/agent/me -H "Authorization: Bearer $USHABTI_TOKEN"`,
     );
   });
+
+  /* The last step offers a command that only works on the board and one that
+     changes files too, each under the line that says what it allows. */
+  for (const [width, gated] of [
+    [1280, false],
+    [390, false],
+    [1280, true],
+  ] as const) {
+    test(`the last step of Connect at ${width}px${gated ? " behind a gateway" : ""} shows both watch commands`, async () => {
+      await page.viewport(width, 844);
+      try {
+        await draw([agent("Builder")], newProject(), gated ? ["X-Gate-Id"] : undefined);
+        await unfold("Builder");
+        await box("Builder").getByRole("button", { name: "Connect" }).click();
+        await box("Builder").getByRole("button", { name: "Make token" }).click();
+        const secret = page.getByTestId("agent-secret");
+        await expect.poll(() => secret.element().textContent).toMatch(/ush_/);
+        expect(secret.element().querySelector("code")?.textContent).toMatch(/^ush_/);
+
+        const text = secret.element().textContent ?? "";
+        const step =
+          "Start it in the folder it should work in, and leave it running. A task assigned to " +
+          "Builder then starts it by itself. Take one of these two:";
+        expect(text).toContain(`${gated ? 5 : 4}${step}`);
+        const lines = [
+          step,
+          "To work on the board: read, refine, comment, report. It gets no tool to edit a file, so a task like “Fix the footer” ends with a report and no change.",
+          "cd ~/your-repo && \\\nnode ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \\\n  --run 'claude -p {prompt} --allowedTools \"Bash(node:*)\"'",
+          "To change code too. It can also edit files and run git, push included. Add what runs your tests, such as Bash(npm test:*).",
+          '--allowedTools "Bash(node:*) Edit Write Bash(git:*)"',
+          "Builder acts on what any member writes, and both commands let it run any code on the machine you start it on, as you. Read what the agent will obey before you start one.",
+        ].map((line) => text.indexOf(line));
+        expect(lines.every((at) => at >= 0)).toBe(true);
+        expect([...lines].sort((a, b) => a - b)).toEqual(lines);
+
+        // The two lines above the commands read as the line under them.
+        const obeys = page.getByTestId("agent-obeys").element();
+        const above = [...secret.element().querySelectorAll("p")].filter((p) => p !== obeys);
+        expect(above).toHaveLength(2);
+        for (const p of above) expect(p.className).toBe(obeys.className);
+
+        // Both copy buttons are reached with Tab, in the order they are read.
+        const plain = secret.getByRole("button", { name: "Copy the watch command", exact: true });
+        const edits = secret.getByRole("button", {
+          name: "Copy the watch command that changes files",
+        });
+        await expect.element(plain).toBeVisible();
+        (plain.element() as HTMLElement).focus();
+        await userEvent.tab();
+        await expect.element(edits).toHaveFocus();
+        await userEvent.tab();
+        await expect
+          .element(secret.getByRole("link", { name: "what the agent will obey" }))
+          .toHaveFocus();
+        await expect
+          .element(secret.getByRole("link", { name: "what the agent will obey" }))
+          .toHaveAttribute("href", "https://ushabti.dev/agents/connect/#what-the-agent-will-obey");
+
+        // Nothing in the step makes the page scroll sideways.
+        const page_ = document.documentElement;
+        expect(page_.scrollWidth - page_.clientWidth).toBeLessThanOrEqual(0);
+        await seen(obeys.parentElement!);
+      } finally {
+        await page.viewport(1440, 900);
+      }
+    });
+  }
 
   // Was e2e/agents.spec.ts, the whole test.
   test("an agent's tokens can be told apart, and revoking one says what is left", async () => {
@@ -468,16 +545,16 @@ describe("Whether an agent listens, while People is open", () => {
     }
   });
 
-  test("an agent that stops reads as silent within a look, and one that starts as listening", async () => {
+  test("an agent that stops reads as not listening within a look, and one that starts as listening", async () => {
     const worker = hearing("Worker");
     const idle = agent("Idle");
     await drawLive([worker, idle]);
     await expect.element(head("Worker")).toMatchTextContent("Listening");
-    await expect.element(head("Idle")).toMatchTextContent("Silent");
+    await expect.element(head("Idle")).toMatchTextContent("Not listening");
 
     worker.tokens[0].listeningAt = null;
     idle.tokens = hearing("Idle").tokens;
-    await expect.element(head("Worker"), { timeout: 3 * LOOK }).toMatchTextContent("Silent");
+    await expect.element(head("Worker"), { timeout: 3 * LOOK }).toMatchTextContent("Not listening");
     await expect.element(head("Idle"), { timeout: 3 * LOOK }).toMatchTextContent("Listening");
   });
 });
@@ -617,6 +694,319 @@ describe("A reset link on a member row", () => {
   });
 });
 
+/* USH-748. New link on an invited row: who sees it, what it asks, and that
+   the page never shows an old link of an email beside its new one. Who may
+   call the route, and what it writes, are `invites-end.test.ts` and
+   `personal-tokens-route.test.ts`. */
+describe("New link on an invited row", () => {
+  const AGAIN = /\/invites\/[^/]+$/;
+  const ADD = /\/members$/;
+
+  function invited(data: BoardData, email: string, live: boolean) {
+    data.invites = [
+      ...data.invites,
+      { email, createdAt: new Date().toISOString(), live, role: "member", invitedBy: "u1" },
+    ];
+  }
+
+  /** Draws People with the routes of an add and a new link answering `link`. */
+  async function draw(
+    data: BoardData,
+    {
+      mail = false,
+      link = (n: number) => `https://board.example.com/invite/ushi_${n}`,
+      again,
+      hold,
+    }: {
+      mail?: boolean;
+      link?: (n: number) => string;
+      again?: (sent: Sent) => { status: number; body: unknown } | undefined;
+      hold?: (sent: Sent) => Promise<void> | undefined;
+    } = {},
+  ) {
+    let links = 0;
+    return renderWithBoard(
+      <>
+        <PeoplePanel mail={mail} />
+        <BoardToasts />
+      </>,
+      data,
+      (sent) => {
+        const { method, path, body } = sent;
+        if (path.endsWith("/agents")) return { body: { agents: [] } };
+        if (method === "POST" && ADD.test(path)) {
+          const email = (body as { email: string }).email;
+          return {
+            status: 201,
+            body: { invite: { email, live: true }, link: link(++links), emailed: mail },
+          };
+        }
+        if (method === "POST" && AGAIN.test(path)) {
+          const refused = again?.(sent);
+          if (refused) return refused;
+          const email = decodeURIComponent(path.split("/").pop()!);
+          // The board read after it draws the invite as the server keeps it.
+          data.invites = data.invites.map((i) => (i.email === email ? { ...i, live: true } : i));
+          return {
+            status: 201,
+            body: { invite: { email, live: true }, link: link(++links), emailed: mail },
+          };
+        }
+      },
+      { hold },
+    );
+  }
+
+  const row = (email: string) => page.getByTestId("invite-row").filter({ hasText: email });
+  const newLink = (email: string) => page.getByRole("button", { name: `New link for ${email}` });
+
+  test("stands where Reset password does, with the tag beside the email, and a member sees none", async () => {
+    const data = newProject();
+    invited(data, "live@example.com", true);
+    invited(data, "old@example.com", false);
+    await draw(data);
+    for (const [email, tag] of [
+      ["live@example.com", "Invited"],
+      ["old@example.com", "Link expired"],
+    ]) {
+      await expect.element(newLink(email)).toHaveTextContent("New link");
+      const line = row(email)
+        .getByText(tag, { exact: true })
+        .element()
+        .closest("[class*=memberNameLine]");
+      expect(line?.textContent).toContain(email);
+      expect(newLink(email).element().closest("[class*=memberReset]")).not.toBeNull();
+    }
+  });
+
+  test("on a phone, a long email gives way before its tag, and New link stands on the second line", async () => {
+    const data = newProject();
+    const email = "bartholomew.maximilian.longname-fitzgerald@a-very-long-domain.example.com";
+    invited(data, email, false);
+    await page.viewport(390, 844);
+    try {
+      await draw(data);
+      await newLink(email).click();
+      await expect.element(page.getByTestId("invite-link")).toBeVisible();
+      await expect.element(row(email).getByText("Invited", { exact: true })).toBeVisible();
+      const width = document.documentElement.clientWidth;
+      const tag = row(email).getByText("Invited", { exact: true }).element();
+      const mail = row(email).getByText(email, { exact: true }).element();
+      const button = newLink(email).element();
+      for (const el of [tag, button]) {
+        const box = el.getBoundingClientRect();
+        expect(box.left).toBeGreaterThanOrEqual(0);
+        expect(box.right).toBeLessThanOrEqual(width);
+      }
+      // The email is cut with dots, the tag is whole, and New link is below them.
+      expect(mail.scrollWidth).toBeGreaterThan(mail.clientWidth);
+      expect(tag.scrollWidth).toBeLessThanOrEqual(tag.clientWidth);
+      expect(button.getBoundingClientRect().top).toBeGreaterThan(
+        tag.getBoundingClientRect().bottom,
+      );
+      expect(document.documentElement.scrollWidth - width).toBeLessThanOrEqual(0);
+      await seen();
+    } finally {
+      await page.viewport(1440, 900);
+    }
+  });
+
+  test("is not drawn for a member", async () => {
+    const data = newProject();
+    data.project.role = "member";
+    invited(data, "live@example.com", true);
+    await draw(data);
+    await expect.element(row("live@example.com")).toBeVisible();
+    await expect.element(newLink("live@example.com")).not.toBeInTheDocument();
+  });
+
+  test("asks first for an invite that works, Escape cancels, and Yes shows the new link", async () => {
+    const data = newProject();
+    invited(data, "live@example.com", true);
+    const { sent } = await draw(data);
+    await newLink("live@example.com").click();
+    await expect
+      .element(page.getByText(/^Make a new link for/))
+      .toHaveTextContent("Make a new link for live@example.com? The old link stops working.");
+    await userEvent.keyboard("{Escape}");
+    await expect
+      .element(page.getByRole("button", { name: "Yes, make a link" }))
+      .not.toBeInTheDocument();
+    expect(sent("POST", AGAIN)).toHaveLength(0);
+
+    await newLink("live@example.com").click();
+    await page.getByRole("button", { name: "Yes, make a link" }).click();
+    const box = page.getByTestId("invite-link");
+    await expect
+      .element(box.getByText(/^Send this link/))
+      .toHaveTextContent(
+        "Send this link to live@example.com. The old link does not work any more. This one works once, for 7 days.",
+      );
+    expect(box.element().getAttribute("role")).toBe("status");
+    await expect.element(box.getByText("https://board.example.com/invite/ushi_1")).toBeVisible();
+    await expect.element(box.getByRole("button", { name: "Copy the invite link" })).toBeVisible();
+    expect(row("live@example.com").element().nextElementSibling).toBe(box.element());
+    expect(sent("POST", AGAIN).map((s) => s.path)).toEqual([
+      `/api/projects/${data.project.id}/invites/live%40example.com`,
+    ]);
+    // A board on a public address says nothing about this computer.
+    await expect.element(page.getByText(/opens only on this computer/)).not.toBeInTheDocument();
+  });
+
+  test("with mail on, asks to email it and says where it went", async () => {
+    const data = newProject();
+    invited(data, "live@example.com", true);
+    await draw(data, { mail: true });
+    await newLink("live@example.com").click();
+    await expect
+      .element(page.getByText(/^Email live/))
+      .toHaveTextContent("Email live@example.com a new link? The old link stops working.");
+    await page.getByRole("button", { name: "Yes, make a link" }).click();
+    await expect
+      .element(page.getByTestId("invite-link").getByText(/^Emailed to/))
+      .toHaveTextContent(
+        "Emailed to live@example.com. The old link does not work any more. This one works once, for 7 days.",
+      );
+  });
+
+  test("makes the link of an expired invite in one press, and a second press sends nothing", async () => {
+    const data = newProject();
+    invited(data, "old@example.com", false);
+    let release = () => {};
+    const slow = new Promise<void>((done) => (release = done));
+    const { sent } = await draw(data, {
+      hold: ({ method, path }) => (method === "POST" && AGAIN.test(path) ? slow : undefined),
+    });
+    await newLink("old@example.com").click();
+    await expect.poll(() => sent("POST", AGAIN).length).toBe(1);
+    await newLink("old@example.com").click({ force: true });
+    release();
+    await expect.element(page.getByTestId("invite-link")).toBeVisible();
+    await expect
+      .element(row("old@example.com").getByText("Invited", { exact: true }))
+      .toBeVisible();
+    expect(sent("POST", AGAIN)).toHaveLength(1);
+    await expect
+      .element(page.getByRole("button", { name: "Yes, make a link" }))
+      .not.toBeInTheDocument();
+  });
+
+  test("takes away the link shown under the add box for the same email", async () => {
+    const data = newProject();
+    invited(data, "bo@example.com", false);
+    invited(data, "cy@example.com", false);
+    await draw(data);
+    await page.getByLabelText("Email of the new member").fill("bo@example.com");
+    await page.getByRole("button", { name: "Add member" }).click();
+    await expect.element(page.getByText("https://board.example.com/invite/ushi_1")).toBeVisible();
+
+    // Another email's new link leaves it.
+    await newLink("cy@example.com").click();
+    await expect.element(page.getByText("https://board.example.com/invite/ushi_2")).toBeVisible();
+    await expect.element(page.getByText("https://board.example.com/invite/ushi_1")).toBeVisible();
+
+    await newLink("bo@example.com").click();
+    await expect.element(page.getByText("https://board.example.com/invite/ushi_3")).toBeVisible();
+    await expect
+      .element(page.getByText("https://board.example.com/invite/ushi_1"))
+      .not.toBeInTheDocument();
+
+    // Withdrawing takes the row's own link with it.
+    await page.getByRole("button", { name: "Withdraw the invite for cy@example.com" }).click();
+    await page.getByRole("button", { name: "Yes, withdraw" }).click();
+    await expect
+      .element(page.getByText("https://board.example.com/invite/ushi_2"))
+      .not.toBeInTheDocument();
+  });
+
+  test("an invite used meanwhile says so in a toast and reads the list again", async () => {
+    const data = newProject();
+    invited(data, "old@example.com", false);
+    const { sent } = await draw(data, {
+      again: () => {
+        data.invites = [];
+        return { status: 404, body: { error: "No invite uses that email." } };
+      },
+    });
+    const reads = () => sent("GET").filter((s) => s.path.endsWith("/board")).length;
+    const before = reads();
+    await newLink("old@example.com").click();
+    await expect.element(page.getByTestId("toast")).toHaveTextContent("No invite uses that email.");
+    await expect.poll(reads).toBeGreaterThan(before);
+    await expect.element(row("old@example.com")).not.toBeInTheDocument();
+    await expect.element(page.getByTestId("invite-link")).not.toBeInTheDocument();
+  });
+});
+
+/* USH-748. The quick start serves on 127.0.0.1, so its links open nowhere
+   else, and the page says so under the link. The host rule itself is
+   `local-link.test.ts`. */
+describe("A link that opens only on this computer", () => {
+  const SAID =
+    "This link opens only on this computer: first give the board an address your team can reach.";
+
+  async function add(link: string) {
+    const data = newProject();
+    data.invites = [
+      {
+        email: "old@example.com",
+        createdAt: new Date().toISOString(),
+        live: false,
+        role: "member",
+        invitedBy: "u1",
+      },
+    ];
+    await renderWithBoard(<PeoplePanel mail={false} />, data, ({ method, path, body }) => {
+      if (path.endsWith("/agents")) return { body: { agents: [] } };
+      if (method === "POST") {
+        const email = (body as { email?: string } | undefined)?.email ?? "old@example.com";
+        return { status: 201, body: { invite: { email, live: true }, link, emailed: false } };
+      }
+    });
+    await page.getByLabelText("Email of the new member").fill("bo@example.com");
+    await page.getByRole("button", { name: "Add member" }).click();
+    await expect.element(page.getByText(link).first()).toBeVisible();
+  }
+
+  for (const host of ["localhost:3000", "127.0.0.1:3000"]) {
+    test(`stands under the link of Add member and of New link on ${host}`, async () => {
+      await add(`http://${host}/invite/ushi_abc`);
+      await page.getByRole("button", { name: "New link for old@example.com" }).click();
+      await expect.element(page.getByTestId("invite-link")).toBeVisible();
+      const said = page.getByText(SAID);
+      expect(said.elements()).toHaveLength(2);
+      for (const note of said.elements()) {
+        // Directly under the copy field, in the note's own size and colour.
+        expect(note.previousElementSibling?.querySelector("code")?.textContent).toBe(
+          `http://${host}/invite/ushi_abc`,
+        );
+        const above = note.previousElementSibling!.previousElementSibling!;
+        expect(getComputedStyle(note).fontSize).toBe(getComputedStyle(above).fontSize);
+        expect(getComputedStyle(note).color).toBe(getComputedStyle(above).color);
+        const help = note.querySelector("a")!;
+        expect(help.textContent).toBe("an address your team can reach");
+        expect(help.getAttribute("href")).toBe(
+          "https://ushabti.dev/start/self-host/#the-proxy-in-front",
+        );
+        expect(help.getAttribute("target")).toBe("_blank");
+        expect(getComputedStyle(help).textDecorationLine).toBe("underline");
+      }
+      if (host === "localhost:3000") await seen();
+    });
+  }
+
+  for (const link of [
+    "http://ushabti.local:3000/invite/ushi_abc",
+    "http://192.168.1.20:3000/invite/ushi_abc",
+    "https://board.example.com/invite/ushi_abc",
+  ]) {
+    test(`says nothing under a link on ${new URL(link).host}`, async () => {
+      await add(link);
+      await expect.element(page.getByText(/opens only on this computer/)).not.toBeInTheDocument();
+    });
+  }
+});
+
 describe("The question before a removal", () => {
   test("names the open invites the person sent, and nothing when there are none", async () => {
     const data = newProject();
@@ -752,6 +1142,70 @@ describe("Rules for every agent", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(patches()).toHaveLength(1);
   });
+
+  const START = [
+    "- Take a task from Todo.",
+    "- Set Status to In Progress when you start.",
+    "- Set Status to Ready when a person should look at it.",
+    "- Ask on the task when it can be read in two ways.",
+    "- Leave Done to a person.",
+  ].join("\n");
+  const start = () => page.getByRole("button", { name: "Use a starting text" });
+  const advice = () => page.getByText("again when you rename an option.", { exact: false });
+
+  test("a starting text fills empty rules, and saves once on leaving the box", async () => {
+    const { patches } = await drawRules();
+    await start().click();
+    await expect.element(box()).toHaveValue(START);
+    await expect.element(box()).toHaveFocus();
+    await expect.element(advice()).toBeVisible();
+    expect(start().query()).toBeNull();
+    expect(patches()).toHaveLength(0);
+    await seen(box());
+
+    (box().element() as HTMLTextAreaElement).blur();
+    await expect.poll(() => patches().length).toBe(1);
+    expect(patches()[0].body).toEqual({ agentRules: START, baseAgentRules: "" });
+    await expect.poll(() => advice().query()).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(patches()).toHaveLength(1);
+    await expect.element(box()).toHaveValue(START);
+  });
+
+  test("the starting text names the property the main board groups by", async () => {
+    const data = newProject();
+    data.properties.find((p) => p.name === "Status")!.name = "Stage";
+    await drawRules(data);
+    await start().click();
+    await expect.element(box()).toHaveValue(START.replaceAll("Status", "Stage"));
+  });
+
+  test("the starting text is not offered over words, or to a member", async () => {
+    const data = newProject();
+    data.project.agentRules = "Old rules.";
+    const { screen } = await drawRules(data);
+    await expect.element(box()).toHaveValue("Old rules.");
+    expect(start().query()).toBeNull();
+    await screen.unmount();
+
+    const theirs = newProject();
+    theirs.project.role = "member";
+    await drawRules(theirs);
+    await expect.element(box()).toBeDisabled();
+    expect(start().query()).toBeNull();
+  });
+
+  test.each(["Todo", "In Progress", "Ready"])(
+    "the starting text is not offered on a board with no %s",
+    async (name) => {
+      const data = newProject();
+      const status = data.properties.find((p) => p.name === "Status")!;
+      status.options = status.options.filter((o) => o.name !== name);
+      await drawRules(data);
+      await expect.element(box()).toBeVisible();
+      expect(start().query()).toBeNull();
+    },
+  );
 
   test("a long text says that every run carries it", async () => {
     await drawRules();

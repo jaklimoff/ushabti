@@ -10,6 +10,7 @@ import {
   type Sent,
 } from "@/test/board";
 import { FILES_OFF_NOTE } from "@/lib/attachments";
+import { seen } from "@/test/shots";
 import { BoardShell } from "@/components/board/BoardApp";
 import { ProjectPanel } from "./ProjectPanel";
 import { SettingsShell } from "./SettingsShell";
@@ -81,13 +82,21 @@ describe("Time zone", () => {
 /* Was "Settings says what to set exactly when the attachment routes answer
    503" in `e2e/attachments.spec.ts`. That every route answers 503 with one
    sentence is `attachments-route.test.ts`; the page is told by its server
-   whether there is a bucket, and draws the sentence exactly when there is none. */
+   whether there is a place for files, and draws the sentence exactly when there is none. */
 describe("Files", () => {
   test("Settings says what to set exactly when the attachment routes answer 503", async () => {
     for (const files of [false, true]) {
       const { screen } = await renderWithBoard(<ProjectPanel files={files} />, newProject());
       await expect.element(page.getByRole("textbox", { name: "Project name" })).toBeVisible();
       expect(page.getByText(FILES_OFF_NOTE).elements()).toHaveLength(files ? 0 : 1);
+      const help = page.getByRole("link", { name: "How to set it up" });
+      expect(help.elements()).toHaveLength(files ? 0 : 1);
+      if (!files) {
+        await expect
+          .element(help)
+          .toHaveAttribute("href", "https://ushabti.dev/start/configuration/#files-on-a-task");
+        await seen(page.getByText(FILES_OFF_NOTE).element().closest("section") ?? undefined);
+      }
       await screen.unmount();
     }
   });
@@ -108,15 +117,18 @@ describe("Changelog", () => {
     await page.viewport(1440, 900);
   });
 
-  test("is reached from Project settings on a phone", async () => {
+  test("is reached from the menu and from Project settings on a phone", async () => {
     await page.viewport(390, 844);
-    // The bar is full on a phone, so the link is off it.
+    // The links are off the bar on a phone, and in the menu under the picture.
     const data = releasesOn();
     const board = await renderWithBoard(<BoardShell initialTask={null} />, data);
-    await expect.element(page.getByTitle("Project settings")).toBeVisible();
     const off = page.getByTitle("The options that shipped, and their tasks");
     expect(off.elements()).toHaveLength(1);
     await expect.element(off).not.toBeVisible();
+    await page.getByTestId("user-menu").click();
+    const item = page.getByRole("menuitem", { name: "Changelog" });
+    await expect.element(item).toBeVisible();
+    await expect.element(item).toHaveAttribute("href", `/p/${data.project.id}/changelog`);
     await board.screen.unmount();
 
     await renderWithBoard(<ProjectPanel files={false} />, data);
@@ -399,7 +411,7 @@ describe("An edit the tab was closed on", () => {
 
 describe("Settings on a laptop", () => {
   test("the project page groups its cards under headings, the danger zone last", async () => {
-    // "Files" shows only on a server with a bucket.
+    // "Files" shows only on a server with a place for files.
     await renderWithBoard(<ProjectPanel files />, newProject());
     await expect
       .poll(() =>
@@ -412,7 +424,7 @@ describe("Settings on a laptop", () => {
   });
 
   test("with releases on, the page reads Name and look, Sharing, Danger zone", async () => {
-    // A server with no bucket says so inside Name and look, not under a heading of its own.
+    // A server with no place for files says so inside Name and look, not under a heading of its own.
     await renderWithBoard(<ProjectPanel files={false} />, releasesOn());
     await expect
       .poll(() =>

@@ -24,6 +24,7 @@ import { inviteIsLive } from "../invite-link";
 import { mainBoardGroupById, readCardView } from "../card-view";
 import { readRowRanks } from "../row-order";
 import { readTimeZone, todayIn } from "../day";
+import { tasksInRules } from "../filters";
 import { BLOCKS, isOver, PARENT, partsOf, readDoneWhen, type LinkEdge } from "../links";
 import { readProgressBy } from "../progress";
 import { readDefaults, readTypeBy } from "../when";
@@ -53,6 +54,7 @@ import {
   liveIn,
   liveTaskRows,
   previewTaskRows,
+  taskNames,
 } from "./board";
 import { valuesByTask } from "../values-by-task";
 
@@ -455,9 +457,8 @@ async function loadProject(
   const preview = read === "preview";
   const whole = read === "board";
 
-  const [projectRow] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
-
   const [
+    [projectRow],
     memberRows,
     inviteRows,
     propRows,
@@ -471,6 +472,7 @@ async function loadProject(
     liveValues,
     liveWaits,
   ] = await Promise.all([
+    db.select().from(projects).where(eq(projects.id, projectId)).limit(1),
     db
       .select({
         id: users.id,
@@ -541,11 +543,17 @@ async function loadProject(
           .where(and(liveIn(projectId), eq(taskLinks.kind, BLOCKS))),
   ]);
 
+  /* The defaults are read against the Type, so a deleted type or value
+     reads as none on the board and in Settings alike. */
+  const propertyList = readDefaults(withOptions(propRows, optRows), projectRow.typeBy);
+
+  const viewList: ViewDTO[] = viewRows.map((v) => toViewDTO(v, propertyList, lenses.get(v.id)));
+
   const taskIds = taskRows.map((t) => t.id);
   /* A task archived between the two reads is in one and not the other, so
      what is not in the task rows adds nothing. */
   const drawn = new Set(taskIds);
-  const [valueRows, runs, linkRows, parentRows, taskCount] = await Promise.all([
+  const [valueRows, runs, linkRows, parentRows, taskCount, ruleTasks] = await Promise.all([
     liveValues
       ? liveValues.filter((v) => drawn.has(v.taskId))
       : taskIds.length
@@ -584,15 +592,20 @@ async function loadProject(
           .where(and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt)))
           .then(([row]) => row?.count ?? 0)
       : undefined,
+    /* The Views page names the tasks its rules point at, and the preview
+       holds only a few tasks, so those few are read by id. */
+    preview
+      ? taskNames(
+          projectId,
+          tasksInRules(
+            viewList.flatMap((v) => v.filters.rules),
+            propertyList,
+          ),
+        )
+      : undefined,
   ]);
 
   const valuesOf = valuesByTask(valueRows);
-
-  /* The defaults are read against the Type, so a deleted type or value
-     reads as none on the board and in Settings alike. */
-  const propertyList = readDefaults(withOptions(propRows, optRows), projectRow.typeBy);
-
-  const viewList: ViewDTO[] = viewRows.map((v) => toViewDTO(v, propertyList, lenses.get(v.id)));
 
   /* The card a project has before anybody arranges one is the card it drew
      before this page existed, and that card leaves out the columns. So the
@@ -712,6 +725,7 @@ async function loadProject(
       releaseBy: readReleaseBy(projectRow.releaseBy, propertyList),
       sprintBy: readSprintBy(projectRow.sprintBy, propertyList),
       timeZone,
+      tasksMade: projectRow.taskCounter,
       publicChangelog: projectRow.publicChangelog,
       fileRetention: readFileRetention(projectRow.fileRetention),
       agentRules: viewerId ? projectRow.agentRules : null,
@@ -749,6 +763,7 @@ async function loadProject(
     runs: runs.open,
     stopped: runs.stopped,
     ...(taskCount === undefined ? {} : { taskCount }),
+    ...(ruleTasks === undefined ? {} : { ruleTasks }),
   };
 }
 

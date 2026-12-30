@@ -29,11 +29,17 @@ pixels wide it covers the board instead.
 - **Faces** show who else has this task open, one face for each person, however many tabs they
   use. Point at a face, or reach it with <kbd>Tab</kbd>, to read the name. Your own face is never
   shown. A face comes within a second or two of somebody opening the task, and goes when they close
-  it. If their tab dies without closing, it goes within a minute. A text save that did not see a change
+  it. A face means somebody is looking: when their tab has been in the background for ten seconds,
+  their face goes, and it comes back when they look at the tab again. If their tab dies without
+  closing, it goes within a minute. A text save that did not see a change
   somebody else made is refused, and the field asks you in place what to keep (see
   [When somebody else wrote it first](#when-somebody-else-wrote-it-first)). So a face here says: talk
   before you both edit. Agents do not show here; an
   agent at work shows on the Agent tab.
+- **An agent at work** shows as the card's own strip: its face, what it is doing and for how long.
+  Press it to open [the Agent tab](#the-agent-tab). While the agent waits for your answer, the strip
+  shows its whole question instead, in plain words and up to eight lines, and a press takes you to
+  the answer: see [Answering an agent](#answering-an-agent).
 - **⋯** opens [the task menu](#the-task-menu).
 - **✕** closes it, and so does <kbd>Escape</kbd> when you are not typing.
 
@@ -162,12 +168,14 @@ one the same way. The upload starts at once. A line at the cursor says how far i
 *"Uploading shot.png… 40%"* — and becomes the file's Markdown when it is in, such as
 `![shot.png](/api/attachments/…)`. You can keep typing while it runs.
 
-By default a task takes PNG, JPEG, GIF and WebP images and MP4 and WebM video, up to 50 MiB each. A
-server can change both, as [Configuration](/start/configuration/#files-on-a-task-s3_-and-attachment_)
+By default a task takes PNG, JPEG, GIF and WebP images, and MP4, WebM and MOV video. A file is at most
+8 MiB, or 50 MiB on a server that keeps its files in a bucket. A server can change both, as [Configuration](/start/configuration/#files-on-a-task)
 says. A file it does not take is refused with one line under the box, such as *"This board does not
-take application/pdf files."*, and its upload line goes away.
+take application/pdf files."*, and its upload line goes away. *"The server in front of the board does
+not take a file this large."* means that the proxy has a lower cap than the board: whoever runs the
+server can [raise it](/start/self-host/#the-proxy-in-front).
 
-In the text an image of this board shows itself and a video is a player. Any other kind a server
+In the text an image of this board shows itself and a video is a player: press anywhere on its bar to play from there. Any other kind a server
 allows is a link with its name and size. An SVG is never shown in place, because it can carry script.
 An image from another site, such as `![](https://example.com/shot.png)`, shows as a link to it, with
 its alt text as the words. Loading it would tell that site who opened the task and from where. To
@@ -179,11 +187,12 @@ tab. The **✕** on a row removes it, and first asks in place: *"Remove shot.png
 this task stops working."* — **Yes, remove**. You can remove a file you added; the owner and admins
 can remove anybody's. The words that named it stay in the text.
 
-<Aside type="note" title="A server with no bucket">
-Files live in an S3-compatible bucket. A server with no `S3_BUCKET` set has files off. A file
-dropped or pasted in is refused, with *"Attachments are off, because this server has no S3 bucket
-set."* under the box, and nothing is added. Settings → Project says *"Set S3_BUCKET and its keys to
-let people attach files."* See [Configuration](/start/configuration/#files-on-a-task-s3_-and-attachment_).
+<Aside type="note" title="A server with no place for files">
+Files live in a folder on the server, which the production compose file sets up, or in an
+S3-compatible bucket. A server with neither has files off. A file dropped or pasted in is refused,
+with *"Attachments are off, because this server has no place for files."* under the box, and nothing
+is added. **Files** in Settings → Project says *"Set FILES_DIR, or S3_BUCKET and its keys, to let
+people attach files."* See [Configuration](/start/configuration/#files-on-a-task).
 </Aside>
 
 ## Checklist
@@ -195,6 +204,10 @@ text, and a ✕.
 - **Add item** opens a box asking *"What has to be true?"*. Enter adds it and **keeps the box open**
   for the next one, because you are usually writing a list rather than one line.
 - The counts feed straight back to the card.
+
+Under the checklist sit three tabs: **Comments**, **Activity** and **Agent**. On a long task the
+row of tabs waits at the bottom edge of the panel until you scroll down to it, so you always see it.
+Press a tab there and the panel scrolls to that tab's content.
 
 ## Comments
 
@@ -230,6 +243,18 @@ In the description and the comment boxes a chip counts as one character to the c
 out, press <kbd>Backspace</kbd> beside it once, which selects the whole name, and again, which
 removes it; <kbd>Delete</kbd> does the same from the other side. What is saved is still `@Name`,
 and a copy carries those words.
+
+### Answering an agent
+
+When an agent asks you something, every way to the question lands in the same place: the
+Comments tab, the question in view with a short accent mark on it, and the comment box focused,
+ready for your answer. The ways in are a pick in **N for you** in the top bar, a press on the amber
+strip in the head, the email about the question, its row in your [Inbox](/guides/inbox/), and a row
+marked *Waiting for you* on Home or on a list's page. A note you had started stays as it was, with
+the cursor after it. On a phone the box takes the focus too.
+
+The links carry `answer=1` beside the task. Once the question is answered, the same link opens the
+task as a plain link does. A plain click on the card still opens on the title.
 
 An unsent note stays in your browser: close the tab, open the task again and the words are back.
 Two tabs on one task share that one draft — each keeps what it typed on screen, and the last to

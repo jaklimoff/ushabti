@@ -22,6 +22,9 @@ Drag it. Cards move inside a column and between columns; dropping one on the fre
 column's cards sends it to the end of that column. A drag has to travel five pixels before it counts,
 so a click still opens the card.
 
+**The card you open stays in view.** When it stands where the [task panel](/guides/task-panel/) opens,
+the board scrolls sideways just far enough to put it beside the panel, however wide you made that.
+
 Moving a card to another column **writes the grouping property's value for that column**. Dragging
 a card from Todo to In Progress is not a special board operation; it sets `Status = In Progress`.
 That is the same write the panel makes, and the same one an agent makes over the API.
@@ -294,9 +297,8 @@ the bar reads *2 selected* — and **Set…** writes two. The third is not lost;
 it is on the board behind. Nothing you cannot see is quietly written to.
 </Aside>
 
-On a phone the bar takes the room it needs: the project name goes, and below 560 px so do **Find a
-task** and the two links off the board. <kbd>/</kbd> still opens search, and lets the selection go
-first. The question is longer than the count, so while it stands the
+On a phone the bar takes the room it needs: the project name goes, and below 900 px so do **Find a
+task** and the links off the board. <kbd>/</kbd> still opens search, and lets the selection go first. The question is longer than the count, so while it stands the
 project mark goes too. Everything comes back the moment nothing is selected.
 
 A [list](/guides/list/) selects the same way, with the same bar.
@@ -325,8 +327,20 @@ Three ways reach another column, and all three move the same one thing:
 
 </div>
 
-A board **opens on the first column every time**. Which column you were on is not remembered: it
-would be a second hidden state, and the strip above says where you are in one glance.
+A board **opens on the first column you have not folded**, by the same folds a wider window draws:
+yours in this browser, or the view's starting fold if you never folded here. A new board starts with
+**Later** folded, so a phone opens on **Backlog**. When every column is folded it opens on the first
+one. A folded column keeps its pill and its place in the strip, and a tap, a swipe or an arrow still
+shows it whole. Which column you were on is not remembered: it would be a second hidden state, and
+the strip above says where you are in one glance.
+
+The top bar is shorter down here. **Archived**, **Changelog** and **Settings** move from the bar
+into the menu under your picture, in a group headed by the project's name, above your account.
+**Changelog** is there only while releases are on. **Find a task** takes the room they left.
+
+Where there is no hover, as on a phone or a tablet, the key hints are not drawn: not the <kbd>/</kbd>
+on **Find a task**, and not the <kbd>esc</kbd> and the move, open and close hints in the search
+palette. The keys themselves still work on a keyboard you plug in.
 
 What is different down here, and why:
 
@@ -335,8 +349,8 @@ What is different down here, and why:
   writes. **Set…** in the [selection bar](#selecting-several-cards) does several at once. With the drag
   sensors off, a finger going sideways belongs to the board.
 - **No column drag**, for the same reason, and **no folding**: a fold gives width back, and there is
-  no width here to give. A fold you made on a wider window is ignored rather than cleared, so the
-  wider window gets it back.
+  no width here to give. A fold you made on a wider window is not drawn, only read to choose the
+  column a board opens on, and it is never cleared, so the wider window gets it back.
 - **The check that selects a card is always drawn**, on a card and on a list row, because a finger
   cannot hover.
 
@@ -386,11 +400,14 @@ project mark in the top bar opens it as a menu.
     the first line of the question and how long it has waited. A row this view does not draw says
     *not in this view*, as a search does. Pick a row and the task opens with the cursor in the
     answer box. The row goes when the agent goes back to work. The browser tab says `(2)` in front
-    of its title, so a tab in the background shows it too.
+    of its title. A tab in the background reads nothing, so its title keeps the count it had when
+    you left it, and catches up as soon as you look at it again.
   </Card>
   <Card title="The live dot" icon="rocket">
     On: *"Live: changes from others arrive by themselves."* Off: *"Not live right now."* It is the
-    state of one server-sent-events connection per tab.
+    state of one server-sent-events connection per tab. A tab in the background lets that
+    connection go after ten seconds and opens a new one when you look at it again. That is not
+    being offline, so the dot stays on: it goes off only when the new connection fails.
   </Card>
   <Card title="The listening agents" icon="star">
     A ◆ for every agent that holds the board's stream open, which is an agent that hears a new
@@ -399,7 +416,8 @@ project mark in the top bar opens it as a menu.
   </Card>
   <Card title="Archive and Settings" icon="setting">
     The two pages of a project that are not the board. **Archive** lists what has been archived;
-    **Settings** holds the properties, the card, the views, the people and the project itself.
+    **Settings** holds the properties, the card, the views, the people and the project itself. On a
+    phone both are in the menu under your picture.
   </Card>
   <Card title="The view strip" icon="list-format">
     Every view, the `+` to add one, the **Sort** and **Filter** pills, and a count. Drag a pill to
@@ -416,10 +434,17 @@ Two different empty states, because they mean two different things.
 **No task passes the filter** — with a **Clear the filter** button. Your work is there; you asked a
 question it does not answer.
 
-**Nothing at all yet** — and the board takes the chance to explain itself:
+**Nothing at all yet** — and the board says how to start:
 
-> The columns come from a property called **Status**. So do Priority, Assignee and the rest — every
-> field on a task is yours to rename or delete in Settings.
+> Each column is an option of **Status**. Every field on a task is yours to change in Settings.
+
+Under it stand three steps. **Add a task** does what `n` does. **Invite a teammate** opens
+**Settings → People**, and **Connect an agent** opens the same page at **Agents**; only the owner and
+admins see these two.
+
+The box goes with the first task. For an owner or an admin who is the only member it stays until five
+tasks were ever made, archived and deleted ones included; an agent counts as a second member. On a
+phone it always goes with the first task.
 
 ## Live updates
 
@@ -434,6 +459,13 @@ refetches because of you.
 
 The board also re-syncs whenever the stream connects — first open, and after every reconnect. Events
 have no replay, so anything broadcast while you were reconnecting would otherwise be lost for good.
+
+A browser opens at most six connections to one address over plain `http`, and every tab's stream
+holds one, so a seventh tab used to hang and stop the others with it. So a tab that has been in the
+background for ten seconds gives its stream back, and a task opened in a new background tab opens
+none until you look at it. When you come back, the tab opens a new stream and reads the board once,
+with everything that changed meanwhile. The open task, the caret and a half-written comment stay as
+you left them.
 
 <Aside type="tip" title="One database connection for live updates">
 Each Ushabti process holds one `LISTEN` connection outside the pool, shared by every open board. It

@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { BoardProvider } from "@/components/board/store";
-import { loadIcons } from "@/components/board/OptionIcon";
 import {
   loadFilterPanels,
   loadPickBar,
@@ -96,6 +95,7 @@ export function newProject(): BoardData {
       releaseBy: null,
       sprintBy: null,
       timeZone: "UTC",
+      tasksMade: 0,
       publicChangelog: false,
       fileRetention: DEFAULT_FILE_RETENTION,
       agentRules: null,
@@ -207,6 +207,7 @@ export function withTask(
     values: stored,
   });
   data.tasks.push(task);
+  data.project.tasksMade = Math.max(data.project.tasksMade, number);
   return task;
 }
 
@@ -448,16 +449,13 @@ export async function renderWithBoard(
   /* A part an earlier test of the file fetched, on a press, a hover or an
      idle moment, is still in `loaded`, and a cold board would draw it at
      once. Forgetting it makes the next press read the chunk again, as a
-     first load does; the browser's own cache of the module stays. */
-  if (cold) for (const part of COLD_PARTS) delete loaded[part];
-  else
-    await Promise.all([
-      loadTaskPanel(),
-      loadSearchPalette(),
-      loadPickBar(),
-      loadFilterPanels(),
-      loadIcons(),
-    ]);
+     first load does; the browser's own cache of the module stays. One still
+     on its way would land after that, so it comes first. */
+  if (cold) {
+    await vi.dynamicImportSettled();
+    for (const part of COLD_PARTS) delete loaded[part];
+  } else
+    await Promise.all([loadTaskPanel(), loadSearchPalette(), loadPickBar(), loadFilterPanels()]);
 
   const screen = await render(
     around(

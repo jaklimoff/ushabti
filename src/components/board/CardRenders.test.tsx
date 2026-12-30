@@ -576,6 +576,31 @@ describe("on a list of two hundred rows", () => {
     expect(new Set(drawn)).toEqual(new Set([tasks[1].id]));
   });
 
+  test("a press on a cell draws only its row, and a pick in its box only that row", async () => {
+    const { data, tasks } = board(true);
+    await draw(data, "list-row");
+    const row = page
+      .getByTestId("list-row")
+      .filter({
+        has: page.getByTestId("list-row-title").getByText("Card number 3", { exact: true }),
+      })
+      .first();
+    (row.element() as HTMLElement).focus();
+    await settle();
+    drawn.length = 0;
+
+    await row.getByRole("button", { name: /^Priority of / }).click();
+    await expect.element(page.getByTestId("cell-box")).toBeVisible();
+    await settle();
+    expect(new Set(drawn)).toEqual(new Set([tasks[2].id]));
+
+    drawn.length = 0;
+    await page.getByTestId("cell-box").getByRole("option", { name: /Low/ }).click();
+    await expect.element(page.getByTestId("cell-box")).not.toBeInTheDocument();
+    await settle();
+    expect(new Set(drawn)).toEqual(new Set([tasks[2].id]));
+  });
+
   test("a column's edge held and moved draws no row for each move", async () => {
     const { data } = board(true);
     await draw(data, "list-row");

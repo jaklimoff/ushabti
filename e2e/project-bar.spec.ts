@@ -1,5 +1,13 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createProject, settled, gotoSettings, pastTheBar, register, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  createProject,
+  settled,
+  gotoSettings,
+  pastTheBar,
+  register,
+  test,
+  unique,
+} from "./helpers";
 
 /*
  * A project page's bar opens on the project. The sidebar leads Home, folded,

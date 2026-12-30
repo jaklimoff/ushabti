@@ -1,6 +1,7 @@
 "use client";
 
 import styles from "../panel.module.css";
+import type { BringTabs } from "./tab-row";
 
 export type PanelTab = "comments" | "activity" | "agent";
 
@@ -16,18 +17,24 @@ const TAB_STEPS: Record<string, (at: number, count: number) => number> = {
  * them, so Tab goes from the checklist to the comment box in one press. A tab
  * opens as the arrow lands on it: all three are already loaded, so there is
  * nothing to wait for.
+ *
+ * While the row stands at the bottom edge, a tab picked there also goes to
+ * it, by a press or by an arrow: a tab selected out of sight tells nobody
+ * anything.
  */
 export function PanelTabs({
   ids,
   tabs,
   shown,
   onPick,
+  bringTabs,
   agentDot,
 }: {
   ids: string;
   tabs: { id: PanelTab; label: string; count?: number }[];
   shown: PanelTab;
   onPick: (tab: PanelTab) => void;
+  bringTabs: BringTabs;
   agentDot: React.ReactNode;
 }) {
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -36,8 +43,15 @@ export function PanelTabs({
     event.preventDefault();
     const at = tabs.findIndex((t) => t.id === shown);
     const next = tabs[step(Math.max(at, 0), tabs.length)];
-    onPick(next.id);
-    document.getElementById(`${ids}-tab-${next.id}`)?.focus();
+    go(next.id);
+  }
+
+  function go(tab: PanelTab) {
+    onPick(tab);
+    /* A click focuses no button in Safari, and a focus in the comment box
+       would open a phone's keyboard. */
+    document.getElementById(`${ids}-tab-${tab}`)?.focus({ preventScroll: true });
+    bringTabs();
   }
 
   return (
@@ -58,7 +72,7 @@ export function PanelTabs({
             aria-selected={on}
             aria-controls={`${ids}-tabpanel`}
             tabIndex={on ? 0 : -1}
-            onClick={() => onPick(tab.id)}
+            onClick={() => go(tab.id)}
             data-testid={tab.id === "agent" ? "agent-tab" : undefined}
           >
             {/* No count on the Agent label. The tab opens; the list is the

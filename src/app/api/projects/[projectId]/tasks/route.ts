@@ -10,6 +10,7 @@ import {
   mayOnly,
   optionalStr,
   readId,
+  optionalBool,
   route,
   str,
 } from "@/lib/api";
@@ -42,7 +43,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
     values?: Record<string, unknown>;
     /** Put the new task straight after this one. Used by the column "+" button. */
     afterId?: string | null;
-    atTop?: boolean;
+    atTop?: unknown;
     /**
      * Make the new task a part of this one. A filter "Parent is X" seeds it.
      * A parent that is gone, archived, on another board or a part itself is
@@ -53,6 +54,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
   }>(req);
 
   const title = str(input.title, "Title", { max: MAX_TITLE });
+  const atTop = optionalBool(input.atTop, "atTop");
   const askedParent =
     input.parentId === undefined || input.parentId === null ? null : readId(input.parentId, "task");
   const description = optionalStr(input.description, "Description") ?? "";
@@ -90,7 +92,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
     const below = after ? await rankNeighbour(tx, projectId, after, "down") : undefined;
     if (after && below) {
       position = rankBetween(after.position, below.position);
-    } else if (input.atTop && !input.afterId) {
+    } else if (atTop && !input.afterId) {
       const first = await rankNeighbour(tx, projectId, null, "down");
       position = rankBefore(first?.position ?? null);
     } else {

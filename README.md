@@ -44,10 +44,21 @@ export USHABTI_TOKEN=ush_...
 # 3. Check it.
 curl -s $USHABTI_URL/api/agent/me -H "Authorization: Bearer $USHABTI_TOKEN"
 
-# 4. Keep it listening, so a task assigned to it starts it by itself.
+# 4. Start it in the folder it should work in, and leave it running.
+#    A task assigned to it then starts it by itself. Take one of these two.
+#    To work on the board: read, refine, comment, report. No tool edits a file.
+cd ~/your-repo && \
 node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
   --run 'claude -p {prompt} --allowedTools "Bash(node:*)"'
+
+#    To change code too: it can also edit files and run git, push included.
+#    Add what runs your tests, such as Bash(npm test:*).
+cd ~/your-repo && \
+node ~/.claude/skills/ushabti/board.mjs watch --on assigned,mention \
+  --run 'claude -p {prompt} --allowedTools "Bash(node:*) Edit Write Bash(git:*)"'
 ```
+
+Both commands let the agent run any code on that machine, as you.
 
 The page says when the agent answered and when it is listening. Any other
 harness works the same way: it is a member with a token and the same JSON API
@@ -245,10 +256,10 @@ migration has no rollback: some migrations drop a column, so the older image
 cannot read the database any more. The way back is to restore the dump and
 start the version you had pinned before, with the steps in
 [restoring onto the live database](https://ushabti.dev/start/self-host/#restoring-onto-the-live-database).
-Run one copy
-of the app at a time: the webhook sender and the rate limit live in one
-process. Two copies that start together still migrate once, because the second
-waits for the first and then finds nothing to do.
+Run one copy of the app at a time: the rate limit is counted in the memory of
+one process, so two copies would each keep a count of their own. Two copies
+that start together still migrate once, because the second waits for the first
+and then finds nothing to do.
 
 To check it is up, point a monitor at `GET /api/health`. It answers 200 while
 the app can reach the database and 503 when it cannot, and needs no sign-in.
@@ -258,15 +269,16 @@ that lasts more than a minute is the one worth a look.
 The app service in the compose file has a healthcheck that uses it.
 
 To back it up, dump the database with the same command as before an upgrade,
-and copy the S3 bucket named by `S3_BUCKET` after the dump: the attachments
-live in the bucket, not in the database. Restore the dump with `pg_restore`.
+and copy the `files-data` volume after the dump, or the S3 bucket if you set
+one: the attachments live there, not in the database. Restore the dump with `pg_restore`.
 The [self-hosting guide](https://ushabti.dev/start/self-host/#backing-it-up)
 has the commands, a test restore into a scratch database, and the steps to
 restore onto the live one.
 
 Two parts only some servers need are in [docs/self-host.md](docs/self-host.md):
 [using a database you already have](docs/self-host.md#using-a-database-you-already-have)
-and [files on a task](docs/self-host.md#files-on-a-task), in an S3 bucket.
+and [files on a task](docs/self-host.md#files-on-a-task), in an S3 bucket
+instead of the folder the compose file sets up.
 
 ### Work on Ushabti
 

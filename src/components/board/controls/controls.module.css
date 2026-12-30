@@ -165,6 +165,13 @@
   transform-origin: top left;
 }
 
+/* Drawn open with no trigger, the menu is placed by whoever drew it, as a
+   list places it under its cell. */
+.menuBare {
+  position: static;
+  max-height: min(260px, calc(100dvh - 16px));
+}
+
 /* The rows sit in a listbox of their own, so the box above is not one of them. */
 .menuList {
   display: flex;

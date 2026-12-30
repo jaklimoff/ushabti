@@ -6,6 +6,7 @@ import { attachmentsOn, UNREADY_TTL_MS } from "./attachments";
 import { readId } from "./api";
 import type { AttachmentDTO } from "./types";
 import type { Tx } from "./queries";
+import { HttpError } from "./auth";
 import { log } from "./log";
 
 export type { AttachmentDTO };
@@ -75,6 +76,32 @@ export async function markReady(
   return row ?? null;
 }
 
+/**
+ * Runs `put` while the file still waits for its bytes, or refuses. The row is
+ * held until `put` is done, so a "ready" or a removal comes wholly before it
+ * or wholly after: bytes never land under a file that is ready, nor under one
+ * whose removal has already passed.
+ *
+ * The hour an upload has to be confirmed starts again here. The bytes may have
+ * taken most of it, and "ready" can come only after them.
+ */
+export async function whileUnready(id: string, put: () => Promise<void>): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ readyAt: attachments.readyAt })
+      .from(attachments)
+      .innerJoin(tasks, eq(tasks.id, attachments.taskId))
+      .where(and(eq(attachments.id, id), isNull(tasks.deletedAt)))
+      .for("no key update", { of: attachments });
+    if (!row) throw new HttpError(404, "File not found.");
+    if (row.readyAt) throw new HttpError(409, FILE_IS_READY);
+    await put();
+    await tx.update(attachments).set({ createdAt: new Date() }).where(eq(attachments.id, id));
+  });
+}
+
+export const FILE_IS_READY = "This file is ready already, so it takes no more bytes.";
+
 /** The ready files of a task, newest first. */
 export async function listReady(taskId: string): Promise<AttachmentRow[]> {
   return db
@@ -102,7 +129,7 @@ export async function deleteRow(
  * nothing to confirm. An object that will not go is left behind; the row
  * that pointed at it is gone, so nobody can reach it.
  *
- * It never throws and never waits on the bucket: a bucket that is slow or
+ * It never throws and never waits on the store: a store that is slow or
  * down must not hold the board.
  */
 export async function sweepUnready(scope: { projectId: string } | { taskId: string }) {
@@ -131,18 +158,16 @@ export async function sweepUnready(scope: { projectId: string } | { taskId: stri
 /**
  * Removes objects whose rows are already gone, all at once and without
  * waiting: nothing can reach them any more, so the caller has no reason to
- * wait on the bucket. One that will not go is logged and left. The S3 client
- * is loaded only when there is something to remove, so a server with no
- * bucket never loads it.
+ * wait on the store. One that will not go is logged and left.
  */
 export function removeObjects(keys: string[]): void {
   if (keys.length === 0 || !attachmentsOn()) return;
   void import("./storage")
-    .then(({ removeObject }) =>
+    .then(({ removeFile }) =>
       Promise.allSettled(
         keys.map((key) =>
-          removeObject(key).catch((err) => {
-            log("error", "bucket-remove", {
+          removeFile(key).catch((err) => {
+            log("error", "file-remove", {
               key,
               error: err instanceof Error ? err : String(err),
             });
@@ -151,6 +176,6 @@ export function removeObjects(keys: string[]): void {
       ),
     )
     .catch((err: unknown) =>
-      log("error", "bucket-remove", { error: err instanceof Error ? err : String(err) }),
+      log("error", "file-remove", { error: err instanceof Error ? err : String(err) }),
     );
 }

@@ -662,6 +662,20 @@ export function filtersTooBig(raw: unknown): string | null {
   return null;
 }
 
+export const FILTERS_SHAPE = 'Send filters as { "rules": [ … ] }. An empty list clears them.';
+
+/**
+ * The sentence that refuses a filter a write route was sent, or null. Only the
+ * outer shape is asked: `readFilters` reads any other shape as no rules, so a
+ * bare list or a null would wipe a view's rules for everybody. A rule inside
+ * the list that cannot be read is still dropped, as on every read.
+ */
+export function filtersSaid(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return FILTERS_SHAPE;
+  if (!Array.isArray((raw as { rules?: unknown }).rules)) return FILTERS_SHAPE;
+  return filtersTooBig(raw);
+}
+
 /* Where there is no list to check against, a key is still an id or a word
    the type allows, so a rule cannot carry any string somebody sent. */
 function openKey(property: PropertyDTO, key: string): boolean {
@@ -1049,6 +1063,23 @@ export type TaskName = Pick<TaskDTO, "id" | "key" | "title"> & {
   archivedAt?: string | null;
   parentId?: string | null;
 };
+
+/**
+ * The tasks a set of rules points at, by id, each once. A page that holds no
+ * board asks the server for the names of these and of no other task.
+ */
+export function tasksInRules(rules: readonly FilterRule[], properties: PropertyDTO[]): string[] {
+  const relations = new Set(
+    filterProperties(properties)
+      .filter((p) => p.type === "relation")
+      .map((p) => p.id),
+  );
+  const ids = rules
+    .filter((r) => relations.has(r.propertyId))
+    .flatMap((r) => r.values ?? [])
+    .filter((key) => key !== NO_VALUE_KEY);
+  return [...new Set(ids)];
+}
 
 /* ------------------------------------------------------------------ */
 /* Saying what a rule asks                                             */

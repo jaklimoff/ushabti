@@ -64,7 +64,7 @@ export async function openComment(commentId: string) {
   return { row, ...(await open(await taskProjectId(row.taskId), missing)) };
 }
 
-/** A file, on a server that has a bucket. */
+/** A file, on a server that has a file store. */
 export async function openFile(id: string) {
   if (!attachmentsOn()) throw new HttpError(503, ATTACHMENTS_OFF);
   const row = await attachmentRow(id);

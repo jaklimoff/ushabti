@@ -314,8 +314,10 @@ function HookBox({
 
   async function remove() {
     try {
-      forget();
       await send.del(base);
+      /* Only once it is gone: a refused delete leaves the webhook, and its
+         secret is shown nowhere else. */
+      forget();
       await reload();
     } catch (err) {
       notify(errorText(err, "Could not delete the webhook."));

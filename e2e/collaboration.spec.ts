@@ -1,4 +1,4 @@
-import { expect, test, type Browser } from "@playwright/test";
+import { expect, type Browser } from "@playwright/test";
 import {
   addFilter,
   addTask,
@@ -17,6 +17,7 @@ import {
   signIn,
   sortBoard,
   type Account,
+  test,
   unique,
 } from "./helpers";
 

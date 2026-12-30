@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, api } from "@/lib/client";
 import { readNextPath } from "@/lib/next-path";
 import { tellNobody } from "@/lib/mounted";
@@ -18,6 +18,9 @@ type Mode = "login" | "register";
 
 /** What each box is missing, said on the box itself. */
 type Wrong = { name?: string; email?: string; password?: string };
+
+/** Where the cursor goes once the form has drawn what changed. */
+type Aim = "name" | "password" | "kept" | "signIn";
 
 /** The shortest password the server takes. */
 export const PASSWORD_MIN = 8;
@@ -39,6 +42,7 @@ export function AuthForm({
   next,
   secureCookie = false,
 }: {
+  /** The form it opens on. An invite opens on making an account, for every email. */
   mode: Mode;
   signupOpen?: boolean;
   /** Whether this board can email a reset link, which the server alone knows. */
@@ -74,17 +78,43 @@ export function AuthForm({
     () => false,
   );
 
-  /* An invite page draws the same form for every email and lets the person
-     switch, because which one it opened on would tell the inviter, who holds
-     the link too, whether the email has an account. */
+  /* An invite page opens on making an account for every email and lets the
+     person switch, because a page that opened on sign in for some emails
+     would tell the inviter, who holds the link too, whether the email has an
+     account. The second person of a new team has none, so it opens there. */
   const [mode, setMode] = useState<Mode>(startMode);
   const register = mode === "register";
+  /* The email of an invite was refused for having an account. Its box is
+     read-only, so the error offers the way on instead of the box. */
+  const [taken, setTaken] = useState(false);
+  /* Once the person has switched, a box that comes back takes no autofocus:
+     the cursor goes where `aim` says. */
+  const [switched, setSwitched] = useState(false);
+  const aim = useRef<Aim | null>(null);
+  const signInButton = useRef<HTMLButtonElement>(null);
 
-  function switchTo(next: Mode) {
+  useLayoutEffect(() => {
+    const at = aim.current;
+    if (!at) return;
+    aim.current = null;
+    if (at === "signIn") signInButton.current?.focus();
+    else if (at === "name") nameBox.current?.focus();
+    else {
+      passwordBox.current?.focus();
+      // A kept password may be right, so Enter sends it, or freshly made up,
+      // so typing replaces it.
+      if (at === "kept") passwordBox.current?.select();
+    }
+  });
+
+  function switchTo(next: Mode, to?: Aim) {
     setMode(next);
+    setSwitched(true);
     setWrong({});
+    setTaken(false);
     setRefused(false);
     setError(null);
+    aim.current = to ?? (next === "login" ? "password" : name.trim() === "" ? "name" : "password");
   }
 
   /** Checked here so the page never shows the browser's own pale bubble. */
@@ -108,6 +138,7 @@ export function AuthForm({
     const password = passwordBox.current?.value ?? "";
     const found = check(password);
     setWrong(found);
+    setTaken(false);
     setRefused(false);
     setError(null);
     if (found.name || found.email || found.password) {
@@ -133,7 +164,13 @@ export function AuthForm({
     } catch (err) {
       const said = errorText(err, "Something went wrong.");
       const status = err instanceof ApiError ? err.status : 0;
-      if (register && status === 409) {
+      if (register && status === 409 && invite) {
+        // The invite's email has an account. Its box cannot change, so the
+        // focus goes to the way on and Enter takes it.
+        setWrong({ email: said });
+        setTaken(true);
+        aim.current = "signIn";
+      } else if (register && status === 409) {
         // The email is taken: that belongs on the email box.
         setWrong({ email: said });
         emailBox.current?.focus();
@@ -217,7 +254,7 @@ export function AuthForm({
             <Input
               size="xl"
               block
-              autoFocus
+              autoFocus={!switched}
               ref={nameBox}
               value={name}
               aria-label="Your name"
@@ -231,11 +268,30 @@ export function AuthForm({
             />
           </Field>
         )}
-        <Field label="Email" error={wrong.email}>
+        <Field
+          label="Email"
+          error={
+            taken && wrong.email ? (
+              <>
+                {wrong.email}{" "}
+                <button
+                  type="button"
+                  ref={signInButton}
+                  className={styles.switch}
+                  onClick={() => switchTo("login", "kept")}
+                >
+                  Sign in instead
+                </button>
+              </>
+            ) : (
+              wrong.email
+            )
+          }
+        >
           <Input
             size="xl"
             block
-            autoFocus={!register && !invite}
+            autoFocus={!switched && !register && !invite}
             ref={emailBox}
             type="email"
             value={email}
@@ -262,7 +318,7 @@ export function AuthForm({
                 size="xl"
                 block
                 ref={passwordBox}
-                autoFocus={!register && invite !== undefined}
+                autoFocus={!switched && !register && invite !== undefined}
                 type={show ? "text" : "password"}
                 invalid={refused}
                 aria-label="Your password"

@@ -26,7 +26,10 @@ afterEach(() => {
 
 type Seen = { method: string; url: string; headers: Record<string, unknown>; body: string };
 
-async function run(file: string, ...args: string[]) {
+const run = (file: string, ...args: string[]) => runTo(null, file, ...args);
+
+/** `address` gives the upload address from the board's own; null is a signed URL. */
+async function runTo(address: ((base: string) => string) | null, file: string, ...args: string[]) {
   const seen: Seen[] = [];
   let base = "";
   server = createServer((req, res) => {
@@ -42,13 +45,20 @@ async function run(file: string, ...args: string[]) {
       if (req.url === "/api/tasks/t1/attachments") {
         answer = {
           id: ID,
-          uploadUrl: `${base}/bucket/projects/p1/${ID}?X-Amz-Signature=x`,
+          uploadUrl: address?.(base) ?? `${base}/bucket/projects/p1/${ID}?X-Amz-Signature=x`,
           headers: { "Content-Type": JSON.parse(body).mime },
         };
       }
       if (req.url === `/api/attachments/${ID}/ready`) {
         answer = { attachment: { id: ID, name: "shot [1].png" } };
       }
+      if (req.url === "/refuses" || req.url === "/login") {
+        res.writeHead(req.url === "/login" ? 302 : 413, {
+          Location: "https://login.example.test/",
+        });
+        return res.end("Too large.");
+      }
+      if (req.url === "/hangs-up") return void req.socket.destroy();
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(req.method === "PUT" ? "" : JSON.stringify(answer));
     });
@@ -58,7 +68,13 @@ async function run(file: string, ...args: string[]) {
   base = `http://127.0.0.1:${port}`;
   return new Promise<{ code: number | null; out: string; err: string; seen: Seen[] }>((done) => {
     const child = spawn(process.execPath, [BOARD_MJS, "attach", "T-1", file, ...args], {
-      env: { ...process.env, USHABTI_URL: base, USHABTI_TOKEN: "ush_test" },
+      env: {
+        ...process.env,
+        USHABTI_URL: base,
+        USHABTI_TOKEN: "ush_test",
+        USHABTI_HEADERS_FILE: "",
+        USHABTI_HEADERS: "X-Gate: 1",
+      },
     });
     let out = "";
     let err = "";
@@ -98,6 +114,48 @@ describe("board.mjs attach", () => {
       `PUT /bucket/projects/p1/${ID}`,
       `POST /api/attachments/${ID}/ready`,
     ]);
+  });
+
+  it("sends the bytes, the token and the gateway headers to an address that is a path", async () => {
+    const { code, seen } = await runTo(
+      () => `/api/attachments/${ID}/bytes`,
+      tempFile("shot.png", "PNGBYTES"),
+    );
+    expect(code).toBe(0);
+    const put = seen.find((s) => s.method === "PUT")!;
+    expect(put.url).toBe(`/api/attachments/${ID}/bytes`);
+    expect(put.body).toBe("PNGBYTES");
+    expect(put.headers.authorization).toBe("Bearer ush_test");
+    expect(put.headers["x-gate"]).toBe("1");
+    expect(put.headers["content-type"]).toBe("image/png");
+    expect(put.headers["content-length"]).toBe("8");
+  });
+
+  it.each([
+    ["the board's own host", (base: string) => `${base}/bucket/a`],
+    ["// and the board's own host", (base: string) => `${base.replace("http:", "")}/bucket/a`],
+  ])("sends no token to an address that names %s", async (_name, address) => {
+    const { code, seen } = await runTo(address, tempFile("shot.png", "PNGBYTES"));
+    expect(code).toBe(0);
+    const put = seen.find((s) => s.method === "PUT")!;
+    expect(put.url).toBe("/bucket/a");
+    expect(put.body).toBe("PNGBYTES");
+    expect(put.headers.authorization).toBeUndefined();
+  });
+
+  it("says when the file store refuses, does not answer, or a gateway answers for it", async () => {
+    const file = tempFile("shot.png", "PNGBYTES");
+    const refused = await runTo(() => "/refuses", file);
+    expect(refused.code).toBe(1);
+    expect(refused.err.trim()).toBe("The file store refused the file: 413 Too large.");
+
+    const silent = await runTo((base) => `${base}/hangs-up`, file);
+    expect(silent.code).toBe(1);
+    expect(silent.err).toContain("The file store did not answer: ");
+
+    const gated = await runTo(() => "/login", file);
+    expect(gated.code).toBe(1);
+    expect(gated.err).toContain("answered, not the board: 302 to login.example.test.");
   });
 
   it("takes --mime for a name it cannot read, and refuses without one", async () => {

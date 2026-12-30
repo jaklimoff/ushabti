@@ -271,7 +271,7 @@ person value still names somebody.
 | `403` | `Only the owner can hand the project over.` — an admin who sends `role: "owner"` |
 | `403` | `Only the owner or an admin can add members.` — also a sender made a member while the invite was on its way |
 | `404` | `Project not found.` — a sender removed while the invite was on its way |
-| `409` | `That email is already invited.` — while an earlier link still works |
+| `409` | `That email is already invited.` — while an earlier link still works; [New link](#post-apiprojectsprojectidinvitesemail-) replaces it |
 | `409` | `That person is already a member.` |
 
 ### `POST /api/invites/accept`
@@ -299,6 +299,30 @@ Somebody who is already a member spends the invite and joins nothing twice.
 | `429` | `Too many tries. Wait N minutes and try again.` — a refused token counts against the same limit as sign-up |
 
 There is no `GET` here — the member list comes back with [the board](/api/board/).
+
+### `POST /api/projects/{projectId}/invites/{email}` <Badge text="owner and admins" variant="caution" size="small" />
+
+**New link**: gives an invite a new link in place of the old one. The email is URL-encoded in the
+path, and there is no body. The old link stops working in the same statement, and answers as any
+dead link does. The new one works once, for seven days from now. The invite keeps its email, its
+role and its place in the list; the caller becomes its sender, so it ends when the caller may no
+longer invite. It works on an invite whose link still works and on an expired one alike.
+
+The answer is the one [`POST /members`](#post-apiprojectsprojectidmembers-) gives, with the same
+`link` and `emailed`, the same mail and the same limit on sends. A send that fails takes nothing
+back. Only a signed-in person who is the owner or an admin may call it: an agent and a personal
+token are refused. It is written under the project lock, after the caller's role is read again.
+
+```json title="201"
+{ "invite": { "email": "ada@example.com", "createdAt": "…", "live": true, "role": "member" },
+  "link": "https://ushabti.example.com/invite/<token>", "emailed": false }
+```
+
+| Status | Message |
+| --- | --- |
+| `403` | `Only the owner or an admin can make an invite link.` |
+| `403` | `A personal token cannot do this. Sign in to do it.` |
+| `404` | `No invite uses that email.` — also when it was used or withdrawn meanwhile, whether or not an account uses the email |
 
 ### `DELETE /api/projects/{projectId}/invites/{email}` <Badge text="owner and admins" variant="caution" size="small" />
 

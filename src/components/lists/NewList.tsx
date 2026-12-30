@@ -6,7 +6,6 @@ import { api } from "@/lib/client";
 import { NAME_MAX, SOURCES_FULL, SOURCES_MAX } from "@/lib/list-words";
 import type { SourceShape } from "@/lib/lists-load";
 import type { FilterRule } from "@/lib/types";
-import { RuleChips } from "@/components/board/RuleChips";
 import { Button, ButtonPageLink, IconButton } from "@/components/ui/Button";
 import { Field, Input, Label } from "@/components/ui/Form";
 import type { SessionUser } from "@/components/ui/UserMenu";
@@ -15,6 +14,7 @@ import { AppCrumb } from "@/components/ui/AppBar";
 import { PageHead, PageShell } from "@/components/ui/Layout";
 import { ProjectMark } from "@/components/ui/Marks";
 import { ProjectTiles } from "./ProjectTiles";
+import { SourceRules } from "./SourceRules";
 import styles from "./lists.module.css";
 import { errorText } from "@/lib/error-text";
 
@@ -240,11 +240,8 @@ export function NewList({ user, projects }: { user: SessionUser; projects: Proje
                       </span>
                     )}
                     {pick.shape && (
-                      <RuleChips
-                        bare
-                        properties={pick.shape.properties}
-                        members={pick.shape.members}
-                        former={pick.shape.former}
+                      <SourceRules
+                        shape={pick.shape}
                         rules={pick.rules}
                         onRules={(next) => setRules(pick.projectId, next)}
                         owed={() => null}

@@ -11,9 +11,9 @@ const PNG = Buffer.from(
 );
 vi.mock("@/lib/storage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/storage")>()),
-  headObject: async () => ({ size: PNG.length, mime: "image/png" }),
-  readHead: async () => new Uint8Array(PNG),
-  removeObject: async () => undefined,
+  storedFile: async () => ({ size: PNG.length, mime: "image/png" }),
+  firstBytes: async () => new Uint8Array(PNG),
+  removeFile: async () => undefined,
 }));
 
 const { db } = await import("@/db");

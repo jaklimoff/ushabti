@@ -1,7 +1,7 @@
 /* eslint-disable playwright/no-skipped-test -- a server with no bucket cannot run these, and says so. */
 import { readFileSync } from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addTask, createProject, expectBoxValue, fillBox, register, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { addTask, createProject, expectBoxValue, fillBox, register, test, unique } from "./helpers";
 
 /**
  * A file dropped on the markdown box uploads, says how far it got where the

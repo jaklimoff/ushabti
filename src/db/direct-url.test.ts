@@ -47,7 +47,12 @@ afterEach(() => {
 
 const run = promisify(execFile);
 
-describe.each(["scripts/migrate.mjs", "scripts/baseline.mjs"])("%s", (script) => {
+describe.each([
+  ["scripts/migrate.mjs"],
+  ["scripts/baseline.mjs"],
+  // It asks for nothing before it has an email to look up.
+  ["scripts/reset-password.mjs", "ada@example.com"],
+])("%s", (script, ...args) => {
   async function connectsTo(direct: "set" | "empty") {
     const pooled = await door();
     const straight = await door();
@@ -59,7 +64,7 @@ describe.each(["scripts/migrate.mjs", "scripts/baseline.mjs"])("%s", (script) =>
         direct === "set" ? `postgres://u:p@127.0.0.1:${straight.port}/ushabti` : "",
     };
     // The door hangs up, so the script fails; only where it knocked matters.
-    await run("node", [script], { env }).catch(() => undefined);
+    await run("node", [script, ...args], { env }).catch(() => undefined);
     return { pooled: pooled.knocks(), direct: straight.knocks() };
   }
 

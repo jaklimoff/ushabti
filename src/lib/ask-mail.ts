@@ -1,5 +1,6 @@
 import { cardOrder } from "./card-view";
 import type { Mail } from "./mail";
+import { asksIn, taskLink } from "./question";
 import { canManage } from "./roles";
 
 /**
@@ -101,15 +102,16 @@ export function askedOf(input: AskInputs): AskMember[] {
  * asked the usual way, and that comment begins with the same words.
  */
 export function questionOf(step: string, agentComments: readonly string[]): string {
-  const head = step.replace(/…$/, "").trim();
-  if (!head) return step;
-  const whole = agentComments.find((body) => body.replace(/\s+/g, " ").trim().startsWith(head));
+  const whole = agentComments.find((body) => asksIn(step, body));
   return whole?.trim() ?? step;
 }
 
-/** The link that opens the task, on the address the board is reached at. */
+/**
+ * The link the email carries, on the address the board is reached at. It
+ * opens the task to answer: the question in view and the focus in the box.
+ */
 export function askLink(origin: string, projectId: string, key: string): string {
-  return `${origin}/p/${encodeURIComponent(projectId)}?task=${encodeURIComponent(key)}`;
+  return taskLink(projectId, key, { answer: true, origin });
 }
 
 /** The one email about one ask. */

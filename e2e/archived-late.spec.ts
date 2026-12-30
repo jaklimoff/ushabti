@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { createProject, inDatabase, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { createProject, inDatabase, register, test, unique } from "./helpers";
 
 /*
  * USH-658: a board's first page carries only the archived tasks its first

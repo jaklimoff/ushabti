@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { createProject, gotoSettings, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { createProject, gotoSettings, register, test, unique } from "./helpers";
 
 type Answer = {
   tasks: { id: string; title: string }[];

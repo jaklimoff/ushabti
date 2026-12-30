@@ -88,9 +88,9 @@ vi.mock("@/lib/storage", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/storage")>();
   return {
     ...real,
-    headObject: async () => fake.head,
-    readHead: async () => fake.bytes,
-    removeObject: async (key: string) => {
+    storedFile: async () => fake.head,
+    firstBytes: async () => fake.bytes,
+    removeFile: async (key: string) => {
       fake.removed.push(key);
       fake.steps.push("remove");
       if (fake.slow) {
@@ -112,6 +112,7 @@ const S3 = {
   S3_ENDPOINT: "http://minio:9000",
   S3_REGION: "us-east-1",
   S3_BUCKET: "ushabti",
+  FILES_DIR: "",
   S3_ACCESS_KEY: "minio",
   S3_SECRET_KEY: "minio-secret",
   S3_FORCE_PATH_STYLE: "1",
@@ -291,7 +292,11 @@ describe("POST /api/attachments/{id}/ready", () => {
 
   it("refuses when the bucket holds nothing, another length or another mime", async () => {
     seed();
-    expect((await ready()).status).toBe(409);
+    const nothing = await ready();
+    expect(nothing.status).toBe(409);
+    expect(await nothing.json()).toEqual({
+      error: "The file store holds no file for this upload yet.",
+    });
     fake.head = { size: 34, mime: "image/png" };
     expect((await ready()).status).toBe(409);
     fake.head = { size: 33, mime: "text/html" };
@@ -440,7 +445,7 @@ describe("GET /api/tasks/{taskId}/attachments", () => {
   });
 });
 
-describe("with no bucket", () => {
+describe("with no bucket and no folder", () => {
   it("answers 503 with one sentence on every route", async () => {
     stub({ S3_BUCKET: "" });
     seed({ readyAt: new Date() });
@@ -454,13 +459,15 @@ describe("with no bucket", () => {
     for (const res of answers) {
       expect(res.status).toBe(503);
       expect(await res.json()).toEqual({
-        error: "Attachments are off, because this server has no S3 bucket set.",
+        error: "Attachments are off, because this server has no place for files.",
       });
     }
     expect(fake.rows.has(ID)).toBe(true);
   });
 
   it("gives Settings one line to say what to set", () => {
-    expect(FILES_OFF_NOTE).toBe("Set S3_BUCKET and its keys to let people attach files.");
+    expect(FILES_OFF_NOTE).toBe(
+      "Set FILES_DIR, or S3_BUCKET and its keys, to let people attach files.",
+    );
   });
 });

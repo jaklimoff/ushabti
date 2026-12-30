@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { createProject, register, test, unique } from "./helpers";
 import { png, upload } from "./images";
 
 /** The description as the server holds it. */

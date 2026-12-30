@@ -43,7 +43,7 @@ export {
   loadRawProperties,
   toOptionDTO,
 } from "./queries/views";
-export { liveTaskRows, archivedSql, archivedRead } from "./queries/board";
+export { liveTaskRows, archivedSql, archivedRead, taskNames } from "./queries/board";
 export {
   projectLinks,
   parentLinks,

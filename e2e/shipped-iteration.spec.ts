@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { card, column, createProject, dragCard, register, unique } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { card, column, createProject, dragCard, register, test, unique } from "./helpers";
 
 /**
  * A shipped sprint leaves every screen that offers a choice, and stays on the

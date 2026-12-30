@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Archive } from "@/components/archive/Archive";
 import type { BoardData, DeletedTaskDTO } from "@/lib/types";
-import { ME, newProject, renderWithBoard, withTask, type Answer } from "@/test/board";
+import { ME, newProject, renderWithBoard, withTask, type Answer, type Drawing } from "@/test/board";
 import { serving } from "@/test/panel";
 import { BoardShell } from "./BoardApp";
 
@@ -47,9 +47,11 @@ function deleting(data: BoardData) {
   return { ...fake, answer };
 }
 
-async function draw(data: BoardData, open: string | null) {
+async function draw(data: BoardData, open: string | null, hold?: Drawing["hold"]) {
   const fake = deleting(data);
-  const drawn = await renderWithBoard(<BoardShell initialTask={open} />, data, fake.answer);
+  const drawn = await renderWithBoard(<BoardShell initialTask={open} />, data, fake.answer, {
+    hold,
+  });
   return { ...drawn, fake };
 }
 
@@ -93,6 +95,44 @@ describe("Undoing a delete", () => {
     await expect.poll(() => sent("POST", RESTORE).length).toBe(1);
     await expect.element(toast).not.toBeInTheDocument();
     await expect.poll(titles).toEqual(before);
+  });
+
+  /* The panel's own read says the task is gone too, and shuts it for good. The
+     board's read may land first and take the panel away, so that one is held. */
+  test("a task somebody removed and restored does not open its panel by itself", async () => {
+    const data = newProject();
+    const task = withTask(data, "Gone and back", { Status: "Todo" });
+    withTask(data, "Always here", { Status: "Todo" });
+    let removed = false;
+    const { ring, fake } = await draw(data, null, ({ method, path }) =>
+      removed && method === "GET" && path.startsWith(`/api/tasks/${task.id}`)
+        ? new Promise(() => {})
+        : undefined,
+    );
+    const panel = byTestId("task-panel");
+    const named = () => new URL(window.location.href).searchParams.get("task");
+    await card("Gone and back").click();
+    await expect.element(panel).toBeVisible();
+    expect(named()).toBe(task.key);
+
+    const all = fake.server.tasks;
+    removed = true;
+    fake.server.tasks = all.filter((t) => t.id !== task.id);
+    ring(task.id);
+    await expect.element(panel).not.toBeInTheDocument();
+    await expect.poll(named).toBeNull();
+
+    removed = false;
+    fake.server.tasks = all;
+    ring(task.id);
+    await expect.element(card("Gone and back")).toBeVisible();
+    await new Promise((done) => setTimeout(done, 200));
+    await expect.element(panel).not.toBeInTheDocument();
+    expect(named()).toBeNull();
+
+    // A press still opens it.
+    await card("Gone and back").click();
+    await expect.element(panel).toBeVisible();
   });
 
   test("Undo is reached by the keyboard and waits while it has the focus", async () => {

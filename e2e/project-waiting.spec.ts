@@ -1,5 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { createProject, register, unique, connectAgent, agentApi } from "./helpers";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { createProject, register, test, unique, connectAgent, agentApi } from "./helpers";
 
 /**
  * A project where an agent asked three questions, then one of those tasks was

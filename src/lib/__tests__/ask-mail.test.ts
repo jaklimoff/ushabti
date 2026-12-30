@@ -227,7 +227,7 @@ describe("who the email goes to", () => {
 });
 
 describe("the email", () => {
-  it("carries the project, the key and title, the agent, the question and one link", () => {
+  it("carries the project, the key and title, the agent, the question and one link to the answer box", () => {
     const mail = askMail({
       to: "cy@example.com",
       project: "Ushabti",
@@ -243,7 +243,7 @@ describe("the email", () => {
       expect(mail.text).toContain(words);
     }
     const links = mail.text.match(/https?:\/\/\S+/g);
-    expect(links).toEqual(["https://board.example.com/p/p-1?task=USH-14"]);
+    expect(links).toEqual(["https://board.example.com/p/p-1?task=USH-14&answer=1"]);
   });
 
   it("reads the whole question from the agent's comment when the step was cut", () => {

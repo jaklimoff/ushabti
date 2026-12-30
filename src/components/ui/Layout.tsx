@@ -2,21 +2,25 @@
 
 import Link from "next/link";
 import { Button } from "./Button";
+import { CONTENT_ID } from "./content-id";
 import styles from "./ui.module.css";
 
 export function Section({
+  id,
   title,
   note,
   action,
   children,
 }: {
+  /** For a link that opens the page at this section. */
+  id?: string;
   title: string;
   note?: React.ReactNode;
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <section className={styles.section}>
+    <section id={id} className={styles.section}>
       <div className={styles.sectionHead}>
         <h2 className={styles.h2}>{title}</h2>
         {note && <span className={styles.note}>{note}</span>}
@@ -199,6 +203,9 @@ export function Meter({
   );
 }
 
+/** For a sentence that is no `Note` and holds a link: it underlines the link. */
+export const linkedWords = styles.linkedWords;
+
 export function Note({ children }: { children: React.ReactNode }) {
   return <span className={styles.note}>{children}</span>;
 }
@@ -280,6 +287,7 @@ export function PageShell({
 }) {
   return (
     <main
+      id={CONTENT_ID}
       className={[styles.pageShell, PAGE_WIDTH[width], className ?? ""].filter(Boolean).join(" ")}
     >
       {children}

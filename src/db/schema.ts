@@ -128,9 +128,10 @@ export const projects = pgTable(
     /** Monotonic counter that produces the number part of a task key. */
     taskCounter: integer("task_counter").notNull().default(0),
     /**
-     * What every card on this board carries: `{ order, rows }`. Null until
-     * somebody arranges one, and read through `readCardView`, which throws away a
-     * row naming a property that is gone.
+     * What every card on this board carries: `{ rows }`, a place and a mode
+     * for each row, and no order: the rows follow `properties.position` and
+     * `rowRanks`. Null until somebody arranges one, and read through
+     * `readCardView`, which throws away a row naming a property that is gone.
      */
     cardView: jsonb("card_view"),
     /**
@@ -309,10 +310,13 @@ export const properties = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    /** select | multi_select | person | text | number | date | checkbox */
+    /** One of `PROPERTY_TYPES` in `src/lib/types.ts`. */
     type: text("type").notNull(),
     position: text("position").notNull(),
-    /** { showOnCard: boolean, ... } */
+    /**
+     * The settings of the property, as `PropertyConfig` in `src/lib/types.ts`
+     * says. Some are for one type only.
+     */
     config: jsonb("config").notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -523,7 +527,7 @@ export const descriptionVersions = pgTable(
 );
 
 /**
- * A file on a task. The bytes live in the bucket under `key`; this row is the
+ * A file on a task. The bytes live in the file store under `key`; this row is the
  * only way to reach them, because a file is read through the board, which
  * checks who asks. A row with no `readyAt` is an upload nobody confirmed yet.
  */

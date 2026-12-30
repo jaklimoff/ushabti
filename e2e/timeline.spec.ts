@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { formatDate } from "../src/lib/board";
-import { createProject, hydrated, register, unique } from "./helpers";
+import { createProject, hydrated, register, test, unique } from "./helpers";
 
 type Page = import("@playwright/test").Page;
 

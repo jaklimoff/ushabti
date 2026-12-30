@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   addListView,
   card,
@@ -7,6 +7,7 @@ import {
   listRow,
   register,
   settles,
+  test,
   unique,
 } from "./helpers";
 

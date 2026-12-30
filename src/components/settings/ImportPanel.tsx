@@ -1,14 +1,13 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
 import { errorText } from "@/lib/error-text";
 import { canManage } from "@/lib/roles";
 import { inBrowser, onServer, tellNobody } from "@/lib/mounted";
 import { useBoard } from "@/components/board/store";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { Button, ButtonLink, ButtonPageLink } from "@/components/ui/Button";
 import { Checkbox, Field, FileInput, Select } from "@/components/ui/Form";
 import {
   Card,
@@ -525,9 +524,7 @@ function Made({
             {made.options === 1 ? "option" : "options"} are on the board.
           </span>
           <Spacer />
-          <Link href={`/p/${projectId}`} className={styles.railLink}>
-            Open the board
-          </Link>
+          <ButtonPageLink href={`/p/${projectId}`}>Open the board</ButtonPageLink>
         </Row>
         {made.already > 0 && (
           <Row>

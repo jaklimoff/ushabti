@@ -23,6 +23,7 @@ const fake = vi.hoisted(() => {
       "limit",
       "values",
       "onConflictDoUpdate",
+      "set",
       "returning",
     ]) {
       builder[name] = () => builder;
@@ -48,6 +49,17 @@ const fake = vi.hoisted(() => {
         chain(() => {
           steps.push("insert");
           return [{ email: "new@example.com", createdAt: new Date("2026-09-28T10:00:00Z") }];
+        }),
+      update: () =>
+        chain(() => {
+          fake.steps.push("update");
+          return [
+            {
+              email: "new@example.com",
+              createdAt: new Date("2026-09-28T10:00:00Z"),
+              role: "admin",
+            },
+          ];
         }),
     },
   };
@@ -91,6 +103,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const { sendMail } = await import("@/lib/mail");
 const invites = await import("@/app/api/projects/[projectId]/members/route");
 const resets = await import("@/app/api/projects/[projectId]/members/[userId]/reset/route");
+const again = await import("@/app/api/projects/[projectId]/invites/[email]/route");
 
 const PROJECT = "7f1d2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b";
 const MEMBER = "1a2b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d";
@@ -122,6 +135,16 @@ async function invite(address?: string) {
     {
       params: Promise.resolve({ projectId: PROJECT }),
     },
+  );
+  return { status: res.status, body: await res.json() };
+}
+
+/** New link on the invite of new@example.com. */
+async function newLink(address?: string) {
+  fake.answer([{ role: "owner" }]);
+  const res = await again.POST(
+    request(`/api/projects/${PROJECT}/invites/new%40example.com`, undefined, address),
+    { params: Promise.resolve({ projectId: PROJECT, email: "new%40example.com" }) },
   );
   return { status: res.status, body: await res.json() };
 }
@@ -280,6 +303,67 @@ describe("with mail on", () => {
     const refused = await invite("203.0.113.77");
     expect(refused.status).toBe(201);
     expect(refused.body.invite.email).toBe("new@example.com");
+    expect(refused.body.emailed).toBe(false);
+    expect(send).toHaveBeenCalledTimes(10);
+  });
+});
+
+describe("New link", () => {
+  // A caller of its own, so the limit tests before leave it nothing spent.
+  let callers = 0;
+  beforeEach(() => {
+    callers += 1;
+    fake.actor = `owner-new-link-${callers}`;
+  });
+
+  it("with mail off answers what an add answers, and sends nothing", async () => {
+    mail(false);
+    const answer = await newLink();
+    expect(answer.status).toBe(201);
+    expect(answer.body).toEqual({
+      invite: {
+        email: "new@example.com",
+        createdAt: "2026-09-28T10:00:00.000Z",
+        live: true,
+        role: "admin",
+      },
+      link: expect.stringMatching(/^https:\/\/board\.example\.com\/invite\/ushi_[\w-]{43}$/),
+      emailed: false,
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("with mail on is written, then emailed as an added member's is", async () => {
+    mail(true, "https://tasks.example.org");
+    const answer = await newLink();
+    expect(answer.body.emailed).toBe(true);
+    expect(answer.body.link).toMatch(/^https:\/\/tasks\.example\.org\/invite\/ushi_/);
+    expect(fake.steps).toEqual(["update", "commit", "send"]);
+    const [letter] = send.mock.calls[0];
+    expect(letter.to).toBe("new@example.com");
+    expect(letter.text).toContain(`\n${answer.body.link}\n`);
+    expect(letter.text).toContain("Ada Owner invited you to the project Launch");
+  });
+
+  it("a send that fails takes nothing back", async () => {
+    mail(true);
+    send.mockImplementation(async () => {
+      fake.steps.push("send");
+      return false;
+    });
+    const answer = await newLink();
+    expect(answer.status).toBe(201);
+    expect(answer.body.emailed).toBe(false);
+    expect(answer.body.link).toMatch(/\/invite\/ushi_/);
+    expect(fake.steps).toEqual(["update", "commit", "send"]);
+  });
+
+  it("shares the limit on sends with adding a member", async () => {
+    mail(true);
+    for (let i = 0; i < 5; i += 1) expect((await invite("203.0.113.88")).body.emailed).toBe(true);
+    for (let i = 0; i < 5; i += 1) expect((await newLink("203.0.113.88")).body.emailed).toBe(true);
+    const refused = await newLink("203.0.113.88");
+    expect(refused.status).toBe(201);
     expect(refused.body.emailed).toBe(false);
     expect(send).toHaveBeenCalledTimes(10);
   });

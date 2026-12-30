@@ -1,5 +1,14 @@
-import { expect, test } from "@playwright/test";
-import { addFilter, addTask, card, createProject, hydrated, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import {
+  addFilter,
+  addTask,
+  card,
+  createProject,
+  hydrated,
+  register,
+  test,
+  unique,
+} from "./helpers";
 
 /*
  * The list, timeline and roadmap canvases are chunks of their own, so a
@@ -59,10 +68,9 @@ test("the Layout drawer opens after a hover", async ({ page }, testInfo) => {
 });
 
 /*
- * The task panel and the icons of options come in chunks of their own, so a
- * board's first load does not carry them. The server still draws both, so a
- * link to a task opens on its panel and a column head wears its icon in the
- * first paint, before either chunk is here.
+ * The task panel comes in a chunk of its own, so a board's first load does not
+ * carry it. The server still draws it, so a link to a task opens on its panel,
+ * and a column head wears its icon in the first paint.
  */
 
 test.describe("A board's first load", () => {
@@ -87,7 +95,6 @@ test.describe("A board's first load", () => {
     await page.goto(link);
     await expect(page.getByTestId("task-panel")).toBeVisible();
     await expect(page.getByTestId("task-title")).toHaveText("Open me from a link");
-    await expect(page.locator("[data-icon-pending]")).toHaveCount(0);
     await expect(page.locator("svg[data-icon]").first()).toBeVisible();
     /* The panel opens with a fade from 0, which toBeVisible counts as seen. */
     await expect(page.getByTestId("task-panel")).toHaveCSS("opacity", "1");

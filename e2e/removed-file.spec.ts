@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createProject, inDatabase, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, inDatabase, register, test, unique } from "./helpers";
 
 /*
  * A file the board removed keeps its row with a mark, and the markdown that

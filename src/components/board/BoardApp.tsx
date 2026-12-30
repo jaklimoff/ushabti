@@ -1,19 +1,20 @@
 "use client";
 
-import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { taskByAddress } from "@/lib/board";
+import { WAITS } from "@/lib/filters";
 import { saveRecent } from "@/lib/jumps";
 import { waitingCount } from "@/lib/waiting";
 import { drawsCards, type BoardData } from "@/lib/types";
 
 /** What opening a task needs: which one, and the key its link carries. */
 type Openable = { id: string; key: string };
+import { CONTENT_ID } from "@/components/ui/content-id";
 import { SidebarMark } from "@/components/ui/Sidebar";
 import { useOwnProject, type OwnRun } from "@/components/ui/SidebarProvider";
 import { AppAction, AppHome, AppSep, useHomeInBar } from "@/components/ui/AppBar";
 import { ProjectMark } from "@/components/ui/Marks";
-import { UserMenu, type SessionUser } from "@/components/ui/UserMenu";
+import { UserMenu, type ProjectLink, type SessionUser } from "@/components/ui/UserMenu";
 import { useBlurOnStep } from "@/components/ui/stepAway";
 import { BoardCanvas } from "./BoardCanvas";
 /* The sheet the Card drawer's editor draws with, here and not in its chunk.
@@ -21,6 +22,7 @@ import { BoardCanvas } from "./BoardCanvas";
    every page loads; here it keeps the place it always had on the board. */
 import "@/components/settings/settings.module.css";
 import { FilterChips } from "./Filters";
+import { FirstSteps } from "./FirstSteps";
 import {
   CardPanel,
   ColumnsPanel,
@@ -45,13 +47,15 @@ import styles from "./board.module.css";
     else on the board is. A `quiet` write corrects the address in place: Back
     must not walk into a task that has gone. An older link names the task by
     its uuid, so a task the address already names by either takes no step.
-    A comment the address points at belonged to the link that opened the
-    task, so every write takes it away, and taking only it takes no step. */
+    A comment the address points at, and `answer`, belonged to the link that
+    opened the task, so every write takes them away, and taking only them
+    takes no step. */
 function writeAddress(task: Openable | null, quiet = false) {
   const url = new URL(window.location.href);
   const was = url.searchParams.get("task");
-  const pointed = url.searchParams.has("comment");
+  const pointed = url.searchParams.has("comment") || url.searchParams.has("answer");
   url.searchParams.delete("comment");
+  url.searchParams.delete("answer");
   if (task ? was === task.key || was === task.id : was === null) {
     if (pointed) window.history.replaceState(null, "", url.toString());
     return;
@@ -72,11 +76,28 @@ function blurDrawer() {
 /** The comment a link points at, and which reading of the address asked. */
 type Pointed = { taskId: string; commentId: string; n: number };
 
+/** A link with `answer=1` asks for the answer box only while the task's run
+    waits for an answer: a hand-over is not a question, and a question that
+    was answered leaves a plain link. A link that points at a comment wins. */
+function asksAnswer(
+  runs: readonly { taskId: string; status: string; endedAt: string | null }[],
+  taskId: string,
+  answer: string | null,
+  comment: string | null,
+): boolean {
+  return (
+    answer === "1" &&
+    !comment &&
+    runs.some((run) => run.taskId === taskId && run.status === WAITS && !run.endedAt)
+  );
+}
+
 export function BoardApp({
   initial,
   user,
   initialTask,
   initialComment = null,
+  initialAnswer = false,
   initialView = null,
 }: {
   initial: BoardData;
@@ -85,12 +106,18 @@ export function BoardApp({
   initialTask: string | null;
   /** The comment of that task the link points at. */
   initialComment?: string | null;
+  /** The link asks for the answer box: `answer=1`. */
+  initialAnswer?: boolean;
   /** The view the link names. One this project does not have is ignored. */
   initialView?: string | null;
 }) {
   return (
     <BoardProvider initial={initial} user={user} initialView={initialView}>
-      <BoardShell initialTask={initialTask} initialComment={initialComment} />
+      <BoardShell
+        initialTask={initialTask}
+        initialComment={initialComment}
+        initialAnswer={initialAnswer}
+      />
     </BoardProvider>
   );
 }
@@ -101,6 +128,8 @@ const KEEPS_DRAWER = [
   "[data-task-id]",
   '[data-testid="roadmap-bar"]',
   '[data-testid="toast"]',
+  /* The box a list's cell opens changes one row and leaves the drawer be. */
+  "[data-cell-box]",
   /* Search opens over the drawer and leaves it open until a hit replaces it. */
   '[data-testid="search-button"]',
 ].join(", ");
@@ -112,12 +141,13 @@ const CARD_BUTTON = '[data-testid="card-button"]';
 export function BoardShell({
   initialTask,
   initialComment = null,
+  initialAnswer = false,
 }: {
   initialTask: string | null;
   initialComment?: string | null;
+  initialAnswer?: boolean;
 }) {
-  const { data, user, view, live, groupProperty, filters, lens, visibleTasks, setLens } =
-    useBoard();
+  const { data, user, view, live, filters, lens, visibleTasks, setLens } = useBoard();
   /* A link to an archived task opens its panel, and the board behind it still
      does not draw the card. So the address is answered from both lists. */
   const [selected, setSelected] = useState<string | null>(
@@ -164,10 +194,50 @@ export function BoardShell({
   useOwnProject(data.project.id, counts.waiting, counts.handedOver, ownRuns);
   const homeInBar = useHomeInBar();
 
-  /* A task opened from the waiting list opens to be answered, so the focus
-     goes to the comment box and not the title. The count tells one pick from
-     the next, so picking the same task again asks for the focus again. */
-  const [answering, setAnswering] = useState<{ taskId: string; n: number } | null>(null);
+  /* One list for the bar and for a phone's menu, so the two never lead to
+     different places. Settings keeps the view it was opened from. */
+  const { id: barProject, releaseBy } = data.project;
+  const viewId = view?.id ?? null;
+  const projectLinks = useMemo<ProjectLink[]>(
+    () => [
+      {
+        href: `/p/${barProject}/archived`,
+        label: "Archived",
+        title: "The tasks that are archived",
+      },
+      ...(releaseBy
+        ? [
+            {
+              href: `/p/${barProject}/changelog`,
+              label: "Changelog",
+              title: "The options that shipped, and their tasks",
+            },
+          ]
+        : []),
+      {
+        href: `/p/${barProject}/settings/properties${viewId ? `?from=${encodeURIComponent(viewId)}` : ""}`,
+        label: "Settings",
+        title: "Project settings",
+      },
+    ],
+    [barProject, releaseBy, viewId],
+  );
+  const menuProject = useMemo(
+    () => ({ name: data.project.name, links: projectLinks }),
+    [data.project.name, projectLinks],
+  );
+
+  /* A task opened from the waiting list, or by a link that asks for it,
+     opens to be answered: the question in view and the focus in the comment
+     box, never the title. The count tells one pick from the next, so picking
+     the same task again asks again. A link is read on the first paint, as a
+     linked comment is, so the title never takes the focus first. */
+  const [answering, setAnswering] = useState<{ taskId: string; n: number } | null>(() =>
+    selected && asksAnswer(data.runs, selected, initialAnswer ? "1" : null, initialComment)
+      ? { taskId: selected, n: 1 }
+      : null,
+  );
+  const answerings = useRef(1);
 
   /* The task itself arrives, not its id, because the query carries the key a
      person reads on the card and only the task knows it. An archived task is
@@ -198,7 +268,7 @@ export function BoardShell({
     setCardOpen(false);
     setSelected(task.id);
     setPointed(null);
-    setAnswering((was) => ({ taskId: task.id, n: (was?.n ?? 0) + 1 }));
+    setAnswering({ taskId: task.id, n: ++answerings.current });
     writeAddress(task);
   }, []);
 
@@ -271,11 +341,21 @@ export function BoardShell({
     !data.archived.some((t) => t.id === selected);
   const openTask = removed ? null : selected;
 
+  /* The pick goes with the task, or a task that is restored would open its
+     panel by itself. */
+  const [gone, setGone] = useState(0);
+  if (removed) {
+    setSelected(null);
+    setAnswering(null);
+    setPointed(null);
+    setGone((n) => n + 1);
+  }
+
   /* The address still names the task that went. Only the address bar is
      written here; what the panel shows was decided above. */
   useEffect(() => {
-    if (removed) writeAddress(null, true);
-  }, [removed]);
+    if (gone > 0) writeAddress(null, true);
+  }, [gone]);
 
   /* Back and Forward land on an address an open or a close wrote, and the
      board answers it as a plain open, without a step of its own. The view is
@@ -283,6 +363,8 @@ export function BoardShell({
      still names the old one, so the address takes the open view back. */
   const tasksRef = useRef([data.tasks, data.archived] as const);
   tasksRef.current = [data.tasks, data.archived];
+  const runsRef = useRef(data.runs);
+  runsRef.current = data.runs;
   const viewRef = useRef(view?.id ?? null);
   viewRef.current = view?.id ?? null;
   const projectId = data.project.id;
@@ -303,10 +385,20 @@ export function BoardShell({
       const [tasks, archived] = tasksRef.current;
       const task = address ? taskByAddress([...tasks, ...archived], address) : null;
       const comment = task ? url.searchParams.get("comment") : null;
+      const answers =
+        !!task && asksAnswer(runsRef.current, task.id, url.searchParams.get("answer"), comment);
       if (stepped || task) {
         if (task) setCardOpen(false);
         setSelected(task?.id ?? null);
-        setAnswering(null);
+        /* As with a comment: the first paint already asked, a step asks anew. */
+        const a = ++answerings.current;
+        setAnswering((was) =>
+          !task || !answers
+            ? null
+            : !stepped && was?.taskId === task.id
+              ? was
+              : { taskId: task.id, n: a },
+        );
         const n = ++pointings.current;
         /* The first paint already read this address; reading it again here
            would point twice. A step reads it anew. */
@@ -319,7 +411,10 @@ export function BoardShell({
         );
       }
       if (address && !task) url.searchParams.delete("task");
-      if (!task) url.searchParams.delete("comment");
+      if (!task) {
+        url.searchParams.delete("comment");
+        url.searchParams.delete("answer");
+      }
       const viewId = viewRef.current;
       if (stepped && viewId) url.searchParams.set("view", viewId);
       if (url.href !== window.location.href) window.history.replaceState(null, "", url.toString());
@@ -420,40 +515,24 @@ export function BoardShell({
             />
             <span className={styles.liveWord}>{live ? "Live" : "Offline"}</span>
           </span>
-          {/* The two project pages, beside each other because they are the
-              two places off the board. A 26 px ⚙ was the only route to
-              settings, and the only pictograph in an otherwise geometric
-              set. */}
+          {/* The project's pages off the board. A 26 px ⚙ was the only route
+              to settings, and the only pictograph in an otherwise geometric
+              set. With releases off the changelog is not found, so no link
+              leads to it. On a phone they leave the bar by CSS, so the first
+              paint is right, and the menu under the picture draws them. */}
           <div className={styles.barActions}>
-            <AppAction
-              className={styles.iconLink}
-              href={`/p/${data.project.id}/archived`}
-              title="The tasks that are archived"
-            >
-              Archived
-            </AppAction>
-            {/* The changelog reads the same record the archive does: a ship
-              archives what it shipped and dates the option. A phone reaches
-              it from Project settings, because the bar is full there. With
-              releases off the page is not found, so no link leads to it. */}
-            {data.project.releaseBy && (
+            {projectLinks.map((link) => (
               <AppAction
-                className={`${styles.iconLink} ${styles.changelogLink}`}
-                href={`/p/${data.project.id}/changelog`}
-                title="The options that shipped, and their tasks"
+                key={link.label}
+                className={styles.iconLink}
+                href={link.href}
+                title={link.title}
               >
-                Changelog
+                {link.label}
               </AppAction>
-            )}
-            <AppAction
-              className={styles.iconLink}
-              href={`/p/${data.project.id}/settings/properties${view ? `?from=${encodeURIComponent(view.id)}` : ""}`}
-              title="Project settings"
-            >
-              Settings
-            </AppAction>
+            ))}
           </div>
-          <UserMenu user={user} />
+          <UserMenu user={user} project={menuProject} />
         </header>
 
         <ViewStrip
@@ -476,7 +555,12 @@ export function BoardShell({
             the column as it always has. */}
         {/* A card under the pointer or the focus is about to be opened, so
             the panel's chunk is fetched then if the idle board has not. */}
-        <main className={styles.canvasMain} onPointerOver={warmTaskPanel} onFocus={warmTaskPanel}>
+        <main
+          id={CONTENT_ID}
+          className={styles.canvasMain}
+          onPointerOver={warmTaskPanel}
+          onFocus={warmTaskPanel}
+        >
           <Suspense fallback={null}>
             {view?.kind === "list" ? (
               <ListCanvas
@@ -516,15 +600,7 @@ export function BoardShell({
 
         {/* A roadmap says what it needs in its own blank, and a list under
             its own way in. */}
-        {data.tasks.length === 0 && view?.kind === "board" && (
-          <div className={styles.firstHint}>
-            <div className={styles.firstHintInner}>
-              The columns come from a property called <b>{groupProperty?.name ?? "Status"}</b>. So
-              do Priority, Assignee and the rest — every field on a task is yours to rename or
-              delete in <Link href={`/p/${data.project.id}/settings/properties`}>Settings</Link>.
-            </div>
-          </div>
-        )}
+        {view?.kind === "board" && <FirstSteps />}
       </div>
 
       {cardShown &&

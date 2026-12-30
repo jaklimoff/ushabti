@@ -68,7 +68,7 @@ vi.mock("@/db", async () => {
 });
 
 vi.mock("@/lib/storage", () => ({
-  removeObject: async (key: string) => void hook.removed.push(key),
+  removeFile: async (key: string) => void hook.removed.push(key),
 }));
 
 vi.mock("@/lib/queries", async (importOriginal) => {

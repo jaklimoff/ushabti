@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { newProject, renderWithBoard, withAgent, withTask } from "@/test/board";
 import { boxValue, fillBox, serving, intoDescription } from "@/test/panel";
+import { seen } from "@/test/shots";
 import { BoardShell } from "./BoardApp";
 import { Markdown } from "./Markdown";
 import { keyFactsSource } from "@/lib/key-chips";
@@ -393,6 +394,26 @@ async function stubbedUploads() {
 }
 
 describe("The live description on a phone", () => {
+  test("an empty description shows its whole placeholder", async () => {
+    await page.viewport(390, 844);
+    const data = newProject();
+    const task = withTask(data, "Nothing said yet", { Status: "Todo" });
+    await renderWithBoard(<BoardShell initialTask={task.key} />, data, serving(data).answer);
+    await expect.element(editor()).toBeVisible();
+    const line = inBox(".cm-line")[0];
+    const hint = inBox(".cm-placeholder")[0];
+    expect(hint.textContent).toBe("Add a description…");
+    /* The line is as tall as its words, so nothing above it covers them. */
+    expect(line.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+      parseFloat(getComputedStyle(hint).fontSize) * 1.2,
+    );
+    const said = hint.getBoundingClientRect();
+    const box = editor().element().closest(`.${styles.descLive}`)!.getBoundingClientRect();
+    expect(said.top).toBeGreaterThanOrEqual(box.top);
+    expect(said.bottom).toBeLessThanOrEqual(box.bottom);
+    await seen();
+  });
+
   test("typing scrolls nothing sideways, and the caret stays on the screen", async () => {
     await page.viewport(390, 844);
     await openDescription();

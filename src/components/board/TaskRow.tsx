@@ -3,6 +3,7 @@
 import { MentionText } from "./MentionText";
 import { forwardRef, memo, useMemo } from "react";
 import { buildRow, partsChip } from "@/lib/card-view";
+import { cellSaid } from "@/lib/cell-change";
 import { canResize, cellCap, trackFloor, type ListColumn } from "@/lib/list-view";
 import { isOpen, lifeOf, runClock, runIsStill, runLine } from "@/lib/run-state";
 import type { AgentRunDTO } from "@/lib/types";
@@ -24,6 +25,16 @@ type Props = TaskFaceProps & {
   onToggle?: () => void;
   /** What a drag of this row can and cannot do, said on hover. */
   grip?: string;
+  /**
+   * The ids of the columns whose cell changes its value in place, one string
+   * so it holds still while the task does. The list decides; the row only
+   * draws those cells as buttons and says which one was pressed.
+   */
+  inPlace?: string;
+  /** The column whose value box is open on this row. */
+  opened?: string | null;
+  /** A cell in `inPlace` was pressed. */
+  onCell?: (columnId: string) => void;
 };
 
 /**
@@ -54,6 +65,9 @@ function TaskRowDrawn(
     tree,
     onToggle,
     grip,
+    inPlace = "",
+    opened = null,
+    onCell,
   }: Props,
   ref: React.ForwardedRef<HTMLDivElement>,
 ) {
@@ -71,6 +85,10 @@ function TaskRowDrawn(
   );
 
   const part = tree === "part" || tree === "lastPart";
+  const changing = useMemo(
+    () => new Set(onCell && !overlay ? inPlace.split(" ").filter(Boolean) : []),
+    [inPlace, onCell, overlay],
+  );
   const bar = useMemo(
     () => (tree === "folded" || tree === "open" ? partsChip(task) : null),
     [tree, task],
@@ -179,16 +197,55 @@ function TaskRowDrawn(
           );
         }
 
+        const chips = slots.cells[column.id]?.map((chip) => (
+          <Chip key={chip.key} chip={chip} onOpen={overlay ? undefined : onOpenTask} />
+        ));
+        const property = column.item.property;
+        if (property && onCell && changing.has(column.id)) {
+          const open = opened === column.id;
+          return (
+            <span
+              key={column.id}
+              className={`${styles.listChips} ${styles.listCellChange} ${
+                column.right ? styles.listChipsRight : ""
+              }`}
+              style={capOf(column)}
+              data-testid="list-cell"
+              data-column={column.id}
+              data-cell={column.id}
+              data-open={open ? "true" : undefined}
+              /* A button outside the Tab order, as the chevron is: the row
+                 keeps the list's one tab stop. */
+              role="button"
+              tabIndex={-1}
+              aria-haspopup={property.type === "date" ? "dialog" : "listbox"}
+              aria-expanded={open}
+              aria-label={cellSaid(property, task, members, former)}
+              /* The focus stays where it is until the box takes it, and a
+                 Shift press picks words in between nowhere. The drag still
+                 starts here: the row hears the pointer. */
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={(event) => {
+                /* Shift picks the range, as anywhere on the row. */
+                if (event.shiftKey) return;
+                event.stopPropagation();
+                onCell(column.id);
+              }}
+            >
+              {chips}
+            </span>
+          );
+        }
+
         return (
           <span
             key={column.id}
             className={`${styles.listChips} ${column.right ? styles.listChipsRight : ""}`}
             style={capOf(column)}
             data-testid="list-cell"
+            data-column={column.id}
           >
-            {slots.cells[column.id]?.map((chip) => (
-              <Chip key={chip.key} chip={chip} onOpen={overlay ? undefined : onOpenTask} />
-            ))}
+            {chips}
           </span>
         );
       })}
@@ -293,6 +350,7 @@ function RowRun({ run }: { run: AgentRunDTO }) {
       data-testid="list-row-run"
       data-life={life}
       title={`${run.agent.name} · ${runLine(run)} · ${word}`}
+      suppressHydrationWarning
     >
       {run.agent.name}
     </span>
@@ -310,7 +368,10 @@ function RunLine({ run }: { run: AgentRunDTO }) {
 
   return (
     <span className={styles.listRowRun} aria-hidden>
-      <span className={`${styles.listRowRunFill} ${still ? styles.runScanPaused : ""}`} />
+      <span
+        className={`${styles.listRowRunFill} ${still ? styles.runScanPaused : ""}`}
+        suppressHydrationWarning
+      />
     </span>
   );
 }

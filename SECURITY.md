@@ -45,15 +45,31 @@ report:
   body stops at 1 MiB and an import at 5 MB plus its envelope: the server
   reads the stream and answers 413 at the cap, whether or not the request
   says its length. What reaches the server before a route reads it, and the
-  number of such requests at once, is the proxy's to cap: 10 MB fits the
-  largest thing anybody sends, a 5 MB import, with room to spare. The
-  Caddyfile and the nginx block in the self-host guide both do. Attachments
-  go straight to the bucket and never cross it.
+  number of such requests at once, is the proxy's to cap: 50 MiB for
+  `/api/attachments/{id}/bytes`, the one route that takes a file, and 10 MB
+  for everything else. The Caddyfile and the nginx block in the self-host
+  guide both do. The larger cap is needed only when `ATTACHMENT_MAX_BYTES` is
+  raised past its 8 MiB for a folder; without it, 10 MB for every route is
+  enough. On a
+  server that keeps its files in a folder, a file crosses both: the server
+  writes it to disk as it arrives and stops at the first byte more than the
+  upload said, which is never more than `ATTACHMENT_MAX_BYTES`. There a
+  request may take an hour to arrive, on every route, where Node allows five
+  minutes; the headers still have one minute. With a bucket,
+  attachments go straight there and never cross it.
+- **No limit on the disk as a whole.** Each file has a cap, but a member can
+  add as many as they like, and a folder on the server fills the server's
+  disk. A full disk refuses the upload and says so.
 - **One address is often many people.** Behind one NAT — an office, a VPN, a
   school — everybody shares the address, so ten failures from one desk block
   sign-in, sign-up, agent tokens and reset links for all of them for ten
   minutes. A sign-in that works clears the count for that email and not for
   the address.
+- **One IPv6 network counts as one address.** The cheapest server is given a
+  whole /64 of them, so every address of one /64 shares one count, in every
+  limit that counts by address. An IPv4 address counts alone, also when it is
+  written as IPv6 (`::ffff:203.0.113.5`) or with a port. Whoever holds a
+  larger IPv6 block still has one count for each /64 in it.
 - **The address comes from `x-forwarded-for`, read from the right.** Next
   passes a header the caller sent untouched, and a proxy that appends keeps
   it in front, so Ushabti takes the value `USHABTI_TRUSTED_PROXIES` places
@@ -78,7 +94,7 @@ report:
   to the account's own address. The link is built from `USHABTI_URL` and never
   from the request's `Host`, which anybody can forge; the answer is one
   sentence for every email and goes out before the email is looked up. Without
-  them there is no such page. The owner or an admin of a project makes a member a one-time
+  them the page asks for no email and sends nothing. The owner or an admin of a project makes a member a one-time
   link, good for 24 hours; the token is stored as a SHA-256 digest and using it
   ends every session and revokes every personal token that account had. A link
   opens the whole account, not one project, so the rule is about every project
@@ -91,7 +107,11 @@ report:
   when they outrank the member in every project the member is in; anybody
   else is refused. Otherwise a role in a project made for the purpose would
   reach every other project the member is in. Whoever can read that link can
-  take the account, so send it the way you would send a password.
+  take the account, so send it the way you would send a password. Whoever can
+  run a command in the container can make a link for any account, with
+  `node scripts/reset-password.mjs <email>`, and the link follows the same
+  rules. That gives them nothing new: such a person can read the database
+  already. There is no way to do it over the web.
 - **A password change and "sign out everywhere" revoke every personal token.**
   Each says somebody else may hold the account, and a token they made would
   outlive the sessions. Make new tokens after.
@@ -114,19 +134,31 @@ report:
   in ten minutes, which slows a walk through a list of emails; it does not
   stop one made of many addresses. Close sign-up once your team is in.
 - **A file's bytes are checked once, when the uploader says it is ready.**
-  The browser puts a file straight into the bucket with a link good for ten
-  minutes, signed for one key, one type and one length. The server checks
-  the bytes when the uploader reports the upload done, and not again. Until
-  the link runs out, the uploader can put other bytes of the same type and
-  size under the same key, past that check. Only the uploader holds the
-  link, and they can already change the task's text.
+  The server checks the bytes when the uploader reports the upload done, and
+  not again. With a bucket, the browser puts a file straight there with a
+  link good for ten minutes, signed for one key, one type and one length.
+  Until the link runs out, the uploader can put other bytes of the same type
+  and size under the same key, past that check. With a folder, the server
+  takes the bytes itself, from the uploader's own session or token, and
+  refuses more once the file is ready; only bytes that land in the moment of
+  the check itself get past it. Only the uploader can do either, and they can
+  already change the task's text.
+- **A file served from the folder shares the board's address.** So it carries
+  a Content-Security-Policy, `nosniff` and the type it was taken as, and
+  everything but an image or a video is a download. SVG counts as neither,
+  because it carries script. The policy runs no script and loads nothing but
+  media from the board's own address. Its `sandbox allow-same-origin` keeps
+  the origin, because a video opened in its own tab needs the sign-in cookie
+  to load; it never says `allow-scripts`, which with the origin would let a
+  file act as the person.
 - **Every member of a project sees everything in it.** There are no per-field or
   per-task permissions.
-- **A woken agent obeys what members write.** `board.mjs watch` hands the
-  agent a prompt made of a task's title, description and comments, and any
-  member writes those, so a member can steer the agent. The command the
-  Connect panel shows allows `Bash(node:*)`, which is code execution on the
-  watcher's machine. `--allowedTools` is the operator's limit on the harness,
+- **A woken agent obeys what members write.** `board.mjs watch` tells the
+  agent the task, its job and the board's rules, and the agent reads the
+  task's title, description and comments itself. Any member writes those, so
+  a member can steer the agent. The Connect panel shows two commands. Both
+  allow `Bash(node:*)`, which is code execution on the watcher's machine, and
+  the second also allows editing files and running git. `--allowedTools` is the operator's limit on the harness,
   not a promise that a prompt cannot go around it, and the server cannot
   reach the machine to guard it. Run the watcher in a container or a
   throwaway account, and add only members you trust. See

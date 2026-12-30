@@ -355,7 +355,10 @@ export function pieces(state: EditorState): Piece[] {
      heading above the next one. */
   const blank = (n: number) => !codeLines.has(n) && !doc.line(n).text.trim();
   let underHeading = false;
-  for (let n = 1; n <= doc.lines; n++) {
+  /* The one line of an empty text is between no two blocks. It holds the
+     placeholder, which a gap would cut. */
+  const gaps = doc.lines > 1 ? doc.lines : 0;
+  for (let n = 1; n <= gaps; n++) {
     if (active.has(n) || !blank(n)) continue;
     const folded = n > 1 && blank(n - 1) && !active.has(n - 1);
     if (!folded) underHeading = headingLines.has(n - 1);

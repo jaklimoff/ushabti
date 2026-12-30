@@ -1,20 +1,31 @@
 /**
  * Files on a task, and what the environment says about them.
  *
- * The bytes live in an S3-compatible bucket and never pass through this
- * server: a person or an agent PUTs them to a presigned URL, says "ready",
- * and reads them back through `GET /api/attachments/{id}`, which checks the
- * project and redirects to a short signed URL. So the bucket is private, and
- * the one access rule is the one every other route already has: `guard()`.
+ * The bytes live in a file store, behind `storage.ts`: a person or an agent
+ * PUTs them to the address the store gives, says "ready", and reads them back
+ * through `GET /api/attachments/{id}`, which checks the project and returns
+ * the store's answer. So the store is private, and the one access rule is the
+ * one every other route already has: `guard()`.
+ *
+ * There are two stores, and a server uses one. With an S3-compatible bucket
+ * the address is a presigned URL and the answer a redirect to a short one, so
+ * the bytes never pass through this server. With a folder on the server the
+ * address is a path on the board, and the bytes pass through this server both
+ * ways, as a stream that is never held whole in memory.
  *
  * Like mail, it is set by the environment and off without it. Off, every
  * attachment route answers 503 with `ATTACHMENTS_OFF`.
  *
- * Everything here is pure, so a test reads every answer without a bucket.
- * `storage.ts` is the only module that speaks S3.
+ * Everything here is pure, so a test reads every answer without a store.
+ * `storage-s3.ts` is the only module that speaks S3, and `storage-folder.ts`
+ * the only one that touches the folder.
  */
 
 export const DEFAULT_MAX_BYTES = 50 * 1024 * 1024;
+
+/* A file for the folder crosses the proxy in front, and people run copies of
+   the self-hosting guide's older proxies, which stop every body at 10 MB. */
+export const FOLDER_MAX_BYTES = 8 * 1024 * 1024;
 
 /* The size column is a Postgres integer. A cap above it would let a row
    promise a size the table cannot hold. */
@@ -33,41 +44,59 @@ export const DEFAULT_MIMES = [
 
 /** How long a presigned PUT works. */
 export const UPLOAD_TTL_SECONDS = 10 * 60;
-/** How long a presigned GET works. The link on the board is the lasting one. */
+/**
+ * How long a presigned GET works, and how long a browser keeps a file from
+ * the folder. The link on the board is the lasting one.
+ */
 export const READ_TTL_SECONDS = 5 * 60;
 /** An upload nobody confirmed in this long is removed, with its object. */
 export const UNREADY_TTL_MS = 60 * 60 * 1000;
 
 export const NAME_MAX = 200;
 
-export const ATTACHMENTS_OFF = "Attachments are off, because this server has no S3 bucket set.";
+export const ATTACHMENTS_OFF = "Attachments are off, because this server has no place for files.";
 
 /** What Settings → Project says while attachments are off. */
-export const FILES_OFF_NOTE = "Set S3_BUCKET and its keys to let people attach files.";
+export const FILES_OFF_NOTE =
+  "Set FILES_DIR, or S3_BUCKET and its keys, to let people attach files.";
+
+/** What every store asks of an upload. */
+type Limits = { maxBytes: number; mimes: string[] };
+
+/** `store` says where the bytes live. Only that store's module reads its fields. */
+type S3Settings = {
+  store: "s3";
+  endpoint: string | null;
+  region: string;
+  bucket: string;
+  accessKey: string;
+  secretKey: string;
+  forcePathStyle: boolean;
+};
+
+type FolderSettings = { store: "folder"; dir: string };
 
 export type AttachmentConfig =
-  | {
-      on: true;
-      endpoint: string | null;
-      region: string;
-      bucket: string;
-      accessKey: string;
-      secretKey: string;
-      forcePathStyle: boolean;
-      maxBytes: number;
-      mimes: string[];
-    }
+  | ({ on: true } & Limits & (S3Settings | FolderSettings))
   /** `why` is the sentence the server logs once at start; null when nothing was asked for. */
   | { on: false; why: string | null };
 
 type Env = Record<string, string | undefined>;
 
-/** What the environment asks for. Read afresh, so a test drives every answer. */
+/**
+ * What the environment asks for. Read afresh, so a test drives every answer.
+ * A bucket wins over a folder. One without its keys turns files off rather
+ * than falling back, or files would land in two places with nobody told.
+ */
 export function attachmentConfig(env: Env = process.env): AttachmentConfig {
   const bucket = env.S3_BUCKET?.trim() ?? "";
   const accessKey = env.S3_ACCESS_KEY?.trim() ?? "";
   const secretKey = env.S3_SECRET_KEY?.trim() ?? "";
-  if (!bucket) return { on: false, why: null };
+  if (!bucket) {
+    const dir = env.FILES_DIR?.trim() ?? "";
+    if (!dir) return { on: false, why: null };
+    return { on: true, store: "folder", dir, ...readLimits(env, FOLDER_MAX_BYTES) };
+  }
   if (!accessKey || !secretKey) {
     return {
       on: false,
@@ -76,14 +105,14 @@ export function attachmentConfig(env: Env = process.env): AttachmentConfig {
   }
   return {
     on: true,
+    store: "s3",
     endpoint: env.S3_ENDPOINT?.trim() || null,
     region: env.S3_REGION?.trim() || "us-east-1",
     bucket,
     accessKey,
     secretKey,
     forcePathStyle: /^(1|true|yes)$/i.test(env.S3_FORCE_PATH_STYLE?.trim() ?? ""),
-    maxBytes: readMaxBytes(env.ATTACHMENT_MAX_BYTES),
-    mimes: readMimes(env.ATTACHMENT_MIMES),
+    ...readLimits(env, DEFAULT_MAX_BYTES),
   };
 }
 
@@ -91,11 +120,18 @@ export function attachmentsOn(env: Env = process.env): boolean {
   return attachmentConfig(env).on;
 }
 
-function readMaxBytes(raw: string | undefined): number {
+function readLimits(env: Env, maxBytes: number): Limits {
+  return {
+    maxBytes: readMaxBytes(env.ATTACHMENT_MAX_BYTES, maxBytes),
+    mimes: readMimes(env.ATTACHMENT_MIMES),
+  };
+}
+
+function readMaxBytes(raw: string | undefined, unset: number): number {
   const text = raw?.trim() ?? "";
-  if (!/^\d+$/.test(text)) return DEFAULT_MAX_BYTES;
+  if (!/^\d+$/.test(text)) return unset;
   const n = Number(text);
-  if (n <= 0) return DEFAULT_MAX_BYTES;
+  if (n <= 0) return unset;
   return Math.min(n, LARGEST_MAX_BYTES);
 }
 
@@ -177,7 +213,7 @@ export function formatBytes(n: number): string {
   return `${n} bytes`;
 }
 
-/** The object key. It carries no name, so a name never reaches the bucket. */
+/** The object key. It carries no name, so a name never reaches the store. */
 export function objectKey(projectId: string, id: string): string {
   return `projects/${projectId}/${id}`;
 }
@@ -206,6 +242,28 @@ export function disposition(mime: string, name: string): string {
   const kind = isInline(mime) ? "inline" : "attachment";
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
   return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
+/**
+ * The bytes a `Range` header asks for, both ends included. Null is the whole
+ * file: no range, several, or words that are not a range, which HTTP says to
+ * ignore. "outside" is a range that holds no byte of the file.
+ */
+export function readRange(
+  header: string | null,
+  size: number,
+): { start: number; end: number } | "outside" | null {
+  const asked = /^\s*bytes\s*=\s*(\d*)\s*-\s*(\d*)\s*$/i.exec(header ?? "");
+  if (!asked || (!asked[1] && !asked[2])) return null;
+  if (!asked[1]) {
+    const last = Number(asked[2]);
+    return last > 0 ? { start: Math.max(0, size - last), end: size - 1 } : "outside";
+  }
+  const start = Number(asked[1]);
+  const end = asked[2] ? Number(asked[2]) : size - 1;
+  if (asked[2] && end < start) return null;
+  if (start >= size) return "outside";
+  return { start, end: Math.min(end, size - 1) };
 }
 
 /** The Markdown line that shows a file, as an agent pastes it. */

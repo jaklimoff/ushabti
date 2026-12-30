@@ -7,12 +7,17 @@ sidebar:
 
 import { Aside, LinkCard } from '@astrojs/starlight/components'
 
-You can work the whole board without a mouse, and it takes **one press of Tab** to get there.
+You can work the whole board without a mouse, and it takes **Tab and Enter** to get there.
 
 ## Getting to the board
 
 A board with forty cards on it has **one tab stop**, not forty. The cursor card is the tab stop;
-every other card is skipped. Tab once and you are on the board; Tab again and you have left it.
+every other card is skipped. Tab again and you have left it.
+
+The first <kbd>Tab</kbd> on any signed-in page shows a link at the top left, **Skip to content**.
+<kbd>Enter</kbd> on it goes past the sidebar and the bars: to the cursor card on a board, to the
+cursor row on a list, and to the top of the content on every other page. Nobody sees the link until
+it has the focus.
 
 The cursor starts on the top card of the first column that has one. Clicking a card moves the cursor
 there too — focus *is* the cursor, so the two can never disagree.
@@ -23,6 +28,7 @@ there too — focus *is* the cursor, so the two can never disagree.
 
 | Key | What it does |
 | --- | ------------ |
+| <kbd>Tab</kbd> <kbd>Enter</kbd> on a fresh page | [Skip to content](#getting-to-the-board): the focus goes to the cursor card. |
 | <kbd>Tab</kbd> | Reach the board. One stop, not forty. |
 | <kbd>↑</kbd> <kbd>↓</kbd> | Up and down inside the column. No wrapping — the ends are ends. |
 | <kbd>←</kbd> <kbd>→</kbd> | To the nearest column in that direction **that has cards**, keeping your place down the column. Empty columns are stepped over, and so are [folded](/guides/board/) ones — a strip draws no cards to land on. Below 560 px, where [the board draws one column](/guides/board/#on-a-phone), the board pages to the column the cursor lands in. |
@@ -82,6 +88,8 @@ code — so everything above holds, minus the sideways.
 | <kbd>Enter</kbd> | Open the row's task. |
 | <kbd>Space</kbd> | Pick the row up; press it again to put it down. <kbd>↑</kbd> <kbd>↓</kbd> move it, <kbd>Escape</kbd> cancels. Does nothing while the list is [sorted](/guides/list/). |
 | <kbd>x</kbd> | Select the row for a [bulk change](/guides/list/#selecting-several-rows), or deselect it. The checks in the gutter are not tab stops, because the list keeps one. |
+| <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> in a cell's box | After a press on a [cell that changes in place](/guides/list/#changing-a-value-in-its-cell): move the highlight, and pick. Typing narrows. In a date, <kbd>Enter</kbd> saves the day. The list's own keys do nothing while the box is open. |
+| <kbd>Escape</kbd> in a cell's box | Closes the box and saves nothing. The focus goes back to the row, and an open task, a drawer and the selection stay. |
 
 </div>
 
@@ -121,6 +129,7 @@ An error toast is read at once. Any other toast waits until the screen reader fi
 | <kbd>⌘</kbd><kbd>K</kbd> or <kbd>Ctrl</kbd><kbd>K</kbd> | the board | Opens the search palette, from a field too: ⌘ on a Mac, Ctrl everywhere else. Pressed again, it closes it. |
 | <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Escape</kbd> | the search palette | Move the highlight across every heading (it wraps); open the task, the view, the page or the project, or do the action; or close the palette and nothing else: an open task and the selection stay. With no words the palette offers the tasks opened lately, the views, the pages and **New task**; type a name to jump to a view, a page or another project. |
 | <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Escape</kbd> | the [waiting](/guides/board/#the-top-bar) list | Move down the questions (it wraps), open one with the cursor in the answer box, or put the list away. <kbd>Tab</kbd> reaches **N waiting**, and <kbd>Enter</kbd> opens it. |
+| <kbd>Tab</kbd> <kbd>Enter</kbd> | every signed-in page, just opened | **Skip to content**: past the sidebar and the bars, into the page. |
 | <kbd>[</kbd> | every page | Folds and opens the [sidebar](/guides/board/#the-sidebar). It is the key itself, wherever your layout puts it. Not when you are typing in a field, the description or a comment, and not while a card is lifted. |
 | <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd> <kbd>Enter</kbd> | the folded sidebar | The rail is one <kbd>Tab</kbd> stop. The arrows walk Home, the projects, **New project** and the button that opens it; <kbd>Enter</kbd> opens the one the focus is on. |
 | <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Escape</kbd> | the project mark, on a phone | Opens the sidebar as a menu; the arrows walk it, <kbd>Enter</kbd> opens a project, <kbd>Escape</kbd> puts it away. |

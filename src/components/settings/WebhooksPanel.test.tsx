@@ -203,6 +203,51 @@ describe("Webhooks", () => {
     expect(sent("POST", HOOKS)).toEqual([]);
   });
 
+  test("a delete that fails keeps the one-time secret on screen", async () => {
+    const data = newProject();
+    const list = hooksRoute();
+    let refuse = true;
+    let deleted = false;
+    const { sent } = await renderWithBoard(
+      <SettingsShell initial={data} user={ME} version="test">
+        <WebhooksPanel />
+      </SettingsShell>,
+      data,
+      (asked) => {
+        if (asked.method === "GET" && asked.path.endsWith("/count"))
+          return { body: { deliveries: 0 } };
+        if (asked.method === "DELETE" && HOOK.test(asked.path)) {
+          if (refuse) return { status: 500, body: { error: "The database is away." } };
+          deleted = true;
+          return { body: { ok: true } };
+        }
+        if (deleted && asked.method === "GET" && HOOKS.test(asked.path))
+          return { body: { webhooks: [] } };
+        return list(asked);
+      },
+    );
+    await urlBox().fill("https://example.com/hook");
+    await add().click();
+    const secret = byTestId("webhook-secret");
+    await expect.element(secret).toBeVisible();
+
+    const remove = async () => {
+      await page.getByRole("button", { name: /^Delete the webhook/ }).click();
+      await page.getByRole("button", { name: "Yes, delete" }).click();
+    };
+    await remove();
+    await expect.poll(() => sent("DELETE", HOOK).length).toBe(1);
+    await expect.element(byTestId("toast")).toBeVisible();
+    await expect.element(secret).toBeVisible();
+    await expect.element(secret.getByText("ushs_abcdefghijklmnop")).toBeVisible();
+
+    // Once the delete is taken, the webhook goes and its secret with it.
+    refuse = false;
+    await remove();
+    await expect.element(byTestId("webhook-box")).not.toBeInTheDocument();
+    await expect.element(secret).not.toBeInTheDocument();
+  });
+
   /*
    * The page holds still sideways on a phone, and every control on it is big
    * enough to press.

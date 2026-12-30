@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { column, createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { column, createProject, register, test, unique } from "./helpers";
 
 type Page = import("@playwright/test").Page;
 type Locator = import("@playwright/test").Locator;

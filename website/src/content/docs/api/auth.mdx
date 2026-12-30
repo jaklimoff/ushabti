@@ -369,11 +369,12 @@ writes a line of the feed or rings a stream.
 
 ### `GET /api/inbox`
 
-One page of fifty rows, newest first. A row is one task: the newest line that concerns you, or the
-question while an agent still waits on you.
+One page of fifty rows, newest first, and beside it the questions that still wait on you. A row is
+one task: the newest line that concerns you, or the question while an agent still waits on you.
 
 ```json title="200"
-{ "rows": [ { "taskId": "…", "key": "USH-4", "title": "…", "archived": false,
+{ "waiting": [],
+  "rows": [ { "taskId": "…", "key": "USH-4", "title": "…", "archived": false,
               "projectId": "…", "projectName": "Ushabti", "projectColor": "#6d5bd0",
               "timeZone": "UTC", "at": "…", "lineAt": "…", "more": 2,
               "actor": { … }, "said": "mentioned you", "excerpt": "…",
@@ -385,9 +386,10 @@ question while an agent still waits on you.
 
 | Field | What it is |
 | --- | --- |
+| `waiting` | The tasks with a question that still waits on you, as rows of the same shape, the longest wait first. All of them, on every page, whatever the choice. None of them is in `rows`. |
 | `at` | The moment of the task's newest line. A row is new when it is after `seenAt`. |
 | `lineAt` | The moment of the line the row shows. |
-| `more` | The other lines folded into the row, counting only those the choice shows. |
+| `more` | The other lines folded into the row, counting only those the choice shows. In `waiting` it counts every one. |
 | `waitingSince` | Since when the question the row shows has waited, or `null`. |
 | `comment` | The row shows a comment on a task you follow. |
 | `following` | Whether you follow the task now. |

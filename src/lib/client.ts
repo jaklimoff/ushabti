@@ -18,7 +18,8 @@ export class ApiError extends Error {
 /**
  * `keepalive` lets a request outlive the page that made it. Only the save a
  * closing tab owes asks for it; see `useSaveOnLeave`. The body must stay under
- * 64 KiB, which is the browser's rule for such a request.
+ * 64 KiB, which is the browser's rule for such a request. A value or a move
+ * that still waits in the store's line goes with it too.
  */
 type Options = { keepalive?: boolean; timeoutMs?: number };
 
@@ -80,7 +81,8 @@ async function request<T>(
 
 export const api = {
   get: <T>(url: string) => request<T>("GET", url),
-  post: <T>(url: string, payload?: unknown) => request<T>("POST", url, payload ?? {}),
+  post: <T>(url: string, payload?: unknown, options?: Options) =>
+    request<T>("POST", url, payload ?? {}, options),
   put: <T>(url: string, payload?: unknown, options?: Options) =>
     request<T>("PUT", url, payload ?? {}, options),
   patch: <T>(url: string, payload?: unknown, options?: Options) =>

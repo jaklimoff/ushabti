@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createProject, register, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createProject, register, test, unique } from "./helpers";
 import { png, upload } from "./images";
 
 test("a click on an image opens it over the page, steps, zooms and closes", async ({

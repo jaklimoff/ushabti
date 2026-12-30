@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 import {
   createProject,
   gotoSettings,
   inDatabase,
   register,
   reloadSettings,
+  test,
   unique,
   type Account,
 } from "./helpers";
@@ -61,9 +62,7 @@ async function stranger(browser: Browser) {
 
 async function signUpOn(page: Page, url: string, email: string | null, name: string) {
   await page.goto(url);
-  // An invite opens on sign in, for every email; making an account is a switch.
-  if (url.includes("/invite/"))
-    await page.getByRole("button", { name: "Create an account" }).click();
+  // An invite opens on making an account, for every email, with no switch.
   await page.getByLabel("Your name").fill(name);
   if (email !== null) await page.getByLabel("Your email").fill(email);
   await page.getByLabel("Your password").fill("password-123");
@@ -115,12 +114,11 @@ test.describe("Invites", () => {
     await guest.page.goto(link);
     await expect(guest.page.getByRole("heading", { name: `Join ${projectName}` })).toBeVisible();
     await expect(guest.page.getByTestId("invite-tagline")).toHaveText(
-      `Invited as ${email}. Sign in to join ${projectName}.`,
-    );
-    await guest.page.getByRole("button", { name: "Create an account" }).click();
-    await expect(guest.page.getByTestId("invite-tagline")).toHaveText(
       `Invited as ${email}. Your account opens ${projectName} at once.`,
     );
+    await expect(guest.page.getByLabel("Your name")).toBeFocused();
+    await expect(guest.page.getByRole("button", { name: "Create account and join" })).toBeVisible();
+    await expect(guest.page.getByText("Have an account? Sign in instead")).toBeVisible();
     await expect(guest.page.getByLabel("Your email")).toHaveValue(email);
     await expect(guest.page.getByLabel("Your email")).not.toBeEditable();
     await guest.page.screenshot({ path: testInfo.outputPath("seen-invite-page.png") });
@@ -372,7 +370,7 @@ test.describe("Invites", () => {
     await expect(page.getByTestId("invite-row").filter({ hasText: account.email })).toBeVisible();
   });
 
-  test("signed out, an account signs in from the link and is in the project", async ({
+  test("signed out, an account is offered sign in from the refused create, and joins from the link", async ({
     page,
     browser,
   }, testInfo) => {
@@ -389,32 +387,66 @@ test.describe("Invites", () => {
     const seen = async (url: string, email: string) => {
       const them = await stranger(browser);
       await them.page.goto(url);
-      await expect(them.page.getByLabel("Your password")).toBeVisible();
+      await expect(them.page.getByLabel("Your name")).toBeFocused();
       const form = {
         heading: await them.page.getByRole("heading").allInnerTexts(),
         tagline: (await them.page.getByTestId("invite-tagline").innerText()).replace(email, "@"),
         buttons: await them.page.getByRole("button").allInnerTexts(),
         boxes: await them.page.getByRole("textbox").count(),
+        below: await them.page.getByText("Have an account?").innerText(),
+        focus: await them.page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
       };
       await them.context.close();
       return form;
     };
     const registered = await seen(link!, account.email);
     expect(registered).toEqual(await seen(freshLink, nobody));
-    expect(registered.buttons).toContain("Sign in and join");
+    expect(registered.buttons).toContain("Create account and join");
+    expect(registered.focus).toBe("Your name");
 
+    // On a phone, so the refused form is seen where it is narrowest.
     const guest = await stranger(browser);
+    await guest.page.setViewportSize({ width: 390, height: 844 });
     await guest.page.goto(link!);
     await expect(guest.page.getByRole("heading", { name: `Join ${projectName}` })).toBeVisible();
+    await guest.page.getByLabel("Your name").fill("Returning Person");
+    await guest.page.getByLabel("Your password").fill(account.password);
+    await guest.page.getByRole("button", { name: "Create account and join" }).click();
+
+    const taken = guest.page.getByRole("alert").filter({ hasText: "already exists" });
+    await expect(taken).toHaveText("An account with that email already exists. Sign in instead");
+    const signIn = taken.getByRole("button", { name: "Sign in instead" });
+    await expect(signIn).toBeFocused();
+    // It wraps inside the card, and the page does not scroll sideways.
+    const card = guest.page.locator("section", { has: guest.page.getByRole("heading") });
+    const inside = (await card.boundingBox())!;
+    for (const box of [(await taken.boundingBox())!, (await signIn.boundingBox())!]) {
+      expect(box.x).toBeGreaterThanOrEqual(inside.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(inside.x + inside.width);
+    }
+    expect(
+      await guest.page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+    await guest.page.screenshot({ path: testInfo.outputPath("seen-invite-taken-390.png") });
+
+    // Enter goes on: the sign-in form, the error gone, the password kept and selected.
+    await guest.page.keyboard.press("Enter");
+    await expect(guest.page.getByRole("button", { name: "Sign in and join" })).toBeVisible();
     await expect(guest.page.getByTestId("invite-tagline")).toHaveText(
       `Invited as ${account.email}. Sign in to join ${projectName}.`,
     );
-    await expect(guest.page.getByLabel("Your email")).toHaveValue(account.email);
-    await expect(guest.page.getByLabel("Your email")).not.toBeEditable();
+    await expect(guest.page.getByText("already exists")).toHaveCount(0);
     await expect(guest.page.getByLabel("Your name")).toHaveCount(0);
+    const password = guest.page.getByLabel("Your password");
+    await expect(password).toBeFocused();
+    await expect(password).toHaveValue(account.password);
+    expect(
+      await password.evaluate((box: HTMLInputElement) => [box.selectionStart, box.selectionEnd]),
+    ).toEqual([0, account.password.length]);
     await guest.page.screenshot({ path: testInfo.outputPath("seen-invite-sign-in.png") });
-    await guest.page.getByLabel("Your password").fill(account.password);
-    await guest.page.getByRole("button", { name: "Sign in and join" }).click();
+
+    // The refused create spent nothing: Enter signs in and joins from the same link.
+    await guest.page.keyboard.press("Enter");
     await guest.page.waitForURL(new RegExp(`/p/${projectId}$`));
     await expect(guest.page.getByTestId("live-dot")).toBeVisible();
     await guest.context.close();
@@ -471,7 +503,7 @@ test.describe("Invites", () => {
     // The owner's own invite still opens the project.
     await them.page.goto(mine.link!);
     await expect(them.page.getByTestId("invite-dead")).toHaveCount(0);
-    await expect(them.page.getByRole("button", { name: "Create an account" })).toBeVisible();
+    await expect(them.page.getByRole("button", { name: "Create account and join" })).toBeVisible();
     await them.context.close();
   });
 
@@ -508,5 +540,95 @@ test.describe("Invites", () => {
     });
     expect(open).toBe(0);
     await admin.context.close();
+  });
+});
+
+/* USH-748. A lost link is made again on the invite's own row. The words of
+   each case and the link that only opens here are `PeoplePanel.test.tsx`. */
+test.describe("New link", () => {
+  /** Presses New link on a row, says yes when it asks, and answers what the route said. */
+  async function newLink(page: Page, email: string, asks: boolean) {
+    const answer = page.waitForResponse(
+      (res) =>
+        res.request().method() === "POST" && /\/invites\/[^/]+$/.test(new URL(res.url()).pathname),
+    );
+    const row = page.getByTestId("invite-row").filter({ hasText: email });
+    await row.getByRole("button", { name: `New link for ${email}` }).click();
+    if (asks) {
+      await expect(page.getByText(/The old link stops working\.$/)).toBeVisible();
+      await page.getByRole("button", { name: "Yes, make a link" }).click();
+    } else {
+      await expect(page.getByRole("button", { name: "Yes, make a link" })).toHaveCount(0);
+    }
+    const res = await answer;
+    expect(res.status()).toBe(201);
+    return ((await res.json()) as { link: string }).link;
+  }
+
+  test("after a reload, an invited row asks, then shows a link that opens the project, and the old one is dead", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { projectName } = await ownerOnPeople(page, "New link");
+    const email = freshEmail("lost-link");
+    const old = (await add(page, email)).link!;
+
+    // The link of the add is gone with the reload; the row makes a new one.
+    await reloadSettings(page);
+    await expect(page.locator("code", { hasText: old })).toHaveCount(0);
+    const fresh = await newLink(page, email, true);
+    expect(fresh).not.toBe(old);
+    expect(fresh).toMatch(/\/invite\/ushi_[\w-]{43}$/);
+
+    const box = page.getByTestId("invite-link");
+    await expect(box.locator("code", { hasText: fresh })).toBeVisible();
+    await expect(
+      box.getByText(/The old link does not work any more\. This one works once, for 7 days\.$/),
+    ).toBeVisible();
+    // The test server is on localhost, so the link says where it opens.
+    await expect(
+      box.getByText(
+        "This link opens only on this computer: first give the board an address your team can reach.",
+      ),
+    ).toBeVisible();
+    const row = page.getByTestId("invite-row").filter({ hasText: email });
+    await expect(row.getByText("Invited", { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("seen-new-link-1440.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(row.getByRole("button", { name: `New link for ${email}` })).toBeInViewport();
+    await expect(row.getByText("Invited", { exact: true })).toBeInViewport();
+    await box.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("seen-new-link-390.png") });
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const them = await stranger(browser);
+    await them.page.goto(old);
+    await expect(them.page.getByTestId("invite-dead")).toContainText(DEAD);
+    await signUpOn(them.page, fresh, null, "Found Person");
+    await expect(them.page.getByTestId("board-crumb")).toHaveText(projectName);
+    await them.context.close();
+  });
+
+  test("an expired invite gets a new link in one press, and its tag turns to Invited", async ({
+    page,
+  }) => {
+    const { projectId } = await ownerOnPeople(page, "Expired link");
+    const email = freshEmail("expired");
+    await add(page, email);
+    await inDatabase((client) =>
+      client.query(
+        `update project_invites set expires_at = now() - interval '1 minute'
+           where project_id = $1 and email = $2`,
+        [projectId, email],
+      ),
+    );
+
+    await reloadSettings(page);
+    const row = page.getByTestId("invite-row").filter({ hasText: email });
+    await expect(row.getByText("Link expired", { exact: true })).toBeVisible();
+    await newLink(page, email, false);
+    await expect(row.getByText("Invited", { exact: true })).toBeVisible();
+    await expect(row.getByText("Link expired", { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("invite-link").locator("code")).toBeVisible();
   });
 });

@@ -7,7 +7,6 @@ import { editedText, type LeaveSend } from "@/lib/leave";
 import { LAST_SOURCE, SOURCES_FULL, SOURCES_MAX } from "@/lib/list-words";
 import type { SourceShape } from "@/lib/lists-load";
 import type { FilterRule } from "@/lib/types";
-import { RuleChips } from "@/components/board/RuleChips";
 import { Button, ButtonPageLink, IconButton } from "@/components/ui/Button";
 import { ConfirmRow, useConfirm } from "@/components/ui/ConfirmRow";
 import { Field, Input, Label } from "@/components/ui/Form";
@@ -18,6 +17,7 @@ import { AppCrumb } from "@/components/ui/AppBar";
 import { PageHead, PageShell } from "@/components/ui/Layout";
 import { ProjectMark } from "@/components/ui/Marks";
 import { ProjectTiles, type TileProject } from "./ProjectTiles";
+import { SourceRules } from "./SourceRules";
 import styles from "./lists.module.css";
 import { errorText } from "@/lib/error-text";
 
@@ -248,11 +248,8 @@ export function ListEditor({
                 {source.rules.length === 0 && (
                   <span className={styles.none}>Every task of {source.key}.</span>
                 )}
-                <RuleChips
-                  bare
-                  properties={source.properties}
-                  members={source.members}
-                  former={source.former}
+                <SourceRules
+                  shape={source}
                   rules={source.rules}
                   onRules={(rules) => void setRules(source.id, rules)}
                   owed={(rules) => rulesSend(source.id, rules)}

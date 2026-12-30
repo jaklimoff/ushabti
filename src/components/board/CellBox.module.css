@@ -1,0 +1,17 @@
+/* The box of a list's cell lies over the window, so it is above the drawer
+   and the bar, and under a toast and the palette. */
+.box {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-pop);
+}
+
+/* The panel's question, in the menu's ground, as wide as a short sentence. */
+.ask {
+  width: min(300px, calc(100vw - 16px));
+  overflow: hidden;
+  background: var(--bg-menu);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-menu);
+}

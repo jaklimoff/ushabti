@@ -66,8 +66,11 @@ left, is not drawn, and nothing deletes it. **✕** asks before it deletes the c
 Everybody who is not a member yet is **invited**, whether they already have an account or not:
 nobody is put in a project without saying yes. The email waits in the list with an *invited* tag, and
 the page hands you a copyable link, `/invite/<token>`, to send them. It works once, for seven days.
-Opening it, somebody with an account signs in as that email and presses the **Join** button; somebody without
-one signs up with that email. Either way they join with the role you picked.
+The link opens on making an account with that email, because most people you invite have none yet:
+they type a name and a password, press **Create account and join**, and are in. Somebody who has an
+account presses **Sign in instead** under the card, or under the email when the board says the account
+already exists, and signs in as that email. Somebody already signed in as that email presses the
+**Join** button. Either way they join with the role you picked.
 
 When the server has mail set up ([`SMTP_URL`,
 `MAIL_FROM`](/start/configuration/#smtp_url-and-mail_from) and
@@ -81,21 +84,38 @@ An invited email gets through a closed board (`USHABTI_SIGNUP=closed`). That is 
 before, a closed board told the owner *"ask them to register"* and the person *"ask the owner"*, and
 nobody could break the circle. The owner or an admin withdraws an invite from its row, which asks first.
 
+**A lost link is made again on the row.** The page shows a link only until you leave or reload it,
+and the server keeps only its hash, so it never shows that link again. Each invited row has **New
+link**, for the owner and admins, in the place a member's row has **Reset password**. For an invite
+that still works it asks first — *"Make a new link for ada@example.com? The old link stops
+working."*, or *"Email ada@example.com a new link?"* with mail on — because the old link may be in
+somebody's inbox. An invite whose link expired takes a new one at once. The old link stops working in
+the same moment; the new one works once, for seven days from the press, with the same email and
+role. It shows under the row, and with mail on it is also emailed, as an added member's link is.
+Adding an email whose invite still works is refused, so a second **Add member** never kills a link
+by accident.
+
+**A link made on `localhost` opens only on that computer.** The quick start serves on `127.0.0.1`,
+so the page says so under such a link. Give the board [an address your team can
+reach](/start/self-host/#the-proxy-in-front) first, then make the link there.
+
 **An invite lasts only as long as its sender may invite.** Removing somebody, somebody leaving, and
 an admin made a member each end the open invites that person sent in this project. Their links then
 say *"This invite does not work any more"*, as any dead link does. Invites sent by other people, and
 invites to other projects, stay. Handing the project over keeps the old owner's invites, because
-they are an admin after it. People who already joined through such a link stay members. The question
+they are an admin after it. Whoever presses **New link** becomes the invite's sender, so from then
+on it ends with them, not with the person who sent it first. People who already joined through such
+a link stay members. The question
 before a removal, and before you leave, says how many open invites will stop working.
 
 ## A forgotten password
 
 ### Forgot password?
 
-When the server has [mail set up](/start/configuration/#smtp_url-and-mail_from) **and**
-[`USHABTI_URL`](/start/configuration/#ushabti_url) names its public address, the sign-in
-page shows **Forgot password?** under the password box. It opens `/forgot`, which asks for one
-email. Whatever you type, it answers the same sentence:
+The sign-in page always shows **Forgot password?** under the password box, and it opens
+`/forgot`. When the server has [mail set up](/start/configuration/#smtp_url-and-mail_from) **and**
+[`USHABTI_URL`](/start/configuration/#ushabti_url) names its public address, that page asks for
+one email. Whatever you type, it answers the same sentence:
 
 > If an account uses that email, a link is on its way. It works once, for 24 hours.
 
@@ -110,15 +130,24 @@ One address, and one typed email, may ask ten times in ten minutes; after that t
 *"Too many tries. Wait … minutes and try again."*, exactly as sign-in does. The count is the same
 for an email with an account and one without.
 
-Without mail or without `USHABTI_URL`, there is no **Forgot password?** link, and `/forgot` says to
-ask an admin of your project for a link. That is the way below.
+Without mail or without `USHABTI_URL`, `/forgot` asks for no email. It says *"This board cannot
+email you a link. Ask an admin of your project to make you one."*, which is the way below, and
+under it: *"Do you run this server? You can make a link from its command line."*, which is
+[From the server](#from-the-server).
 
 ### A link from the owner
 
-The way back that always works is a person who can vouch for you: **the owner or an admin of any project you are in**. Any of them will
-do — the link is about your account and not about their board — and that holds even if you own a
-project yourself. Owning one does not stop the owner or an admin of another project making you a
-link, where you are a member there.
+The usual way back is a person who can vouch for you: **the owner or an admin of a project you
+are in**. The link is about your account and not about their board, so who may make it depends on
+where the link goes.
+
+**With mail**, any of them will do, even if you own a project yourself: the link goes only to your
+own email, so it opens nothing for the person who pressed the button.
+
+**Without mail**, the link is shown on their screen, so it is made only by somebody who outranks
+you in **every** project you are in. If you own a project of your own, or are an admin of one they
+do not run, nobody on the web may make you a link. The ways back are then
+[the command on the server](#from-the-server), or mail.
 
 In **Settings → People**, the owner or an admin presses **Reset password** on that member's row. An
 admin makes one for a member; a link for an admin is the owner's to make, and nobody makes one for
@@ -152,7 +181,7 @@ A link **works once and lasts 24 hours**. Making a new one for the same person p
 out of use at that moment. A link that is used, old, replaced or invented shows one sentence and
 nothing else:
 
-> This link does not work any more. Ask the owner of your project for a new one.
+> This link does not work any more. Ask an admin of your project for a new one.
 
 While **Forgot password?** is on, the sentence points there instead: *"Ask for a new one with
 Forgot password? on the sign-in page."* It never says whether an account exists — the page is open to anybody with a URL.
@@ -161,10 +190,12 @@ Forgot password? on the sign-in page."* It never says whether an account exists 
 Whoever made the link never learns the new password, and never sees the old one; the link sets a password, it
 does not read one.
 
-And without **Forgot password?**, **one person must have somebody to ask**. Every project you
-are a member of is a way back — ask the owner or an admin of any of them, whether or not you own a project of
-your own. Only a person who is in no project but their own has nobody to ask, and their password is
-the one to keep somewhere safe.
+And without mail, **a link from a person needs somebody who outranks you everywhere**. An owner or
+an admin may make you one only when they outrank you in every project you are in, so the owner of a
+project, and a member who once made a project of their own, have nobody on the web to ask. There
+are two ways back for them, and both are on the server: run
+[the command](#from-the-server), or turn mail on — set `SMTP_URL`, `MAIL_FROM` and `USHABTI_URL`,
+restart the server, and press **Forgot password?** on the sign-in page.
 </Aside>
 
 Making a link is written to the project's **activity feed** — who made it, and who it was for. The
@@ -176,6 +207,43 @@ agent, or anything that reads the API, gets it from `GET /api/projects/{projectI
 session. The owner's row never offers *Reset password* for that reason, and an agent's row never
 does either: an agent has no password, only [tokens](/agents/). Each of the two password
 boxes at `/account` has the same **eye** as the sign-in page.
+
+### From the server
+
+Whoever runs the server can make a link for any account with a password, with one command in the
+container. This is the way back for a sole owner on a server without mail, and for anybody nobody
+on the web may make a link for. With the production compose file:
+
+```sh
+docker compose -f docker-compose.prod.yml exec app node scripts/reset-password.mjs ada@example.com
+```
+
+The email is read as sign-in reads it: spaces around it are dropped, and capitals do not matter. It
+prints the account and the link:
+
+```
+A reset link for Ada Lovelace <ada@example.com>:
+
+  https://your-board.example.com/reset/ushr_…
+
+It works once, for 24 hours.
+The old password works until the link is used.
+```
+
+The link starts with [`USHABTI_URL`](/start/configuration/#ushabti_url). When that is not set, it
+starts with `http://localhost:3000`, and one more line says to put the address of the board in its
+place, because a container cannot know it.
+
+It is the same link the owner makes in Settings: once, for 24 hours, and the newest link for a
+person ends the older ones. Opening it ends every session and every personal token of the account.
+Nobody's name is on it, and it writes no line to any feed, because it belongs to no project, as a
+link from **Forgot password?** does.
+
+For an email that no account uses, for an agent, and for an account with no password, the command
+says so, makes nothing, and exits with 1. It names an unknown email plainly, which the web never
+does: **whoever can run a command in the container can read the database already**, so it tells
+them nothing new. That is also why there is no way to do this over the web. The command never
+takes a password, so none stands in the shell's history.
 
 ## Owner, admin and member
 
@@ -224,7 +292,7 @@ always exactly one owner. The owner's own row has no select.
 **The owner and admins** — and, in every case, a person rather than an agent:
 
 - delete a property, delete an option, delete a view, pick the main view
-- add a member, withdraw an invite, remove a member, make a member a reset link, make a member an
+- add a member, make an invite a new link, withdraw an invite, remove a member, make a member a reset link, make a member an
   admin
 - create an agent, remove an agent, issue a token, revoke a token
 - change an agent's face, and its **May** switches
@@ -279,7 +347,12 @@ takes away: with every switch on, an agent may do what a member may, and nothing
 **Rules for every agent**, in **Settings → People**, is how to work on this board, in your own
 words: at most 20000 characters. Every agent of the project is given them, with each task it takes,
 and `board.mjs rules` prints them. The owner and admins write them; the box saves on blur, and an
-empty box means no rules. See
+empty box means no rules.
+
+While the box is empty, **Use a starting text** under it fills in five short rules: which column to
+take a task from, and what to set when work starts and when a person should look. It is offered while
+the main board has Todo, In Progress and Ready. Nothing is saved until you leave the box. Change the
+text to how your team works, and again when you rename an option. See
 [`GET /api/projects/{projectId}/agent-rules`](/api/projects/#get-apiprojectsprojectidagent-rules).
 
 <Aside type="tip" title="Why there is no separate agent table">
