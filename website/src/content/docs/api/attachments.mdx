@@ -31,9 +31,9 @@ The files of a task that are ready, newest first.
 The board draws each line by its mime: an image in place, a video as a player, anything else as a
 link with its size.
 
-By default a board takes images (png, jpeg, gif, webp) up to 8 MiB. A board with a bucket takes
-files up to 50 MiB, and video too: mp4 (`video/mp4`), webm (`video/webm`) and mov
-(`video/quicktime`), which is what a Mac saves a screen recording as. A server may take other sizes
+By default a board takes images (png, jpeg, gif, webp) and video: mp4 (`video/mp4`), webm
+(`video/webm`) and mov (`video/quicktime`), which is what a Mac saves a screen recording as. A file is
+at most 8 MiB, or 50 MiB on a board with a bucket. A server may take other sizes
 and types through `ATTACHMENT_MAX_BYTES` and
 [`ATTACHMENT_MIMES`](/start/configuration/#files-on-a-task). A `.mov` in H.264
 plays in every browser; one in HEVC plays in Safari only, and any other browser draws the file's
@@ -79,7 +79,8 @@ Nothing reaches the feed yet, and an upload nobody confirms in an hour is remove
 Takes the raw bytes of one file, on a server that keeps its files in a folder. Only the uploader may
 send them, with a session or a token. The `Content-Type` must be the mime the first call promised,
 and the body exactly as long as it said. A body that is refused or breaks off leaves nothing, and you
-may send it again until the file is ready.
+may send it again until the file is ready. An upload may take up to an hour, and the hour to confirm it
+starts again when the last byte is in.
 
 ```json title="200"
 { "ok": true }
@@ -92,6 +93,7 @@ may send it again until the file is ready.
 | `404` | `File not found.` · with a bucket, `This server takes a file at the address its upload was given.` |
 | `409` | `This file is ready already, so it takes no more bytes.` |
 | `413` | `The file is larger than the {m} bytes the upload said.` |
+| `413` | No JSON: the proxy in front of the board refused the size. |
 | `415` | `The file is {mime}, but the upload said {mime}.` |
 | `503` | `The server cannot write to its files folder.` |
 | `507` | `The server has no room left for this file.` |
@@ -118,9 +120,13 @@ To show a file in a description or a comment, paste `![name](/api/attachments/{i
 The one way to read a file. The link on the board is this route, so it never goes stale.
 
 - With a folder it answers `200` with the bytes, their type and whether to show or download them. A
-  browser may keep them for five minutes, for itself only: `Cache-Control: private, max-age=300`. The
-  answer carries a `Content-Security-Policy` with `sandbox`, so a file never acts as a page of the
-  board. There are no range requests.
+  browser may keep them for five minutes, for itself only: `Cache-Control: private, max-age=300, no-transform`.
+  The answer carries a `Content-Security-Policy` with `sandbox`, so a file never acts as a page of the
+  board.
+- From a folder it takes one range, as a video player asks for: `Range: bytes=0-1023`, `bytes=1024-`
+  or `bytes=-512` for the last 512 bytes. The answer is `206` with those bytes and `Content-Range`,
+  and its other headers are those of the `200`. A range outside the file is `416`, with
+  `Content-Range: bytes */{size}`. Several ranges in one request answer the whole file with `200`.
 - With a bucket it answers `302` to a signed URL of the bucket that lasts five minutes, with
   `Cache-Control: private, no-store`.
 

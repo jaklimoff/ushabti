@@ -35,7 +35,10 @@ AGENTS.md keeps the first sentence of each and the files it governs.
   alone, so what a person called the file never becomes a path, and the two
   stores share one layout, which is what makes a copy the whole move.
   With the folder the bytes pass through the server, so they are streamed both
-  ways and never held whole. A body that is arriving has a name of its own in
+  ways and never held whole. A read answers one range, or no browser could
+  seek in a video and Safari would not play one. `prepareStore()` of the folder
+  gives a whole request an hour, through `upload-time.ts`, because Node ends one
+  after five minutes. A body that is arriving has a name of its own in
   `uploads/`, starting with the file's id; `whileUnready()` holds the row
   while it takes its final name, so bytes never land under a file that is
   ready or gone, and `removeFile()` takes what a killed server left. The

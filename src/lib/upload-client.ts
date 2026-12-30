@@ -35,13 +35,21 @@ export async function uploadFile(
 }
 
 const NOT_TAKEN = "The file store did not take the file.";
+const TOO_LARGE = "The server in front of the board does not take a file this large.";
+
+/** Only an address that is a path is the board's, and crosses its proxy. */
+const isBoards = (url: string) => /^\/(?![/\\])/.test(url);
 
 /**
- * The board's own sentence for a refusal, or null. Only an address that is a
- * path is the board's: a bucket's words are not for the person.
+ * Why the file was refused. The board says it in its own words. A 413 with no
+ * such words is the proxy's, and a bucket's words are not for the person.
  */
-function boardSays(url: string, xhr: XMLHttpRequest): string | null {
-  if (!/^\/(?![/\\])/.test(url)) return null;
+function refusal(url: string, xhr: XMLHttpRequest): string {
+  if (!isBoards(url)) return NOT_TAKEN;
+  return boardSays(xhr) ?? (xhr.status === 413 ? TOO_LARGE : NOT_TAKEN);
+}
+
+function boardSays(xhr: XMLHttpRequest): string | null {
   try {
     const said = (JSON.parse(xhr.responseText) as { error?: unknown } | null)?.error;
     return typeof said === "string" && said ? said : null;
@@ -66,7 +74,7 @@ function put(
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new ApiError(xhr.status, boardSays(url, xhr) ?? NOT_TAKEN));
+      else reject(new ApiError(xhr.status, refusal(url, xhr)));
     };
     xhr.onerror = () => reject(new ApiError(0, "The file did not reach the file store."));
     xhr.onabort = () => reject(new DOMException("The upload was stopped.", "AbortError"));

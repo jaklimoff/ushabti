@@ -105,6 +105,20 @@ describe("Uploads", () => {
       said: "The file is larger than the upload said.",
     },
     {
+      what: "that the proxy in front refused the size",
+      url: `/api/attachments/${UPLOAD}/bytes`,
+      status: 413,
+      answer: "<html><h1>413 Request Entity Too Large</h1></html>",
+      said: "The server in front of the board does not take a file this large.",
+    },
+    {
+      what: "the fixed sentence for a store on another host, whatever it refused",
+      url: "https://bucket.example.test/a",
+      status: 413,
+      answer: "",
+      said: "The file store did not take the file.",
+    },
+    {
       what: "the fixed sentence for an answer that is not the board's JSON",
       url: `/api/attachments/${UPLOAD}/bytes`,
       status: 502,

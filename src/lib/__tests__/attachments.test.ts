@@ -31,13 +31,13 @@ describe("attachmentConfig", () => {
     expect(!config.on && config.why).toMatch(/S3_ACCESS_KEY/);
   });
 
-  it("lives in FILES_DIR with no bucket: 8 MiB and images", () => {
+  it("lives in FILES_DIR with no bucket: 8 MiB, and the types a bucket takes", () => {
     expect(attachmentConfig({ FILES_DIR: " /data/files ", S3_ACCESS_KEY: "key" })).toEqual({
       on: true,
       store: "folder",
       dir: "/data/files",
       maxBytes: 8 * 1024 * 1024,
-      mimes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
+      mimes: DEFAULT_MIMES,
     });
     expect(attachmentConfig({ FILES_DIR: "" })).toEqual({ on: false, why: null });
     expect(

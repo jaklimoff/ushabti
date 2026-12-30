@@ -50,7 +50,14 @@ private, and the route redirects to a link that lasts five minutes.
 | `S3_SECRET_KEY`        | Its secret.                                                                         |
 | `S3_FORCE_PATH_STYLE`  | `true` for RustFS.                                                                  |
 | `ATTACHMENT_MAX_BYTES` | The largest file. Default 8 MiB in a folder, 50 MiB in a bucket.                    |
-| `ATTACHMENT_MIMES`     | The types a task takes, comma separated. Default images; in a bucket video too.     |
+| `ATTACHMENT_MIMES`     | The types a task takes, comma separated. Default images and mp4, webm, mov video.    |
+
+With a folder, a file crosses the proxy in front. To take files up to 50 MiB,
+first give the proxy that cap for `/api/attachments/{id}/bytes` alone, and keep
+10 MB for everything else; then set `ATTACHMENT_MAX_BYTES=52428800`. The guide
+on the website has a Caddy and an nginx example that do. A proxy file copied
+earlier stops every body at 10 MB, so change it first. An upload may take up to
+an hour.
 
 A browser uploads straight to the bucket, so give the bucket a CORS rule that
 allows `PUT` from the board's address. The folder holds the same layout under

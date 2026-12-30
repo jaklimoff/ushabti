@@ -94,10 +94,16 @@ held back.
 
 ```text title="Caddyfile"
 tasks.example.com {
-	# The app stops a body once a route reads it: at 1 MiB, 5 MB for an import, or
-	# 8 MiB for a file on a task. Cap it here too, before it reaches the app. 10 MB
-	# fits that file. A lower cap refuses files the board says it takes.
-	request_body {
+	# The app stops a body once a route reads it: at 1 MiB, or 5 MB for an import.
+	# Cap it here too, before it reaches the app: at 10 MB, and at 50 MiB for the
+	# one route that takes the bytes of a file. The two must not overlap, because
+	# Caddy keeps the smaller cap when both match.
+	@file path_regexp ^/api/attachments/[^/]+/bytes$
+	request_body @file {
+		max_size 50MiB
+	}
+	@rest not path_regexp ^/api/attachments/[^/]+/bytes$
+	request_body @rest {
 		max_size 10MB
 	}
 
@@ -133,9 +139,9 @@ server {
     ssl_certificate     /etc/letsencrypt/live/tasks.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/tasks.example.com/privkey.pem;
 
-    # The app stops a body once a route reads it: at 1 MiB, 5 MB for an import, or
-    # 8 MiB for a file on a task. Cap it here too, before it reaches the app. 10 MB
-    # fits that file. A lower cap refuses files the board says it takes.
+    # The app stops a body once a route reads it: at 1 MiB, or 5 MB for an import.
+    # Cap it here too, before it reaches the app. The bytes of a file have a cap
+    # of their own below.
     client_max_body_size 10m;
 
     proxy_http_version 1.1;
@@ -154,6 +160,12 @@ server {
         proxy_read_timeout 1h;
     }
 
+    # The one route that takes the bytes of a file. 50m is 50 MiB.
+    location ~ ^/api/attachments/[^/]+/bytes$ {
+        proxy_pass http://127.0.0.1:3000;
+        client_max_body_size 50m;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:3000;
     }
@@ -162,6 +174,22 @@ server {
 
 </TabItem>
 </Tabs>
+
+Both take a file of up to 50 MiB, and a body of up to 10 MB everywhere else. The board itself stops
+at 8 MiB for a file in a folder until you raise it, which a screen recording often needs:
+
+```bash
+echo "ATTACHMENT_MAX_BYTES=52428800" >> .env
+docker compose -f docker-compose.prod.yml up -d
+```
+
+<Aside type="caution" title="A proxy file you copied earlier needs the change first">
+An earlier copy of these files stops every body at 10 MB. In Caddy, put both `request_body` parts in
+the place of the old one; in nginx, add the `location` for `/api/attachments/…/bytes`. Reload the
+proxy, and only then raise the cap. Otherwise the board
+says yes to a larger file and the proxy refuses it: *"The server in front of the board does not take a
+file this large."* With a bucket the bytes never cross the proxy, so neither change is needed.
+</Aside>
 
 Any other proxy has to speak HTTP/2 to the browser too. Over HTTP/1.1 a browser opens at most six
 connections to one host, and each open tab holds one for its live board, so the seventh tab waits

@@ -147,15 +147,17 @@ bucket such as DigitalOcean Spaces, AWS S3 or RustFS.
 | `S3_SECRET_KEY`        | unset              | Its secret.                                                     |
 | `S3_FORCE_PATH_STYLE`  | off                | `true`, `1` or `yes` for RustFS and other path-style stores.    |
 | `ATTACHMENT_MAX_BYTES` | `8388608` (8 MiB) in a folder, `52428800` (50 MiB) in a bucket | The largest file, in bytes. |
-| `ATTACHMENT_MIMES`     | images (png, jpeg, gif, webp); in a bucket video too (mp4, webm, mov) | The types a task takes, comma separated. |
+| `ATTACHMENT_MIMES`     | images (png, jpeg, gif, webp) and video (mp4, webm, mov) | The types a task takes, comma separated. |
 
 A file is read only through `/api/attachments/{id}`, which checks that the reader is on the project.
 SVG and anything that is not an image or a video always downloads, because SVG carries script.
 
 **With a folder**, the bytes pass through the server both ways, and through the proxy in front. The
-cap is 8 MiB because both proxies in [the self-hosting guide](/start/self-host/#the-proxy-in-front)
-stop a body at 10 MB: raise the two together. The folder takes images only by default, because
-Safari plays a video only from a server that answers range requests, and the folder does not yet.
+cap is 8 MiB, which fits a proxy that stops every body at 10 MB. For a longer screen recording, first
+give the proxy a cap of 50 MiB on the route that takes the bytes, as both examples in
+[the self-hosting guide](/start/self-host/#the-proxy-in-front) do, and then set
+`ATTACHMENT_MAX_BYTES=52428800`. One upload may take up to an hour. With a bucket, or with files off,
+a request keeps Node's own limit of five minutes.
 When the server cannot write to the folder, it logs the path at start and an upload answers 503.
 
 An install that keeps its older compose file needs both `FILES_DIR` and a volume for that path.

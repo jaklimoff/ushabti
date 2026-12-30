@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,7 +13,8 @@ import { png } from "./images";
  * keeps its files in a folder of its own and has no S3 setting. The suite's
  * own server keeps its bucket. The refusals of each route are
  * `storage-folder.test.ts`; here is what only a whole server shows: a person
- * who pastes a picture, the headers Next lets through, a socket that breaks,
+ * who pastes a picture or drops a recording, the headers Next lets through, a
+ * socket that breaks,
  * and the agent's client.
  */
 
@@ -27,6 +28,8 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
 );
+// A 320×180 test card in H.264, as a Mac records it.
+const MOV = readFileSync("e2e/fixtures/screen.mov");
 const TYPE = { "Content-Type": "image/png" };
 
 let server: ChildProcess;
@@ -152,6 +155,60 @@ test("a PNG pasted into a description is drawn, and still is after the server st
   await context.close();
 });
 
+test("a .mov dropped on a description plays, and a press on the middle of its bar goes there", async ({
+  page,
+}, testInfo) => {
+  await register(page, "Screen Recorder");
+  const projectId = await createProject(page, unique("Recording"));
+  const task = await newTask(page, projectId, "Shows the bug");
+  await page.goto(`${base}/p/${projectId}?task=${task.key}`);
+  const box = page.getByTestId("live-editor");
+  await expect(box).toBeVisible();
+  await box.focus();
+  const dataTransfer = await page.evaluateHandle((base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bytes], "screen.mov", { type: "video/quicktime" }));
+    return dt;
+  }, MOV.toString("base64"));
+  await box.dispatchEvent("drop", { dataTransfer });
+  await expectBoxValue(box, /^!\[screen\.mov\]\(\/api\/attachments\/[0-9a-f-]{36}\)\s*$/);
+  await box.blur();
+
+  const player = page.getByTestId("task-panel").locator("video.cm-lp-video");
+  await expect(player).toBeVisible();
+  const read = <T>(what: (v: HTMLVideoElement) => T) => player.evaluate(what);
+  await expect.poll(() => read((v) => v.videoWidth), { timeout: 15_000 }).toBe(320);
+  await read((v) => v.play());
+  await expect.poll(() => read((v) => v.ended)).toBe(true);
+  const length = await read((v) => v.duration);
+  expect(await read((v) => v.currentTime)).toBeCloseTo(length, 1);
+
+  // The browser's own bar, along the bottom of the player.
+  const { width, height } = (await player.boundingBox())!;
+  await player.click({ position: { x: width / 2, y: height - 12 } });
+  await expect.poll(() => read((v) => v.currentTime / v.duration)).toBeCloseTo(0.5, 1);
+  await expect(page.getByTestId("video-unplayable")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("seen-mov-middle.png") });
+
+  // A whole server lets the range through, with the headers of the 200.
+  const src = (await player.getAttribute("src"))!;
+  const whole = await page.request.get(`${base}${src}`);
+  const part = await page.request.get(`${base}${src}`, { headers: { Range: "bytes=100-299" } });
+  expect(part.status()).toBe(206);
+  expect(part.headers()["content-range"]).toBe(`bytes 100-299/${MOV.length}`);
+  expect(Buffer.compare(await part.body(), MOV.subarray(100, 300))).toBe(0);
+  for (const name of [
+    "accept-ranges",
+    "cache-control",
+    "content-disposition",
+    "content-security-policy",
+    "content-type",
+    "x-content-type-options",
+  ])
+    expect(part.headers()[name], name).toBe(whole.headers()[name]);
+});
+
 test("a served file is sandboxed, and every other answer keeps the site's policy", async ({
   page,
 }) => {
@@ -183,7 +240,7 @@ test("a served file is sandboxed, and every other answer keeps the site's policy
     "x-content-type-options": "nosniff",
     "content-type": "image/png",
     "content-disposition": expect.stringMatching(/^inline;/),
-    "cache-control": "private, max-age=300",
+    "cache-control": "private, max-age=300, no-transform",
   });
   expect(existsSync(path.join(dir, "projects", projectId, id))).toBe(true);
 

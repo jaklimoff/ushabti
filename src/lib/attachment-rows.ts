@@ -81,6 +81,9 @@ export async function markReady(
  * held until `put` is done, so a "ready" or a removal comes wholly before it
  * or wholly after: bytes never land under a file that is ready, nor under one
  * whose removal has already passed.
+ *
+ * The hour an upload has to be confirmed starts again here. The bytes may have
+ * taken most of it, and "ready" can come only after them.
  */
 export async function whileUnready(id: string, put: () => Promise<void>): Promise<void> {
   await db.transaction(async (tx) => {
@@ -93,6 +96,7 @@ export async function whileUnready(id: string, put: () => Promise<void>): Promis
     if (!row) throw new HttpError(404, "File not found.");
     if (row.readyAt) throw new HttpError(409, FILE_IS_READY);
     await put();
+    await tx.update(attachments).set({ createdAt: new Date() }).where(eq(attachments.id, id));
   });
 }
 

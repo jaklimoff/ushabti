@@ -2,10 +2,17 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { mkdir, open, readdir, rename, rm, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { attachmentConfig, disposition, putHeaders, READ_TTL_SECONDS } from "./attachments";
+import {
+  attachmentConfig,
+  disposition,
+  putHeaders,
+  READ_TTL_SECONDS,
+  readRange,
+} from "./attachments";
 import { HttpError } from "./auth";
 import { log } from "./log";
 import type { FileStore } from "./storage";
+import { giveUploadsTime } from "./upload-time";
 import { requestId } from "./via";
 
 /**
@@ -141,11 +148,12 @@ const takeUpload: FileStore["takeUpload"] = async (row, req, land) => {
 const CHUNK_BYTES = 64 * 1024;
 
 /**
- * A file as a body. It is opened at the first read and not before, so an
+ * The bytes of a file from `start` to `end`, both included, as a body. It is opened at the first read and not before, so an
  * answer nobody reads, a HEAD or a reader already gone, opens nothing. The
  * end, a fault and a reader who leaves each close it.
  */
-function bodyOf(file: string): ReadableStream<Uint8Array> {
+function bodyOf(file: string, start: number, end: number): ReadableStream<Uint8Array> {
+  let at = start;
   let handle: FileHandle | undefined;
   const close = async () => {
     const open = handle;
@@ -157,7 +165,9 @@ function bodyOf(file: string): ReadableStream<Uint8Array> {
       async pull(controller) {
         try {
           const from = (handle ??= await open(/* turbopackIgnore: true */ file, "r"));
-          const { bytesRead, buffer } = await from.read(new Uint8Array(CHUNK_BYTES));
+          const part = new Uint8Array(Math.min(CHUNK_BYTES, end + 1 - at));
+          const { bytesRead, buffer } = await from.read(part, 0, part.length, at);
+          at += bytesRead;
           if (bytesRead === 0) {
             await close();
             controller.close();
@@ -195,15 +205,31 @@ export const folderStore: FileStore = {
      `next.config.mjs`: Next drops the ones a route sets. This Next also takes
      every route's Content-Length away and sends the body in chunks, so the
      length is said here for the day it lets one through. */
-  async answerRead(row) {
+  async answerRead(row, req) {
     const size = await sizeOf(row.key);
     if (size === null) throw new HttpError(404, "File not found.");
-    return new Response(bodyOf(finalPath(row.key)), {
+    /* A range is for a GET alone. `If-Range` names a version of the file, and
+       this answer gives none to name, so nothing can match it. */
+    const ranged = req.method === "GET" && !req.headers.has("if-range");
+    const range = ranged ? readRange(req.headers.get("range"), size) : null;
+    if (range === "outside") {
+      throw new HttpError(416, `The file is ${size} bytes, and the range is outside it.`, {
+        "Accept-Ranges": "bytes",
+        "Content-Range": `bytes */${size}`,
+      });
+    }
+    const { start, end } = range ?? { start: 0, end: size - 1 };
+    return new Response(bodyOf(finalPath(row.key), start, end), {
+      status: range ? 206 : 200,
       headers: {
+        ...(range ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
+        "Accept-Ranges": "bytes",
         "Content-Type": row.mime,
-        "Content-Length": String(size),
+        "Content-Length": String(end + 1 - start),
         "Content-Disposition": disposition(row.mime, row.name),
-        "Cache-Control": `private, max-age=${READ_TTL_SECONDS}`,
+        /* `no-transform` keeps Next, and a proxy, from packing the body: the
+           bytes of a range are counted in the file as it is stored. */
+        "Cache-Control": `private, max-age=${READ_TTL_SECONDS}, no-transform`,
       },
     });
   },
@@ -239,8 +265,12 @@ export const folderStore: FileStore = {
       await rm(/* turbopackIgnore: true */ path.join(uploadsDir(), name), { force: true });
     }
   },
-  /** Makes the folder and tries a write, so a folder nobody can write to is said at start. */
+  /**
+   * Gives a slow upload its time, makes the folder and tries a write, so a
+   * folder nobody can write to is said at start.
+   */
   async prepareStore() {
+    giveUploadsTime();
     const probe = path.join(/* turbopackIgnore: true */ uploadsDir(), `probe.${randomUUID()}`);
     try {
       await mkdir(/* turbopackIgnore: true */ uploadsDir(), { recursive: true });

@@ -23,20 +23,19 @@
 
 export const DEFAULT_MAX_BYTES = 50 * 1024 * 1024;
 
-/* A file for the folder crosses the proxy in front, and both proxies in the
-   self-hosting guide stop a body at 10 MB. */
+/* A file for the folder crosses the proxy in front, and people run copies of
+   the self-hosting guide's older proxies, which stop every body at 10 MB. */
 export const FOLDER_MAX_BYTES = 8 * 1024 * 1024;
 
 /* The size column is a Postgres integer. A cap above it would let a row
    promise a size the table cannot hold. */
 const LARGEST_MAX_BYTES = 2_147_483_647;
 
-/* Images only: Safari plays a video only from a server that answers range
-   requests, and the folder does not. */
-export const FOLDER_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-
 export const DEFAULT_MIMES = [
-  ...FOLDER_MIMES,
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
   "video/mp4",
   "video/webm",
   // What a Mac saves a screen recording as.
@@ -96,7 +95,7 @@ export function attachmentConfig(env: Env = process.env): AttachmentConfig {
   if (!bucket) {
     const dir = env.FILES_DIR?.trim() ?? "";
     if (!dir) return { on: false, why: null };
-    return { on: true, store: "folder", dir, ...readLimits(env, FOLDER_MAX_BYTES, FOLDER_MIMES) };
+    return { on: true, store: "folder", dir, ...readLimits(env, FOLDER_MAX_BYTES) };
   }
   if (!accessKey || !secretKey) {
     return {
@@ -113,7 +112,7 @@ export function attachmentConfig(env: Env = process.env): AttachmentConfig {
     accessKey,
     secretKey,
     forcePathStyle: /^(1|true|yes)$/i.test(env.S3_FORCE_PATH_STYLE?.trim() ?? ""),
-    ...readLimits(env, DEFAULT_MAX_BYTES, DEFAULT_MIMES),
+    ...readLimits(env, DEFAULT_MAX_BYTES),
   };
 }
 
@@ -121,10 +120,10 @@ export function attachmentsOn(env: Env = process.env): boolean {
   return attachmentConfig(env).on;
 }
 
-function readLimits(env: Env, maxBytes: number, mimes: string[]): Limits {
+function readLimits(env: Env, maxBytes: number): Limits {
   return {
     maxBytes: readMaxBytes(env.ATTACHMENT_MAX_BYTES, maxBytes),
-    mimes: readMimes(env.ATTACHMENT_MIMES, mimes),
+    mimes: readMimes(env.ATTACHMENT_MIMES),
   };
 }
 
@@ -136,12 +135,12 @@ function readMaxBytes(raw: string | undefined, unset: number): number {
   return Math.min(n, LARGEST_MAX_BYTES);
 }
 
-function readMimes(raw: string | undefined, unset: string[]): string[] {
+function readMimes(raw: string | undefined): string[] {
   const list = (raw ?? "")
     .split(",")
     .map((m) => m.trim().toLowerCase())
     .filter(Boolean);
-  return list.length > 0 ? [...new Set(list)] : unset;
+  return list.length > 0 ? [...new Set(list)] : DEFAULT_MIMES;
 }
 
 /**
@@ -243,6 +242,28 @@ export function disposition(mime: string, name: string): string {
   const kind = isInline(mime) ? "inline" : "attachment";
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
   return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
+/**
+ * The bytes a `Range` header asks for, both ends included. Null is the whole
+ * file: no range, several, or words that are not a range, which HTTP says to
+ * ignore. "outside" is a range that holds no byte of the file.
+ */
+export function readRange(
+  header: string | null,
+  size: number,
+): { start: number; end: number } | "outside" | null {
+  const asked = /^\s*bytes\s*=\s*(\d*)\s*-\s*(\d*)\s*$/i.exec(header ?? "");
+  if (!asked || (!asked[1] && !asked[2])) return null;
+  if (!asked[1]) {
+    const last = Number(asked[2]);
+    return last > 0 ? { start: Math.max(0, size - last), end: size - 1 } : "outside";
+  }
+  const start = Number(asked[1]);
+  const end = asked[2] ? Number(asked[2]) : size - 1;
+  if (asked[2] && end < start) return null;
+  if (start >= size) return "outside";
+  return { start, end: Math.min(end, size - 1) };
 }
 
 /** The Markdown line that shows a file, as an agent pastes it. */

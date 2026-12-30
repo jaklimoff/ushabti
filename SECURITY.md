@@ -45,12 +45,17 @@ report:
   body stops at 1 MiB and an import at 5 MB plus its envelope: the server
   reads the stream and answers 413 at the cap, whether or not the request
   says its length. What reaches the server before a route reads it, and the
-  number of such requests at once, is the proxy's to cap: 10 MB fits the
-  largest thing anybody sends by default, a file of 8 MiB, with room to spare.
-  The Caddyfile and the nginx block in the self-host guide both do. On a
+  number of such requests at once, is the proxy's to cap: 50 MiB for
+  `/api/attachments/{id}/bytes`, the one route that takes a file, and 10 MB
+  for everything else. The Caddyfile and the nginx block in the self-host
+  guide both do. The larger cap is needed only when `ATTACHMENT_MAX_BYTES` is
+  raised past its 8 MiB for a folder; without it, 10 MB for every route is
+  enough. On a
   server that keeps its files in a folder, a file crosses both: the server
   writes it to disk as it arrives and stops at the first byte more than the
-  upload said, which is never more than `ATTACHMENT_MAX_BYTES`. With a bucket,
+  upload said, which is never more than `ATTACHMENT_MAX_BYTES`. There a
+  request may take an hour to arrive, on every route, where Node allows five
+  minutes; the headers still have one minute. With a bucket,
   attachments go straight there and never cross it.
 - **No limit on the disk as a whole.** Each file has a cap, but a member can
   add as many as they like, and a folder on the server fills the server's

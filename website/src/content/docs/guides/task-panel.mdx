@@ -168,13 +168,14 @@ one the same way. The upload starts at once. A line at the cursor says how far i
 *"Uploading shot.png… 40%"* — and becomes the file's Markdown when it is in, such as
 `![shot.png](/api/attachments/…)`. You can keep typing while it runs.
 
-By default a task takes PNG, JPEG, GIF and WebP images, up to 8 MiB each. On a server that keeps its
-files in a bucket it takes files up to 50 MiB, and MP4, WebM and MOV video too. A server can change
-both, as [Configuration](/start/configuration/#files-on-a-task)
+By default a task takes PNG, JPEG, GIF and WebP images, and MP4, WebM and MOV video. A file is at most
+8 MiB, or 50 MiB on a server that keeps its files in a bucket. A server can change both, as [Configuration](/start/configuration/#files-on-a-task)
 says. A file it does not take is refused with one line under the box, such as *"This board does not
-take application/pdf files."*, and its upload line goes away.
+take application/pdf files."*, and its upload line goes away. *"The server in front of the board does
+not take a file this large."* means that the proxy has a lower cap than the board: whoever runs the
+server can [raise it](/start/self-host/#the-proxy-in-front).
 
-In the text an image of this board shows itself and a video is a player. Any other kind a server
+In the text an image of this board shows itself and a video is a player: press anywhere on its bar to play from there. Any other kind a server
 allows is a link with its name and size. An SVG is never shown in place, because it can carry script.
 An image from another site, such as `![](https://example.com/shot.png)`, shows as a link to it, with
 its alt text as the words. Loading it would tell that site who opened the task and from where. To

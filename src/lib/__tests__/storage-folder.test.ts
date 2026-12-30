@@ -143,17 +143,19 @@ describe("an upload into the folder", () => {
     expect(read.headers.get("content-type")).toBe("image/png");
     expect(read.headers.get("content-length")).toBe(String(PNG.length));
     expect(read.headers.get("content-disposition")).toMatch(/^inline; filename="shot\.png"/);
-    expect(read.headers.get("cache-control")).toBe("private, max-age=300");
+    expect(read.headers.get("cache-control")).toBe("private, max-age=300, no-transform");
     expect(new Uint8Array(await read.arrayBuffer())).toEqual(PNG);
   });
 
-  it("caps a file at 8 MiB and takes images only, unless the environment says otherwise", async () => {
+  it("caps a file at 8 MiB and takes images and video, unless the environment says otherwise", async () => {
     const post = (mime: string, size: number) =>
       api(ada).post(`/api/tasks/${taskId}/attachments`, { name: "a", mime, size });
     const big = await post("image/png", 8 * 1024 * 1024 + 1);
     expect(big.status).toBe(400);
     expect(await saidBy(big)).toBe("A file is at most 8 MiB.");
-    expect((await post("video/mp4", 10)).status).toBe(400);
+    for (const mime of ["video/mp4", "video/webm", "video/quicktime"])
+      expect((await post(mime, 10)).status).toBe(201);
+    expect((await post("application/pdf", 10)).status).toBe(400);
     vi.stubEnv("ATTACHMENT_MAX_BYTES", String(9 * 1024 * 1024));
     vi.stubEnv("ATTACHMENT_MIMES", "video/mp4");
     expect((await post("video/mp4", 8 * 1024 * 1024 + 1)).status).toBe(201);
@@ -260,6 +262,16 @@ describe("an upload into the folder", () => {
     expect(halves()).toEqual([]);
   });
 
+  it("counts the hour to confirm from the last byte, so an upload may take most of an hour", async () => {
+    const { id } = await ask(ada);
+    const asked = sql`now() - interval '59 minutes 59 seconds'`;
+    await db.update(attachments).set({ createdAt: asked }).where(eq(attachments.id, id));
+    await ok(send(ada, id));
+    const [row] = await db.select().from(attachments).where(eq(attachments.id, id));
+    expect(Date.now() - row.createdAt.getTime()).toBeLessThan(60_000);
+    await ok(api(ada).post(`/api/attachments/${id}/ready`));
+  });
+
   it("puts nothing back for a file that was deleted while its bytes arrived", async () => {
     const { id } = await ask(ada);
     let finish = () => {};
@@ -317,13 +329,69 @@ describe("an upload into the folder", () => {
 });
 
 describe("a read from the folder", () => {
-  const get = (id: string, method = "GET") => {
+  const get = (id: string, method = "GET", headers: Record<string, string> = {}) => {
     const req = new Request(`http://localhost/api/attachments/${id}`, {
       method,
-      headers: ada.headers,
+      headers: { ...ada.headers, ...headers },
     });
     return requests.run(req, () => GET(req, { params: Promise.resolve({ id }) }));
   };
+
+  /* More than one chunk, and no two bytes in a row the same. */
+  const LONG = new Uint8Array(200_000).map((_, i) => i % 251);
+  const N = LONG.length;
+
+  it("answers a range from a start, one with an end and the last bytes, each with the 200's headers", async () => {
+    const id = await upload(ada);
+    await writeFile(fileOf(id), LONG);
+    const whole = await get(id);
+    expect(whole.status).toBe(200);
+    expect(whole.headers.get("accept-ranges")).toBe("bytes");
+    expect(whole.headers.get("content-range")).toBeNull();
+    expect(new Uint8Array(await whole.arrayBuffer())).toEqual(LONG);
+    const kept = (res: Response) =>
+      [...res.headers].filter(([k]) => !/^(content-(range|length)|x-request-id)$/.test(k));
+
+    for (const [range, start, end] of [
+      ["bytes=0-", 0, N - 1],
+      ["bytes=1000-", 1000, N - 1],
+      [`bytes=${N - 1}-`, N - 1, N - 1],
+      ["bytes=0-1", 0, 1],
+      ["bytes=70000-140000", 70000, 140000],
+      [`bytes=100-${N + 50}`, 100, N - 1],
+      ["bytes=-70000", N - 70000, N - 1],
+      [`bytes=-${N + 1}`, 0, N - 1],
+    ] as const) {
+      const part = await get(id, "GET", { Range: range });
+      expect(part.status, range).toBe(206);
+      expect(part.headers.get("content-range")).toBe(`bytes ${start}-${end}/${N}`);
+      expect(part.headers.get("content-length")).toBe(String(end + 1 - start));
+      expect(kept(part)).toEqual(kept(whole));
+      const bytes = Buffer.from(await part.arrayBuffer());
+      expect(Buffer.compare(bytes, LONG.subarray(start, end + 1)), range).toBe(0);
+    }
+  });
+
+  it("answers 416 to a range outside the file, and says how long the file is", async () => {
+    const id = await upload(ada);
+    for (const range of [`bytes=${PNG.length}-`, "bytes=5000-6000", "bytes=-0"]) {
+      const res = await get(id, "GET", { Range: range });
+      expect(res.status, range).toBe(416);
+      expect(res.headers.get("content-range")).toBe(`bytes */${PNG.length}`);
+    }
+  });
+
+  it("answers the whole file to several ranges, to words that are no range, and to a HEAD", async () => {
+    const id = await upload(ada);
+    for (const range of ["bytes=0-1,4-5", "bytes=5-2", "bytes=-", "bytes=a-b", "lines=0-1"]) {
+      const res = await get(id, "GET", { Range: range });
+      expect(res.status, range).toBe(200);
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
+    }
+    expect((await get(id, "HEAD", { Range: "bytes=0-1" })).status).toBe(200);
+    // It names a version, and the board gives none to match.
+    expect((await get(id, "GET", { Range: "bytes=0-1", "If-Range": '"a"' })).status).toBe(200);
+  });
 
   it("is 404 when the bytes are not there", async () => {
     const id = await upload(ada);
