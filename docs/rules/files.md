@@ -44,5 +44,8 @@ AGENTS.md keeps the first sentence of each and the files it governs.
   ready or gone, and `removeFile()` takes what a killed server left. The
   policy that sandboxes a served file is the last entry of `headers()` in
   `next.config.mjs`, because Next drops a header a route sets when the config
-  sets the same one. A path under `FILES_DIR` carries `turbopackIgnore`, or
+  sets the same one. It says `media-src 'self'` and `sandbox
+  allow-same-origin`, or a video opened in its own tab is blocked, or asked
+  for without the sign-in cookie. It never says `allow-scripts`: with both, a
+  file could act as the person. A path under `FILES_DIR` carries `turbopackIgnore`, or
   the build traces the whole repository into the image.

@@ -22,7 +22,7 @@ describe("the headers every response carries", () => {
     expect(file.headers.map((h) => h.key)).toEqual(["Content-Security-Policy"]);
     const site = all.headers.find((h) => h.key === "Content-Security-Policy")!.value;
     expect(file.headers[0].value).toBe(
-      `${site}; default-src 'none'; style-src 'unsafe-inline'; sandbox`,
+      `${site}; default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; sandbox allow-same-origin`,
     );
   });
 

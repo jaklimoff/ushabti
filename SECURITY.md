@@ -144,9 +144,13 @@ report:
   the check itself get past it. Only the uploader can do either, and they can
   already change the task's text.
 - **A file served from the folder shares the board's address.** So it carries
-  a Content-Security-Policy with `sandbox`, `nosniff` and the type it was
-  taken as, and everything but an image or a video is a download. SVG counts
-  as neither, because it carries script.
+  a Content-Security-Policy, `nosniff` and the type it was taken as, and
+  everything but an image or a video is a download. SVG counts as neither,
+  because it carries script. The policy runs no script and loads nothing but
+  media from the board's own address. Its `sandbox allow-same-origin` keeps
+  the origin, because a video opened in its own tab needs the sign-in cookie
+  to load; it never says `allow-scripts`, which with the origin would let a
+  file act as the person.
 - **Every member of a project sees everything in it.** There are no per-field or
   per-task permissions.
 - **A woken agent obeys what members write.** `board.mjs watch` tells the

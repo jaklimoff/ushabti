@@ -30,6 +30,7 @@ const PNG = Buffer.from(
 );
 // A 320×180 test card in H.264, as a Mac records it.
 const MOV = readFileSync("e2e/fixtures/screen.mov");
+const MP4 = readFileSync("e2e/fixtures/clip.mp4");
 const TYPE = { "Content-Type": "image/png" };
 
 let server: ChildProcess;
@@ -95,14 +96,29 @@ async function newTask(page: Page, projectId: string, title: string) {
   return ((await made.json()) as { task: { id: string; key: string } }).task;
 }
 
-async function ask(page: Page, taskId: string, size: number): Promise<string> {
+async function ask(
+  page: Page,
+  taskId: string,
+  size: number,
+  { name, mime } = { name: "shot.png", mime: "image/png" },
+): Promise<string> {
   const asked = await page.request.post(`${base}/api/tasks/${taskId}/attachments`, {
-    data: { name: "shot.png", mime: "image/png", size },
+    data: { name, mime, size },
   });
   expect(asked.status()).toBe(201);
   const { id, uploadUrl } = (await asked.json()) as { id: string; uploadUrl: string };
   expect(uploadUrl).toBe(`/api/attachments/${id}/bytes`);
   return id;
+}
+
+/* A file that is up and ready, by its address. */
+async function serve(page: Page, taskId: string, body: Buffer): Promise<string> {
+  const id = await ask(page, taskId, body.length, { name: "clip.mp4", mime: "video/mp4" });
+  const file = `${base}/api/attachments/${id}`;
+  const headers = { "Content-Type": "video/mp4" };
+  expect((await page.request.put(`${file}/bytes`, { data: body, headers })).status()).toBe(200);
+  expect((await page.request.post(`${file}/ready`)).status()).toBe(200);
+  return file;
 }
 
 test("a PNG pasted into a description is drawn, and still is after the server starts again", async ({
@@ -235,7 +251,9 @@ test("a served file is sandboxed, and every other answer keeps the site's policy
   const read = await page.request.get(file);
   expect(read.status()).toBe(200);
   expect(Buffer.compare(await read.body(), PNG)).toBe(0);
-  expect(read.headers()["content-security-policy"]).toMatch(/; sandbox$/);
+  expect(read.headers()["content-security-policy"]).toBe(
+    `${SITE_POLICY}; default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; sandbox allow-same-origin`,
+  );
   expect(read.headers()).toMatchObject({
     "x-content-type-options": "nosniff",
     "content-type": "image/png",
@@ -247,6 +265,48 @@ test("a served file is sandboxed, and every other answer keeps the site's policy
   // Opened in a tab of its own, the picture is still drawn.
   await page.goto(file);
   await expect.poll(() => page.evaluate(() => document.querySelector("img")?.naturalWidth)).toBe(1);
+});
+
+test("an MP4 opened at its own address plays", async ({ page }, testInfo) => {
+  await register(page, "Opens A Tab");
+  const projectId = await createProject(page, unique("Own tab"));
+  const task = await newTask(page, projectId, "Has a recording");
+  await page.goto(await serve(page, task.id, MP4));
+
+  const player = page.locator("video");
+  const read = <T>(what: (v: HTMLVideoElement) => T) => player.evaluate(what);
+  await expect.poll(() => read((v) => v.videoWidth), { timeout: 15_000 }).toBe(320);
+  await read((v) => v.play());
+  await expect.poll(() => read((v) => v.ended)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("seen-own-tab.png") });
+});
+
+test("a script in a served file does not run", async ({ page }) => {
+  await register(page, "Script Sender");
+  const projectId = await createProject(page, unique("Script"));
+  const task = await newTask(page, projectId, "Has a page for a file");
+  const html =
+    "<!doctype html><title>still</title><script>document.title = 'ran'</script><p>end</p>";
+  const file = await serve(page, task.id, Buffer.from(html));
+
+  /* The server says video, so no browser reads it as a page. The type is
+     changed on the way, and the policy is all that stands before the script. */
+  let policy: string | null = null;
+  await page.route(`${file}*`, async (route) => {
+    const response = await route.fetch();
+    const headers = response.headers();
+    headers["content-type"] = "text/html";
+    if (policy) headers["content-security-policy"] = policy;
+    await route.fulfill({ response, headers });
+  });
+  await page.goto(file);
+  await expect(page.locator("p")).toHaveText("end");
+  await expect(page).toHaveTitle("still");
+
+  // Under the site's own policy it does run, so the title tells the two apart.
+  policy = SITE_POLICY;
+  await page.goto(`${file}?again`);
+  await expect(page).toHaveTitle("ran");
 });
 
 test("a body that breaks, or says one byte too many, leaves nothing", async ({ page }) => {

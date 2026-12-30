@@ -92,15 +92,19 @@ const nextConfig = {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
       // A file somebody uploaded, answered from the server's own folder, must
-      // never act as a page of the board: no script, no load, no origin. It is
-      // said here because Next drops a header a route sets when this list sets
-      // the same one, and the last entry for a key wins.
+      // never act as a page of the board: no script, and no load but its own
+      // media. The origin is kept because a video opened in its own tab asks
+      // for its bytes again, and a page with no origin asks without the
+      // sign-in cookie and gets 401. Never add `allow-scripts` beside it: with
+      // both, a file could act as the person. It is said here because Next
+      // drops a header a route sets when this list sets the same one, and the
+      // last entry for a key wins.
       {
         source: "/api/attachments/:id",
         headers: [
           {
             key: "Content-Security-Policy",
-            value: `${SITE_POLICY}; default-src 'none'; style-src 'unsafe-inline'; sandbox`,
+            value: `${SITE_POLICY}; default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; sandbox allow-same-origin`,
           },
         ],
       },
