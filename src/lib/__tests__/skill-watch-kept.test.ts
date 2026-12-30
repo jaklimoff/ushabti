@@ -740,7 +740,11 @@ describe("board.mjs watch gives an answer the job of the run that asked", () => 
     await one.exited;
     expect(w.runs).toMatchObject([{ id: "r1", goal: ASKED, status: "waiting" }]);
 
-    const two = startWatch(board, ["--on", "assigned", "--goal", OWN]);
+    // Its look at the run never comes due here: a session slow to start would
+    // meet one, and it reads the run as an extra read of the wake would.
+    const two = startWatch(board, ["--on", "assigned", "--goal", OWN], {
+      USHABTI_WATCH_LOOK_MS: "600000",
+    });
     await until(() => two.log.out.includes("listening on"), two.log);
     const calls: string[] = [];
     w.before = (call) => void calls.push(call);

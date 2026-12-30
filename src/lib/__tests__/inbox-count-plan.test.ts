@@ -16,6 +16,8 @@ const { agent, api, board, join, ok, person, project, task } = await import("@/t
 /** A long history before the cursor, enough that a walk of it would show. */
 const BEFORE = 3_000;
 const AFTER = 3;
+/** New lines nobody here may read: more than the reader's own, and few of the feed. */
+const ELSEWHERE = 100;
 const EVERYTHING = { kinds: [], project: null, who: "all" as const };
 
 /** The plan of one read, run, with the scans that would hide an index switched off. */
@@ -34,7 +36,14 @@ async function planOf(query: { sql: string; params: unknown[] }): Promise<string
   }
 }
 
-/** One person with a long history, a cursor after it, and three lines past it. */
+/**
+ * One person with a long history, a cursor after it, and three lines past it.
+ *
+ * The plan must win by far, or two databases with the same rows pick two
+ * plans. The feed names thousands of tasks, so a skip over the tasks on
+ * `activity_task_time_idx` costs far more than the project's own index. Few of
+ * its lines are new, so Postgres looks up their tasks and does not walk them all.
+ */
 async function seeded() {
   const owner = await person("Una Owner");
   const val = await person("Val Reader");
@@ -43,24 +52,8 @@ async function seeded() {
   // A busy project the person is not in, whose new lines are not theirs to read.
   const elsewhere = await project(owner, "Elsewhere");
   const old = await task(owner, p.id, "Busy");
-  const busy = await task(owner, elsewhere.id, "Busy too");
   const fresh = [];
   for (let i = 0; i < AFTER; i++) fresh.push(await task(owner, p.id, `New ${i}`));
-  const lines = (projectId: string, taskId: string, from: SQL, n: number, mine: boolean) => sql`
-    with lines as (
-      insert into activity (project_id, task_id, actor_id, kind, created_at)
-      select ${projectId}::uuid, ${taskId}::uuid, ${owner.id}::uuid, 'comment',
-             ${from} + make_interval(secs => g)
-        from generate_series(1, ${n}) g
-      returning id)
-    insert into activity_concerns (activity_id, user_id, reason)
-    select id, ${mine ? val.id : owner.id}::uuid, 'mention' from lines`;
-  await db.execute(lines(p.id, old.id, sql`now() - interval '2 years'`, BEFORE, true));
-  // The cursor sits after the history and after the lines that made the tasks.
-  await db.execute(sql`update users set inbox_seen_at = now() where id = ${val.id}`);
-  for (const t of fresh)
-    await db.execute(lines(p.id, t.id, sql`now() + interval '1 hour'`, 1, true));
-  await db.execute(lines(elsewhere.id, busy.id, sql`now() + interval '1 hour'`, BEFORE, false));
   // A board of a long-lived team holds far more tasks than new lines.
   const ranks = rankSpread(null, BEFORE);
   for (let at = 0; at < BEFORE; at += 500) {
@@ -74,6 +67,26 @@ async function seeded() {
       })),
     );
   }
+  const lines = (projectId: string, taskId: SQL, from: SQL, n: number, mine: boolean) => sql`
+    with lines as (
+      insert into activity (project_id, task_id, actor_id, kind, created_at)
+      select ${projectId}::uuid, ${taskId}, ${owner.id}::uuid, 'comment',
+             ${from} + make_interval(secs => g)
+        from generate_series(1, ${n}) g
+      returning id)
+    insert into activity_concerns (activity_id, user_id, reason)
+    select id, ${mine ? val.id : owner.id}::uuid, 'mention' from lines`;
+  // One line each on as many of the other project's tasks.
+  const spread = sql`(select id from tasks
+    where project_id = ${elsewhere.id}::uuid and number = 9999 + g)`;
+  const longAgo = sql`now() - interval '2 years'`;
+  await db.execute(lines(p.id, sql`${old.id}::uuid`, longAgo, BEFORE, true));
+  await db.execute(lines(elsewhere.id, spread, longAgo, BEFORE, false));
+  // The cursor sits after the history and after the lines that made the tasks.
+  await db.execute(sql`update users set inbox_seen_at = now() where id = ${val.id}`);
+  for (const t of fresh)
+    await db.execute(lines(p.id, sql`${t.id}::uuid`, sql`now() + interval '1 hour'`, 1, true));
+  await db.execute(lines(elsewhere.id, spread, sql`now() + interval '1 hour'`, ELSEWHERE, false));
   await pool.query("analyze tasks");
   await pool.query("analyze activity");
   await pool.query("analyze activity_concerns");
