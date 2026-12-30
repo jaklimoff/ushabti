@@ -34,7 +34,7 @@ jobs:
     # The image the shards run the build in, so the build is made where it
     # runs.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
 
     steps:
       # The whole history: the GitHub step's tests read the board.mjs that
@@ -96,7 +96,7 @@ jobs:
     # `npm test` draws components in Chromium, so it runs in the image the
     # shards use, which carries the browser.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
 
     steps:
       # The whole history: the GitHub step's tests read the board.mjs that
@@ -134,7 +134,7 @@ jobs:
     # The tag must be the installed `@playwright/test`, or the browser is not
     # the one it looks for. The gate's run of ci.test.ts checks that.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
 
     strategy:
       # A shard that fails leaves the others running, so one run shows every
