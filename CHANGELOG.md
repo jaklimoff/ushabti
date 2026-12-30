@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+- A task with many parts keeps its description in reach. The panel lists the open parts first, eight at a time, and Show all brings the rest; the done ones fold behind their count, such as "12 done", and a press opens them. Blocks does the same. Thank you, [@jay23606](https://github.com/jay23606).
+
 ## 0.89.0 — 2026-12-30
 
 - A server without a bucket takes screen recordings too. Files in a folder can now be MP4, WebM and MOV video by default, as in a bucket: drop a recording on a task, press play, and press anywhere on its bar to go there, in Safari too. `GET /api/attachments/{id}` answers one range with `206`. An upload into the folder may take up to an hour; it was cut off after five minutes. A file is still at most 8 MiB there. To take 50 MiB, change your proxy first: the self-hosting guide's Caddy and nginx examples now allow 50 MiB on the route for a file's bytes and 10 MB everywhere else, and a copy you made earlier stops at 10 MB. Then set `ATTACHMENT_MAX_BYTES=52428800`. When a proxy refuses a file for its size, the line under the box says "The server in front of the board does not take a file this large."
