@@ -123,28 +123,54 @@ Anything else — `0`, `two`, `1.5` — reads as 1, and the server logs one warn
 | `CI`                      | unset                | When set, Playwright serves the **production build** instead of the dev server. |
 | `NEXT_PHASE` / `NEXT_RUNTIME` | set by Next.js   | Never set these. The build reads no `DATABASE_URL`; instrumentation runs only in Node. |
 
-### Files on a task: `S3_*` and `ATTACHMENT_*`
+### Files on a task
 
-A task holds files, images and video first, in an S3-compatible bucket: DigitalOcean Spaces, AWS
-S3, RustFS or any other. Leave `S3_BUCKET` unset and attachments are off: every attachment route
-answers 503, and **Settings → Project** says what to set. A bucket without both keys keeps them off,
-and the server logs one line at start that says why.
+A task holds files, and a server keeps them in one place: a folder of its own, or an S3-compatible
+bucket such as DigitalOcean Spaces, AWS S3 or RustFS.
+
+- **A folder**: set `FILES_DIR`. `docker-compose.prod.yml` sets it to `/data/files`, on a volume
+  named `files-data`, so a new install takes a screenshot with nothing to set up. An empty
+  `FILES_DIR=` in `.env` turns files off.
+- **A bucket**: set `S3_BUCKET` and its two keys. It wins, and `FILES_DIR` is ignored. A bucket
+  without both keys keeps files off, and the server logs one line at start that says why. It never
+  falls back to the folder.
+- **Neither**: files are off. Every attachment route answers 503, and **Settings → Project** says
+  what to set.
 
 | Variable               | Default            | What it does                                                    |
 | ---------------------- | ------------------ | --------------------------------------------------------------- |
+| `FILES_DIR`            | unset; `/data/files` in `docker-compose.prod.yml` | The folder for the files, as an absolute path. Made when it is missing. Ignored when `S3_BUCKET` is set. |
 | `S3_ENDPOINT`          | empty              | The bucket's server. Empty for AWS.                             |
 | `S3_REGION`            | `us-east-1`        | The region.                                                     |
-| `S3_BUCKET`            | unset              | The bucket. Without it, attachments are off.                    |
+| `S3_BUCKET`            | unset              | The bucket. Without it, files live in `FILES_DIR`.              |
 | `S3_ACCESS_KEY`        | unset              | The key that may put, read and delete in the bucket.            |
 | `S3_SECRET_KEY`        | unset              | Its secret.                                                     |
 | `S3_FORCE_PATH_STYLE`  | off                | `true`, `1` or `yes` for RustFS and other path-style stores.    |
-| `ATTACHMENT_MAX_BYTES` | `52428800` (50 MiB) | The largest file, in bytes.                                    |
-| `ATTACHMENT_MIMES`     | images and video (mp4, webm, mov) | The types a task takes, comma separated.                        |
+| `ATTACHMENT_MAX_BYTES` | `8388608` (8 MiB) in a folder, `52428800` (50 MiB) in a bucket | The largest file, in bytes. |
+| `ATTACHMENT_MIMES`     | images (png, jpeg, gif, webp); in a bucket video too (mp4, webm, mov) | The types a task takes, comma separated. |
 
-The bucket stays private. A file is read only through `/api/attachments/{id}`, which checks that the
-reader is on the project and redirects to a link that lasts five minutes. A browser uploads straight
-to the bucket, so give the bucket a CORS rule that allows `PUT` from the board's address. SVG and
-anything that is not an image or a video always downloads, because SVG carries script.
+A file is read only through `/api/attachments/{id}`, which checks that the reader is on the project.
+SVG and anything that is not an image or a video always downloads, because SVG carries script.
+
+**With a folder**, the bytes pass through the server both ways, and through the proxy in front. The
+cap is 8 MiB because both proxies in [the self-hosting guide](/start/self-host/#the-proxy-in-front)
+stop a body at 10 MB: raise the two together. The folder takes images only by default, because
+Safari plays a video only from a server that answers range requests, and the folder does not yet.
+When the server cannot write to the folder, it logs the path at start and an upload answers 503.
+
+An install that keeps its older compose file needs both `FILES_DIR` and a volume for that path.
+Without the volume the files go with the container. The image already has `/data/files`, owned by the
+user the server runs as; any other path must be one that user, `node`, can write to. One server writes
+one folder: several servers need a folder they share, or a bucket.
+
+**With a bucket**, the bucket stays private: a read redirects to a link that lasts five minutes. A
+browser uploads straight to the bucket, so give the bucket a CORS rule that allows `PUT` from the
+board's address.
+
+**To move from the folder to a bucket**, copy the folder's `projects/` into the bucket under the same
+name, as in `aws s3 sync ./projects s3://ushabti-files/projects`, then set `S3_BUCKET` and its keys.
+The layout is the same. Files are looked for only in the store that is on, so one you did not copy
+reads as not found. `uploads/` holds only what is still arriving, and stays behind.
 
 How long an archived task keeps its files is a setting of each project, not a variable: **Settings
 → Project → Files**, while attachments are on. Each of three kinds is kept, or deleted 1 to 3650

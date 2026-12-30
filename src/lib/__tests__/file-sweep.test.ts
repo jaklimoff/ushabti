@@ -197,7 +197,7 @@ describe("the file sweep", () => {
     expect(await removedAt(video.id)).toEqual(NOW);
     expect(store.markedFirst).toContain(true);
     const said = err.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>);
-    expect(said).toContainEqual(expect.objectContaining({ at: "bucket-remove", key: video.key }));
+    expect(said).toContainEqual(expect.objectContaining({ at: "file-remove", key: video.key }));
     err.mockRestore();
   });
 

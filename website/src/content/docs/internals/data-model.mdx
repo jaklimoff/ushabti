@@ -93,7 +93,7 @@ project as well as its parent is drawn under its parent only.
 | `checklist_items` | text, done, rank |
 | `comments` | body and author. Its author can edit it, which sets `edited_at` |
 | `description_versions` | one edit of a description: the text before, the text after, and who wrote it |
-| `attachments` | a file on a task: its key in the bucket, name, type and size. The bytes are in the bucket |
+| `attachments` | a file on a task: its key in the file store, name, type and size. The bytes are in the store |
 | `task_followers` | a person who follows a task, and the first reason they did |
 | `activity` | one row per thing that happened, with a free-form `data` object |
 | `activity_concerns` | one line of `activity` that concerns one person, and why. The Inbox reads these |
@@ -154,9 +154,10 @@ later is what runs the cascades above. See [Archived, and put back](/guides/task
 </Aside>
 
 <Aside type="note" title="What is deliberately absent">
-No audit log beyond `activity` and no files on disk. The board is in Postgres; the files attached
-to a task are in the S3 bucket, and `attachments` holds only their keys. So a backup is `pg_dump`
-and a copy of the bucket, and a task deleted more than 30 days ago lives only in a backup.
+No audit log beyond `activity`, and no file's bytes. The board is in Postgres; the files attached
+to a task are in a folder on the server or in an S3 bucket, and `attachments` holds only their keys.
+So a backup is `pg_dump` and a copy of that folder or bucket, and a task deleted more than 30 days
+ago lives only in a backup.
 </Aside>
 
 <LinkCard

@@ -7,28 +7,36 @@
  * the store's answer. So the store is private, and the one access rule is the
  * one every other route already has: `guard()`.
  *
- * Today's store is an S3-compatible bucket. There the address is a presigned
- * URL and the answer a redirect to a short one, so the bytes never pass
- * through this server.
+ * There are two stores, and a server uses one. With an S3-compatible bucket
+ * the address is a presigned URL and the answer a redirect to a short one, so
+ * the bytes never pass through this server. With a folder on the server the
+ * address is a path on the board, and the bytes pass through this server both
+ * ways, as a stream that is never held whole in memory.
  *
  * Like mail, it is set by the environment and off without it. Off, every
  * attachment route answers 503 with `ATTACHMENTS_OFF`.
  *
- * Everything here is pure, so a test reads every answer without a bucket.
- * `storage-s3.ts` is the only module that speaks S3.
+ * Everything here is pure, so a test reads every answer without a store.
+ * `storage-s3.ts` is the only module that speaks S3, and `storage-folder.ts`
+ * the only one that touches the folder.
  */
 
 export const DEFAULT_MAX_BYTES = 50 * 1024 * 1024;
+
+/* A file for the folder crosses the proxy in front, and both proxies in the
+   self-hosting guide stop a body at 10 MB. */
+export const FOLDER_MAX_BYTES = 8 * 1024 * 1024;
 
 /* The size column is a Postgres integer. A cap above it would let a row
    promise a size the table cannot hold. */
 const LARGEST_MAX_BYTES = 2_147_483_647;
 
+/* Images only: Safari plays a video only from a server that answers range
+   requests, and the folder does not. */
+export const FOLDER_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
 export const DEFAULT_MIMES = [
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
+  ...FOLDER_MIMES,
   "video/mp4",
   "video/webm",
   // What a Mac saves a screen recording as.
@@ -37,17 +45,21 @@ export const DEFAULT_MIMES = [
 
 /** How long a presigned PUT works. */
 export const UPLOAD_TTL_SECONDS = 10 * 60;
-/** How long a presigned GET works. The link on the board is the lasting one. */
+/**
+ * How long a presigned GET works, and how long a browser keeps a file from
+ * the folder. The link on the board is the lasting one.
+ */
 export const READ_TTL_SECONDS = 5 * 60;
 /** An upload nobody confirmed in this long is removed, with its object. */
 export const UNREADY_TTL_MS = 60 * 60 * 1000;
 
 export const NAME_MAX = 200;
 
-export const ATTACHMENTS_OFF = "Attachments are off, because this server has no S3 bucket set.";
+export const ATTACHMENTS_OFF = "Attachments are off, because this server has no place for files.";
 
 /** What Settings → Project says while attachments are off. */
-export const FILES_OFF_NOTE = "Set S3_BUCKET and its keys to let people attach files.";
+export const FILES_OFF_NOTE =
+  "Set FILES_DIR, or S3_BUCKET and its keys, to let people attach files.";
 
 /** What every store asks of an upload. */
 type Limits = { maxBytes: number; mimes: string[] };
@@ -63,19 +75,29 @@ type S3Settings = {
   forcePathStyle: boolean;
 };
 
+type FolderSettings = { store: "folder"; dir: string };
+
 export type AttachmentConfig =
-  | ({ on: true } & Limits & S3Settings)
+  | ({ on: true } & Limits & (S3Settings | FolderSettings))
   /** `why` is the sentence the server logs once at start; null when nothing was asked for. */
   | { on: false; why: string | null };
 
 type Env = Record<string, string | undefined>;
 
-/** What the environment asks for. Read afresh, so a test drives every answer. */
+/**
+ * What the environment asks for. Read afresh, so a test drives every answer.
+ * A bucket wins over a folder. One without its keys turns files off rather
+ * than falling back, or files would land in two places with nobody told.
+ */
 export function attachmentConfig(env: Env = process.env): AttachmentConfig {
   const bucket = env.S3_BUCKET?.trim() ?? "";
   const accessKey = env.S3_ACCESS_KEY?.trim() ?? "";
   const secretKey = env.S3_SECRET_KEY?.trim() ?? "";
-  if (!bucket) return { on: false, why: null };
+  if (!bucket) {
+    const dir = env.FILES_DIR?.trim() ?? "";
+    if (!dir) return { on: false, why: null };
+    return { on: true, store: "folder", dir, ...readLimits(env, FOLDER_MAX_BYTES, FOLDER_MIMES) };
+  }
   if (!accessKey || !secretKey) {
     return {
       on: false,
@@ -91,8 +113,7 @@ export function attachmentConfig(env: Env = process.env): AttachmentConfig {
     accessKey,
     secretKey,
     forcePathStyle: /^(1|true|yes)$/i.test(env.S3_FORCE_PATH_STYLE?.trim() ?? ""),
-    maxBytes: readMaxBytes(env.ATTACHMENT_MAX_BYTES),
-    mimes: readMimes(env.ATTACHMENT_MIMES),
+    ...readLimits(env, DEFAULT_MAX_BYTES, DEFAULT_MIMES),
   };
 }
 
@@ -100,20 +121,27 @@ export function attachmentsOn(env: Env = process.env): boolean {
   return attachmentConfig(env).on;
 }
 
-function readMaxBytes(raw: string | undefined): number {
+function readLimits(env: Env, maxBytes: number, mimes: string[]): Limits {
+  return {
+    maxBytes: readMaxBytes(env.ATTACHMENT_MAX_BYTES, maxBytes),
+    mimes: readMimes(env.ATTACHMENT_MIMES, mimes),
+  };
+}
+
+function readMaxBytes(raw: string | undefined, unset: number): number {
   const text = raw?.trim() ?? "";
-  if (!/^\d+$/.test(text)) return DEFAULT_MAX_BYTES;
+  if (!/^\d+$/.test(text)) return unset;
   const n = Number(text);
-  if (n <= 0) return DEFAULT_MAX_BYTES;
+  if (n <= 0) return unset;
   return Math.min(n, LARGEST_MAX_BYTES);
 }
 
-function readMimes(raw: string | undefined): string[] {
+function readMimes(raw: string | undefined, unset: string[]): string[] {
   const list = (raw ?? "")
     .split(",")
     .map((m) => m.trim().toLowerCase())
     .filter(Boolean);
-  return list.length > 0 ? [...new Set(list)] : DEFAULT_MIMES;
+  return list.length > 0 ? [...new Set(list)] : unset;
 }
 
 /**
@@ -186,7 +214,7 @@ export function formatBytes(n: number): string {
   return `${n} bytes`;
 }
 
-/** The object key. It carries no name, so a name never reaches the bucket. */
+/** The object key. It carries no name, so a name never reaches the store. */
 export function objectKey(projectId: string, id: string): string {
   return `projects/${projectId}/${id}`;
 }

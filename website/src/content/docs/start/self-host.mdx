@@ -94,8 +94,9 @@ held back.
 
 ```text title="Caddyfile"
 tasks.example.com {
-	# The app stops a body at 1 MiB, or 5 MB for an import, once a route reads it.
-	# Cap it here too, before it reaches the app. 10 MB fits a 5 MB import.
+	# The app stops a body once a route reads it: at 1 MiB, 5 MB for an import, or
+	# 8 MiB for a file on a task. Cap it here too, before it reaches the app. 10 MB
+	# fits that file. A lower cap refuses files the board says it takes.
 	request_body {
 		max_size 10MB
 	}
@@ -132,8 +133,9 @@ server {
     ssl_certificate     /etc/letsencrypt/live/tasks.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/tasks.example.com/privkey.pem;
 
-    # The app stops a body at 1 MiB, or 5 MB for an import, once a route reads it.
-    # Cap it here too, before it reaches the app. 10 MB fits a 5 MB import.
+    # The app stops a body once a route reads it: at 1 MiB, 5 MB for an import, or
+    # 8 MiB for a file on a task. Cap it here too, before it reaches the app. 10 MB
+    # fits that file. A lower cap refuses files the board says it takes.
     client_max_body_size 10m;
 
     proxy_http_version 1.1;
@@ -360,9 +362,9 @@ without adding it there and the image builds, starts, and dies on the first line
 
 ## Backing it up
 
-The board is in Postgres. The files people attach to a task are not: they live in the S3 bucket
-named by `S3_BUCKET`, and the database holds only their names and keys. A dump alone brings back
-every task with its files missing, so back up both.
+The board is in Postgres. The files people attach to a task are not: they live in the `files-data`
+volume, or in the S3 bucket named by `S3_BUCKET` when you set one, and the database holds only their
+names and keys. A dump alone brings back every task with its files missing, so back up both.
 
 The database, in Postgres's custom format, which is compressed and which `pg_restore` reads:
 
@@ -374,8 +376,16 @@ docker compose -f docker-compose.prod.yml exec -T db \
 Keep the `-T`. Without it compose gives the command a terminal, which can change the line endings
 in the stream and spoil the file.
 
-The bucket, if you set one. Copy it to a second bucket or a disk, with any S3 tool. Take it
-after the dump, so every file the dump names is already there:
+The files volume, into one tar file. Take it after the dump, so every file the dump names is
+already there:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T app \
+  tar -C /data/files -cf - . > ushabti-files-$(date +%F).tar
+```
+
+With a bucket, copy the bucket instead, to a second bucket or a disk, with any S3 tool, and after
+the dump too:
 
 ```bash
 aws s3 sync s3://ushabti-files ./ushabti-files-$(date +%F) --endpoint-url "$S3_ENDPOINT"
@@ -385,8 +395,8 @@ Versioning on the bucket, where your provider has it, also keeps a file somebody
 
 A task you archive can be put back, with its comments and its history. Its files stay only as long
 as the project keeps them: videos go 30 days after the archive unless an owner or an admin changes
-it, and a removed file is not in the bucket for the next backup to copy. See
-[how long an archived task keeps its files](/start/configuration/#files-on-a-task-s3_-and-attachment_).
+it, and a removed file is not there for the next backup to copy. See
+[how long an archived task keeps its files](/start/configuration/#files-on-a-task).
 
 A **deleted** task can be put back for 30 days, from
 [Deleted, gone in 30 days](/guides/board/#deleted-gone-in-30-days). After that it is gone, and
@@ -443,6 +453,17 @@ docker compose -f docker-compose.prod.yml exec -T db \
   pg_restore -U ushabti -d ushabti --clean --if-exists --single-transaction \
   < ushabti-2026-09-20.dump
 ```
+
+Put the files back too, from the copy you took with that dump. It runs while the app is stopped, in
+a container that goes away after, and writes over the files the volume still has:
+
+```bash
+docker compose -f docker-compose.prod.yml run --rm -T --no-deps app \
+  tar -C /data/files -xf - < ushabti-files-2026-09-20.tar
+```
+
+With a bucket, copy your copy of it back in the same way: a file removed since the dump is named by
+the tasks again.
 
 Pin the release you had before in `.env`, if you are going back from an upgrade, then start the
 app and check that the tasks are there:

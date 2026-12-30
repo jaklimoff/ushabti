@@ -21,11 +21,10 @@ const allowedDevOrigins = (process.env.ALLOWED_DEV_ORIGINS ?? "")
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 
 /** @type {import("next").NextConfig} */
+const SITE_POLICY =
+  "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
 const SECURITY_HEADERS = [
-  {
-    key: "Content-Security-Policy",
-    value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
-  },
+  { key: "Content-Security-Policy", value: SITE_POLICY },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -90,7 +89,22 @@ const nextConfig = {
   // address sent to another site, and no camera, microphone or location.
   // There is no script-src: Next's inline scripts would need a nonce.
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      // A file somebody uploaded, answered from the server's own folder, must
+      // never act as a page of the board: no script, no load, no origin. It is
+      // said here because Next drops a header a route sets when this list sets
+      // the same one, and the last entry for a key wins.
+      {
+        source: "/api/attachments/:id",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: `${SITE_POLICY}; default-src 'none'; style-src 'unsafe-inline'; sandbox`,
+          },
+        ],
+      },
+    ];
   },
   experimental: {
     // The default merge put the board's rules in a sheet the sign-in page and

@@ -46,9 +46,15 @@ report:
   reads the stream and answers 413 at the cap, whether or not the request
   says its length. What reaches the server before a route reads it, and the
   number of such requests at once, is the proxy's to cap: 10 MB fits the
-  largest thing anybody sends, a 5 MB import, with room to spare. The
-  Caddyfile and the nginx block in the self-host guide both do. Attachments
-  go straight to the bucket and never cross it.
+  largest thing anybody sends by default, a file of 8 MiB, with room to spare.
+  The Caddyfile and the nginx block in the self-host guide both do. On a
+  server that keeps its files in a folder, a file crosses both: the server
+  writes it to disk as it arrives and stops at the first byte more than the
+  upload said, which is never more than `ATTACHMENT_MAX_BYTES`. With a bucket,
+  attachments go straight there and never cross it.
+- **No limit on the disk as a whole.** Each file has a cap, but a member can
+  add as many as they like, and a folder on the server fills the server's
+  disk. A full disk refuses the upload and says so.
 - **One address is often many people.** Behind one NAT — an office, a VPN, a
   school — everybody shares the address, so ten failures from one desk block
   sign-in, sign-up, agent tokens and reset links for all of them for ten
@@ -123,12 +129,19 @@ report:
   in ten minutes, which slows a walk through a list of emails; it does not
   stop one made of many addresses. Close sign-up once your team is in.
 - **A file's bytes are checked once, when the uploader says it is ready.**
-  The browser puts a file straight into the bucket with a link good for ten
-  minutes, signed for one key, one type and one length. The server checks
-  the bytes when the uploader reports the upload done, and not again. Until
-  the link runs out, the uploader can put other bytes of the same type and
-  size under the same key, past that check. Only the uploader holds the
-  link, and they can already change the task's text.
+  The server checks the bytes when the uploader reports the upload done, and
+  not again. With a bucket, the browser puts a file straight there with a
+  link good for ten minutes, signed for one key, one type and one length.
+  Until the link runs out, the uploader can put other bytes of the same type
+  and size under the same key, past that check. With a folder, the server
+  takes the bytes itself, from the uploader's own session or token, and
+  refuses more once the file is ready; only bytes that land in the moment of
+  the check itself get past it. Only the uploader can do either, and they can
+  already change the task's text.
+- **A file served from the folder shares the board's address.** So it carries
+  a Content-Security-Policy with `sandbox`, `nosniff` and the type it was
+  taken as, and everything but an image or a video is a download. SVG counts
+  as neither, because it carries script.
 - **Every member of a project sees everything in it.** There are no per-field or
   per-task permissions.
 - **A woken agent obeys what members write.** `board.mjs watch` tells the

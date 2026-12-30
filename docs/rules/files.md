@@ -26,3 +26,20 @@ AGENTS.md keeps the first sentence of each and the files it governs.
   `apply: true`, which sweeps that one project before it answers, waiting
   for the lock rather than skipping. A closed tab cannot ask, so it sends
   only days longer than the saved ones.
+- **A server keeps its files in one store, and only `storage.ts` knows
+  which.** `attachmentConfig()` reads the environment: a bucket with its keys
+  wins, `FILES_DIR` comes next, and a bucket without its keys is off rather
+  than the folder, or files would land in two places. No route and no
+  component asks which store is on; a new need is a new function of
+  `FileStore`, answered by both. A stored name is `objectKey()`, made of ids
+  alone, so what a person called the file never becomes a path, and the two
+  stores share one layout, which is what makes a copy the whole move.
+  With the folder the bytes pass through the server, so they are streamed both
+  ways and never held whole. A body that is arriving has a name of its own in
+  `uploads/`, starting with the file's id; `whileUnready()` holds the row
+  while it takes its final name, so bytes never land under a file that is
+  ready or gone, and `removeFile()` takes what a killed server left. The
+  policy that sandboxes a served file is the last entry of `headers()` in
+  `next.config.mjs`, because Next drops a header a route sets when the config
+  sets the same one. A path under `FILES_DIR` carries `turbopackIgnore`, or
+  the build traces the whole repository into the image.

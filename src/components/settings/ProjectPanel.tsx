@@ -43,7 +43,9 @@ const zonesOnServer = () => NO_ZONES;
 const originInBrowser = () => window.location.origin;
 const originOnServer = () => "";
 
-/** `files` is whether the server has a bucket for attachments; off, the page says what to set. */
+const FILES_HELP = "https://ushabti.dev/start/configuration/#files-on-a-task";
+
+/** `files` is whether the server has a place for attachments; off, the page says what to set. */
 export function ProjectPanel({ files }: { files: boolean }) {
   const { data, notify, refresh, send } = useBoard();
   const router = useRouter();
@@ -305,7 +307,14 @@ export function ProjectPanel({ files }: { files: boolean }) {
           </Row>
           {!files && (
             <Row>
-              <Note>{FILES_OFF_NOTE}</Note>
+              <Field label="Files" inline>
+                <Note>
+                  {FILES_OFF_NOTE}{" "}
+                  <a href={FILES_HELP} target="_blank" rel="noreferrer">
+                    How to set it up
+                  </a>
+                </Note>
+              </Field>
             </Row>
           )}
           {ownersOnly("the name, the key, the colour and the time zone")}
@@ -362,7 +371,7 @@ export function ProjectPanel({ files }: { files: boolean }) {
         </Section>
       )}
 
-      {/* How long an archived task keeps its files. With no bucket there are
+      {/* How long an archived task keeps its files. With files off there are
           no files, and Name and look says what to set instead. */}
       {files && (
         <Section title="Files">

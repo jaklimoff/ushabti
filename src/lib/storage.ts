@@ -7,7 +7,7 @@ import { attachmentConfig } from "./attachments";
  * kind of store answers.
  *
  * The store is loaded only when somebody asks it something, so a server with
- * files off never loads the S3 client.
+ * files off, or in a folder, never loads the S3 client.
  */
 
 /** Where the uploader sends the bytes with a PUT, and the headers it must send. */
@@ -16,6 +16,16 @@ export type UploadTarget = { url: string; headers: Record<string, string> };
 export type FileStore = {
   /** Where one file is uploaded: another host's URL, or a path on the board. */
   uploadTarget(row: { id: string; key: string; mime: string; size: number }): Promise<UploadTarget>;
+  /**
+   * Takes the bytes of an upload whose address is a path on the board. It
+   * hands `land` the one act that puts them under the file's own name, and
+   * `land` runs it only while the file still waits for its bytes.
+   */
+  takeUpload(
+    row: { key: string; mime: string; size: number },
+    req: Request,
+    land: (put: () => Promise<void>) => Promise<void>,
+  ): Promise<void>;
   /** The whole answer to a read. The caller has checked who may read. */
   answerRead(
     row: { key: string; mime: string; name: string; size: number },
@@ -32,12 +42,17 @@ export type FileStore = {
 };
 
 async function store(): Promise<FileStore> {
-  if (!attachmentConfig().on) throw new Error("Attachments are off.");
+  const config = attachmentConfig();
+  if (!config.on) throw new Error("Attachments are off.");
+  if (config.store === "folder") return (await import("./storage-folder")).folderStore;
   return (await import("./storage-s3")).s3Store;
 }
 
 export const uploadTarget: FileStore["uploadTarget"] = async (row) =>
   (await store()).uploadTarget(row);
+
+export const takeUpload: FileStore["takeUpload"] = async (row, req, land) =>
+  (await store()).takeUpload(row, req, land);
 
 export const answerRead: FileStore["answerRead"] = async (row, req) =>
   (await store()).answerRead(row, req);

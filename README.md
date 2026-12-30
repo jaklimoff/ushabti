@@ -269,15 +269,16 @@ that lasts more than a minute is the one worth a look.
 The app service in the compose file has a healthcheck that uses it.
 
 To back it up, dump the database with the same command as before an upgrade,
-and copy the S3 bucket named by `S3_BUCKET` after the dump: the attachments
-live in the bucket, not in the database. Restore the dump with `pg_restore`.
+and copy the `files-data` volume after the dump, or the S3 bucket if you set
+one: the attachments live there, not in the database. Restore the dump with `pg_restore`.
 The [self-hosting guide](https://ushabti.dev/start/self-host/#backing-it-up)
 has the commands, a test restore into a scratch database, and the steps to
 restore onto the live one.
 
 Two parts only some servers need are in [docs/self-host.md](docs/self-host.md):
 [using a database you already have](docs/self-host.md#using-a-database-you-already-have)
-and [files on a task](docs/self-host.md#files-on-a-task), in an S3 bucket.
+and [files on a task](docs/self-host.md#files-on-a-task), in an S3 bucket
+instead of the folder the compose file sets up.
 
 ### Work on Ushabti
 

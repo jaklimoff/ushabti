@@ -184,7 +184,7 @@ async function removeAll(keys: string[]): Promise<void> {
   await Promise.allSettled(
     keys.map((key) =>
       removeFile(key).catch((err: unknown) => {
-        log("error", "bucket-remove", { key, error: err instanceof Error ? err : String(err) });
+        log("error", "file-remove", { key, error: err instanceof Error ? err : String(err) });
       }),
     ),
   );

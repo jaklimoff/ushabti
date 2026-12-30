@@ -56,7 +56,7 @@ const onSite = {
 };
 // A section of a repo file that has a page of its own on the site.
 const sections = {
-  "README.md#files-on-a-task": "/start/configuration/#files-on-a-task-s3_-and-attachment_",
+  "README.md#files-on-a-task": "/start/configuration/#files-on-a-task",
 };
 
 function rewriteLink(target) {

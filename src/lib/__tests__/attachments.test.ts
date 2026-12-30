@@ -31,6 +31,33 @@ describe("attachmentConfig", () => {
     expect(!config.on && config.why).toMatch(/S3_ACCESS_KEY/);
   });
 
+  it("lives in FILES_DIR with no bucket: 8 MiB and images", () => {
+    expect(attachmentConfig({ FILES_DIR: " /data/files ", S3_ACCESS_KEY: "key" })).toEqual({
+      on: true,
+      store: "folder",
+      dir: "/data/files",
+      maxBytes: 8 * 1024 * 1024,
+      mimes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
+    });
+    expect(attachmentConfig({ FILES_DIR: "" })).toEqual({ on: false, why: null });
+    expect(
+      attachmentConfig({
+        FILES_DIR: "/data/files",
+        ATTACHMENT_MAX_BYTES: "1024",
+        ATTACHMENT_MIMES: "video/mp4",
+      }),
+    ).toMatchObject({ maxBytes: 1024, mimes: ["video/mp4"] });
+  });
+
+  it("ignores FILES_DIR with a bucket, and never falls back to it without the keys", () => {
+    expect(attachmentConfig({ ...BUCKET, FILES_DIR: "/data/files" })).toEqual(
+      attachmentConfig(BUCKET),
+    );
+    expect(attachmentConfig({ S3_BUCKET: "ushabti", FILES_DIR: "/data/files" })).toEqual(
+      attachmentConfig({ S3_BUCKET: "ushabti" }),
+    );
+  });
+
   it("takes the defaults: 50 MiB and images and video", () => {
     const config = attachmentConfig(BUCKET);
     expect(config).toMatchObject({

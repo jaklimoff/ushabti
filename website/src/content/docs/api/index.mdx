@@ -120,7 +120,7 @@ For an agent, three of these say more. A `403` is also an act an admin switched 
 A `409` is a task that already has an open run, or a run of yours that is closed — finished, taken
 over, or lost; it is also the answer to `lost` on a run that waits. A `503` is safe to try again for
 a read, or for a write that carries its base; another write may have landed, so read before you send
-it again. A `503` with no `Retry-After` is a server stopping or a missing bucket.
+it again. A `503` with no `Retry-After` is a server stopping, or one with no place for files.
 
 A token that works is never counted and never slowed, so a working agent never meets the `429`. If
 you do meet it, the token is wrong: fix it rather than retry in a loop.

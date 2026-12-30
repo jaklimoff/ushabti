@@ -168,8 +168,9 @@ one the same way. The upload starts at once. A line at the cursor says how far i
 *"Uploading shot.png… 40%"* — and becomes the file's Markdown when it is in, such as
 `![shot.png](/api/attachments/…)`. You can keep typing while it runs.
 
-By default a task takes PNG, JPEG, GIF and WebP images and MP4 and WebM video, up to 50 MiB each. A
-server can change both, as [Configuration](/start/configuration/#files-on-a-task-s3_-and-attachment_)
+By default a task takes PNG, JPEG, GIF and WebP images, up to 8 MiB each. On a server that keeps its
+files in a bucket it takes files up to 50 MiB, and MP4, WebM and MOV video too. A server can change
+both, as [Configuration](/start/configuration/#files-on-a-task)
 says. A file it does not take is refused with one line under the box, such as *"This board does not
 take application/pdf files."*, and its upload line goes away.
 
@@ -185,11 +186,12 @@ tab. The **✕** on a row removes it, and first asks in place: *"Remove shot.png
 this task stops working."* — **Yes, remove**. You can remove a file you added; the owner and admins
 can remove anybody's. The words that named it stay in the text.
 
-<Aside type="note" title="A server with no bucket">
-Files live in an S3-compatible bucket. A server with no `S3_BUCKET` set has files off. A file
-dropped or pasted in is refused, with *"Attachments are off, because this server has no S3 bucket
-set."* under the box, and nothing is added. Settings → Project says *"Set S3_BUCKET and its keys to
-let people attach files."* See [Configuration](/start/configuration/#files-on-a-task-s3_-and-attachment_).
+<Aside type="note" title="A server with no place for files">
+Files live in a folder on the server, which the production compose file sets up, or in an
+S3-compatible bucket. A server with neither has files off. A file dropped or pasted in is refused,
+with *"Attachments are off, because this server has no place for files."* under the box, and nothing
+is added. **Files** in Settings → Project says *"Set FILES_DIR, or S3_BUCKET and its keys, to let
+people attach files."* See [Configuration](/start/configuration/#files-on-a-task).
 </Aside>
 
 ## Checklist

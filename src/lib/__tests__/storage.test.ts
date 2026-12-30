@@ -17,6 +17,7 @@ describe("the file store", () => {
 
   it("loads the S3 client only when files are on and somebody asks", async () => {
     vi.stubEnv("S3_BUCKET", "");
+    vi.stubEnv("FILES_DIR", "");
     await expect(removeFile("a")).rejects.toThrow("Attachments are off.");
     expect(loaded.s3).toBe(0);
 

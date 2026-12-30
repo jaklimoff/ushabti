@@ -70,7 +70,7 @@ function sameBucket(a: On, b: On): boolean {
 
 function on(): On {
   const config = attachmentConfig();
-  if (!config.on) throw new Error("Attachments are off.");
+  if (!config.on || config.store !== "s3") throw new Error("No bucket is set.");
   return config;
 }
 
@@ -206,6 +206,9 @@ async function removeObject(key: string): Promise<void> {
 export const s3Store: FileStore = {
   async uploadTarget(row) {
     return { url: await presignPut(row), headers: putHeaders(row.mime) };
+  },
+  async takeUpload() {
+    throw new HttpError(404, "This server takes a file at the address its upload was given.");
   },
   async answerRead(row) {
     const res = NextResponse.redirect(await presignGet(row), 302);

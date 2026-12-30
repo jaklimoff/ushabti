@@ -5,11 +5,12 @@ sidebar:
   order: 10
 ---
 
-A task holds files: images and video first. The bytes live in an S3-compatible bucket and never
-pass through the board. You ask for an upload, PUT the bytes straight to the bucket, then say they
-are there. Every route here answers `503 Attachments are off, because this server has no S3 bucket
-set.` while the server has no bucket — see
-[Configuration](/start/configuration/#files-on-a-task-s3_-and-attachment_).
+A task holds files. The bytes live in the server's file store: a folder on the server, or an
+S3-compatible bucket. You ask for an upload, PUT the bytes to the address it gives, then say they
+are there. With a bucket that address is the bucket's, and the bytes never pass through the board;
+with a folder it is a path on the board. Every route here answers `503 Attachments are off, because
+this server has no place for files.` while the server has neither — see
+[Configuration](/start/configuration/#files-on-a-task).
 
 Any member may call them, a person or an agent.
 
@@ -30,10 +31,11 @@ The files of a task that are ready, newest first.
 The board draws each line by its mime: an image in place, a video as a player, anything else as a
 link with its size.
 
-By default a board takes images (png, jpeg, gif, webp) and video: mp4 (`video/mp4`), webm
-(`video/webm`) and mov (`video/quicktime`), which is what a Mac saves a screen recording as. A
-server may take other types through
-[`ATTACHMENT_MIMES`](/start/configuration/#files-on-a-task-s3_-and-attachment_). A `.mov` in H.264
+By default a board takes images (png, jpeg, gif, webp) up to 8 MiB. A board with a bucket takes
+files up to 50 MiB, and video too: mp4 (`video/mp4`), webm (`video/webm`) and mov
+(`video/quicktime`), which is what a Mac saves a screen recording as. A server may take other sizes
+and types through `ATTACHMENT_MAX_BYTES` and
+[`ATTACHMENT_MIMES`](/start/configuration/#files-on-a-task). A `.mov` in H.264
 plays in every browser; one in HEVC plays in Safari only, and any other browser draws the file's
 download link where the player would be.
 
@@ -58,10 +60,10 @@ The first of the two calls an upload is.
 { "id": "…", "uploadUrl": "https://bucket…", "headers": { "Content-Type": "image/png" } }
 ```
 
-PUT the bytes to `uploadUrl` with those headers, within ten minutes. The bucket takes only that mime
-and that length. `uploadUrl` can also be a path on the board, such as `/api/attachments/{id}/bytes`:
-send the bytes to the board's own address with that path, with your own token as on any other call.
-Never send the token to an `uploadUrl` that names a host, one that starts with `//` included: a bucket
+PUT the bytes to `uploadUrl` with those headers. It takes only that mime and that length. With a
+bucket it is a signed URL, good for ten minutes. With a folder it is a path on the board,
+[`/api/attachments/{id}/bytes`](#put-apiattachmentsidbytes): send the bytes to the board's own
+address with that path, with your own token as on any other call. Never send the token to an `uploadUrl` that names a host, one that starts with `//` included: a bucket
 refuses a signed URL that comes with a second credential.
 
 Nothing reaches the feed yet, and an upload nobody confirms in an hour is removed.
@@ -72,10 +74,32 @@ Nothing reaches the feed yet, and an upload nobody confirms in an hour is remove
 | `400` | `This board does not take {mime} files.` · `A file needs its size in bytes.` · `A file is at most {size}.` |
 | `404` | `Task not found.` |
 
+## `PUT /api/attachments/{id}/bytes`
+
+Takes the raw bytes of one file, on a server that keeps its files in a folder. Only the uploader may
+send them, with a session or a token. The `Content-Type` must be the mime the first call promised,
+and the body exactly as long as it said. A body that is refused or breaks off leaves nothing, and you
+may send it again until the file is ready.
+
+```json title="200"
+{ "ok": true }
+```
+
+| Status | Message |
+| --- | --- |
+| `400` | `The file is {n} bytes, but the upload said {m}.` · `The upload broke off before the file was whole.` |
+| `403` | `Only the uploader can send the bytes of a file.` |
+| `404` | `File not found.` · with a bucket, `This server takes a file at the address its upload was given.` |
+| `409` | `This file is ready already, so it takes no more bytes.` |
+| `413` | `The file is larger than the {m} bytes the upload said.` |
+| `415` | `The file is {mime}, but the upload said {mime}.` |
+| `503` | `The server cannot write to its files folder.` |
+| `507` | `The server has no room left for this file.` |
+
 ## `POST /api/attachments/{id}/ready`
 
-The second call: the bytes are there. The server asks the bucket rather than believing you. The
-object must hold the length and the mime the first call promised, and an image must be the image its
+The second call: the bytes are there. The server asks the file store rather than believing you. The
+file must hold the length and the mime the first call promised, and an image must be the image its
 mime names. Only the uploader may confirm. It answers `{ "attachment": … }` in the shape above,
 writes an `attachment` line to the feed with `data.action: "added"`, and rings the stream. A second
 call answers the same and writes nothing.
@@ -91,14 +115,22 @@ To show a file in a description or a comment, paste `![name](/api/attachments/{i
 
 ## `GET /api/attachments/{id}`
 
-The one way to read a file. It answers `302` to a signed URL of the bucket that lasts five minutes,
-with `Cache-Control: private, no-store`. The link on the board is this route, so it never goes stale.
-An image or a video opens in place; SVG and everything else downloads, because SVG carries script.
-A file that is not ready yet, or whose task is deleted, is `404 File not found.`
+The one way to read a file. The link on the board is this route, so it never goes stale.
+
+- With a folder it answers `200` with the bytes, their type and whether to show or download them. A
+  browser may keep them for five minutes, for itself only: `Cache-Control: private, max-age=300`. The
+  answer carries a `Content-Security-Policy` with `sandbox`, so a file never acts as a page of the
+  board. There are no range requests.
+- With a bucket it answers `302` to a signed URL of the bucket that lasts five minutes, with
+  `Cache-Control: private, no-store`.
+
+So follow redirects, and a client reads both. An image or a video opens in place; SVG and everything else downloads, because SVG carries script.
+A file that is not ready yet, whose task is deleted, or whose bytes are not in the store is
+`404 File not found.`
 
 ## `DELETE /api/attachments/{id}`
 
-Takes a file off its task, and out of the bucket. The uploader may take their own; the owner or an
+Takes a file off its task, and out of the file store. The uploader may take their own; the owner or an
 admin may take anybody's, and an agent only its own. A file that was ready writes an `attachment` line
 with `data.action: "removed"`.
 

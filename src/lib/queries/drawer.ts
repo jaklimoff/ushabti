@@ -25,8 +25,8 @@ import type { DeletedTaskDTO } from "../types";
  */
 export async function sweepDeleted(projectId: string, now = new Date()): Promise<number> {
   /* The cascade would take the file rows and leave their objects in the
-     bucket with nothing pointing at them, so the rows are taken first, in the
-     same transaction, and their keys handed to the bucket after it.
+     store with nothing pointing at them, so the rows are taken first, in the
+     same transaction, and their keys handed to the store after it.
 
      The expired rows are locked first, in id order, and both deletes name
      that list. A put back holds its row while it checks it, so the sweep

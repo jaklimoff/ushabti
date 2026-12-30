@@ -527,7 +527,7 @@ export const descriptionVersions = pgTable(
 );
 
 /**
- * A file on a task. The bytes live in the bucket under `key`; this row is the
+ * A file on a task. The bytes live in the file store under `key`; this row is the
  * only way to reach them, because a file is read through the board, which
  * checks who asks. A row with no `readyAt` is an upload nobody confirmed yet.
  */

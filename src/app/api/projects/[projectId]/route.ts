@@ -262,7 +262,7 @@ export const DELETE = route<Ctx>(async (req, ctx) => {
   const { user, membership } = await guard(projectId);
   ownerOnly(user, membership, "delete the project");
   /* The cascade would take the file rows and leave their objects behind, so
-     the rows go first, in the same transaction, and the bucket after it. */
+     the rows go first, in the same transaction, and the store after it. */
   const keys = await db.transaction(async (tx) => {
     const files = await tx
       .delete(attachments)

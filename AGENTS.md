@@ -348,6 +348,10 @@ the full rule before you touch those files.
 - **The sweep takes a file's bytes and keeps its row.** Files:
   `src/lib/file-retention.ts`, `src/lib/file-sweep.ts`,
   `src/instrumentation.ts`, `src/components/settings/FileRetention.tsx`.
+- **A server keeps its files in one store, and only `storage.ts` knows
+  which.** Files: `src/lib/storage.ts`, `src/lib/storage-s3.ts`,
+  `src/lib/storage-folder.ts`, `src/lib/attachments.ts`,
+  `src/app/api/attachments/`, `next.config.mjs`.
 
 ## Roles
 

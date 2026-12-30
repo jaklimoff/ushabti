@@ -48,8 +48,10 @@ services:
       # Optional. The board's public address. With mail on as well, the
       # sign-in page offers "Forgot password?"; see .env.example.
       USHABTI_URL: ${USHABTI_URL:-}
-      # Optional. The bucket a task's files live in. Unset, attachments are
-      # off; see .env.example.
+      # Where a task's files live: the files-data volume below. An empty
+      # FILES_DIR= in .env turns files off; see .env.example.
+      FILES_DIR: ${FILES_DIR-/data/files}
+      # Optional. A bucket for the files instead. Set, it wins over FILES_DIR.
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_REGION: ${S3_REGION:-}
       S3_BUCKET: ${S3_BUCKET:-}
@@ -66,6 +68,8 @@ services:
       DATABASE_DIRECT_URL: ${DATABASE_DIRECT_URL:-}
       USHABTI_GATEWAY_HEADERS: ${USHABTI_GATEWAY_HEADERS:-}
       USHABTI_TRUSTED_PROXIES: ${USHABTI_TRUSTED_PROXIES:-}
+    volumes:
+      - files-data:/data/files
     ports:
       - "127.0.0.1:3000:3000"
     # The image has no curl, so Node asks /api/health. It answers 503 while
@@ -88,3 +92,4 @@ services:
 
 volumes:
   db-data:
+  files-data:
