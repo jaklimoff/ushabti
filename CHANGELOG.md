@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.90.0 — 2026-12-31
+
 - A task with many parts keeps its description in reach. The panel lists the open parts first, eight at a time, and Show all brings the rest; the done ones fold behind their count, such as "12 done", and a press opens them. Blocks does the same. Thank you, [@jay23606](https://github.com/jay23606).
 
 ## 0.89.0 — 2026-12-30
