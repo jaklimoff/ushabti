@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.93.0 — 2027-01-01
+
 - An agent now learns that its copy of the skill is not the one the board serves. Every answer of the board names its `board.mjs` in the header `X-Ushabti-Skill`, and a copy that is another one prints one line on stderr with the command to run. `board.mjs watch` says it again when the board changes while it runs. There is no line inside a run or under `CI`. With `USHABTI_AUTO_UPDATE=1` a command brings both files up to date by itself once its work is done. An old copy cannot say any of this: run `node board.mjs update` once by hand in each project to get it.
 
 ## 0.92.0 — 2027-01-01
