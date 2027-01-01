@@ -16,6 +16,7 @@ import {
 } from "./roles";
 import { originOf } from "./origin";
 import { log } from "./log";
+import { SKILL_HEADER, skillVersion } from "./skill-version";
 import { inRequest, requestId } from "./via";
 import { classifyDbError } from "@/db/timeouts";
 import { MAX_DESCRIPTION } from "./limits";
@@ -33,14 +34,16 @@ export function fail(status: number, message: string, headers?: Record<string, s
 /**
  * Wraps a route handler so thrown HttpErrors become clean JSON responses.
  * Every answer carries the request's id, and a 5xx writes one log line with
- * the same id, so a person who reads the header can find the line.
+ * the same id, so a person who reads the header can find the line. It also
+ * names the board.mjs this board serves, so an agent learns that its copy is
+ * another one without asking.
  */
 export function route<Ctx>(handler: (req: Request, ctx: Ctx) => Promise<Response>) {
   return (req: Request, ctx: Ctx): Promise<Response> =>
     inRequest(async () => {
       const started = Date.now();
       const id = requestId();
-      if (crossSite(req)) return withId(fail(403, "This request came from another site."), id);
+      if (crossSite(req)) return stamped(fail(403, "This request came from another site."), id);
       let res: Response;
       try {
         res = await handler(req, lowerParams(ctx));
@@ -66,7 +69,7 @@ export function route<Ctx>(handler: (req: Request, ctx: Ctx) => Promise<Response
       /* Plain, never packed here: Next's own server packs a route's answer
          (vercel/next.js#101220). A route must never set Content-Encoding, because
          Next strips it and still sends the packed bytes (vercel/next.js#101192). */
-      return withId(res, id);
+      return stamped(res, id);
     }, req.headers.get("x-request-id"));
 }
 
@@ -85,14 +88,15 @@ export function lowerParams<Ctx>(ctx: Ctx): Ctx {
   return { ...ctx, params: lowered } as Ctx;
 }
 
-/* The handler's own Response, with the id on it. A proxied response's
-   headers can be immutable, and then it goes out without one. */
-function withId(res: Response, id: string | undefined): Response {
-  if (!id) return res;
+/* The handler's own Response, with the id and the skill's version on it. A
+   proxied response's headers can be immutable, and then it goes out without. */
+function stamped(res: Response, id: string | undefined): Response {
+  const skill = skillVersion();
   try {
-    res.headers.set("X-Request-Id", id);
+    if (id) res.headers.set("X-Request-Id", id);
+    if (skill) res.headers.set(SKILL_HEADER, skill);
   } catch {
-    // Immutable headers: the answer matters more than the id.
+    // Immutable headers: the answer matters more than either.
   }
   return res;
 }

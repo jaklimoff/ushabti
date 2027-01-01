@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { expect, type APIRequestContext } from "@playwright/test";
 import {
@@ -6,6 +7,7 @@ import {
   backdateRun,
   card,
   centreOf,
+  connectAgent,
   createProject,
   dragCard,
   gotoSettings,
@@ -60,6 +62,19 @@ function agentApi(request: APIRequestContext, token: string) {
  * in Settings `AgentTab.test.tsx` and `PeoplePanel.test.tsx`.
  */
 test.describe("Agents on the board", () => {
+  /* Only the build proves that the file is in it for a route of the API too. */
+  test("an answer names the board.mjs the board serves", async ({ page, request }) => {
+    await register(page, "Version Owner");
+    const projectId = await createProject(page, unique("Version"));
+    const token = await connectAgent(page, projectId, "Builder");
+    const file = await (await request.get("/skill/board.mjs")).body();
+    const me = await agentApi(request, token).get("/api/agent/me");
+    expect(me.ok()).toBeTruthy();
+    expect(me.headers()["x-ushabti-skill"]).toBe(
+      createHash("sha256").update(file).digest("hex").slice(0, 12),
+    );
+  });
+
   test(
     "an agent takes a token, opens a run, and the board shows it",
     { tag: "@smoke" },

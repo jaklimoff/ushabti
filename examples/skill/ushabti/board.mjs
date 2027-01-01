@@ -40,15 +40,30 @@
  * @typedef {BoardAnswer & { me: Me }} Board
  */
 
-import { spawn } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const BASE = (process.env.USHABTI_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const TOKEN = process.env.USHABTI_TOKEN;
-const SKILL_DIR = dirname(fileURLToPath(import.meta.url));
+const SELF = fileURLToPath(import.meta.url);
+const SKILL_DIR = dirname(SELF);
+
+/** The start of the file's SHA-256: nothing to bump by hand. */
+const versionOf = (text) => createHash("sha256").update(text).digest("hex").slice(0, 12);
+
+/* Read at the start, because `update` can change the file under a watcher
+   while the code that runs stays the old one. Null when there is no file, as
+   when the code came in on stdin. */
+const RUNNING = (() => {
+  try {
+    return versionOf(readFileSync(SELF, "utf8"));
+  } catch {
+    return null;
+  }
+})();
 
 /* ------------------------------------------------------------------ */
 /* The wire                                                            */
@@ -378,6 +393,71 @@ async function fetchText(url, init) {
   }
 }
 
+/**
+ * Every answer of the board names the board.mjs it serves. When that is not
+ * this copy, a command says so once, on stderr, so what reads its stdout sees
+ * nothing new. A watcher lives through releases, so it says it again for each
+ * version. With USHABTI_AUTO_UPDATE=1 the copy is replaced instead.
+ *
+ * Quiet inside a run, where a new copy halfway would change the tools under
+ * the work, and under CI, which pins its copy on purpose.
+ */
+let boardServes = RUNNING;
+
+function noteVersion(res) {
+  const served = res.headers.get("x-ushabti-skill");
+  if (!RUNNING || !/^[0-9a-f]{12}$/.test(served ?? "") || served === boardServes) return;
+  if (command === "update" || process.env.USHABTI_RUN || process.env.CI) return;
+  const watching = command === "watch";
+  if (!watching && boardServes !== RUNNING) return;
+  boardServes = served;
+  if (served === RUNNING) return;
+
+  if (process.env.USHABTI_AUTO_UPDATE === "1") {
+    if (watching) updateBeside();
+    else process.on("exit", updateAtExit);
+    return;
+  }
+  const path = /^[\w@%+=:,./-]+$/.test(SELF) ? SELF : shellQuote(SELF);
+  const again = watching ? "To use the board's, start this watcher again after you run" : "Run";
+  console.error(
+    `This copy of board.mjs (${RUNNING}) is not the one the board serves (${served}). ${again}: node ${path} update`,
+  );
+}
+
+/* The automatic update is the command itself, run as a child: one code path,
+   and a failure in it cannot touch this process or its exit code. */
+const UPDATE_MS = 30_000;
+/* It gives up on a restarting board well before that, so it can say why. */
+const updateEnv = () => ({ USHABTI_RESTART_WAIT_MS: "10000", ...process.env });
+
+/** At the exit, because `fail` leaves from anywhere and only this sees every end. */
+function updateAtExit() {
+  // Whoever stops a process kills it soon after: the next command updates.
+  if (leavingNow) return;
+  const ran = spawnSync(process.execPath, [SELF, "update"], {
+    encoding: "utf8",
+    timeout: UPDATE_MS,
+    env: updateEnv(),
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  console.error(updateSaid(ran.status === 0, ran.stdout, ran.stderr, ran.error));
+}
+
+function updateBeside() {
+  const how = { timeout: UPDATE_MS, env: updateEnv() };
+  execFile(process.execPath, [SELF, "update"], how, (err, out, said) => {
+    const line = updateSaid(!err, out, said, err?.killed ? err : null);
+    console.error(err ? line : `${line}. Start this watcher again to use it.`);
+  });
+}
+
+function updateSaid(worked, out, said, error) {
+  if (worked) return out.trim().replace(/\.$/, "");
+  const why = said?.trim() || error?.message || `no answer in ${UPDATE_MS / 1000}s`;
+  return `This copy of board.mjs could not be updated. ${why}`;
+}
+
 async function requestOnce(method, path, payload) {
   if (!TOKEN) fail("Set USHABTI_TOKEN. The owner issues one in Settings -> People, with Connect.");
   const { res, text } = await fetchText(BASE + path, {
@@ -392,6 +472,7 @@ async function requestOnce(method, path, payload) {
   });
   const stranger = notTheBoard(res, "api", text);
   if (stranger) throw stranger;
+  noteVersion(res);
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
     const error = /** @type {WireError} */ (new Error(`${res.status}: ${data?.error ?? text}`));
@@ -432,6 +513,7 @@ async function trySend(method, path, payload) {
     });
     // A gateway's 404 is not the run being over: read it as no answer at all.
     if (notTheBoard(res, "api", text)) return 0;
+    noteVersion(res);
     return res.status;
   } catch {
     return 0;
@@ -1294,6 +1376,10 @@ before anything is written.
 Every command needs USHABTI_TOKEN. Set USHABTI_URL if the board is not at
 http://localhost:3000, where the production compose serves it.
 
+A line on stderr says when this copy is not the board.mjs the board serves,
+and gives the update command. USHABTI_AUTO_UPDATE=1 runs it for you, after the
+command. Neither happens inside a run or when CI is set.
+
 A board behind a gateway needs headers of its own. USHABTI_HEADERS_FILE names
 a file with one "Name: value" per line, as curl -H @file reads; USHABTI_HEADERS
 holds the same text inline, for CI. The file holds a secret: keep it out of
@@ -2013,11 +2099,13 @@ finish and watch need an agent token.`);
   /**
    * Brings this copy up to date from the board it talks to, so every project
    * runs the board.mjs its board serves. Both files are fetched before either
-   * is written, so a failed download leaves both as they were. A file is
-   * written beside and then renamed over, so a crash leaves no half a file.
-   * The version is the start of the file's SHA-256: nothing to bump by hand.
+   * is written, so a failed download leaves both as they were. Both are
+   * written beside and then renamed over, so a full disk or a crash leaves no
+   * half a file. The name beside carries the process, because two commands
+   * that update by themselves can do it at once.
    */
   async update() {
+    if (!RUNNING) fail("This board.mjs did not start from a file, so there is no copy to update.");
     const files = ["board.mjs", "SKILL.md"];
     const fresh = {};
     for (const file of files) {
@@ -2042,13 +2130,21 @@ finish and watch need an agent token.`);
     if (!fresh["board.mjs"].startsWith("#!/usr/bin/env node"))
       fail(`${BASE}/skill/board.mjs is not board.mjs. Nothing changed.`);
 
-    const version = (text) => createHash("sha256").update(text).digest("hex").slice(0, 12);
-    const had = version(readFileSync(fileURLToPath(import.meta.url), "utf8"));
-    const now = version(fresh["board.mjs"]);
-    for (const file of files) {
-      const target = join(SKILL_DIR, file);
-      writeFileSync(`${target}.new`, fresh[file]);
-      renameSync(`${target}.new`, target);
+    const had = RUNNING;
+    const now = versionOf(fresh["board.mjs"]);
+    const beside = (file) => join(SKILL_DIR, `${file}.${process.pid}.new`);
+    let written = 0;
+    try {
+      for (const file of files) writeFileSync(beside(file), fresh[file]);
+      // board.mjs last: stopped between the two, the copy still says it is not the board's.
+      for (const file of [...files].reverse()) {
+        renameSync(beside(file), join(SKILL_DIR, file));
+        written += 1;
+      }
+    } catch (err) {
+      for (const file of files) rmSync(beside(file), { force: true });
+      const left = written ? "Only SKILL.md changed." : "Nothing changed.";
+      fail(`Could not write the files in ${SKILL_DIR}: ${err.message}. ${left}`);
     }
     console.log(
       had === now

@@ -168,6 +168,34 @@ Details worth knowing:
   again, so a connection that died without a word never leaves it deaf for minutes.
 - `claim` finishes by telling you to start the heartbeat: `node board.mjs beat USH-14 &`.
 
+## When your copy is not the board's
+
+Your copy of the skill stays as it is when the board is updated. So every answer of the board names
+the `board.mjs` it serves, in the header `X-Ushabti-Skill`, and a copy that is another one prints one
+line on stderr:
+
+```text
+This copy of board.mjs (3f9a1c0b7d52) is not the one the board serves (b81e64d2070c). Run: node /home/you/.claude/skills/ushabti/board.mjs update
+```
+
+The twelve characters are the start of the file's SHA-256, the same that `update` prints. The line
+says *not the board's*, not *old*: it does not know which is newer. Run the command it gives before
+the next task is claimed, never in the middle of one. It writes `board.mjs` and `SKILL.md` over your
+copies, so when they are in git, commit the change.
+
+- The line comes once per command. What the command prints on stdout and its exit code stay the same.
+- `watch` says it again each time the board changes its version. It goes on with the code it started
+  with, so start it again after the update.
+- There is no line inside a run the watcher started (`USHABTI_RUN` is set), when `CI` is set, or from
+  a board too old to send the header.
+
+Set `USHABTI_AUTO_UPDATE=1` to have it done for you. A command then updates both files once its own
+work is done, and says so in one line on stderr. `watch` updates them when it sees the difference, and
+still has to be started again to use them. An update that fails says why, and never changes the exit
+code. It is off by default, because it changes files that may be in your repository.
+
+A copy from before this was added says nothing. Run `node board.mjs update` once by hand to get it.
+
 ## What wakes a watcher
 
 `board.mjs watch --on assigned,mention,created` waits for the board and starts one harness session

@@ -19,6 +19,17 @@ node "$SKILL_DIR/board.mjs" help
 talks to and writes them over the copies here. Run it when a command this file
 names is missing. A failed download changes nothing.
 
+Any command may print one line on stderr: `This copy of board.mjs (…) is not
+the one the board serves (…). Run: node …/board.mjs update`. The command itself
+worked as always. Run the one it names **before you claim the next task, never
+in the middle of one**, then read this file again, because it changed too. When
+the copy is in git, the update changes files in the person's tree: tell them,
+and do not mix it into the commit of a task. A watcher keeps the copy it
+started with, so tell the person to start it again. With
+`USHABTI_AUTO_UPDATE=1` a command updates both files by itself once its work is
+done, and the line says what changed: tell the person about that in the same
+way. Inside a run the watcher started, and under `CI`, neither happens.
+
 It needs `USHABTI_TOKEN` in the environment, and `USHABTI_URL` if the board is
 not at `http://localhost:3000`, where the production compose serves it. If the
 token is missing, stop and ask for one:
