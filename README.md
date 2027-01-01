@@ -251,6 +251,10 @@ docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
 ```
 
+The board is away for some seconds while the containers swap. The `pull` first
+keeps the download out of that gap; the [self-hosting guide](https://ushabti.dev/start/self-host/#the-gap-in-an-update)
+says why there is one.
+
 New migrations are applied when the container starts. A release with a
 migration has no rollback: some migrations drop a column, so the older image
 cannot read the database any more. The way back is to restore the dump and

@@ -39,8 +39,8 @@ type Entry = {
   createdAt: string;
   actor: { id: string; name: string; kind: string };
 };
-/** What one claim answers: at once, a 503, or a run that lands after the client gave up. */
-type ClaimWay = "ok" | "busy" | "slow";
+/** What one claim answers: at once, a 503, a proxy's own 503, or a run that lands after the client gave up. */
+type ClaimWay = "ok" | "busy" | "slow" | "proxy";
 
 type World = {
   comments: Comment[];
@@ -55,6 +55,10 @@ type World = {
   /** The task was deleted: every read of it answers 404. */
   taskGone: boolean;
   sessions: { event: string; run: string }[];
+  /** How many wakes of a run meet a proxy with no board behind it. */
+  wakeFails: number;
+  /** Every call meets a proxy with no board behind it. */
+  away: boolean;
   /** Asked of the session: write a question, then wait this long. */
   asks: boolean;
   onClaim?: () => void;
@@ -120,6 +124,8 @@ function world(over: Partial<World> = {}): World {
     taskFails: 0,
     taskDrops: 0,
     taskGone: false,
+    wakeFails: 0,
+    away: false,
     sessions: [],
     asks: false,
     ring: () => {},
@@ -137,6 +143,10 @@ async function fakeBoard(w: World) {
     res.writeHead(status, { "Content-Type": "application/json", ...headers });
     res.end(JSON.stringify(body));
   };
+  const noServer = (res: ServerResponse) => {
+    res.writeHead(503, { "Content-Type": "text/plain" });
+    res.end("no available server");
+  };
   const openRun = (): Run => {
     w.run = {
       id: `r${w.claimTimes.length}`,
@@ -151,6 +161,7 @@ async function fakeBoard(w: World) {
   const handle = (req: IncomingMessage, res: ServerResponse, raw: string) => {
     const url = req.url ?? "";
     const method = req.method ?? "GET";
+    if (w.away) return noServer(res);
     if (url.endsWith("/stream")) {
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       res.write("event: ready\ndata: {}\n\n");
@@ -170,6 +181,7 @@ async function fakeBoard(w: World) {
       w.onClaim?.();
       const way = w.claims.shift() ?? "ok";
       if (way === "busy") return json(res, 503, { error: "Busy." }, { "Retry-After": "1" });
+      if (way === "proxy") return noServer(res);
       if (w.run && !w.run.endedAt) return json(res, 409, { error: "Another run is open." });
       const run = openRun();
       if (way === "slow") return void setTimeout(() => json(res, 201, { run }), 1_500);
@@ -200,6 +212,10 @@ async function fakeBoard(w: World) {
       if (method === "GET") return json(res, 200, { run: w.run });
       if (w.run.endedAt) return json(res, 409, { error: "The run is over." });
       const patch = JSON.parse(raw || "{}");
+      if (patch.step === "Reading the answer" && w.wakeFails > 0) {
+        w.wakeFails--;
+        return noServer(res);
+      }
       if (patch.status) {
         w.run.status = patch.status;
         w.run.updatedAt = now();
@@ -325,6 +341,52 @@ describe("board.mjs watch, when a claim stumbles", () => {
     expect(gap).toBeGreaterThanOrEqual(900);
     expect(gap).toBeLessThan(3_000);
     expect(log.out).toContain("T-1: could not claim it (503: Busy.); trying again in 1s");
+  }, 20_000);
+
+  it("a mention whose first claims meet a proxy's 503 is claimed once the board is back", async () => {
+    const { comment, entry } = mention();
+    const w = world({ comments: [comment], feed: [entry], claims: ["proxy", "proxy", "ok"] });
+    const board = await fakeBoard(w);
+    const { log } = startWatch(board);
+    await until(() => w.sessions.length === 1, log);
+    expect(w.sessions[0].event).toBe("mention");
+    expect(w.claimTimes).toHaveLength(3);
+    expect(log.out).toContain("The board may be restarting.");
+    expect(log.out).toContain("trying again in 0.1s");
+    expect(log.out).toContain("trying again in 0.2s");
+    expect(log.out).not.toContain("left alone");
+  }, 20_000);
+
+  it("a claim is tried six times against a proxy's 503, and then left", async () => {
+    const { comment, entry } = mention();
+    const w = world({ comments: [comment], feed: [entry], claims: Array(9).fill("proxy") });
+    const board = await fakeBoard(w);
+    const { log } = startWatch(board, [], { USHABTI_WATCH_RETRY_MS: "10" });
+    await until(() => log.out.includes("T-1: left alone"), log);
+    expect(w.claimTimes).toHaveLength(6);
+  }, 20_000);
+
+  it("a reply whose wake meets a proxy's 503 is sent again", async () => {
+    const { comment, entry } = mention();
+    const w = world({ comments: [comment], feed: [entry], asks: true, wakeFails: 1 });
+    const board = await fakeBoard(w);
+    const { log } = startWatch(board);
+    await until(() => w.sessions.some((s) => s.event === "reply"), log);
+    expect(w.sessions[1].run).toBe(w.sessions[0].run);
+    expect(log.out).toContain("T-1: could not say it reads the answer");
+  }, 20_000);
+
+  it("a stop while the board is away does not wait for it", async () => {
+    const { comment, entry } = mention();
+    const w = world({ comments: [comment], feed: [entry], asks: true });
+    const board = await fakeBoard(w);
+    const { child, log, exited } = startWatch(board);
+    await until(() => w.sessions.length === 1, log);
+    w.away = true;
+    const from = Date.now();
+    child.kill("SIGTERM");
+    expect(await exited).toBe(0);
+    expect(Date.now() - from).toBeLessThan(5_000);
   }, 20_000);
 
   it("a claim that timed out but landed is the agent's own run", async () => {

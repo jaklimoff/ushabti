@@ -333,14 +333,20 @@ Blocked by and Blocks.
 - **A busy board is waited out for reads only.** A `503` with `Retry-After`
   is asked again after that many seconds, twice at most, for a read and for
   `check-edit`, which carries the words it replaces. Every other write fails
-  on a `503`, as above. `watch` drops a stream that is silent for 70 s and
-  connects again. `watch` tries a claim and the wake of an answer again after
-  any failure but a refusal, as long as `Retry-After` says when it says, and
-  takes a claim that landed although its answer was lost as its own run. A
+  on a `503`, as above.
+- **A restarting board is waited out too.** While a release swaps the server,
+  the proxy in front answers `502` or `503` in its own words. The same calls
+  ask again for about 30 seconds and then go on. Every other write fails at
+  once, so look with `task` and send it again. After the 30 seconds the
+  command exits 1 and says that the board may be restarting.
+- **`watch` rides over both.** `watch` drops a stream that is silent for 70 s
+  and connects again. `watch` tries a claim and the wake of an answer again
+  after any failure but a refusal, as long as `Retry-After` says when it says,
+  and takes a claim that landed although its answer was lost as its own run. A
   line of the feed it could not handle is tried again, also after a restart
-  with `--state`, with longer pauses each time. It is let go after five
-  errors the board answered, or at once on a refusal such as a deleted task;
-  a board that cannot be reached at all spends none of the five.
+  with `--state`, with longer pauses each time. It is let go after five errors
+  the board answered, or at once on a refusal such as a deleted task; a board
+  that cannot be reached at all spends none of the five.
 - **Never invent a property or an option.** Run `props` to see what this board
   has, and use the names. `set` refuses an unknown one and lists the real
   choices. Status, Priority and the rest belong to the board's owner, who may

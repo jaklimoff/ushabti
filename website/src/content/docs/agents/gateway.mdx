@@ -35,6 +35,9 @@ the gateway still refused them, the sentence ends with their names instead, neve
 … It was sent CF-Access-Client-Id, CF-Access-Client-Secret: check their values or their expiry.
 ```
 
+A `502` or `503` may also be the board restarting, so a read asks again for about 30 seconds first,
+and the sentence then says `The board may be restarting.` before the hint.
+
 A redirect to the board's own address, such as `http` to `https`, is not a gateway. That sentence
 ends with `Check USHABTI_URL.`
 

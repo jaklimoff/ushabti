@@ -66,9 +66,10 @@ const SKILL_DIR = dirname(fileURLToPath(import.meta.url));
  * than an error that says so.
  */
 async function request(method, path, payload, { repeatable = method === "GET" } = {}) {
+  const send = () => requestDropped(method, path, payload);
   for (let tries = 0; ; tries++) {
     try {
-      return await requestDropped(method, path, payload);
+      return await (repeatable ? overRestart(send) : send());
     } catch (err) {
       const wait = busyFor(err);
       if (!repeatable || wait === null || tries >= BUSY_TRIES) throw err;
@@ -105,6 +106,31 @@ function busyFor(err) {
 }
 
 /**
+ * A release stops the old server before the new one starts, and for those
+ * seconds the proxy answers 502 or 503 in its own words. A call that may be
+ * sent again waits them out here, this long in all. Nothing waits once the
+ * process was told to stop: whoever stops it kills it soon after.
+ */
+const RESTART_MS = Number(process.env.USHABTI_RESTART_WAIT_MS) || 30_000;
+const RESTART_PAUSE_MS = Math.min(1_000, RESTART_MS / 10);
+let leavingNow = false;
+
+/** @template T @param {() => Promise<T>} send @returns {Promise<T>} */
+async function overRestart(send) {
+  let until = 0;
+  for (;;) {
+    try {
+      return await send();
+    } catch (err) {
+      until ||= Date.now() + RESTART_MS;
+      if (!err.restarting || leavingNow || Date.now() + RESTART_PAUSE_MS > until) throw err;
+      await sleep(RESTART_PAUSE_MS);
+      if (leavingNow) throw err;
+    }
+  }
+}
+
+/**
  * The connection closed under the call: after the answer began
  * ("terminated"), or on a connection that was already going away. A refused
  * connection or an unknown host is not one of them. The board is not there,
@@ -128,7 +154,11 @@ function connectionDropped(err) {
  *
  * `kind` is "api" (the board answers JSON, refusals too), "stream" (an OK
  * answer is an event stream, a refusal is JSON) or "file" (`update`, which
- * checks what it fetched itself, so only a redirect counts).
+ * checks what it fetched itself, so only a redirect and a restart count).
+ *
+ * A 502 or 503 that is not the board's own is marked `restarting` too: the
+ * proxy found no server behind it. It keeps the proxy's `Retry-After`, which
+ * only the watcher's `persist` reads.
  */
 function notTheBoard(res, kind, text) {
   const origin = new URL(BASE).origin;
@@ -152,6 +182,14 @@ function notTheBoard(res, kind, text) {
       `Something in front of the board at ${origin} answered, not the board: ${res.status}${to ? ` to ${to.host}` : ""}. ${gatewayHint()}`,
     );
   }
+  if ((res.status === 502 || res.status === 503) && !isRefusal(text)) {
+    const error = gateway(
+      `Something in front of the board at ${origin} answered, not the board: ${res.status}. The board may be restarting. ${gatewayHint()}`,
+    );
+    error.restarting = true;
+    error.retryAfter = res.headers.get("retry-after");
+    return error;
+  }
   if (kind === "file") return null;
   if (kind === "stream" && res.ok) {
     const media = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
@@ -173,7 +211,16 @@ function isJson(text) {
   }
 }
 
-/** @typedef {Error & { gateway?: boolean; headers?: boolean; timedOut?: boolean; status?: number; data?: any; retryAfter?: string | null }} WireError */
+/** The board's own refusal always says why in `error`; a proxy's JSON does not. */
+function isRefusal(text) {
+  try {
+    return typeof JSON.parse(text)?.error === "string";
+  } catch {
+    return false;
+  }
+}
+
+/** @typedef {Error & { gateway?: boolean; restarting?: boolean; headers?: boolean; timedOut?: boolean; status?: number; data?: any; retryAfter?: string | null }} WireError */
 
 function gateway(message) {
   const error = /** @type {WireError} */ (new Error(message));
@@ -1719,6 +1766,7 @@ finish and watch need an agent token.`);
     const leave = async (why) => {
       if (leaving) return;
       leaving = true;
+      leavingNow = true;
       const now = /** @type {RunAnswer | null} */ (await tryRead(`/api/runs/${run.id}`));
       if (now?.run?.status === "running") {
         await trySend("PATCH", `/api/runs/${run.id}`, { status: "lost", log: why });
@@ -1974,15 +2022,19 @@ finish and watch need an agent token.`);
     const fresh = {};
     for (const file of files) {
       try {
-        const { res, text } = await fetchText(`${BASE}/skill/${file}`, {
-          headers: headersFor(`${BASE}/skill/${file}`),
-          redirect: "manual",
+        const { res, text } = await overRestart(async () => {
+          const got = await fetchText(`${BASE}/skill/${file}`, {
+            headers: headersFor(`${BASE}/skill/${file}`),
+            redirect: "manual",
+          });
+          const stranger = notTheBoard(got.res, "file", got.text);
+          if (stranger) throw stranger;
+          return got;
         });
-        const stranger = notTheBoard(res, "file");
-        if (stranger) fail(`${stranger.message} Nothing changed.`);
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
         fresh[file] = text;
       } catch (err) {
+        if (err.gateway) fail(`${err.message} Nothing changed.`);
         fail(`Could not fetch ${BASE}/skill/${file}: ${err.message}. Nothing changed.`);
       }
       if (!fresh[file].trim()) fail(`${BASE}/skill/${file} came back empty. Nothing changed.`);
@@ -2851,7 +2903,7 @@ commands.watch = async function watch() {
   /* A claim or a reply that failed for any reason but a refusal is tried
      again after a pause: one 503 used to forget a mention for good. A 4xx is
      the board's answer, and a gateway's page is not the board, so neither is
-     asked again. */
+     asked again. A proxy's 502 or 503 is a board that restarts, and is. */
   const RETRY_MS = Number(process.env.USHABTI_WATCH_RETRY_MS) || 2_000;
   const TRIES = 6;
   /** @type {() => void} */
@@ -2861,7 +2913,8 @@ commands.watch = async function watch() {
   const pause = (ms) => Promise.race([sleep(ms), stopped]);
   /** @param {WireError} err */
   const refusal = (err) =>
-    Boolean(err.gateway) || ((err.status ?? 0) >= 400 && (err.status ?? 0) < 500);
+    (Boolean(err.gateway) && !err.restarting) ||
+    ((err.status ?? 0) >= 400 && (err.status ?? 0) < 500);
   /** @param {WireError} err @param {number} tries */
   const retryIn = (err, tries) => {
     const seconds = err.retryAfter == null || err.retryAfter === "" ? NaN : Number(err.retryAfter);
@@ -4025,6 +4078,7 @@ commands.watch = async function watch() {
   async function leave(code) {
     if (stopping) return;
     stopping = true;
+    leavingNow = true;
     wakeStopped();
     aborter.abort();
     clearTimeout(owedPass);

@@ -397,7 +397,8 @@ the unit job of `ci.yml` names, on a copy of the checkout, with the Linux
 install cached in a Docker volume; it fails when Docker is not running. Then
 `.setmaat/release/tag.sh` does steps 1 to 4 below and pushes `main` with the
 tag. `.setmaat/release/deploy.sh` waits for the image on Docker Hub, backs
-the database up and deploys. The tasks move to Shipped. Then
+the database up and deploys. With `USHABTI_URL` set it also prints how many
+seconds the board was away. The tasks move to Shipped. Then
 `.setmaat/release/ship.sh` ships the release on the board, so the same press
 archives its tasks and writes its changelog entry. The bump is minor
 unless the press names another. The `release:` block of `.setmaat/project.yaml`

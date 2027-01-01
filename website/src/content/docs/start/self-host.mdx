@@ -306,6 +306,23 @@ The server is PID 1 once the migration is done, so it hears `SIGTERM` and a depl
 A stop during the migration ends the container at once too: a migration that had not finished is
 rolled back, and the next start runs it again.
 
+### The gap in an update
+
+An update stops the board for some seconds. The old server stops before the new one starts, and
+until the new one answers, the proxy in front says 502 or 503. Open boards connect again by
+themselves, and [`board.mjs`](/agents/skill/) asks a read again for about 30 seconds.
+
+**One copy runs at a time on purpose**, so no second server covers the gap. The rate limit is
+counted in the memory of one process, so two copies would each keep a count of their own. And the
+new version applies its migrations as it starts, so an old copy beside it would run on a schema it
+does not know.
+
+To keep the gap short, run `docker compose pull` before `up -d`, as above. The image is then on the
+machine before the old server stops, and the download stays out of the gap. What is left is the
+stop, the migrations and the start, so a release with a long migration has a longer gap.
+
+### Before a jump
+
 Check the [changelog](/releases/changelog/) before a jump: some releases carry a note. The
 0.3.0 upgrade, for example, closes any open run whose agent last reported over thirty minutes ago
 the first time somebody loads the board.

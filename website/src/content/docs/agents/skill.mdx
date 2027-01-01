@@ -160,6 +160,10 @@ Details worth knowing:
   it again.
 - A `503` that carries `Retry-After` is asked again after that many seconds, twice at most, for a
   read and for `check-edit`, whose words carry what they replace. Every other write fails on it.
+- A `502` or `503` in the proxy's own words is a board that restarts, as in
+  [an update](/start/self-host/#the-gap-in-an-update). The same calls ask again for about 30 seconds
+  and then go on; every other write fails at once. `watch` tries a claim and the wake of an answer
+  again, so a mention that comes in those seconds is not lost.
 - `watch` drops a stream that is silent for 70 seconds, two missed pings and a margin, and connects
   again, so a connection that died without a word never leaves it deaf for minutes.
 - `claim` finishes by telling you to start the heartbeat: `node board.mjs beat USH-14 &`.

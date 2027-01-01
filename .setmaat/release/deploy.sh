@@ -24,6 +24,75 @@ if [ ! -d "$infra/.git" ]; then
   exit 1
 fi
 
+# How long the swap takes the live board down (USH-810). A loop in the
+# background asks /api/health about once a second from the push to the end, and
+# the EXIT trap prints one line, also when the deploy fails. It is only a
+# measurement: nothing in it may change the exit code or hold the deploy up.
+gap_pid=""
+gap_dir=""
+
+gap_loop() {
+  set +e
+  # $! is the curl or the sleep of the moment, so neither outlives the loop.
+  trap 'kill "$!" 2>/dev/null; exit 0' TERM
+  # $$ is still deploy.sh here: a deploy killed with no trap ends the loop too.
+  while kill -0 "$$" 2>/dev/null; do
+    : >"$gap_dir/body"
+    curl -s -m 2 -o "$gap_dir/body" -w '%{http_code}' "$1/api/health" >"$gap_dir/code" &
+    wait "$!"
+    code=$(cat "$gap_dir/code")
+    now=$(date -u '+%s %H:%M:%S')
+    if [ "$code" != "200" ]; then
+      [ -s "$gap_dir/down" ] || echo "$now" >"$gap_dir/down"
+    elif grep -qF "\"version\":\"$V\"" "$gap_dir/body"; then
+      echo "$now" >"$gap_dir/seen"
+      if [ -s "$gap_dir/down" ]; then
+        echo "$now" >"$gap_dir/up"
+        exit 0
+      fi
+    fi
+    sleep 1 &
+    wait "$!"
+  done
+  # The deploy is gone, and its trap may not have run.
+  rm -rf "$gap_dir"
+}
+
+gap_start() {
+  if [ -z "${USHABTI_URL:-}" ]; then
+    echo "deploy.sh: USHABTI_URL is not set, so the gap of the board is not measured"
+    return 0
+  fi
+  if ! gap_dir=$(mktemp -d 2>/dev/null); then
+    gap_dir=""
+    echo "deploy.sh: no temporary folder, so the gap of the board is not measured"
+    return 0
+  fi
+  # Its output goes nowhere: whoever reads this script's pipe must not wait for it.
+  gap_loop "${USHABTI_URL%/}" </dev/null >/dev/null 2>&1 &
+  gap_pid=$!
+}
+
+gap_end() {
+  set +e
+  [ -n "$gap_pid" ] || return 0
+  kill "$gap_pid" 2>/dev/null
+  wait "$gap_pid" 2>/dev/null
+  down=$(cat "$gap_dir/down" 2>/dev/null)
+  up=$(cat "$gap_dir/up" 2>/dev/null)
+  if [ -n "$up" ]; then
+    echo "deploy.sh: the board was away for $((${up% *} - ${down% *}))s: first failure ${down#* } UTC, first 200 from $V ${up#* } UTC"
+  elif [ -n "$down" ]; then
+    echo "deploy.sh: the board failed first at ${down#* } UTC, and no 200 from $V came after it, so the gap is not known"
+  elif [ -s "$gap_dir/seen" ]; then
+    echo "deploy.sh: no gap was seen"
+  else
+    echo "deploy.sh: no gap was seen, and no answer from $V either"
+  fi
+  rm -rf "$gap_dir"
+}
+trap gap_end EXIT
+
 # The same URL as _require-tag in jaklimoff/infra's apps/ushabti/justfile.
 url="https://hub.docker.com/v2/repositories/$image/tags/$V"
 echo "deploy.sh: waiting for $image:$V on Docker Hub, at most ${wait_for}s"
@@ -83,6 +152,8 @@ while :; do
   attempt=$((attempt + 1))
   echo "deploy.sh: the push was rejected; trying again ($attempt of 3)"
 done
+
+gap_start
 
 # The run for that push, or, when it was dispatched, the first dispatch run
 # created after the dispatch. GitHub takes a few seconds to list it, and until
