@@ -8,6 +8,8 @@ usual promise applies: a patch fixes, a minor adds, a major breaks.
 
 ## Unreleased
 
+## 0.91.0 — 2027-01-01
+
 - The image is built on a newer build of its Node 24 base image. Nothing changes on the board.
 
 ## 0.90.0 — 2026-12-31
