@@ -59,6 +59,20 @@ programs:
       builder:
         model: opus
         tools: [Bash, Edit, Write, NotebookEdit, WebFetch, WebSearch]
+        # The builder has free Bash and reads the web, so it cannot read the keys of the owner.
+        # agent.env is not here: it is the bus login of the agent itself (Setmaat decision SET-756).
+        deny_read:
+          - .envrc
+          - ~/.ssh
+          - ~/.aws
+          - ~/.kube
+          - ~/.config/gh
+          - ~/.config/ushabti
+          - ~/.config/setmaat/nats/setmaat.env
+          - ~/.config/setmaat/nats/dashboard.env
+          - ~/.config/setmaat/nats/ws.env
+          - ~/.config/setmaat/nats/users.conf
+          - ~/.config/setmaat/nats/users
         sees: [setmaat] # to ask the Setmaat PO for a change (USH-399)
       reviewer:
         model: opus
