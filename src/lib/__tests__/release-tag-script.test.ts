@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
  * a stand-in that runs the real one, and can do something around the push.
  */
 const TAG_SH = path.resolve(process.cwd(), ".setmaat/release/tag.sh");
+const PACKAGES_SH = path.resolve(process.cwd(), ".setmaat/packages.sh");
 const V = "0.2.0";
 const FILES = ["CHANGELOG.md", "package.json", "package-lock.json"];
 
@@ -88,7 +89,11 @@ beforeEach(() => {
   standIn("sleep", "exit 0");
   standIn(
     "npm",
-    `if [ "$1" = ci ]; then echo ci >> ${dir}/npm-ci; else exec ${real("npm")} "$@"; fi`,
+    `case "$1" in
+  ci) echo ci >> ${dir}/npm-ci; mkdir -p node_modules; [ ! -e ${dir}/npm-breaks ] ;;
+  exec) ;;
+  *) exec ${real("npm")} "$@" ;;
+esac`,
   );
 
   git(dir, "init", "-q", "--bare", "-b", "main", "origin.git");
@@ -105,6 +110,10 @@ beforeEach(() => {
   git(repo, "commit", "-q", "-m", "First");
   git(repo, "push", "-q", "origin", "main");
   git(dir, "clone", "-q", "origin.git", "github");
+  // The packages of the first lockfile are installed already.
+  writeFileSync(path.join(repo, ".git/info/exclude"), "node_modules\n");
+  execFileSync("sh", [PACKAGES_SH], { cwd: repo, env, stdio: "pipe" });
+  rmSync(path.join(dir, "npm-ci"));
   // The loop's work: a commit that is only on this machine.
   commit(repo, "task.txt", "a task\n", "A task of the loop");
 });
@@ -180,6 +189,16 @@ describe("tag.sh", { timeout: 30_000 }, () => {
     mergeOnGitHub("package-lock.json", lock({ "node_modules/x": { version: "1.0.0" } }), "Bump x");
     expect(release().code).toBe(1);
     expect(readFileSync(path.join(dir, "npm-ci"), "utf8")).toBe("ci\n");
+  });
+
+  it("says so when that npm ci fails, and asks for another press", () => {
+    mergeOnGitHub("package-lock.json", lock({ "node_modules/x": { version: "1.0.0" } }), "Bump x");
+    writeFileSync(path.join(dir, "npm-breaks"), "");
+    const result = release();
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("npm ci failed");
+    expect(result.err).toContain("The packages are not installed");
+    expect(result.err).not.toContain("it tests the new commits");
   });
 
   it("leaves main as it was when the rebase conflicts, and names the command", () => {

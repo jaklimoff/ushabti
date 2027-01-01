@@ -36,17 +36,14 @@ rebase_and_stop() {
       say "main could not be rebased onto origin/main, and the rebase could not be aborted. Look at git status."
     fi
     say "Run this by hand: cd \"$PWD\" && git rebase origin/main"
-    say "Solve the conflict, run npm ci if package-lock.json changed, and press Release again."
+    say "Solve the conflict, and press Release again."
     exit 1
   fi
   say "main is rebased onto origin/main. No release was made."
   # The end to end tests and the builders use the packages of this checkout.
-  if ! git diff --quiet "$old" HEAD -- package-lock.json; then
-    say "package-lock.json changed, so npm ci"
-    if ! npm ci --no-audit --no-fund >&2; then
-      say "npm ci failed. Run it by hand in $PWD, then press Release again."
-      exit 1
-    fi
+  if ! sh "$(dirname "$0")/../packages.sh" >&2; then
+    say "The packages are not installed. Solve the reason above, then press Release again."
+    exit 1
   fi
   say "Press Release again: it tests the new commits and ships them too."
   exit 1
