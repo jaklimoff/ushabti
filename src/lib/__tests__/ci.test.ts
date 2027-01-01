@@ -73,6 +73,12 @@ describe(".github/workflows/ci.yml", () => {
     expect(job("gate")).not.toMatch(/\n {4}needs:/);
   });
 
+  it("starts the unit tests' container with an init process, and ends a hung job after 20 minutes", () => {
+    const unit = job("unit");
+    expect(unit).toMatch(/\n {4}container:\n(?: {6}[^\n]*\n)* {6}options: --init\n/);
+    expect(unit).toMatch(/\n {4}timeout-minutes: 20\n/);
+  });
+
   it("installs no browser and no system package", () => {
     expect(workflow).not.toMatch(/playwright install/);
     expect(workflow).not.toMatch(/install-deps|apt(-get)? install/);

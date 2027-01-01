@@ -93,10 +93,18 @@ jobs:
   unit:
     runs-on: ubuntu-latest
 
+    # A normal run of CI takes about 9 minutes. A hung one once held the job
+    # for more than 31, until somebody cancelled it.
+    timeout-minutes: 20
+
     # `npm test` draws components in Chromium, so it runs in the image the
     # shards use, which carries the browser.
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble
+      # GitHub's own PID 1 here is `tail`, which never reaps an orphan, so a
+      # session that the watcher stopped stays a zombie and each stop waits its
+      # whole grace of 10 seconds. `unit.sh` starts the image with it too.
+      options: --init
 
     steps:
       # The whole history: the GitHub step's tests read the board.mjs that
