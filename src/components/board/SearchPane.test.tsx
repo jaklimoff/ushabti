@@ -1,6 +1,6 @@
 import { byTestId } from "@/test/locate";
 import { optionOf } from "@/test/dto";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { defaultCardView } from "@/lib/card-view";
 import type { BoardData, PropertyDTO, PropertyType } from "@/lib/types";
@@ -37,7 +37,16 @@ async function draw(data: BoardData) {
   return renderWithBoard(<BoardShell initialTask={null} />, data, serving(data).answer);
 }
 
+/**
+ * The clock stands on the day the fixtures were made. The day a task was made
+ * names its year only in another year, so a real clock changes the words.
+ */
+function onTheFixturesDay() {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-08T12:00:00.000Z") });
+}
+
 afterEach(async () => {
+  vi.useRealTimers();
   await page.viewport(1440, 900);
 });
 
@@ -123,6 +132,7 @@ describe("The pane beside the hits", () => {
   });
 
   test("a project with no Status shows every valued property in the order of Settings", async () => {
+    onTheFixturesDay();
     const order = [
       "Points",
       "Owner",
@@ -251,6 +261,7 @@ describe("The pane beside the hits", () => {
   });
 
   test("a task with no values has no values block, and its counts sit at the foot", async () => {
+    onTheFixturesDay();
     const data = newProject();
     const task = withTask(data, "Nothing set on it");
     task.checklistDone = 1;
